@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WOLU WOLU PET STORE — Stok Opname &amp; Inventory Planner</title>
+  <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo-wrap">
+          <img src="assets/wolu-wolu-logo.png" alt="Logo Wolu Wolu Petstore Grosir & Ecer" class="brand-logo-img" />
+        </div>
+        <div class="brand-text">
+          <h1 id="sidebarStoreName">WOLU WOLU PET STORE</h1>
+          <span>Grosir &amp; Ecer &bull; Stok &amp; Planner</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Menu Utama">
+        <button class="nav-item active" data-tab="dashboard">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" data-tab="opname">
+          <span class="nav-icon">📋</span>
+          <span class="nav-label">Stok Opname</span>
+          <span class="nav-badge" id="navOpnameBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="planner">
+          <span class="nav-icon">🛒</span>
+          <span class="nav-label">Inventory Planner</span>
+          <span class="nav-badge danger" id="navRestockBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="products">
+          <span class="nav-icon">📦</span>
+          <span class="nav-label">Daftar Item / Produk</span>
+        </button>
+        <button class="nav-item" data-tab="suppliers">
+          <span class="nav-icon">🚚</span>
+          <span class="nav-label">Daftar Supplier</span>
+        </button>
+        <button class="nav-item" data-tab="history">
+          <span class="nav-icon">🗂️</span>
+          <span class="nav-label">Riwayat &amp; PO</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Pengaturan</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="health-card">
+          <div class="health-title">Kesehatan Stok Toko</div>
+          <div class="health-bar-track">
+            <div class="health-bar-fill" id="sidebarHealthBar" style="width: 0%"></div>
+          </div>
+          <div class="health-meta" id="sidebarHealthMeta">Memuat...</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Buka Menu">☰</button>
+          <div>
+            <h2 class="page-title" id="pageTitle">Dashboard Ringkasan Stok</h2>
+            <p class="page-subtitle" id="pageSubtitle">Pantau stok kritis, cegah overstock, dan rencanakan belanja
+              restok akurat.</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-outline" id="btnQuickSale" title="Catat penjualan atau barang keluar cepat">
+            <span>➖</span> Barang Keluar
+          </button>
+          <button class="btn btn-primary" id="btnGlobalAddProduct">
+            <span>＋</span> Tambah Produk
+          </button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- ==================== TAB 1: DASHBOARD ==================== -->
+        <section class="tab-panel active" id="tab-dashboard">
+          <div class="kpi-grid" id="dashboardKpis"></div>
+
+          <div class="dashboard-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Distribusi Kesehatan Stok</h3>
+                  <p class="muted">Proporsi SKU berdasarkan status kebutuhan belanja</p>
+                </div>
+                <button class="btn btn-sm btn-outline" data-goto="planner">Buka Planner →</button>
+              </div>
+              <div class="chart-container" id="statusDonutChart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Nilai Stok vs Modal Tertahan (Overstock)</h3>
+                  <p class="muted">Per kategori produk toko / petshop</p>
+                </div>
+              </div>
+              <div class="chart-container" id="categoryBarChart"></div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>🚨 Prioritas Belanja (Kritis &amp; Perlu Restok)</h3>
+                  <p class="muted">Barang yang harus segera masuk daftar belanja agar tidak kehabisan</p>
+                </div>
+                <button class="btn btn-sm btn-primary" data-goto="planner">Buat Daftar Belanja</button>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Produk</th>
+                      <th class="num">Stok</th>
+                      <th class="num">Titik Pesan (ROP)</th>
+                      <th class="num">Habis Dalam</th>
+                      <th class="num">Saran Beli</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashRestockBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>⚠️ Peringatan Overstock &amp; Expired</h3>
+                  <p class="muted">Jangan beli barang ini dulu agar modal tidak macet atau kedaluwarsa</p>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Produk</th>
+                      <th class="num">Stok</th>
+                      <th class="num">Max Stok</th>
+                      <th class="num">Tahan</th>
+                      <th>Peringatan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashWarningBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 2: STOK OPNAME ==================== -->
+        <section class="tab-panel" id="tab-opname">
+          <div class="card opname-header-card">
+            <div class="opname-meta-grid">
+              <div class="form-group">
+                <label for="opnameDate">Tanggal Opname</label>
+                <input type="date" id="opnameDate" />
+              </div>
+              <div class="form-group">
+                <label for="opnameOfficer">Petugas Opname</label>
+                <input type="text" id="opnameOfficer" placeholder="Nama petugas / kasir" />
+              </div>
+              <div class="form-group">
+                <label for="opnameNote">Catatan Sesi Opname</label>
+                <input type="text" id="opnameNote" placeholder="Misal: Opname Akhir Bulan / Rak Makanan" />
+              </div>
+            </div>
+            <div class="opname-summary-bar" id="opnameSummaryBar"></div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="opnameSearch" placeholder="Cari SKU, nama produk, atau supplier..." />
+                </div>
+                <select id="opnameCategoryFilter">
+                  <option value="ALL">Semua Kategori</option>
+                </select>
+                <select id="opnameStatusFilter">
+                  <option value="ALL">Semua Status Hitung</option>
+                  <option value="UNCOUNTED">Belum Dihitung</option>
+                  <option value="DIFF">Ada Selisih (+/-)</option>
+                  <option value="MATCH">Cocok</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button class="btn btn-outline" id="btnOpnameFillAllMatch"
+                  title="Isi otomatis semua yang kosong sama dengan stok sistem">
+                  ✓ Cocokkan Yang Kosong
+                </button>
+                <button class="btn btn-outline" id="btnOpnameResetDraft">
+                  ↺ Reset Hitungan
+                </button>
+                <button class="btn btn-outline" id="btnPrintOpname">
+                  🖨️ Cetak Laporan
+                </button>
+                <button class="btn btn-outline" id="btnExportOpnameCsv">
+                  📥 Export CSV
+                </button>
+                <button class="btn btn-primary" id="btnFinalizeOpname">
+                  💾 Finalisasi &amp; Simpan Laporan
+                </button>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>SKU &amp; Produk</th>
+                    <th>Kategori / Rak</th>
+                    <th class="num">Stok Sistem</th>
+                    <th class="num" style="min-width: 155px;">Stok Fisik</th>
+                    <th class="num">Selisih Qty</th>
+                    <th class="num">Selisih Nilai</th>
+                    <th>Alasan / Catatan Selisih</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="opnameTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 3: INVENTORY PLANNER ==================== -->
+        <section class="tab-panel" id="tab-planner">
+          <div class="planner-banner">
+            <div>
+              <h3>🎯 Smart Restock Planner (Anti Kekurangan &amp; Kelebihan Stok)</h3>
+              <p>
+                Sistem menghitung otomatis <strong>Titik Pesan Ulang (ROP)</strong>, <strong>Batas Max Stok</strong>,
+                dan memperhitungkan <strong>PO Dalam Pengiriman</strong> serta <strong>Tanggal Expired</strong> agar
+                belanja tepat jumlah dan tepat waktu.
+              </p>
+            </div>
+            <div class="planner-formula-pill">
+              ROP = (Jual/Hari × Lead Time) + Safety Stock &nbsp;|&nbsp; Saran Beli = Max Stok − (Stok + PO Aktif)
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="plannerKpis"></div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="plannerSearch" placeholder="Cari produk atau supplier..." />
+                </div>
+                <select id="plannerStatusFilter">
+                  <option value="NEED_RESTOCK">Perlu Restok &amp; Kritis Saja</option>
+                  <option value="ALL">Semua Produk</option>
+                  <option value="CRITICAL">Kritis / Habis</option>
+                  <option value="REORDER">Perlu Restok (ROP)</option>
+                  <option value="OPTIMAL">Stok Aman / Optimal</option>
+                  <option value="OVERSTOCK">Overstock (Kelebihan)</option>
+                </select>
+                <select id="plannerSupplierFilter">
+                  <option value="ALL">Semua Supplier</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button class="btn btn-outline" id="btnAutoSelectRestock">
+                  ✨ Pilih Otomatis Rekomendasi
+                </button>
+                <button class="btn btn-outline" id="btnClearSelection">
+                  Bersihkan Pilihan
+                </button>
+                <button class="btn btn-outline" id="btnPrintRestock">
+                  🖨️ Cetak Rencana Belanja
+                </button>
+                <button class="btn btn-outline" id="btnExportRestockCsv">
+                  📥 Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 36px;">
+                      <input type="checkbox" id="plannerCheckAll" title="Pilih semua yang tampil" />
+                    </th>
+                    <th>Produk &amp; Supplier</th>
+                    <th class="num">Stok + PO</th>
+                    <th class="num">Jual/Hari</th>
+                    <th class="num">ROP / Max</th>
+                    <th class="num">Habis Dalam</th>
+                    <th>Status Stok</th>
+                    <th class="num">Saran Beli</th>
+                    <th class="num" style="min-width: 120px;">Qty Belanja</th>
+                    <th class="num">Subtotal (Modal)</th>
+                  </tr>
+                </thead>
+                <tbody id="plannerTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Supplier Grouped Shopping Cart Summary -->
+          <div class="card shopping-summary-card" id="shoppingSummaryCard">
+            <div class="card-header">
+              <div>
+                <h3>🧾 Ringkasan Daftar Belanja per Supplier</h3>
+                <p class="muted">Kirim pesanan via WhatsApp atau simpan sebagai Purchase Order (PO) agar stok dalam
+                  pengiriman tidak terbeli dua kali.</p>
+              </div>
+              <div class="shopping-total-box">
+                <span>Estimasi Total Belanja:</span>
+                <strong id="plannerTotalBudget">Rp 0</strong>
+              </div>
+            </div>
+            <div id="supplierOrderGroups" class="supplier-groups"></div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 4: DAFTAR ITEM / MASTER PRODUK ==================== -->
+        <section class="tab-panel" id="tab-products">
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="productSearch" placeholder="Cari SKU, nama item, kategori, supplier..." />
+                </div>
+                <select id="productCategoryFilter">
+                  <option value="ALL">Semua Kategori</option>
+                </select>
+                <select id="productSort">
+                  <option value="name">Urut: Nama A-Z</option>
+                  <option value="stock_asc">Urut: Stok Terendah</option>
+                  <option value="stock_desc">Urut: Stok Tertinggi</option>
+                  <option value="value_desc">Urut: Nilai Aset Terbesar</option>
+                  <option value="expiry_asc">Urut: Expired Terdekat</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button class="btn btn-outline btn-danger-outline" id="btnBulkDeleteProducts" hidden>
+                  🗑️ Hapus Terpilih (<span id="selectedProductCount">0</span>)
+                </button>
+                <button class="btn btn-outline" id="btnExportProductsCsv">
+                  📥 Export CSV
+                </button>
+                <button class="btn btn-outline" id="btnBulkAddProducts">
+                  📑 Tambah Banyak Item
+                </button>
+                <button class="btn btn-primary" id="btnAddProductTab">
+                  ＋ Tambah Item Baru
+                </button>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 36px;">
+                      <input type="checkbox" id="productsCheckAll" title="Pilih semua item yang tampil" />
+                    </th>
+                    <th>SKU &amp; Nama Item</th>
+                    <th>Kategori &amp; Supplier</th>
+                    <th class="num">Stok Sistem</th>
+                    <th class="num">Jual/Hari &amp; Lead Time</th>
+                    <th class="num">Safety / ROP / Max</th>
+                    <th class="num">Harga Beli &amp; Jual</th>
+                    <th>Expired</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="productsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 4B: DAFTAR SUPPLIER ==================== -->
+        <section class="tab-panel" id="tab-suppliers">
+          <div class="kpi-grid" id="supplierKpis"></div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="supplierSearch" placeholder="Cari nama supplier, WhatsApp, atau alamat..." />
+                </div>
+              </div>
+              <div class="toolbar-right">
+                <button class="btn btn-outline btn-danger-outline" id="btnBulkDeleteSuppliers" hidden>
+                  🗑️ Hapus Supplier Terpilih (<span id="selectedSupplierCount">0</span>)
+                </button>
+                <button class="btn btn-primary" id="btnAddSupplier">
+                  ＋ Tambah Supplier Baru
+                </button>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 36px;">
+                      <input type="checkbox" id="suppliersCheckAll" title="Pilih semua supplier yang tampil" />
+                    </th>
+                    <th>Nama Supplier / Distributor</th>
+                    <th>No. WhatsApp / Telepon</th>
+                    <th class="num">Lead Time Default</th>
+                    <th class="num">Jumlah Item</th>
+                    <th>Alamat &amp; Catatan</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="suppliersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 5: RIWAYAT OPNAME & PO ==================== -->
+        <section class="tab-panel" id="tab-history">
+          <div class="history-split">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>🚚 Purchase Order (PO) / Barang Dalam Pengiriman</h3>
+                  <p class="muted">Tandai diterima saat barang tiba untuk menambah stok sistem otomatis</p>
+                </div>
+              </div>
+              <div id="poListContainer" class="history-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>📑 Riwayat Laporan Stok Opname</h3>
+                  <p class="muted">Arsip hasil stok opname yang telah difinalisasi</p>
+                </div>
+              </div>
+              <div id="opnameHistoryContainer" class="history-list"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 1.25rem;">
+            <div class="card-header">
+              <div>
+                <h3>🔄 Log Pergerakan Stok Terbaru</h3>
+                <p class="muted">Riwayat penjualan cepat, penerimaan PO, dan penyesuaian opname</p>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Tipe</th>
+                    <th>Produk</th>
+                    <th class="num">Perubahan</th>
+                    <th class="num">Stok Akhir</th>
+                    <th>Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="stockMovementsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 6: PENGATURAN ==================== -->
+        <section class="tab-panel" id="tab-settings">
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>🏪 Identitas Toko &amp; Parameter Perencanaan</h3>
+                  <p class="muted">Digunakan sebagai standar perhitungan planner dan kop laporan cetak</p>
+                </div>
+              </div>
+              <form id="settingsForm" class="settings-form">
+                <div class="form-group">
+                  <label for="setStoreName">Nama Toko / Petshop</label>
+                  <input type="text" id="setStoreName" required />
+                </div>
+                <div class="form-group">
+                  <label for="setStoreAddress">Alamat &amp; Kontak Toko</label>
+                  <input type="text" id="setStoreAddress" />
+                </div>
+                <div class="form-group">
+                  <label for="setDefaultOfficer">Nama Pemilik / Penanggung Jawab</label>
+                  <input type="text" id="setDefaultOfficer" />
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="setTargetCoverDays">Default Target Stok Aman (Hari Cover)</label>
+                    <input type="number" id="setTargetCoverDays" min="3" max="180" required />
+                    <small class="hint">Contoh: 14 hari berarti saat restok, stok diisi cukup untuk 14 hari ke
+                      depan.</small>
+                  </div>
+                  <div class="form-group">
+                    <label for="setSafetyFactor">Default Safety Buffer (Hari Tambahan)</label>
+                    <input type="number" id="setSafetyFactor" min="0" max="60" required />
+                    <small class="hint">Stok cadangan antisipasi lonjakan penjualan atau keterlambatan supplier.</small>
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="setOverstockThreshold">Batas Overstock (% di atas Max Stok)</label>
+                    <input type="number" id="setOverstockThreshold" min="100" max="300" required />
+                    <small class="hint">Default 115%: jika stok &gt; 115% Max Stok, ditandai Overstock.</small>
+                  </div>
+                  <div class="form-group">
+                    <label for="setExpiryWarningDays">Peringatan Mendekati Expired (Hari)</label>
+                    <input type="number" id="setExpiryWarningDays" min="7" max="365" required />
+                    <small class="hint">Produk makanan/vitamin dengan sisa umur kurang dari ini akan diberi
+                      tanda.</small>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>💾 Backup, Restore &amp; Data Awal</h3>
+                  <p class="muted">Semua data tersimpan otomatis di browser Anda. Lakukan backup berkala ke file JSON.
+                  </p>
+                </div>
+              </div>
+              <div class="backup-actions">
+                <div class="backup-item">
+                  <div>
+                    <strong>Unduh Backup Data Lengkap (.json)</strong>
+                    <p class="muted">Berisi seluruh master produk, riwayat stok opname, PO, dan pengaturan.</p>
+                  </div>
+                  <button class="btn btn-outline" id="btnBackupJson">📥 Download Backup</button>
+                </div>
+                <div class="backup-item">
+                  <div>
+                    <strong>Restore Data dari Backup (.json)</strong>
+                    <p class="muted">Pulihkan data toko dari file backup yang pernah disimpan.</p>
+                  </div>
+                  <label class="btn btn-outline file-upload-btn">
+                    📤 Pilih File JSON
+                    <input type="file" id="inputRestoreJson" accept=".json" hidden />
+                  </label>
+                </div>
+                <div class="backup-item">
+                  <div>
+                    <strong>Muat Ulang Data Contoh Petshop</strong>
+                    <p class="muted">Isi aplikasi dengan 18 produk petshop realistis untuk simulasi dan demo.</p>
+                  </div>
+                  <button class="btn btn-outline" id="btnResetDemoData">🐾 Muat Data Contoh</button>
+                </div>
+                <div class="backup-item danger-zone">
+                  <div>
+                    <strong>Kosongkan Semua Produk &amp; Riwayat</strong>
+                    <p class="muted">Mulai bersih dari nol untuk menginput data toko Anda sendiri.</p>
+                  </div>
+                  <button class="btn btn-danger" id="btnClearAllData">🗑️ Kosongkan Data</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Modal: Add / Edit Product -->
+  <div class="modal-backdrop" id="productModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+      <div class="modal-header">
+        <h3 id="productModalTitle">Tambah Produk Baru</h3>
+        <button class="btn-icon modal-close" data-close="productModal">✕</button>
+      </div>
+      <form id="productForm">
+        <input type="hidden" id="prodId" />
+        <div class="modal-body">
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="prodSku">SKU / Kode Barang *</label>
+              <input type="text" id="prodSku" required placeholder="Misal: MK-RC-001" />
+            </div>
+            <div class="form-group span-2">
+              <label for="prodName">Nama Produk *</label>
+              <input type="text" id="prodName" required placeholder="Misal: Royal Canin Kitten 2kg" />
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="prodCategory">Kategori *</label>
+              <input type="text" id="prodCategory" list="categorySuggestions" required placeholder="Makanan Kucing" />
+              <datalist id="categorySuggestions">
+                <option value="Makanan Kucing"></option>
+                <option value="Makanan Anjing"></option>
+                <option value="Pasir & Kebersihan"></option>
+                <option value="Vitamin & Obat"></option>
+                <option value="Grooming & Shampoo"></option>
+                <option value="Aksesoris & Kandang"></option>
+                <option value="Snack & Treats"></option>
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label for="prodSupplier">Supplier / Distributor *</label>
+              <div class="input-with-btn">
+                <select id="prodSupplier" required></select>
+                <button type="button" class="btn btn-outline btn-sm" id="btnQuickAddSupplierFromProd"
+                  title="Tambah supplier baru">+ Baru</button>
+              </div>
+              <datalist id="supplierSuggestions"></datalist>
+            </div>
+            <div class="form-group">
+              <label for="prodUnit">Satuan *</label>
+              <input type="text" id="prodUnit" list="unitSuggestions" required placeholder="Pcs / Karung / Kaleng" />
+              <datalist id="unitSuggestions">
+                <option value="Pcs"></option>
+                <option value="Karung"></option>
+                <option value="Pack"></option>
+                <option value="Pouch"></option>
+                <option value="Kaleng"></option>
+                <option value="Botol"></option>
+                <option value="Box"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="form-row-4">
+            <div class="form-group">
+              <label for="prodStock">Stok Sistem Saat Ini *</label>
+              <input type="number" id="prodStock" min="0" step="1" required />
+            </div>
+            <div class="form-group">
+              <label for="prodAvgDailySales">Rata-rata Jual / Hari *</label>
+              <input type="number" id="prodAvgDailySales" min="0" step="0.1" required />
+            </div>
+            <div class="form-group">
+              <label for="prodLeadTime">Lead Time Supplier (Hari) *</label>
+              <input type="number" id="prodLeadTime" min="0" step="1" required />
+            </div>
+            <div class="form-group">
+              <label for="prodTargetDays">Target Cover (Hari)</label>
+              <input type="number" id="prodTargetDays" min="1" step="1" placeholder="Ikut Default" />
+            </div>
+          </div>
+
+          <div class="form-row-4">
+            <div class="form-group">
+              <label for="prodSafetyStock">Safety Stock (Opsional)</label>
+              <input type="number" id="prodSafetyStock" min="0" step="1" placeholder="Otomatis" />
+            </div>
+            <div class="form-group">
+              <label for="prodCostPrice">Harga Beli / Modal (Rp) *</label>
+              <input type="number" id="prodCostPrice" min="0" step="100" required />
+            </div>
+            <div class="form-group">
+              <label for="prodSellPrice">Harga Jual (Rp) *</label>
+              <input type="number" id="prodSellPrice" min="0" step="100" required />
+            </div>
+            <div class="form-group">
+              <label for="prodRack">Lokasi Rak / Gudang</label>
+              <input type="text" id="prodRack" placeholder="Misal: Rak A-1" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="prodExpiry">Tanggal Expired (Opsional — Penting untuk pakan/obat)</label>
+              <input type="date" id="prodExpiry" />
+            </div>
+            <div class="form-group">
+              <label for="prodNotes">Catatan Produk</label>
+              <input type="text" id="prodNotes" placeholder="Misal: Fast moving, promo akhir bulan" />
+            </div>
+          </div>
+
+          <div class="live-planner-preview" id="modalPlannerPreview"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="productModal">Batal</button>
+          <button type="button" class="btn btn-outline" id="btnSaveAndAddMore">＋ Simpan &amp; Tambah Lagi</button>
+          <button type="submit" class="btn btn-primary">💾 Simpan Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Supplier -->
+  <div class="modal-backdrop" id="supplierModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="supplierModalTitle">
+      <div class="modal-header">
+        <h3 id="supplierModalTitle">Tambah Supplier Baru</h3>
+        <button class="btn-icon modal-close" data-close="supplierModal">✕</button>
+      </div>
+      <form id="supplierForm">
+        <input type="hidden" id="supId" />
+        <div class="modal-body">
+          <div class="form-group" style="margin-bottom:0.85rem;">
+            <label for="supName">Nama Supplier / Distributor *</label>
+            <input type="text" id="supName" required placeholder="Misal: PT Petindo Makmur" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="supPhone">No. WhatsApp / Telepon</label>
+              <input type="text" id="supPhone" placeholder="Misal: 0812-3456-7890" />
+            </div>
+            <div class="form-group">
+              <label for="supLeadTime">Lead Time Default (Hari) *</label>
+              <input type="number" id="supLeadTime" min="0" step="1" value="2" required />
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:0.85rem;">
+            <label for="supAddress">Kota / Alamat</label>
+            <input type="text" id="supAddress" placeholder="Misal: Jakarta Barat" />
+          </div>
+          <div class="form-group">
+            <label for="supNotes">Catatan Produk / Jadwal Kirim</label>
+            <input type="text" id="supNotes" placeholder="Misal: Kirim setiap Senin & Kamis" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="supplierModal">Batal</button>
+          <button type="submit" class="btn btn-primary">💾 Simpan Supplier</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Bulk Add Items -->
+  <div class="modal-backdrop" id="bulkAddItemsModal" hidden>
+    <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="bulkAddItemsTitle">
+      <div class="modal-header">
+        <h3 id="bulkAddItemsTitle">Tambah Banyak Item Sekaligus</h3>
+        <button class="btn-icon modal-close" data-close="bulkAddItemsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-bottom:0.85rem;">
+          Isi beberapa baris sekaligus untuk menambahkan daftar barang dengan cepat. Baris dengan Nama Item kosong akan
+          dilewati.
+        </p>
+        <div class="table-responsive">
+          <table class="data-table compact" id="bulkAddTable">
+            <thead>
+              <tr>
+                <th>SKU *</th>
+                <th style="min-width:170px;">Nama Item *</th>
+                <th>Kategori</th>
+                <th>Supplier</th>
+                <th>Satuan</th>
+                <th class="num">Stok</th>
+                <th class="num">Jual/Hr</th>
+                <th class="num">Harga Beli</th>
+                <th class="num">Harga Jual</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="bulkAddTableBody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:0.75rem;">
+          <button type="button" class="btn btn-sm btn-outline" id="btnAddBulkRow">＋ Tambah Baris</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="bulkAddItemsModal">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnSaveBulkItems">💾 Simpan Semua Item</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Stock Out / Sale -->
+  <div class="modal-backdrop" id="quickSaleModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="quickSaleTitle">
+      <div class="modal-header">
+        <h3 id="quickSaleTitle">Catat Barang Keluar / Penjualan</h3>
+        <button class="btn-icon modal-close" data-close="quickSaleModal">✕</button>
+      </div>
+      <form id="quickSaleForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="qsProduct">Pilih Produk</label>
+            <select id="qsProduct" required></select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="qsQty">Jumlah Keluar</label>
+              <input type="number" id="qsQty" min="1" step="1" value="1" required />
+            </div>
+            <div class="form-group">
+              <label for="qsType">Jenis Transaksi</label>
+              <select id="qsType">
+                <option value="SALE">Penjualan Harian</option>
+                <option value="DAMAGED">Rusak / Kemasan Bocor</option>
+                <option value="EXPIRED">Kedaluwarsa (Expired)</option>
+                <option value="INTERNAL">Pemakaian Internal / Grooming</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="qsNote">Catatan (Opsional)</label>
+            <input type="text" id="qsNote" placeholder="Keterangan tambahan" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="quickSaleModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan &amp; Kurangi Stok</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Opname History Detail -->
+  <div class="modal-backdrop" id="opnameDetailModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="opnameDetailTitle">Detail Laporan Stok Opname</h3>
+        <button class="btn-icon modal-close" data-close="opnameDetailModal">✕</button>
+      </div>
+      <div class="modal-body" id="opnameDetailBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnPrintSavedOpname">🖨️ Cetak Laporan Ini</button>
+        <button type="button" class="btn btn-primary" data-close="opnameDetailModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: WhatsApp / PO Text Preview -->
+  <div class="modal-backdrop" id="waOrderModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="waOrderTitle">Format Pesanan Supplier (WhatsApp)</h3>
+        <button class="btn-icon modal-close" data-close="waOrderModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-bottom: 0.75rem;">Salin pesan di bawah ini dan kirim langsung ke WhatsApp
+          supplier:</p>
+        <textarea id="waOrderText" rows="12" readonly class="code-textarea"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="waOrderModal">Tutup</button>
+        <button type="button" class="btn btn-primary" id="btnCopyWaText">📋 Salin Teks Pesanan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Area (Visible only during printing) -->
+  <div id="printReportArea" class="print-only"></div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Application Scripts (Classic order for zero-build offline/file:// compatibility) -->
+  <script src="js/planner.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+
+</html>
