@@ -447,22 +447,22 @@
           return `
             <div class="pos-cart-line" data-line-id="${line.cartLineId}">
               <div class="pos-cart-line-top">
-                <div>
+                <div class="pos-cart-line-title">
                   <strong>${idx + 1}. ${escapeHtml(line.name)}</strong>
-                  <div class="prod-sub">${batchInfo}</div>
+                  <span class="pos-fefo-pill">${batchInfo}</span>
                 </div>
                 <button type="button" class="btn-icon pos-remove-line" data-line-id="${line.cartLineId}" title="Hapus baris">✕</button>
               </div>
               <div class="pos-cart-line-controls">
-                <div style="display:flex;align-items:center;gap:0.35rem;">
-                  <button type="button" class="btn btn-sm btn-outline pos-qty-dec" data-line-id="${line.cartLineId}">−</button>
+                <div class="pos-qty-group">
+                  <button type="button" class="btn btn-sm btn-outline pos-qty-dec" data-line-id="${line.cartLineId}" title="Kurangi">−</button>
                   <input type="number" min="0.01" step="any" class="pos-qty-input" data-line-id="${line.cartLineId}" value="${line.qty}" />
-                  <button type="button" class="btn btn-sm btn-outline pos-qty-inc" data-line-id="${line.cartLineId}">+</button>
-                  ${unitOptions ? `<select class="pos-unit-select" data-line-id="${line.cartLineId}">${unitOptions}</select>` : `<span>${escapeHtml(line.unitName)}</span>`}
+                  <button type="button" class="btn btn-sm btn-outline pos-qty-inc" data-line-id="${line.cartLineId}" title="Tambah">+</button>
+                  ${unitOptions ? `<select class="pos-unit-select" data-line-id="${line.cartLineId}">${unitOptions}</select>` : `<span class="muted">${escapeHtml(line.unitName)}</span>`}
                 </div>
-                <div style="text-align:right;">
+                <div class="pos-line-pricing">
                   <div class="prod-sub">@ ${priceTag}</div>
-                  <strong>${formatRupiah(line.subtotal)}</strong>
+                  <div class="pos-line-subtotal">${formatRupiah(line.subtotal)}</div>
                 </div>
               </div>
             </div>
@@ -483,7 +483,7 @@
   function updatePosChangeDisplay(grandTotal) {
     const paidInput = document.getElementById('posPaidAmount');
     const raw = paidInput.value.trim();
-    const paid = raw === '' ? grandTotal : Math.max(0, Number(raw) || 0);
+    const paid = raw === '' ? grandTotal : Math.max(0, parseRupiah(raw));
     const change = paid - grandTotal;
     const el = document.getElementById('posChangeVal');
     el.textContent = formatRupiah(change);
@@ -507,7 +507,7 @@
     }
 
     const paidRaw = document.getElementById('posPaidAmount').value.trim();
-    const paidAmount = paidRaw === '' ? evalRes.grandTotal : Math.max(0, Number(paidRaw) || 0);
+    const paidAmount = paidRaw === '' ? evalRes.grandTotal : Math.max(0, parseRupiah(paidRaw));
     if (paidAmount < evalRes.grandTotal) {
       showToast('Nominal pembayaran masih kurang dari total tagihan!', 'error');
       return;
