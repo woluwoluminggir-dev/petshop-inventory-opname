@@ -2,13 +2,12 @@
   'use strict';
 
   const PetStock = (global.PetStock = global.PetStock || {});
-  const { Planner, Store, Charts, Export } = PetStock;
+  const { Planner, Pricing, Store, Charts, Export, AI } = PetStock;
   const { escapeHtml } = Charts;
   const { formatRupiah, formatNumber } = Planner;
 
   let state = Store.loadState();
-  let activeTab = 'dashboard';
-  // Planner selection state: { [productId]: { selected: boolean, orderQty: number } }
+  let activeTab = 'pos';
   let plannerSelection = {};
   let plannerInitialized = false;
   let currentViewedOpnameId = null;
@@ -16,34 +15,53 @@
   let selectedSupplierIds = new Set();
   let quickAddSupplierTarget = null;
 
+  // POS State
+  let posCategoryChip = 'ALL';
+  let posCart = []; // [{ cartLineId, productId, unitName, qty }]
+  let posCustomerId = state.customers?.[0]?.id || 'cust_umum';
+  let lastAiChatItems = [];
+  let lastAiPricelistResult = null;
+
   const TAB_META = {
+    pos: {
+      title: 'Kasir Point of Sale (WOLU WOLU POS)',
+      subtitle: 'Scan barcode, timbang pakan curah, validasi harga tengkulak otomatis, dan AI Chat-to-Cart.',
+    },
     dashboard: {
-      title: 'Dashboard Ringkasan Stok',
-      subtitle: 'Pantau stok kritis, cegah overstock, dan rencanakan belanja restok akurat.',
+      title: 'Dashboard Kesehatan Stok & ABC',
+      subtitle: 'Pantau stok kritis, klasifikasi ABC, peringatan FEFO (< 30-60 hari), dan potensi dead stock.',
     },
     opname: {
       title: 'Stok Opname Toko / Petshop',
       subtitle: 'Bandingkan stok sistem dengan stok fisik di rak/gudang dan buat laporan resmi.',
     },
     planner: {
-      title: 'Inventory Planner & Rencana Belanja',
-      subtitle: 'Hitung jumlah belanja tepat agar tidak kekurangan stok maupun kelebihan stok.',
+      title: 'Inventory Planner & Pembanding Harga Agen',
+      subtitle: 'Hitung ROP, ABC, dan bandingkan harga efektif antar-distributor termasuk promo bonus.',
     },
     products: {
-      title: 'Daftar Item / Master Produk',
-      subtitle: 'Tambah item satuan atau massal, edit parameter stok, dan hapus daftar item.',
+      title: 'Daftar Item, Multi-Satuan & Batch FEFO',
+      subtitle: 'Kelola master item, lokasi rak, sistem HPP, 4 mode harga jual, duplikasi, kartu stok & barcode.',
+    },
+    purchases: {
+      title: 'Daftar Pembelian (Faktur Distributor)',
+      subtitle: 'Catat faktur barang masuk, perbarui batch kedaluwarsa, HPP, serta jejak user buat/ubah.',
+    },
+    customers: {
+      title: 'Master Pelanggan & Tengkulak Terdaftar',
+      subtitle: 'Kelola pelanggan Umum, Member, dan Tengkulak (wajib Nama Toko untuk promo kulakan).',
     },
     suppliers: {
       title: 'Daftar Supplier & Distributor',
-      subtitle: 'Tambah, ubah, atau hapus daftar supplier beserta kontak WhatsApp dan lead time.',
+      subtitle: 'Kelola distributor beserta kontak WhatsApp, termin pembayaran, dan lead time.',
     },
     history: {
-      title: 'Riwayat Stok Opname & Purchase Order',
-      subtitle: 'Pantau pesanan dalam pengiriman, arsip laporan opname, dan mutasi stok.',
+      title: 'Riwayat Transaksi, Laba, PO & Kartu Stok',
+      subtitle: 'Pantau omzet & laba kotor POS, penerimaan PO, arsip opname, dan log audit mutasi.',
     },
     settings: {
-      title: 'Pengaturan Toko & Backup Data',
-      subtitle: 'Atur identitas toko, target hari stok aman, dan cadangkan database Anda.',
+      title: 'Pengaturan Toko, Kasir & Gemini AI',
+      subtitle: 'Atur identitas toko, aturan tengkulak, API Key Google Gemini, dan backup JSON.',
     },
   };
 
@@ -57,18 +75,22 @@
     el.className = `toast ${type}`;
     el.textContent = message;
     container.appendChild(el);
-    setTimeout(() => {
-      el.remove();
-    }, 3400);
+    setTimeout(() => el.remove(), 3400);
+  }
+
+  function formatQty(val) {
+    const num = Number(val) || 0;
+    return Number.isInteger(num) ? String(num) : formatNumber(num, 2);
   }
 
   function getEnrichedProducts() {
     const pendingMap = Planner.buildPendingPoMap(state.purchaseOrders);
-    return state.products.map((p) => {
+    const list = state.products.map((p) => {
       const pendingQty = pendingMap[p.id] || 0;
       const metrics = Planner.calculateProductMetrics(p, state.settings, pendingQty);
       return Object.assign({}, p, { metrics });
     });
+    return Planner.attachAbcClasses(list);
   }
 
   function syncPlannerSelection(enriched) {
@@ -76,7 +98,6 @@
     Object.keys(plannerSelection).forEach((id) => {
       if (!validIds.has(id)) delete plannerSelection[id];
     });
-
     enriched.forEach((p) => {
       if (!plannerSelection[p.id]) {
         const autoSelect =
@@ -101,6 +122,11 @@
     return `<span class="badge ${map[status] || 'badge-neutral'}">${escapeHtml(label)}</span>`;
   }
 
+  function getAbcBadge(abcClass) {
+    const cls = abcClass === 'A' ? 'badge-optimal' : abcClass === 'B' ? 'badge-info' : 'badge-neutral';
+    return `<span class="badge ${cls}">Kelas ${escapeHtml(abcClass || 'C')}</span>`;
+  }
+
   function formatDaysCover(days) {
     if (days === Infinity) return '∞ (Tidak ada jual)';
     if (days <= 0) return '0 hari';
@@ -116,7 +142,7 @@
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${tab}`);
     });
-    const meta = TAB_META[tab] || TAB_META.dashboard;
+    const meta = TAB_META[tab] || TAB_META.pos;
     document.getElementById('pageTitle').textContent = meta.title;
     document.getElementById('pageSubtitle').textContent = meta.subtitle;
     document.getElementById('sidebar').classList.remove('open');
@@ -125,17 +151,24 @@
 
   function renderGlobalBadges(enriched) {
     document.getElementById('sidebarStoreName').textContent =
-      state.settings.storeName || 'WOLU WOLU PET STORE';
+      state.settings.storeName || 'WOLU WOLU POS';
+    document.getElementById('topbarCashierName').textContent =
+      state.settings.cashierName || state.settings.defaultOfficer || 'Kasir';
 
     const restockCount = enriched.filter(
       (p) => p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER'
     ).length;
-
     const restockBadge = document.getElementById('navRestockBadge');
     restockBadge.textContent = restockCount;
     restockBadge.hidden = restockCount === 0;
 
-    // Opname progress badge (uncounted items)
+    const heldCount = (state.heldTransactions || []).length;
+    const holdBadge = document.getElementById('navPosHoldBadge');
+    holdBadge.textContent = heldCount;
+    holdBadge.hidden = heldCount === 0;
+    const posHeldSpan = document.getElementById('posHeldCount');
+    if (posHeldSpan) posHeldSpan.textContent = heldCount;
+
     const draftItems = state.opnameDraft?.items || {};
     const uncounted = enriched.filter((p) => {
       const entry = draftItems[p.id];
@@ -145,7 +178,6 @@
     opnameBadge.textContent = uncounted;
     opnameBadge.hidden = uncounted === 0;
 
-    // Sidebar health score: % of SKUs in OPTIMAL
     const optimalCount = enriched.filter((p) => p.metrics.status === 'OPTIMAL').length;
     const pct = enriched.length ? Math.round((optimalCount / enriched.length) * 100) : 0;
     const bar = document.getElementById('sidebarHealthBar');
@@ -162,56 +194,88 @@
 
   function populateSupplierSelect(selectEl, selectedValue = '') {
     if (!selectEl) return;
-    const masterList = (state.suppliers || [])
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const masterList = (state.suppliers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
     const names = masterList.map((s) => s.name);
-    const options = [];
-    if (!names.length) {
-      options.push('<option value="Tanpa Supplier">Tanpa Supplier</option>');
-    } else {
-      options.push('<option value="Tanpa Supplier">Tanpa Supplier</option>');
-      masterList.forEach((s) => {
-        options.push(`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`);
-      });
-    }
+    const options = ['<option value="Tanpa Supplier">Tanpa Supplier</option>'];
+    masterList.forEach((s) => {
+      options.push(`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`);
+    });
     if (selectedValue && selectedValue !== 'Tanpa Supplier' && !names.includes(selectedValue)) {
       options.push(`<option value="${escapeHtml(selectedValue)}">${escapeHtml(selectedValue)}</option>`);
     }
     selectEl.innerHTML = options.join('');
-    if (selectedValue) {
-      selectEl.value = selectedValue;
-    } else if (masterList.length) {
-      selectEl.value = masterList[0].name;
-    } else {
-      selectEl.value = 'Tanpa Supplier';
-    }
+    selectEl.value = selectedValue || (masterList.length ? masterList[0].name : 'Tanpa Supplier');
   }
 
   function populateFilterDropdowns(enriched) {
     const categories = [...new Set(enriched.map((p) => p.category).filter(Boolean))].sort();
+    const brands = [...new Set(enriched.map((p) => p.brand).filter(Boolean))].sort();
+    const racks = [...new Set(enriched.map((p) => p.rack).filter(Boolean))].sort();
     const suppliers = getAllSupplierNames(enriched);
 
-    ['opnameCategoryFilter', 'productCategoryFilter'].forEach((id) => {
+    ['opnameCategoryFilter', 'productCategoryFilter', 'posCategoryFilter'].forEach((id) => {
       const sel = document.getElementById(id);
+      if (!sel) return;
       const prev = sel.value;
       sel.innerHTML =
-        '<option value="ALL">Semua Kategori</option>' +
+        `<option value="ALL">${id === 'posCategoryFilter' ? 'Semua Jenis' : 'Semua Kategori'}</option>` +
         categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       if (categories.includes(prev)) sel.value = prev;
     });
 
-    const supSel = document.getElementById('plannerSupplierFilter');
-    const prevSup = supSel.value;
-    supSel.innerHTML =
-      '<option value="ALL">Semua Supplier</option>' +
-      suppliers.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-    if (suppliers.includes(prevSup)) supSel.value = prevSup;
+    const brandSel = document.getElementById('productBrandFilter');
+    if (brandSel) {
+      const prev = brandSel.value;
+      brandSel.innerHTML =
+        '<option value="ALL">Semua Merk</option>' +
+        brands.map((b) => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+      if (brands.includes(prev)) brandSel.value = prev;
+    }
 
-    // Update datalist suggestions
-    document.getElementById('supplierSuggestions').innerHTML = suppliers
-      .map((s) => `<option value="${escapeHtml(s)}"></option>`)
-      .join('');
+    const rackSel = document.getElementById('productRackFilter');
+    if (rackSel) {
+      const prev = rackSel.value;
+      rackSel.innerHTML =
+        '<option value="ALL">Semua Rak</option>' +
+        racks.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+      if (racks.includes(prev)) rackSel.value = prev;
+    }
+
+    const supSel = document.getElementById('plannerSupplierFilter');
+    if (supSel) {
+      const prevSup = supSel.value;
+      supSel.innerHTML =
+        '<option value="ALL">Semua Supplier</option>' +
+        suppliers.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (suppliers.includes(prevSup)) supSel.value = prevSup;
+    }
+
+    const dl = document.getElementById('supplierSuggestions');
+    if (dl) {
+      dl.innerHTML = suppliers.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
+    }
+  }
+
+  function logMovement(type, product, delta, note, extra = {}) {
+    state.movements.push({
+      id: Store.uid('mv'),
+      timestamp: new Date().toISOString(),
+      type,
+      refNo: extra.refNo || '',
+      productId: product.id,
+      productName: product.name,
+      batchId: extra.batchId || '',
+      batchCode: extra.batchCode || '-',
+      qtyIn: delta > 0 ? Store.roundQty(delta) : 0,
+      qtyOut: delta < 0 ? Store.roundQty(Math.abs(delta)) : 0,
+      delta: Store.roundQty(delta),
+      afterStock: Store.roundQty(product.stock),
+      createdBy: extra.createdBy || state.settings.cashierName || state.settings.defaultOfficer || 'Kasir',
+      note,
+    });
+    if (state.movements.length > 400) {
+      state.movements = state.movements.slice(-400);
+    }
   }
 
   function renderActiveTab() {
@@ -220,13 +284,349 @@
     renderGlobalBadges(enriched);
     populateFilterDropdowns(enriched);
 
-    if (activeTab === 'dashboard') renderDashboard(enriched);
+    if (activeTab === 'pos') renderPos(enriched);
+    else if (activeTab === 'dashboard') renderDashboard(enriched);
     else if (activeTab === 'opname') renderOpname(enriched);
     else if (activeTab === 'planner') renderPlanner(enriched);
     else if (activeTab === 'products') renderProducts(enriched);
+    else if (activeTab === 'purchases') renderPurchases();
+    else if (activeTab === 'customers') renderCustomers();
     else if (activeTab === 'suppliers') renderSuppliers(enriched);
-    else if (activeTab === 'history') renderHistory(enriched);
+    else if (activeTab === 'history') renderHistory();
     else if (activeTab === 'settings') renderSettings();
+  }
+
+  // ==================== TAB 0: KASIR (POS) ====================
+  function populatePosCustomerSelect() {
+    const sel = document.getElementById('posCustomerSelect');
+    const customers = state.customers || [];
+    if (!customers.some((c) => c.id === posCustomerId)) {
+      posCustomerId = customers[0]?.id || '';
+    }
+    sel.innerHTML = customers
+      .map((c) => {
+        const tag =
+          c.customerType === 'TENGKULAK'
+            ? `[TENGKULAK${c.shopName ? ' - ' + c.shopName : ''}]`
+            : `[${c.customerType}]`;
+        return `<option value="${c.id}">${escapeHtml(c.name)} ${escapeHtml(tag)} (${c.pointsBalance || 0} poin)</option>`;
+      })
+      .join('');
+    sel.value = posCustomerId;
+  }
+
+  function addToPosCart(productId, qtyToAdd = 1, unitName = null) {
+    const prod = state.products.find((p) => p.id === productId);
+    if (!prod) return;
+    if ((Number(prod.stock) || 0) <= 0) {
+      showToast(`Stok ${prod.name} sedang habis!`, 'error');
+      return;
+    }
+
+    const targetUnit = unitName || (prod.units?.[0]?.unitName || prod.unit);
+    const existing = posCart.find((it) => it.productId === productId && it.unitName === targetUnit);
+    if (existing) {
+      existing.qty = Store.roundQty(existing.qty + qtyToAdd);
+    } else {
+      posCart.push({
+        cartLineId: Store.uid('cl'),
+        productId,
+        unitName: targetUnit,
+        qty: Store.roundQty(qtyToAdd),
+      });
+    }
+    renderPos(getEnrichedProducts());
+  }
+
+  function renderPos(enriched) {
+    populatePosCustomerSelect();
+
+    const categories = ['ALL', ...new Set(enriched.map((p) => p.category).filter(Boolean))];
+    if (!categories.includes(posCategoryChip)) posCategoryChip = 'ALL';
+    document.getElementById('posCategoryChips').innerHTML = categories
+      .map(
+        (cat) =>
+          `<button type="button" class="pos-chip ${posCategoryChip === cat ? 'active' : ''}" data-cat="${escapeHtml(cat)}">${cat === 'ALL' ? 'Semua' : escapeHtml(cat)}</button>`
+      )
+      .join('');
+    document.getElementById('posCategoryFilter').value = posCategoryChip;
+
+    const q = document.getElementById('posSearchInput').value.trim().toLowerCase();
+    const filtered = enriched.filter((p) => {
+      if (posCategoryChip !== 'ALL' && p.category !== posCategoryChip) return false;
+      if (q) {
+        const unitBarcodes = (p.units || []).map((u) => u.unitBarcode || '').join(' ');
+        const hay = `${p.sku} ${p.barcode || ''} ${unitBarcodes} ${p.name} ${p.brand || ''} ${p.keywordsAi || ''} ${p.rack || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const grid = document.getElementById('posProductGrid');
+    if (!filtered.length) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">Tidak ada item yang cocok.</div>';
+    } else {
+      grid.innerHTML = filtered
+        .map((p) => {
+          const out = (Number(p.stock) || 0) <= 0;
+          const warnDot = p.metrics.status === 'CRITICAL' ? ' [!]' : '';
+          const expTag =
+            p.metrics.expirySeverity === 'danger'
+              ? '<span class="tag-exp danger">Exp &lt;30h</span>'
+              : p.metrics.expirySeverity === 'warning'
+                ? '<span class="tag-exp warning">Exp 30-60h</span>'
+                : '';
+          return `
+            <button type="button" class="pos-prod-card ${out ? 'out-of-stock' : ''}" data-id="${p.id}">
+              <div class="pos-prod-meta">
+                <span>${escapeHtml(p.rack || p.sku)}</span>
+                <span>${escapeHtml(p.brand || '')}</span>
+              </div>
+              <div class="pos-prod-name">${escapeHtml(p.name)}</div>
+              <div class="pos-prod-price">${formatRupiah(p.sellPrice)}${p.unit === 'Kg' ? ' / kg' : ''}</div>
+              <div class="pos-prod-meta">
+                <span>Stok: <strong>${formatQty(p.stock)} ${escapeHtml(p.unit)}</strong>${warnDot}</span>
+                ${expTag}
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+    }
+
+    // Evaluate Cart & Tengkulak rules
+    const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+    const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
+    const v = evalRes.validation;
+
+    const statusEl = document.getElementById('posTengkulakStatus');
+    if (!customer || customer.customerType !== 'TENGKULAK') {
+      statusEl.className = 'tengkulak-banner neutral';
+      statusEl.textContent = `Pelanggan ${customer?.customerType || 'UMUM'} — Pilih pelanggan Tengkulak terdaftar untuk promo grosir.`;
+    } else if (!v.isRegisteredTengkulak) {
+      statusEl.className = 'tengkulak-banner pending';
+      statusEl.textContent = '⚠️ Pelanggan Tengkulak wajib memiliki Nama Toko terdaftar di Master Pelanggan.';
+    } else if (v.isResellerApplied) {
+      statusEl.className = 'tengkulak-banner active';
+      statusEl.textContent = `✓ PROMO TENGKULAK AKTIF (${customer.shopName}): ${evalRes.distinctCount} jenis >= ${v.minItems} & Total >= ${formatRupiah(v.minTotal)} (Potongan -${formatRupiah(v.discPerPcs)}/pcs)`;
+    } else {
+      const needJenis = Math.max(0, v.minItems - evalRes.distinctCount);
+      const needRp = Math.max(0, v.minTotal - evalRes.tengkulakProjectedTotal);
+      statusEl.className = 'tengkulak-banner pending';
+      statusEl.textContent = `⏳ Tengkulak (${customer.shopName}): ${evalRes.distinctCount}/${v.minItems} jenis` +
+        (needJenis > 0 ? ` (kurang ${needJenis} jenis)` : '') +
+        (needRp > 0 ? ` • kurang ${formatRupiah(needRp)} lagi` : ' • syarat nominal terpenuhi');
+    }
+
+    document.getElementById('posInvoiceTitle').textContent = `KERANJANG (#INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')})`;
+    document.getElementById('posCartMeta').textContent = `${evalRes.distinctCount} jenis item`;
+
+    const cartContainer = document.getElementById('posCartItems');
+    if (!evalRes.lines.length) {
+      cartContainer.innerHTML = '<div class="empty-state">Keranjang masih kosong. Klik produk, scan barcode, atau gunakan ✨ AI Order WA.</div>';
+    } else {
+      cartContainer.innerHTML = evalRes.lines
+        .map((line, idx) => {
+          const batches = Store.getProductBatchesFefo(state, line.productId);
+          const topBatch = batches[0];
+          const batchInfo = topBatch
+            ? `FEFO: ${escapeHtml(topBatch.batchCode)}${topBatch.expiryDate ? ' (Exp ' + escapeHtml(topBatch.expiryDate) + ')' : ''}`
+            : `Stok: ${formatQty(line.product.stock)} ${escapeHtml(line.product.unit)}`;
+          const unitOptions = (line.product.units || [])
+            .map(
+              (u) =>
+                `<option value="${escapeHtml(u.unitName)}" ${u.unitName === line.unitName ? 'selected' : ''}>${escapeHtml(u.unitName)}</option>`
+            )
+            .join('');
+          const priceTag = line.isTengkulakPrice
+            ? `${formatRupiah(line.appliedUnitPrice)} <span class="badge badge-optimal">Tengkulak -${formatRupiah(v.discPerPcs)}</span>`
+            : formatRupiah(line.appliedUnitPrice);
+
+          return `
+            <div class="pos-cart-line" data-line-id="${line.cartLineId}">
+              <div class="pos-cart-line-top">
+                <div>
+                  <strong>${idx + 1}. ${escapeHtml(line.name)}</strong>
+                  <div class="prod-sub">${batchInfo}</div>
+                </div>
+                <button type="button" class="btn-icon pos-remove-line" data-line-id="${line.cartLineId}" title="Hapus baris">✕</button>
+              </div>
+              <div class="pos-cart-line-controls">
+                <div style="display:flex;align-items:center;gap:0.35rem;">
+                  <button type="button" class="btn btn-sm btn-outline pos-qty-dec" data-line-id="${line.cartLineId}">−</button>
+                  <input type="number" min="0.01" step="any" class="pos-qty-input" data-line-id="${line.cartLineId}" value="${line.qty}" />
+                  <button type="button" class="btn btn-sm btn-outline pos-qty-inc" data-line-id="${line.cartLineId}">+</button>
+                  ${unitOptions ? `<select class="pos-unit-select" data-line-id="${line.cartLineId}">${unitOptions}</select>` : `<span>${escapeHtml(line.unitName)}</span>`}
+                </div>
+                <div style="text-align:right;">
+                  <div class="prod-sub">@ ${priceTag}</div>
+                  <strong>${formatRupiah(line.subtotal)}</strong>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    document.getElementById('posSubtotalVal').textContent = formatRupiah(evalRes.regularSubtotal);
+    const discRow = document.getElementById('posDiscountRow');
+    discRow.hidden = evalRes.resellerSavings <= 0;
+    document.getElementById('posDiscountVal').textContent = '-' + formatRupiah(evalRes.resellerSavings);
+    document.getElementById('posGrandTotalVal').textContent = formatRupiah(evalRes.grandTotal);
+
+    updatePosChangeDisplay(evalRes.grandTotal);
+  }
+
+  function updatePosChangeDisplay(grandTotal) {
+    const paidInput = document.getElementById('posPaidAmount');
+    const raw = paidInput.value.trim();
+    const paid = raw === '' ? grandTotal : Math.max(0, Number(raw) || 0);
+    const change = paid - grandTotal;
+    const el = document.getElementById('posChangeVal');
+    el.textContent = formatRupiah(change);
+    el.style.color = change < 0 ? 'var(--danger)' : 'var(--success)';
+  }
+
+  function checkoutPos() {
+    const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+    const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
+    if (!evalRes.lines.length) {
+      showToast('Keranjang kasir masih kosong.', 'warning');
+      return;
+    }
+
+    // Validasi stok terlebih dahulu
+    for (const line of evalRes.lines) {
+      if (line.baseQty > Store.roundQty(line.product.stock) + 1e-6) {
+        showToast(`Stok ${line.name} kurang! Dibutuhkan ${line.baseQty} ${line.product.unit}, tersedia ${line.product.stock}.`, 'error');
+        return;
+      }
+    }
+
+    const paidRaw = document.getElementById('posPaidAmount').value.trim();
+    const paidAmount = paidRaw === '' ? evalRes.grandTotal : Math.max(0, Number(paidRaw) || 0);
+    if (paidAmount < evalRes.grandTotal) {
+      showToast('Nominal pembayaran masih kurang dari total tagihan!', 'error');
+      return;
+    }
+
+    const invoiceNo = `INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')}`;
+    const cashier = state.settings.cashierName || state.settings.defaultOfficer || 'Kasir';
+    const txItems = [];
+
+    for (const line of evalRes.lines) {
+      const res = Store.deductStockFefo(state, line.product, line.baseQty);
+      if (!res.ok) {
+        showToast(res.error, 'error');
+        return;
+      }
+      const primaryBatch = res.deductions[0] || {};
+      txItems.push({
+        productId: line.productId,
+        sku: line.sku,
+        name: line.name,
+        unitName: line.unitName,
+        conversionQty: line.conversionQty,
+        batchId: primaryBatch.batchId || '',
+        batchCode: primaryBatch.batchCode || '-',
+        expiryDate: primaryBatch.expiryDate || '',
+        qty: line.qty,
+        baseQty: line.baseQty,
+        baseSellingPrice: line.regularUnitPrice,
+        finalUnitPrice: line.appliedUnitPrice,
+        costSnapshot: Math.round(res.costSnapshot * line.conversionQty),
+        subtotal: line.subtotal,
+      });
+
+      logMovement('SALE', line.product, -line.baseQty, `Penjualan Kasir ${invoiceNo} (${customer?.name || 'Umum'})`, {
+        refNo: invoiceNo,
+        batchId: primaryBatch.batchId || '',
+        batchCode: primaryBatch.batchCode || '-',
+        createdBy: cashier,
+      });
+    }
+
+    // Tambah poin loyalitas (1 poin per Rp 10.000) untuk Member/Tengkulak
+    if (customer && customer.customerType !== 'UMUM') {
+      customer.pointsBalance = (Number(customer.pointsBalance) || 0) + Math.floor(evalRes.grandTotal / 10000);
+    }
+
+    const tx = {
+      id: Store.uid('tx'),
+      invoiceNo,
+      timestamp: new Date().toISOString(),
+      cashier,
+      customerId: customer?.id || '',
+      customerName: customer?.shopName || customer?.name || 'Umum',
+      customerType: customer?.customerType || 'UMUM',
+      isResellerApplied: evalRes.validation.isResellerApplied,
+      resellerDiscountTotal: evalRes.resellerSavings,
+      subtotal: evalRes.regularSubtotal,
+      grandTotal: evalRes.grandTotal,
+      paymentMethod: document.getElementById('posPaymentMethod').value,
+      paidAmount,
+      changeAmount: paidAmount - evalRes.grandTotal,
+      items: txItems,
+    };
+
+    state.transactions = state.transactions || [];
+    state.transactions.push(tx);
+    posCart = [];
+    document.getElementById('posPaidAmount').value = '';
+    persist();
+    renderActiveTab();
+    showToast(`Transaksi ${invoiceNo} selesai (${formatRupiah(tx.grandTotal)})!`);
+
+    if (confirm(`Transaksi ${invoiceNo} berhasil!\nTotal: ${formatRupiah(tx.grandTotal)} • Kembalian: ${formatRupiah(tx.changeAmount)}\n\nCetak Struk Thermal 80mm sekarang?`)) {
+      Export.printPosReceipt(tx, state.settings);
+    }
+  }
+
+  function holdCurrentCart() {
+    if (!posCart.length) {
+      showToast('Keranjang masih kosong untuk di-hold.', 'warning');
+      return;
+    }
+    const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+    state.heldTransactions = state.heldTransactions || [];
+    state.heldTransactions.push({
+      id: Store.uid('hold'),
+      label: `${customer?.shopName || customer?.name || 'Umum'} (${posCart.length} item)`,
+      timestamp: new Date().toISOString(),
+      customerId: posCustomerId,
+      items: posCart.map((it) => Object.assign({}, it)),
+    });
+    posCart = [];
+    persist();
+    renderActiveTab();
+    showToast('Transaksi disimpan ke daftar Hold (F8).');
+  }
+
+  function openHeldCartsModal() {
+    const list = state.heldTransactions || [];
+    const body = document.getElementById('heldCartsBody');
+    if (!list.length) {
+      body.innerHTML = '<div class="empty-state">Tidak ada transaksi yang sedang di-hold.</div>';
+    } else {
+      body.innerHTML = list
+        .map(
+          (h) => `
+          <div class="history-item" style="margin-bottom:0.65rem;">
+            <div>
+              <strong>${escapeHtml(h.label)}</strong>
+              <div class="prod-sub">${escapeHtml(new Date(h.timestamp).toLocaleTimeString('id-ID'))}</div>
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-sm btn-primary btn-resume-hold" data-id="${h.id}">Lanjutkan</button>
+              <button type="button" class="btn btn-sm btn-outline btn-delete-hold" data-id="${h.id}" style="color:var(--danger);">Hapus</button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+    openModal('heldCartsModal');
   }
 
   // ==================== DASHBOARD ====================
@@ -235,106 +635,101 @@
     let totalStockValue = 0;
     let totalOverstockValue = 0;
     let totalRestockBudget = 0;
+    let deadStockCount = 0;
 
     enriched.forEach((p) => {
       counts[p.metrics.status] += 1;
       totalStockValue += p.metrics.stockValue;
       totalOverstockValue += p.metrics.overstockValue;
       totalRestockBudget += p.metrics.recommendedCost;
+      if (p.metrics.isDeadStock) deadStockCount += 1;
     });
 
-    const pendingPos = state.purchaseOrders.filter((po) => po.status === 'PENDING').length;
+    const nearExpiryBatches = (state.productBatches || []).filter((b) => {
+      if ((Number(b.remainingQty) || 0) <= 0 || !b.expiryDate) return false;
+      const d = Planner.daysBetweenToday(b.expiryDate);
+      return d !== null && d <= 60;
+    }).length;
 
     document.getElementById('dashboardKpis').innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">Total Nilai Aset Stok</div>
         <div class="kpi-value">${formatRupiah(totalStockValue)}</div>
-        <div class="kpi-sub">${enriched.length} SKU aktif &bull; ${pendingPos} PO dalam pengiriman</div>
+        <div class="kpi-sub">${enriched.length} SKU aktif &bull; ${nearExpiryBatches} batch &le; 60 hari exp</div>
       </div>
       <div class="kpi-card danger">
-        <div class="kpi-label">Perlu Segera Restok</div>
+        <div class="kpi-label">Perlu Segera Order (ROP)</div>
         <div class="kpi-value">${counts.CRITICAL + counts.REORDER} SKU</div>
         <div class="kpi-sub">${counts.CRITICAL} Kritis/Habis &bull; ${counts.REORDER} Masuk ROP</div>
       </div>
       <div class="kpi-card warning">
-        <div class="kpi-label">Estimasi Budget Belanja</div>
+        <div class="kpi-label">Estimasi Budget Kulakan</div>
         <div class="kpi-value">${formatRupiah(totalRestockBudget)}</div>
-        <div class="kpi-sub">Untuk mengisi kembali ke batas Max Stok aman</div>
+        <div class="kpi-sub">Untuk isi ulang ke Max Stok aman</div>
       </div>
       <div class="kpi-card overstock">
-        <div class="kpi-label">Modal Tertahan (Overstock)</div>
-        <div class="kpi-value">${formatRupiah(totalOverstockValue)}</div>
-        <div class="kpi-sub">${counts.OVERSTOCK} SKU kelebihan stok — tahan belanja!</div>
+        <div class="kpi-label">Potensi Dead Stock (&gt; 60 Hr)</div>
+        <div class="kpi-value">${deadStockCount} SKU</div>
+        <div class="kpi-sub">Modal overstock: ${formatRupiah(totalOverstockValue)}</div>
       </div>
     `;
 
     Charts.renderStatusDonut(document.getElementById('statusDonutChart'), counts);
     Charts.renderCategoryBarChart(document.getElementById('categoryBarChart'), enriched);
 
-    // Priority Restock Table
     const restockList = enriched
       .filter((p) => p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER')
       .sort((a, b) => a.metrics.daysOfSupply - b.metrics.daysOfSupply)
       .slice(0, 7);
 
     const restockBody = document.getElementById('dashRestockBody');
-    if (!restockList.length) {
-      restockBody.innerHTML =
-        '<tr><td colspan="6" class="empty-state">Semua stok dalam kondisi aman, tidak ada yang perlu restok saat ini.</td></tr>';
-    } else {
-      restockBody.innerHTML = restockList
-        .map(
-          (p) => `
-        <tr class="${p.metrics.status === 'CRITICAL' ? 'row-critical' : ''}">
-          <td>
-            <div class="prod-title">${escapeHtml(p.name)}</div>
-            <div class="prod-sub">${escapeHtml(p.supplier)}</div>
-          </td>
-          <td class="num"><strong>${p.stock}</strong> ${escapeHtml(p.unit)}${p.metrics.pendingPoQty ? ` <span class="badge badge-info">+${p.metrics.pendingPoQty} PO</span>` : ''}</td>
-          <td class="num">${p.metrics.reorderPoint}</td>
-          <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
-          <td class="num"><strong>${p.metrics.recommendedOrderQty} ${escapeHtml(p.unit)}</strong></td>
-          <td>${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
-        </tr>`
-        )
-        .join('');
-    }
+    restockBody.innerHTML = !restockList.length
+      ? '<tr><td colspan="6" class="empty-state">Semua stok aman.</td></tr>'
+      : restockList
+          .map(
+            (p) => `
+          <tr class="${p.metrics.status === 'CRITICAL' ? 'row-critical' : ''}">
+            <td>
+              <div class="prod-title">${escapeHtml(p.name)}</div>
+              <div class="prod-sub">${escapeHtml(p.supplier)}</div>
+            </td>
+            <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
+            <td class="num">${p.metrics.reorderPoint}</td>
+            <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
+            <td class="num"><strong>${p.metrics.recommendedOrderQty} ${escapeHtml(p.unit)}</strong></td>
+            <td>${getAbcBadge(p.metrics.abcClass)} ${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
+          </tr>`
+          )
+          .join('');
 
-    // Overstock & Expiry Warnings
     const warningList = enriched
-      .filter((p) => p.metrics.status === 'OVERSTOCK' || p.metrics.expiryStatus !== 'OK')
+      .filter((p) => p.metrics.expirySeverity !== 'none' || p.metrics.isDeadStock || p.metrics.status === 'OVERSTOCK')
       .slice(0, 7);
 
     const warnBody = document.getElementById('dashWarningBody');
-    if (!warningList.length) {
-      warnBody.innerHTML =
-        '<tr><td colspan="5" class="empty-state">Tidak ada barang overstock atau mendekati kedaluwarsa.</td></tr>';
-    } else {
-      warnBody.innerHTML = warningList
-        .map((p) => {
-          const warnBadges = [];
-          if (p.metrics.status === 'OVERSTOCK') {
-            warnBadges.push(getStatusBadge('OVERSTOCK', `Over +${p.metrics.overstockQty} ${p.unit}`));
-          }
-          if (p.metrics.expiryStatus !== 'OK') {
-            const cls = p.metrics.expiryStatus === 'EXPIRED' ? 'danger' : 'warning';
-            warnBadges.push(`<span class="tag-exp ${cls}">⏳ ${escapeHtml(p.metrics.expiryNote)}</span>`);
-          }
-          return `
-            <tr class="${p.metrics.status === 'OVERSTOCK' ? 'row-overstock' : ''}">
-              <td>
-                <div class="prod-title">${escapeHtml(p.name)}</div>
-                <div class="prod-sub">${escapeHtml(p.category)}</div>
-              </td>
-              <td class="num"><strong>${p.stock}</strong> ${escapeHtml(p.unit)}</td>
-              <td class="num">${p.metrics.maxStock}</td>
-              <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
-              <td>${warnBadges.join(' ')}</td>
-            </tr>
-          `;
-        })
-        .join('');
-    }
+    warnBody.innerHTML = !warningList.length
+      ? '<tr><td colspan="4" class="empty-state">Tidak ada barang mendekati expired atau dead stock.</td></tr>'
+      : warningList
+          .map((p) => {
+            const badges = [];
+            if (p.metrics.expirySeverity !== 'none') {
+              badges.push(`<span class="tag-exp ${p.metrics.expirySeverity}">${escapeHtml(p.metrics.expiryNote)}</span>`);
+            }
+            if (p.metrics.isDeadStock) {
+              badges.push('<span class="badge badge-overstock">Kelas C / Dead Stock &gt;60h</span>');
+            }
+            return `
+              <tr>
+                <td>
+                  <div class="prod-title">${escapeHtml(p.name)}</div>
+                  <div class="prod-sub">${escapeHtml(p.category)}</div>
+                </td>
+                <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
+                <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
+                <td>${badges.join(' ')}</td>
+              </tr>`;
+          })
+          .join('');
   }
 
   // ==================== STOK OPNAME ====================
@@ -342,12 +737,11 @@
     const draft = state.opnameDraft || { items: {} };
     return enriched.map((p) => {
       const entry = draft.items?.[p.id] || {};
-      const hasCount =
-        entry.physicalQty !== undefined && entry.physicalQty !== null && entry.physicalQty !== '';
+      const hasCount = entry.physicalQty !== undefined && entry.physicalQty !== null && entry.physicalQty !== '';
       const physicalQty = hasCount ? Math.max(0, Number(entry.physicalQty) || 0) : null;
-      const diffQty = hasCount ? physicalQty - p.stock : 0;
+      const diffQty = hasCount ? Store.roundQty(physicalQty - p.stock) : 0;
       const diffValue = diffQty * p.costPrice;
-      const status = !hasCount ? 'UNCOUNTED' : diffQty === 0 ? 'MATCH' : 'DIFF';
+      const status = !hasCount ? 'UNCOUNTED' : Math.abs(diffQty) < 0.001 ? 'MATCH' : 'DIFF';
       return {
         productId: p.id,
         sku: p.sku,
@@ -382,7 +776,7 @@
       if (r.status !== 'UNCOUNTED') {
         counted += 1;
         totalPhysicalValue += r.physicalQty * r.costPrice;
-        if (r.diffQty === 0) matchedCount += 1;
+        if (r.status === 'MATCH') matchedCount += 1;
         else {
           diffCount += 1;
           totalVarianceQty += r.diffQty;
@@ -399,7 +793,7 @@
       uncounted: rows.length - counted,
       matchedCount,
       diffCount,
-      totalVarianceQty,
+      totalVarianceQty: Store.roundQty(totalVarianceQty),
       totalVarianceValue,
       totalSystemValue,
       totalPhysicalValue,
@@ -408,41 +802,21 @@
 
   function renderOpname(enriched) {
     if (!state.opnameDraft) {
-      state.opnameDraft = {
-        date: Store.todayIso(),
-        officer: state.settings.defaultOfficer || '',
-        note: '',
-        items: {},
-      };
+      state.opnameDraft = { date: Store.todayIso(), officer: state.settings.defaultOfficer || '', note: '', items: {} };
     }
-
     document.getElementById('opnameDate').value = state.opnameDraft.date || Store.todayIso();
     document.getElementById('opnameOfficer').value = state.opnameDraft.officer || '';
     document.getElementById('opnameNote').value = state.opnameDraft.note || '';
 
     const allRows = computeOpnameRows(enriched);
     const summary = computeOpnameSummary(allRows);
-
-    const varClass =
-      summary.totalVarianceValue < 0 ? 'diff-neg' : summary.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
+    const varClass = summary.totalVarianceValue < 0 ? 'diff-neg' : summary.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
 
     document.getElementById('opnameSummaryBar').innerHTML = `
-      <div class="opname-stat">
-        <span>Progres Hitung</span>
-        <strong>${summary.counted} / ${summary.totalSkus} SKU</strong>
-      </div>
-      <div class="opname-stat">
-        <span>Cocok / Ada Selisih</span>
-        <strong>${summary.matchedCount} Cocok &bull; <span class="diff-neg">${summary.diffCount} Selisih</span></strong>
-      </div>
-      <div class="opname-stat">
-        <span>Nilai Stok Sistem</span>
-        <strong>${formatRupiah(summary.totalSystemValue)}</strong>
-      </div>
-      <div class="opname-stat">
-        <span>Selisih Nilai Opname</span>
-        <strong class="${varClass}">${formatRupiah(summary.totalVarianceValue)}</strong>
-      </div>
+      <div class="opname-stat"><span>Progres Hitung</span><strong>${summary.counted} / ${summary.totalSkus} SKU</strong></div>
+      <div class="opname-stat"><span>Cocok / Ada Selisih</span><strong>${summary.matchedCount} Cocok &bull; <span class="diff-neg">${summary.diffCount} Selisih</span></strong></div>
+      <div class="opname-stat"><span>Nilai Stok Sistem</span><strong>${formatRupiah(summary.totalSystemValue)}</strong></div>
+      <div class="opname-stat"><span>Selisih Nilai Opname</span><strong class="${varClass}">${formatRupiah(summary.totalVarianceValue)}</strong></div>
     `;
 
     const q = document.getElementById('opnameSearch').value.trim().toLowerCase();
@@ -452,91 +826,55 @@
     const filtered = allRows.filter((r) => {
       if (cat !== 'ALL' && r.category !== cat) return false;
       if (st !== 'ALL' && r.status !== st) return false;
-      if (q) {
-        const hay = `${r.sku} ${r.name} ${r.supplier} ${r.rack}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !`${r.sku} ${r.name} ${r.supplier} ${r.rack}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
     const tbody = document.getElementById('opnameTableBody');
     if (!filtered.length) {
-      tbody.innerHTML =
-        '<tr><td colspan="8" class="empty-state">Tidak ada produk yang cocok dengan filter opname.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada produk yang cocok dengan filter opname.</td></tr>';
       return;
     }
 
     tbody.innerHTML = filtered
       .map((r) => {
         const diffCls = r.diffQty < 0 ? 'diff-neg' : r.diffQty > 0 ? 'diff-pos' : 'diff-zero';
-        const diffStr =
-          r.status === 'UNCOUNTED'
-            ? '-'
-            : r.diffQty > 0
-              ? `+${r.diffQty}`
-              : String(r.diffQty);
+        const diffStr = r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
         const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
-
         let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
         if (r.status === 'MATCH') badge = '<span class="badge badge-optimal">✓ Cocok</span>';
         else if (r.status === 'DIFF') {
-          badge =
-            r.diffQty < 0
-              ? '<span class="badge badge-critical">Selisih Kurang</span>'
-              : '<span class="badge badge-info">Selisih Lebih</span>';
+          badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
         }
-
         const physVal = r.physicalQty !== null ? r.physicalQty : '';
 
         return `
           <tr data-opname-id="${r.productId}">
-            <td>
-              <div class="prod-title">${escapeHtml(r.name)}</div>
-              <div class="prod-sub">${escapeHtml(r.sku)} &bull; ${escapeHtml(r.unit)}</div>
-            </td>
-            <td>
-              <div>${escapeHtml(r.category)}</div>
-              <div class="prod-sub">${escapeHtml(r.rack || '-')}</div>
-            </td>
-            <td class="num"><strong>${r.systemQty}</strong> ${escapeHtml(r.unit)}</td>
+            <td><div class="prod-title">${escapeHtml(r.name)}</div><div class="prod-sub">${escapeHtml(r.sku)} &bull; ${escapeHtml(r.unit)}</div></td>
+            <td><div>${escapeHtml(r.category)}</div><div class="prod-sub">${escapeHtml(r.rack || '-')}</div></td>
+            <td class="num"><strong>${formatQty(r.systemQty)}</strong> ${escapeHtml(r.unit)}</td>
             <td class="num">
               <div class="stepper-input">
-                <button type="button" class="opname-dec" data-id="${r.productId}" title="Kurangi 1">−</button>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  class="opname-qty-input"
-                  data-id="${r.productId}"
-                  value="${physVal}"
-                  placeholder="..."
-                />
-                <button type="button" class="opname-inc" data-id="${r.productId}" title="Tambah 1">+</button>
+                <button type="button" class="opname-dec" data-id="${r.productId}">−</button>
+                <input type="number" min="0" step="any" class="opname-qty-input" data-id="${r.productId}" value="${physVal}" placeholder="..." />
+                <button type="button" class="opname-inc" data-id="${r.productId}">+</button>
               </div>
             </td>
             <td class="num"><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span></td>
             <td class="num"><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span></td>
-            <td>
-              <input
-                type="text"
-                class="opname-reason-input"
-                data-id="${r.productId}"
-                value="${escapeHtml(r.reason)}"
-                placeholder="Rusak / expired / salah catat..."
-              />
-            </td>
+            <td><input type="text" class="opname-reason-input" data-id="${r.productId}" value="${escapeHtml(r.reason)}" placeholder="Rusak / expired / salah catat..." /></td>
             <td>${badge}</td>
-          </tr>
-        `;
+          </tr>`;
       })
       .join('');
   }
 
-  // ==================== INVENTORY PLANNER ====================
+  // ==================== INVENTORY PLANNER & COMPARE ====================
   function renderPlanner(enriched) {
     const q = document.getElementById('plannerSearch').value.trim().toLowerCase();
     const statusFilter = document.getElementById('plannerStatusFilter').value;
     const supFilter = document.getElementById('plannerSupplierFilter').value;
+    const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
 
     const counts = { CRITICAL: 0, REORDER: 0, OPTIMAL: 0, OVERSTOCK: 0 };
     enriched.forEach((p) => (counts[p.metrics.status] += 1));
@@ -546,32 +884,19 @@
     enriched.forEach((p) => {
       const sel = plannerSelection[p.id];
       if (sel && sel.selected && sel.orderQty > 0) {
-        selectedItems.push(Object.assign({}, p, { orderQty: sel.orderQty }));
-        selectedBudget += sel.orderQty * p.costPrice;
+        const offer = bestOffers[p.id]?.cheapest;
+        const effectiveSup = offer ? offer.supplierName : p.supplier;
+        const effectiveCost = offer ? offer.effectiveUnitPrice : p.costPrice;
+        selectedItems.push(Object.assign({}, p, { orderQty: sel.orderQty, supplier: effectiveSup, effectiveCostPrice: effectiveCost }));
+        selectedBudget += sel.orderQty * effectiveCost;
       }
     });
 
     document.getElementById('plannerKpis').innerHTML = `
-      <div class="kpi-card danger">
-        <div class="kpi-label">Kritis / Stok Habis</div>
-        <div class="kpi-value">${counts.CRITICAL} SKU</div>
-        <div class="kpi-sub">Stok &le; Safety Stock, wajib restok segera</div>
-      </div>
-      <div class="kpi-card warning">
-        <div class="kpi-label">Masuk Titik Pesan (ROP)</div>
-        <div class="kpi-value">${counts.REORDER} SKU</div>
-        <div class="kpi-sub">Pesan sekarang agar datang sebelum habis</div>
-      </div>
-      <div class="kpi-card overstock">
-        <div class="kpi-label">Overstock (Tahan Belanja)</div>
-        <div class="kpi-value">${counts.OVERSTOCK} SKU</div>
-        <div class="kpi-sub">Stok melebihi batas Max, jangan dibeli dulu</div>
-      </div>
-      <div class="kpi-card success">
-        <div class="kpi-label">Rencana Belanja Dipilih</div>
-        <div class="kpi-value">${formatRupiah(selectedBudget)}</div>
-        <div class="kpi-sub">${selectedItems.length} SKU siap dipesan ke supplier</div>
-      </div>
+      <div class="kpi-card danger"><div class="kpi-label">Kritis / Habis</div><div class="kpi-value">${counts.CRITICAL} SKU</div><div class="kpi-sub">Stok &le; Safety Stock</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Masuk ROP</div><div class="kpi-value">${counts.REORDER} SKU</div><div class="kpi-sub">Wajib restok sebelum habis</div></div>
+      <div class="kpi-card overstock"><div class="kpi-label">Overstock</div><div class="kpi-value">${counts.OVERSTOCK} SKU</div><div class="kpi-sub">Tahan belanja agar modal sehat</div></div>
+      <div class="kpi-card success"><div class="kpi-label">Rencana Belanja Dipilih</div><div class="kpi-value">${formatRupiah(selectedBudget)}</div><div class="kpi-sub">${selectedItems.length} SKU (memakai agen termurah)</div></div>
     `;
 
     const filtered = enriched.filter((p) => {
@@ -581,97 +906,81 @@
         return false;
       }
       if (supFilter !== 'ALL' && p.supplier !== supFilter) return false;
-      if (q) {
-        const hay = `${p.sku} ${p.name} ${p.supplier} ${p.category}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !`${p.sku} ${p.name} ${p.supplier} ${p.category}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
-    // Sort priority: CRITICAL -> REORDER -> OPTIMAL -> OVERSTOCK
     const priority = { CRITICAL: 0, REORDER: 1, OPTIMAL: 2, OVERSTOCK: 3 };
-    filtered.sort(
-      (a, b) =>
-        priority[a.metrics.status] - priority[b.metrics.status] ||
-        a.metrics.daysOfSupply - b.metrics.daysOfSupply
-    );
+    filtered.sort((a, b) => priority[a.metrics.status] - priority[b.metrics.status] || a.metrics.daysOfSupply - b.metrics.daysOfSupply);
 
     const tbody = document.getElementById('plannerTableBody');
     if (!filtered.length) {
-      tbody.innerHTML =
-        '<tr><td colspan="10" class="empty-state">Tidak ada produk pada filter ini. Coba ubah filter ke "Semua Produk".</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Tidak ada produk pada filter ini.</td></tr>';
     } else {
       tbody.innerHTML = filtered
         .map((p) => {
           const m = p.metrics;
           const sel = plannerSelection[p.id] || { selected: false, orderQty: m.recommendedOrderQty || 1 };
-          const rowCls =
-            m.status === 'CRITICAL' ? 'row-critical' : m.status === 'OVERSTOCK' ? 'row-overstock' : '';
-          const subTotal = sel.selected ? sel.orderQty * p.costPrice : 0;
-          const projectedStock = m.effectiveStock + (sel.selected ? sel.orderQty : 0);
-          const projectedDays =
-            p.avgDailySales > 0 ? projectedStock / p.avgDailySales : projectedStock > 0 ? Infinity : 0;
+          const offerGroup = bestOffers[p.id];
+          const best = offerGroup?.cheapest;
+          const runner = offerGroup?.runnerUp;
+          const unitCost = best ? best.effectiveUnitPrice : p.costPrice;
+          const subTotal = sel.selected ? sel.orderQty * unitCost : 0;
 
-          const warnings = [];
-          if (m.expiryStatus !== 'OK') {
-            warnings.push(
-              `<span class="tag-exp ${m.expiryStatus === 'EXPIRED' ? 'danger' : 'warning'}">⏳ ${escapeHtml(m.expiryNote)}</span>`
-            );
-          }
-          if (sel.selected && m.maxStock > 0 && projectedStock > m.overstockLimit) {
-            warnings.push(
-              `<span class="tag-exp warning">⚠️ Melebihi Max (${projectedStock}/${m.maxStock})</span>`
-            );
+          let compareHtml = `<span class="muted">${escapeHtml(p.supplier)} (${formatRupiah(p.costPrice)})</span>`;
+          if (best) {
+            const diffText = runner ? ` • Hemat ${formatRupiah(runner.effectiveUnitPrice - best.effectiveUnitPrice)}/unit vs ${escapeHtml(runner.supplierName)}` : '';
+            compareHtml = `<div><strong style="color:var(--success);">${escapeHtml(best.supplierName)}</strong></div>
+              <div class="prod-sub">${formatRupiah(best.effectiveUnitPrice)} (${escapeHtml(best.bonusRule || 'Normal')})${diffText}</div>`;
           }
 
           return `
-            <tr class="${rowCls}">
-              <td>
-                <input type="checkbox" class="planner-row-check" data-id="${p.id}" ${sel.selected ? 'checked' : ''} />
-              </td>
+            <tr class="${m.status === 'CRITICAL' ? 'row-critical' : m.status === 'OVERSTOCK' ? 'row-overstock' : ''}">
+              <td><input type="checkbox" class="planner-row-check" data-id="${p.id}" ${sel.selected ? 'checked' : ''} /></td>
               <td>
                 <div class="prod-title">${escapeHtml(p.name)}</div>
-                <div class="prod-sub">${escapeHtml(p.sku)} &bull; ${escapeHtml(p.supplier)}</div>
-                ${warnings.join(' ')}
+                <div class="prod-sub">${escapeHtml(p.sku)} &bull; ${getAbcBadge(m.abcClass)}</div>
               </td>
-              <td class="num">
-                <strong>${p.stock}</strong> ${escapeHtml(p.unit)}
-                ${m.pendingPoQty > 0 ? `<div class="prod-sub" style="color:var(--info);">+${m.pendingPoQty} dlm PO</div>` : ''}
-              </td>
-              <td class="num">${formatNumber(p.avgDailySales, 1)} / hr<div class="prod-sub">LT: ${p.leadTimeDays} hr</div></td>
+              <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}${m.pendingPoQty > 0 ? `<div class="prod-sub" style="color:var(--info);">+${m.pendingPoQty} PO</div>` : ''}</td>
+              <td class="num">${formatNumber(p.avgDailySales, 1)}/hr<div class="prod-sub">LT ${p.leadTimeDays}h</div></td>
               <td class="num">${m.reorderPoint} / ${m.maxStock}</td>
-              <td class="num">
-                ${formatDaysCover(m.daysOfSupply)}
-                ${sel.selected && sel.orderQty > 0 ? `<div class="prod-sub" style="color:var(--primary);">→ ${formatDaysCover(projectedDays)}</div>` : ''}
-              </td>
+              <td>${compareHtml}</td>
               <td>${getStatusBadge(m.status, m.statusLabel)}</td>
-              <td class="num">
-                ${
-                  m.recommendedOrderQty > 0
-                    ? `<strong>${m.recommendedOrderQty} ${escapeHtml(p.unit)}</strong>`
-                    : m.status === 'OVERSTOCK'
-                      ? `<span class="muted" style="color:var(--overstock);">Stop beli (+${m.overstockQty})</span>`
-                      : '<span class="muted">0</span>'
-                }
-              </td>
-              <td class="num">
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  class="qty-plan-input"
-                  data-id="${p.id}"
-                  value="${sel.orderQty}"
-                />
-              </td>
+              <td class="num">${m.recommendedOrderQty > 0 ? `<strong>${m.recommendedOrderQty} ${escapeHtml(p.unit)}</strong>` : '<span class="muted">0</span>'}</td>
+              <td class="num"><input type="number" min="0" step="1" class="qty-plan-input" data-id="${p.id}" value="${sel.orderQty}" /></td>
               <td class="num"><strong>${formatRupiah(subTotal)}</strong></td>
-            </tr>
-          `;
+            </tr>`;
         })
         .join('');
     }
 
+    renderSupplierPriceCompare(bestOffers);
     renderSupplierOrderGroups(selectedItems, selectedBudget);
+  }
+
+  function renderSupplierPriceCompare(bestOffers) {
+    const tbody = document.getElementById('supplierPriceCompareBody');
+    const list = (state.supplierPrices || []).slice().sort((a, b) => a.productName.localeCompare(b.productName) || a.effectiveUnitPrice - b.effectiveUnitPrice);
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada penawaran harga agen. Klik "✨ Scan AI OCR Pricelist" atau "+ Input Harga Agen".</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list
+      .map((sp) => {
+        const isCheapest = bestOffers[sp.productId]?.cheapest?.id === sp.id;
+        return `
+          <tr>
+            <td><strong>${escapeHtml(sp.productName)}</strong></td>
+            <td>${escapeHtml(sp.supplierName)}</td>
+            <td class="num">${formatRupiah(sp.buyPrice)}</td>
+            <td class="num">${sp.minOrderQty || 1}</td>
+            <td>${escapeHtml(sp.bonusRule || 'Tanpa bonus')}</td>
+            <td class="num"><strong>${formatRupiah(sp.effectiveUnitPrice)}</strong></td>
+            <td>${isCheapest ? '<span class="badge badge-optimal">✓ Termurah</span>' : '<span class="badge badge-neutral">Pembanding</span>'}</td>
+            <td><button type="button" class="btn btn-sm btn-outline btn-del-sp" data-id="${sp.id}" style="color:var(--danger);">Hapus</button></td>
+          </tr>`;
+      })
+      .join('');
   }
 
   function renderSupplierOrderGroups(selectedItems, totalBudget) {
@@ -679,8 +988,7 @@
     const container = document.getElementById('supplierOrderGroups');
 
     if (!selectedItems.length) {
-      container.innerHTML =
-        '<div class="empty-state">Centang produk pada tabel di atas (atau klik <strong>Pilih Otomatis Rekomendasi</strong>) untuk menyusun daftar belanja per supplier.</div>';
+      container.innerHTML = '<div class="empty-state">Centang produk di atas untuk menyusun draf PO per supplier termurah.</div>';
       return;
     }
 
@@ -693,39 +1001,26 @@
 
     container.innerHTML = Object.entries(bySupplier)
       .map(([supplier, items]) => {
-        const subTotal = items.reduce((acc, it) => acc + it.orderQty * it.costPrice, 0);
+        const subTotal = items.reduce((acc, it) => acc + it.orderQty * (it.effectiveCostPrice || it.costPrice), 0);
         const supObj = (state.suppliers || []).find((s) => s.name === supplier);
         const phoneTag = supObj?.phone ? ` &bull; WA: ${escapeHtml(supObj.phone)}` : '';
         const listHtml = items
           .map(
-            (it) => `
-          <li>
-            <span>${escapeHtml(it.name)} <strong>(${it.orderQty} ${escapeHtml(it.unit)})</strong></span>
-            <span>${formatRupiah(it.orderQty * it.costPrice)}</span>
-          </li>`
+            (it) => `<li><span>${escapeHtml(it.name)} <strong>(${it.orderQty} ${escapeHtml(it.unit)})</strong></span><span>${formatRupiah(it.orderQty * (it.effectiveCostPrice || it.costPrice))}</span></li>`
           )
           .join('');
-
         return `
           <div class="supplier-card">
             <div class="supplier-card-header">
-              <div>
-                <strong>🏪 ${escapeHtml(supplier)}</strong>
-                <div class="muted">${items.length} SKU dipilih${phoneTag}</div>
-              </div>
+              <div><strong>🏪 ${escapeHtml(supplier)}</strong><div class="muted">${items.length} SKU${phoneTag}</div></div>
               <strong>${formatRupiah(subTotal)}</strong>
             </div>
             <ul class="supplier-items-list">${listHtml}</ul>
             <div class="supplier-card-actions">
-              <button type="button" class="btn btn-sm btn-outline btn-wa-supplier" data-supplier="${escapeHtml(supplier)}">
-                💬 Format WhatsApp
-              </button>
-              <button type="button" class="btn btn-sm btn-primary btn-create-po" data-supplier="${escapeHtml(supplier)}">
-                🚚 Buat PO (Dalam Pengiriman)
-              </button>
+              <button type="button" class="btn btn-sm btn-outline btn-wa-supplier" data-supplier="${escapeHtml(supplier)}">💬 Format WhatsApp</button>
+              <button type="button" class="btn btn-sm btn-primary btn-create-po" data-supplier="${escapeHtml(supplier)}">🚚 Buat PO</button>
             </div>
-          </div>
-        `;
+          </div>`;
       })
       .join('');
   }
@@ -737,14 +1032,11 @@
       if (!validIds.has(id)) selectedProductIds.delete(id);
     });
     const count = selectedProductIds.size;
-    const bulkBtn = document.getElementById('btnBulkDeleteProducts');
     document.getElementById('selectedProductCount').textContent = count;
-    bulkBtn.hidden = count === 0;
-
+    document.getElementById('btnBulkDeleteProducts').hidden = count === 0;
     const checkAll = document.getElementById('productsCheckAll');
     if (checkAll) {
-      checkAll.checked =
-        visibleIds.length > 0 && visibleIds.every((id) => selectedProductIds.has(id));
+      checkAll.checked = visibleIds.length > 0 && visibleIds.every((id) => selectedProductIds.has(id));
     }
   }
 
@@ -753,39 +1045,41 @@
     const removedCount = state.products.filter((p) => idSet.has(p.id)).length;
     if (!removedCount) return;
     state.products = state.products.filter((p) => !idSet.has(p.id));
+    state.productBatches = (state.productBatches || []).filter((b) => !idSet.has(b.productId));
     ids.forEach((id) => {
       if (state.opnameDraft?.items) delete state.opnameDraft.items[id];
       delete plannerSelection[id];
       selectedProductIds.delete(id);
     });
     persist();
-    showToast(`${removedCount} item berhasil dihapus dari daftar.`);
+    showToast(`${removedCount} item berhasil dihapus.`);
     renderActiveTab();
   }
 
   function renderProducts(enriched) {
     const q = document.getElementById('productSearch').value.trim().toLowerCase();
     const cat = document.getElementById('productCategoryFilter').value;
+    const brand = document.getElementById('productBrandFilter').value;
+    const rack = document.getElementById('productRackFilter').value;
     const sortBy = document.getElementById('productSort').value;
 
-    let list = enriched.filter((p) => {
+    const list = enriched.filter((p) => {
       if (cat !== 'ALL' && p.category !== cat) return false;
+      if (brand !== 'ALL' && p.brand !== brand) return false;
+      if (rack !== 'ALL' && p.rack !== rack) return false;
       if (q) {
-        const hay = `${p.sku} ${p.name} ${p.category} ${p.supplier} ${p.rack}`.toLowerCase();
+        const hay = `${p.sku} ${p.barcode || ''} ${p.name} ${p.brand || ''} ${p.category} ${p.supplier} ${p.rack || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
     list.sort((a, b) => {
+      if (sortBy === 'sku') return a.sku.localeCompare(b.sku);
+      if (sortBy === 'brand') return (a.brand || '').localeCompare(b.brand || '');
+      if (sortBy === 'category') return (a.category || '').localeCompare(b.category || '');
       if (sortBy === 'stock_asc') return a.stock - b.stock;
-      if (sortBy === 'stock_desc') return b.stock - a.stock;
-      if (sortBy === 'value_desc') return b.metrics.stockValue - a.metrics.stockValue;
-      if (sortBy === 'expiry_asc') {
-        const da = a.metrics.daysUntilExpiry ?? 99999;
-        const db = b.metrics.daysUntilExpiry ?? 99999;
-        return da - db;
-      }
+      if (sortBy === 'expiry_asc') return (a.metrics.daysUntilExpiry ?? 99999) - (b.metrics.daysUntilExpiry ?? 99999);
       return a.name.localeCompare(b.name);
     });
 
@@ -793,64 +1087,167 @@
 
     const tbody = document.getElementById('productsTableBody');
     if (!list.length) {
-      tbody.innerHTML =
-        '<tr><td colspan="9" class="empty-state">Belum ada item. Klik "+ Tambah Item Baru" atau "Tambah Banyak Item" untuk memulai.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="14" class="empty-state">Tidak ada item yang cocok.</td></tr>';
       return;
     }
 
     tbody.innerHTML = list
       .map((p) => {
         const m = p.metrics;
-        let expHtml = '<span class="muted">-</span>';
-        if (p.expiryDate) {
-          const cls =
-            m.expiryStatus === 'EXPIRED'
-              ? 'danger'
-              : m.expiryStatus !== 'OK'
-                ? 'warning'
-                : '';
-          expHtml = `<div>${escapeHtml(p.expiryDate)}</div>${cls ? `<span class="tag-exp ${cls}">${escapeHtml(m.expiryNote)}</span>` : ''}`;
-        }
-
+        const expBadge = p.expiryDate
+          ? `<div class="prod-sub">${escapeHtml(p.expiryDate)} ${m.expirySeverity !== 'none' ? `<span class="tag-exp ${m.expirySeverity}">${escapeHtml(m.expiryNote)}</span>` : ''}</div>`
+          : '';
         const isChecked = selectedProductIds.has(p.id);
+        const unitCount = (p.units || []).length;
         return `
           <tr>
-            <td>
-              <input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} />
-            </td>
+            <td><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
+            <td><strong>${escapeHtml(p.sku)}</strong></td>
+            <td class="prod-sub">${escapeHtml(p.barcode || '-')}</td>
             <td>
               <div class="prod-title">${escapeHtml(p.name)}</div>
-              <div class="prod-sub">${escapeHtml(p.sku)} &bull; Rak: ${escapeHtml(p.rack || '-')}</div>
+              <div class="prod-sub">Rak: ${escapeHtml(p.rack || '-')}${p.isRepack ? ' &bull; Repack/Curah' : ''}${unitCount > 1 ? ` &bull; ${unitCount} satuan` : ''}</div>
             </td>
+            <td class="num"><strong>${formatQty(p.stock)}</strong><div>${getStatusBadge(m.status, m.statusLabel)}</div></td>
+            <td>${escapeHtml(p.unit)}</td>
+            <td>${escapeHtml(p.category)}</td>
+            <td>${escapeHtml(p.brand || '-')}</td>
+            <td class="num">${formatRupiah(p.costPrice)}</td>
+            <td class="num"><strong>${formatRupiah(p.sellPrice)}</strong><div class="prod-sub">${escapeHtml(p.pricingMode || 'SINGLE')}</div></td>
+            <td><span class="badge badge-neutral">${escapeHtml(p.hppMethod || 'FEFO')}</span></td>
+            <td><div class="prod-sub">${escapeHtml(p.notes || '-')}</div>${expBadge}</td>
+            <td>${escapeHtml(p.supplier)}</td>
             <td>
-              <div>${escapeHtml(p.category)}</div>
-              <div class="prod-sub">${escapeHtml(p.supplier || 'Tanpa Supplier')}</div>
-            </td>
-            <td class="num">
-              <strong>${p.stock}</strong> ${escapeHtml(p.unit)}
-              <div>${getStatusBadge(m.status, m.statusLabel)}</div>
-            </td>
-            <td class="num">
-              <div>${formatNumber(p.avgDailySales, 1)} / hari</div>
-              <div class="prod-sub">Lead time: ${p.leadTimeDays} hari</div>
-            </td>
-            <td class="num">
-              <div>${m.safetyStock} / ${m.reorderPoint} / ${m.maxStock}</div>
-              <div class="prod-sub">Target ${m.targetDays} hr</div>
-            </td>
-            <td class="num">
-              <div>Beli: ${formatRupiah(p.costPrice)}</div>
-              <div class="prod-sub">Jual: ${formatRupiah(p.sellPrice)}</div>
-            </td>
-            <td>${expHtml}</td>
-            <td>
-              <div style="display:flex;gap:0.35rem;">
+              <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm btn-outline btn-edit-product" data-id="${p.id}">Edit</button>
+                <button type="button" class="btn btn-sm btn-outline btn-dup-product" data-id="${p.id}" title="Duplikasi item">Duplikat</button>
+                <button type="button" class="btn btn-sm btn-outline btn-card-product" data-id="${p.id}">Kartu Stok</button>
+                <button type="button" class="btn btn-sm btn-outline btn-label-product" data-id="${p.id}">Label</button>
                 <button type="button" class="btn btn-sm btn-outline btn-delete-product" data-id="${p.id}" style="color:var(--danger);">Hapus</button>
               </div>
             </td>
-          </tr>
-        `;
+          </tr>`;
+      })
+      .join('');
+  }
+
+  // ==================== DAFTAR PEMBELIAN (FAKTUR) ====================
+  function filterPurchasesByPeriod(purchases) {
+    const period = document.getElementById('purchasePeriodFilter').value;
+    const today = Store.todayIso();
+    const now = new Date();
+    const fromCustom = document.getElementById('purchaseDateFrom').value;
+    const toCustom = document.getElementById('purchaseDateTo').value;
+
+    return (purchases || []).filter((pur) => {
+      const d = pur.purchaseDate || '';
+      if (period === 'TODAY') return d === today;
+      if (period === 'WEEK') {
+        const dt = new Date(d + 'T00:00:00');
+        const diff = (now - dt) / (1000 * 60 * 60 * 24);
+        return diff >= 0 && diff <= 7;
+      }
+      if (period === 'MONTH') return d.slice(0, 7) === today.slice(0, 7);
+      if (period === 'YEAR') return d.slice(0, 4) === today.slice(0, 4);
+      if (period === 'CUSTOM') {
+        if (fromCustom && d < fromCustom) return false;
+        if (toCustom && d > toCustom) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderPurchases() {
+    const period = document.getElementById('purchasePeriodFilter').value;
+    document.getElementById('purchaseDateFrom').hidden = period !== 'CUSTOM';
+    document.getElementById('purchaseDateTo').hidden = period !== 'CUSTOM';
+
+    const q = document.getElementById('purchaseSearch').value.trim().toLowerCase();
+    const list = filterPurchasesByPeriod(state.purchases || []).filter((pur) => {
+      if (!q) return true;
+      return `${pur.transactionNo} ${pur.supplierName} ${pur.invoiceNoteNo || ''} ${pur.notes || ''}`.toLowerCase().includes(q);
+    });
+
+    const totalVal = list.reduce((s, x) => s + (Number(x.grandTotal) || 0), 0);
+    document.getElementById('purchaseKpis').innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">Faktur Pembelian (Filter)</div><div class="kpi-value">${list.length}</div><div class="kpi-sub">Transaksi barang masuk</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Total Nilai Belanja</div><div class="kpi-value">${formatRupiah(totalVal)}</div><div class="kpi-sub">Memperbarui batch FEFO &amp; HPP</div></div>
+    `;
+
+    const tbody = document.getElementById('purchasesTableBody');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada transaksi pembelian pada periode ini.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list
+      .slice()
+      .reverse()
+      .map(
+        (pur) => `
+        <tr>
+          <td><strong>${escapeHtml(pur.transactionNo)}</strong></td>
+          <td>${escapeHtml(pur.purchaseDate)}</td>
+          <td>${escapeHtml(pur.supplierName)}</td>
+          <td>${escapeHtml(pur.invoiceNoteNo || '-')}</td>
+          <td>${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></td>
+          <td class="num"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
+          <td class="prod-sub">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
+          <td>
+            <div style="display:flex;gap:0.35rem;">
+              <button type="button" class="btn btn-sm btn-outline btn-edit-purchase" data-id="${pur.id}">Edit</button>
+              <button type="button" class="btn btn-sm btn-outline btn-del-purchase" data-id="${pur.id}" style="color:var(--danger);">Hapus</button>
+            </div>
+          </td>
+        </tr>`
+      )
+      .join('');
+  }
+
+  // ==================== PELANGGAN ====================
+  function renderCustomers() {
+    const customers = state.customers || [];
+    const q = document.getElementById('customerSearch').value.trim().toLowerCase();
+    const tFilter = document.getElementById('customerTypeFilter').value;
+
+    const tengkulakCount = customers.filter((c) => c.customerType === 'TENGKULAK').length;
+    const memberCount = customers.filter((c) => c.customerType === 'MEMBER').length;
+    document.getElementById('customerKpis').innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">Total Pelanggan</div><div class="kpi-value">${customers.length}</div><div class="kpi-sub">Terdaftar di sistem</div></div>
+      <div class="kpi-card success"><div class="kpi-label">Member</div><div class="kpi-value">${memberCount}</div><div class="kpi-sub">Mendapat level harga Member &amp; poin</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Tengkulak / Reseller</div><div class="kpi-value">${tengkulakCount}</div><div class="kpi-sub">Wajib Nama Toko untuk promo -Rp 500/pcs</div></div>
+    `;
+
+    const filtered = customers.filter((c) => {
+      if (tFilter !== 'ALL' && c.customerType !== tFilter) return false;
+      if (q && !`${c.name} ${c.shopName || ''} ${c.phone || ''} ${c.shopAddress || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const tbody = document.getElementById('customersTableBody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak ada pelanggan yang cocok.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((c) => {
+        const badgeCls = c.customerType === 'TENGKULAK' ? 'badge-reorder' : c.customerType === 'MEMBER' ? 'badge-optimal' : 'badge-neutral';
+        return `
+          <tr>
+            <td><strong>${escapeHtml(c.name)}</strong></td>
+            <td><span class="badge ${badgeCls}">${escapeHtml(c.customerType)}</span></td>
+            <td>${c.shopName ? `<strong>${escapeHtml(c.shopName)}</strong>` : '<span class="muted">-</span>'}</td>
+            <td>${escapeHtml(c.phone || '-')}</td>
+            <td class="num"><strong>${c.pointsBalance || 0}</strong></td>
+            <td>${escapeHtml(c.shopAddress || '-')}</td>
+            <td>
+              <div style="display:flex;gap:0.35rem;">
+                <button type="button" class="btn btn-sm btn-outline btn-edit-customer" data-id="${c.id}">Edit</button>
+                ${c.id !== 'cust_umum' ? `<button type="button" class="btn btn-sm btn-outline btn-del-customer" data-id="${c.id}" style="color:var(--danger);">Hapus</button>` : ''}
+              </div>
+            </td>
+          </tr>`;
       })
       .join('');
   }
@@ -862,38 +1259,28 @@
       if (!validIds.has(id)) selectedSupplierIds.delete(id);
     });
     const count = selectedSupplierIds.size;
-    const bulkBtn = document.getElementById('btnBulkDeleteSuppliers');
     document.getElementById('selectedSupplierCount').textContent = count;
-    bulkBtn.hidden = count === 0;
-
+    document.getElementById('btnBulkDeleteSuppliers').hidden = count === 0;
     const checkAll = document.getElementById('suppliersCheckAll');
-    if (checkAll) {
-      checkAll.checked =
-        visibleIds.length > 0 && visibleIds.every((id) => selectedSupplierIds.has(id));
-    }
+    if (checkAll) checkAll.checked = visibleIds.length > 0 && visibleIds.every((id) => selectedSupplierIds.has(id));
   }
 
   function deleteSuppliersByIds(ids) {
     const idSet = new Set(ids);
     const toRemove = (state.suppliers || []).filter((s) => idSet.has(s.id));
     if (!toRemove.length) return;
-
     const removedNames = new Set(toRemove.map((s) => s.name));
     const affectedProducts = state.products.filter((p) => removedNames.has(p.supplier)).length;
-
     const msg =
       affectedProducts > 0
-        ? `Hapus ${toRemove.length} supplier terpilih?\n\nCatatan: ${affectedProducts} item yang memakai supplier ini akan diubah menjadi "Tanpa Supplier" (item tetap tersimpan).`
-        : `Hapus ${toRemove.length} supplier terpilih dari daftar?`;
-
+        ? `Hapus ${toRemove.length} supplier terpilih? (${affectedProducts} item akan menjadi "Tanpa Supplier")`
+        : `Hapus ${toRemove.length} supplier terpilih?`;
     if (!confirm(msg)) return;
 
     state.suppliers = state.suppliers.filter((s) => !idSet.has(s.id));
     if (affectedProducts > 0) {
       state.products.forEach((p) => {
-        if (removedNames.has(p.supplier)) {
-          p.supplier = 'Tanpa Supplier';
-        }
+        if (removedNames.has(p.supplier)) p.supplier = 'Tanpa Supplier';
       });
     }
     ids.forEach((id) => selectedSupplierIds.delete(id));
@@ -905,56 +1292,31 @@
   function renderSuppliers(enriched) {
     const suppliers = state.suppliers || [];
     const q = document.getElementById('supplierSearch').value.trim().toLowerCase();
-
     const itemCountMap = {};
     (enriched || state.products).forEach((p) => {
       const key = (p.supplier || '').trim();
       if (key) itemCountMap[key] = (itemCountMap[key] || 0) + 1;
     });
 
-    const avgLeadTime = suppliers.length
-      ? suppliers.reduce((s, x) => s + (Number(x.leadTimeDays) || 0), 0) / suppliers.length
-      : 0;
+    const avgLeadTime = suppliers.length ? suppliers.reduce((s, x) => s + (Number(x.leadTimeDays) || 0), 0) / suppliers.length : 0;
     const withPhone = suppliers.filter((s) => (s.phone || '').trim()).length;
     const linkedItems = suppliers.reduce((sum, s) => sum + (itemCountMap[s.name] || 0), 0);
 
     document.getElementById('supplierKpis').innerHTML = `
-      <div class="kpi-card">
-        <div class="kpi-label">Total Supplier</div>
-        <div class="kpi-value">${suppliers.length}</div>
-        <div class="kpi-sub">Distributor terdaftar</div>
-      </div>
-      <div class="kpi-card success">
-        <div class="kpi-label">Memiliki Kontak WA/Telp</div>
-        <div class="kpi-value">${withPhone}</div>
-        <div class="kpi-sub">Siap dihubungi saat restok</div>
-      </div>
-      <div class="kpi-card warning">
-        <div class="kpi-label">Rata-rata Lead Time</div>
-        <div class="kpi-value">${formatNumber(avgLeadTime, 1)} Hari</div>
-        <div class="kpi-sub">Waktu tunggu pengiriman</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Item Terhubung</div>
-        <div class="kpi-value">${linkedItems} SKU</div>
-        <div class="kpi-sub">Dari total ${state.products.length} item</div>
-      </div>
+      <div class="kpi-card"><div class="kpi-label">Total Supplier</div><div class="kpi-value">${suppliers.length}</div><div class="kpi-sub">Distributor terdaftar</div></div>
+      <div class="kpi-card success"><div class="kpi-label">Kontak WA/Telp</div><div class="kpi-value">${withPhone}</div><div class="kpi-sub">Siap dihubungi restok</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Rata-rata Lead Time</div><div class="kpi-value">${formatNumber(avgLeadTime, 1)} Hari</div><div class="kpi-sub">Waktu kirim agen</div></div>
+      <div class="kpi-card"><div class="kpi-label">Item Terhubung</div><div class="kpi-value">${linkedItems} SKU</div><div class="kpi-sub">Dari ${state.products.length} item</div></div>
     `;
 
     const filtered = suppliers
-      .filter((s) => {
-        if (!q) return true;
-        const hay = `${s.name} ${s.phone || ''} ${s.address || ''} ${s.notes || ''}`.toLowerCase();
-        return hay.includes(q);
-      })
+      .filter((s) => !q || `${s.name} ${s.contactPerson || ''} ${s.phone || ''} ${s.address || ''} ${s.notes || ''}`.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
 
     updateSupplierBulkUi(filtered.map((s) => s.id));
-
     const tbody = document.getElementById('suppliersTableBody');
     if (!filtered.length) {
-      tbody.innerHTML =
-        '<tr><td colspan="7" class="empty-state">Belum ada supplier. Klik "+ Tambah Supplier Baru" untuk menambahkan.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada supplier.</td></tr>';
       return;
     }
 
@@ -964,15 +1326,10 @@
         const isChecked = selectedSupplierIds.has(s.id);
         return `
           <tr>
-            <td>
-              <input type="checkbox" class="sup-row-check" data-id="${s.id}" ${isChecked ? 'checked' : ''} />
-            </td>
-            <td>
-              <div class="prod-title">${escapeHtml(s.name)}</div>
-              <div class="prod-sub">${escapeHtml(s.address || '-')}</div>
-            </td>
-            <td>${s.phone ? `<strong>${escapeHtml(s.phone)}</strong>` : '<span class="muted">-</span>'}</td>
-            <td class="num"><strong>${Number(s.leadTimeDays) || 0}</strong> hari</td>
+            <td><input type="checkbox" class="sup-row-check" data-id="${s.id}" ${isChecked ? 'checked' : ''} /></td>
+            <td><div class="prod-title">${escapeHtml(s.name)}</div><div class="prod-sub">${escapeHtml(s.address || '-')}</div></td>
+            <td><div>${escapeHtml(s.contactPerson || '-')}</div><div class="prod-sub">${escapeHtml(s.phone || '-')}</div></td>
+            <td class="num"><strong>${Number(s.leadTimeDays) || 0}</strong> hari<div class="prod-sub">${escapeHtml(s.paymentTerms || 'Cash')}</div></td>
             <td class="num"><span class="badge badge-neutral">${count} item</span></td>
             <td>${escapeHtml(s.notes || '-')}</td>
             <td>
@@ -981,14 +1338,59 @@
                 <button type="button" class="btn btn-sm btn-outline btn-delete-supplier" data-id="${s.id}" style="color:var(--danger);">Hapus</button>
               </div>
             </td>
-          </tr>
-        `;
+          </tr>`;
       })
       .join('');
   }
 
-  // ==================== RIWAYAT & PO ====================
+  // ==================== RIWAYAT, LABA & PO ====================
   function renderHistory() {
+    const txs = state.transactions || [];
+    let totalOmzet = 0;
+    let totalHpp = 0;
+    let totalDisc = 0;
+    txs.forEach((t) => {
+      totalOmzet += Number(t.grandTotal) || 0;
+      totalDisc += Number(t.resellerDiscountTotal) || 0;
+      (t.items || []).forEach((it) => {
+        totalHpp += (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0);
+      });
+    });
+    const grossProfit = totalOmzet - totalHpp;
+
+    document.getElementById('historyProfitKpis').innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">Total Struk POS</div><div class="kpi-value">${txs.length}</div><div class="kpi-sub">Transaksi selesai</div></div>
+      <div class="kpi-card success"><div class="kpi-label">Total Omzet Penjualan</div><div class="kpi-value">${formatRupiah(totalOmzet)}</div><div class="kpi-sub">Diskon tengkulak: ${formatRupiah(totalDisc)}</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Total HPP (Snapshot)</div><div class="kpi-value">${formatRupiah(totalHpp)}</div><div class="kpi-sub">Dikunci sesuai batch/metode HPP</div></div>
+      <div class="kpi-card"><div class="kpi-label">Laba Kotor</div><div class="kpi-value">${formatRupiah(grossProfit)}</div><div class="kpi-sub">${totalOmzet > 0 ? Math.round((grossProfit / totalOmzet) * 100) : 0}% margin rata-rata</div></div>
+    `;
+
+    const txBody = document.getElementById('posTransactionsBody');
+    if (!txs.length) {
+      txBody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada transaksi kasir POS.</td></tr>';
+    } else {
+      txBody.innerHTML = txs
+        .slice()
+        .reverse()
+        .slice(0, 30)
+        .map((t) => {
+          const hpp = (t.items || []).reduce((s, it) => s + (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0), 0);
+          const profit = (Number(t.grandTotal) || 0) - hpp;
+          return `
+            <tr>
+              <td><strong>${escapeHtml(t.invoiceNo)}</strong></td>
+              <td>${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
+              <td>${escapeHtml(t.customerName)} <span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></td>
+              <td>${escapeHtml(t.cashier)} &bull; ${escapeHtml(t.paymentMethod)}</td>
+              <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
+              <td class="num">${formatRupiah(hpp)}</td>
+              <td class="num"><strong class="diff-zero">${formatRupiah(profit)}</strong></td>
+              <td><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk 80mm</button></td>
+            </tr>`;
+        })
+        .join('');
+    }
+
     const poContainer = document.getElementById('poListContainer');
     if (!state.purchaseOrders.length) {
       poContainer.innerHTML = '<div class="empty-state">Belum ada Purchase Order (PO).</div>';
@@ -998,38 +1400,28 @@
         .reverse()
         .map((po) => {
           const isPending = po.status === 'PENDING';
-          const itemsSummary = po.items
-            .map((it) => `${it.name} (${it.qty} ${it.unit})`)
-            .join(', ');
+          const itemsSummary = po.items.map((it) => `${it.name} (${it.qty} ${it.unit})`).join(', ');
           return `
             <div class="history-item">
               <div>
                 <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.2rem;">
                   <strong>${escapeHtml(po.poNumber)}</strong>
-                  <span class="badge ${isPending ? 'badge-reorder' : 'badge-optimal'}">
-                    ${isPending ? '🚚 Dalam Pengiriman' : '✓ Diterima'}
-                  </span>
+                  <span class="badge ${isPending ? 'badge-reorder' : 'badge-optimal'}">${isPending ? '🚚 Dalam Pengiriman' : '✓ Diterima'}</span>
                 </div>
                 <div class="prod-sub"><strong>${escapeHtml(po.supplier)}</strong> &bull; ${escapeHtml(po.createdAt)} &bull; Total: ${formatRupiah(po.totalCost)}</div>
                 <div class="prod-sub" style="margin-top:0.2rem;">${escapeHtml(itemsSummary)}</div>
               </div>
               <div style="display:flex;gap:0.4rem;flex-shrink:0;">
-                ${
-                  isPending
-                    ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">✓ Terima Barang</button>
-                       <button type="button" class="btn btn-sm btn-outline btn-cancel-po" data-id="${po.id}">Batal</button>`
-                    : `<span class="muted">Selesai</span>`
-                }
+                ${isPending ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">✓ Terima Barang</button><button type="button" class="btn btn-sm btn-outline btn-cancel-po" data-id="${po.id}">Batal</button>` : '<span class="muted">Selesai</span>'}
               </div>
-            </div>
-          `;
+            </div>`;
         })
         .join('');
     }
 
     const opContainer = document.getElementById('opnameHistoryContainer');
     if (!state.opnameHistory.length) {
-      opContainer.innerHTML = '<div class="empty-state">Belum ada laporan stok opname yang disimpan.</div>';
+      opContainer.innerHTML = '<div class="empty-state">Belum ada laporan stok opname.</div>';
     } else {
       opContainer.innerHTML = state.opnameHistory
         .slice()
@@ -1041,25 +1433,18 @@
               <div>
                 <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.2rem;">
                   <strong>Opname ${escapeHtml(op.date)}</strong>
-                  <span class="badge ${op.diffCount === 0 ? 'badge-optimal' : 'badge-reorder'}">
-                    ${op.diffCount === 0 ? 'Semua Cocok' : `${op.diffCount} SKU Selisih`}
-                  </span>
+                  <span class="badge ${op.diffCount === 0 ? 'badge-optimal' : 'badge-reorder'}">${op.diffCount === 0 ? 'Semua Cocok' : `${op.diffCount} SKU Selisih`}</span>
                 </div>
-                <div class="prod-sub">Petugas: ${escapeHtml(op.officer || '-')} &bull; ${escapeHtml(op.note || 'Tanpa catatan')}</div>
-                <div class="prod-sub">
-                  Selisih Nilai: <strong class="${varCls}">${formatRupiah(op.totalVarianceValue)}</strong>
-                  ${op.stockUpdated ? ' &bull; Stok Sistem Disinkronkan' : ''}
-                </div>
+                <div class="prod-sub">Petugas: ${escapeHtml(op.officer || '-')} &bull; Selisih Nilai: <strong class="${varCls}">${formatRupiah(op.totalVarianceValue)}</strong></div>
               </div>
               <button type="button" class="btn btn-sm btn-outline btn-view-opname" data-id="${op.id}">Lihat / Cetak</button>
-            </div>
-          `;
+            </div>`;
         })
         .join('');
     }
 
     const mvBody = document.getElementById('stockMovementsBody');
-    const recentMoves = (state.movements || []).slice().reverse().slice(0, 30);
+    const recentMoves = (state.movements || []).slice().reverse().slice(0, 40);
     if (!recentMoves.length) {
       mvBody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada log pergerakan stok.</td></tr>';
     } else {
@@ -1068,28 +1453,27 @@
         DAMAGED: '<span class="badge badge-critical">Rusak</span>',
         EXPIRED: '<span class="badge badge-critical">Expired</span>',
         INTERNAL: '<span class="badge badge-neutral">Internal</span>',
-        OPNAME: '<span class="badge badge-reorder">Stok Opname</span>',
+        OPNAME: '<span class="badge badge-reorder">Opname</span>',
         PO_CREATE: '<span class="badge badge-neutral">Buat PO</span>',
         PO_RECEIVE: '<span class="badge badge-optimal">Terima PO</span>',
+        PURCHASE: '<span class="badge badge-optimal">Pembelian</span>',
+        REPACK_OUT: '<span class="badge badge-reorder">Repack Buka</span>',
+        REPACK_IN: '<span class="badge badge-optimal">Repack Hasil</span>',
       };
       mvBody.innerHTML = recentMoves
         .map((mv) => {
-          const dt = new Date(mv.timestamp);
-          const timeStr = isNaN(dt.getTime())
-            ? mv.timestamp
-            : dt.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
-          const deltaStr = mv.delta > 0 ? `+${mv.delta}` : String(mv.delta);
+          const timeStr = new Date(mv.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+          const deltaStr = mv.delta > 0 ? `+${formatQty(mv.delta)}` : formatQty(mv.delta);
           const cls = mv.delta > 0 ? 'diff-pos' : mv.delta < 0 ? 'diff-neg' : 'muted';
           return `
             <tr>
               <td>${escapeHtml(timeStr)}</td>
-              <td>${typeLabel[mv.type] || escapeHtml(mv.type)}</td>
-              <td><strong>${escapeHtml(mv.productName)}</strong></td>
+              <td>${typeLabel[mv.type] || escapeHtml(mv.type)}<div class="prod-sub">${escapeHtml(mv.refNo || '-')}</div></td>
+              <td><strong>${escapeHtml(mv.productName)}</strong><div class="prod-sub">Batch: ${escapeHtml(mv.batchCode || '-')}</div></td>
               <td class="num"><span class="${cls}">${deltaStr}</span></td>
-              <td class="num">${mv.afterStock}</td>
-              <td>${escapeHtml(mv.note || '-')}</td>
-            </tr>
-          `;
+              <td class="num">${formatQty(mv.afterStock)}</td>
+              <td><strong>${escapeHtml(mv.createdBy || '-')}</strong><div class="prod-sub">${escapeHtml(mv.note || '-')}</div></td>
+            </tr>`;
         })
         .join('');
     }
@@ -1099,21 +1483,39 @@
   function renderSettings() {
     const s = state.settings;
     document.getElementById('setStoreName').value = s.storeName || '';
+    document.getElementById('setCashierName').value = s.cashierName || '';
     document.getElementById('setStoreAddress').value = s.storeAddress || '';
     document.getElementById('setDefaultOfficer').value = s.defaultOfficer || '';
     document.getElementById('setTargetCoverDays').value = s.targetCoverDays || 14;
     document.getElementById('setSafetyFactor').value = s.safetyBufferDays ?? 3;
     document.getElementById('setOverstockThreshold').value = s.overstockThresholdPct || 115;
     document.getElementById('setExpiryWarningDays').value = s.expiryWarningDays || 60;
+    document.getElementById('setDefaultPackagingCost').value = s.defaultPackagingCost ?? 500;
+    document.getElementById('setResellerMinItems').value = s.resellerMinItems ?? 4;
+    document.getElementById('setResellerMinTotal').value = s.resellerMinTotal ?? 250000;
+    document.getElementById('setResellerDiscount').value = s.resellerDiscountPerPcs ?? 500;
+    document.getElementById('setGeminiApiKey').value = s.geminiApiKey || '';
+    document.getElementById('setGeminiModel').value = s.geminiModel || 'gemini-2.5-flash';
   }
 
-  // ==================== MODALS & ACTIONS ====================
+  // ==================== MODALS & HELPERS ====================
   function openModal(id) {
     document.getElementById(id).hidden = false;
   }
 
   function closeModal(id) {
     document.getElementById(id).hidden = true;
+  }
+
+  function createUnitRowHtml(u = {}) {
+    return `
+      <div class="unit-row-grid">
+        <input type="text" class="u-name" placeholder="Nama Satuan (mis. Dus)" value="${escapeHtml(u.unitName || '')}" />
+        <input type="number" class="u-conv" min="0.001" step="any" placeholder="Konversi (24)" value="${u.conversionQty ?? 1}" />
+        <input type="text" class="u-barcode" placeholder="Barcode Satuan" value="${escapeHtml(u.unitBarcode || '')}" />
+        <input type="number" class="u-price" min="0" step="100" placeholder="Harga Jual" value="${u.unitSellingPrice ?? 0}" />
+        <button type="button" class="btn-icon btn-del-unit" title="Hapus satuan">✕</button>
+      </div>`;
   }
 
   function updateModalPlannerPreview() {
@@ -1129,44 +1531,61 @@
     };
     const m = Planner.calculateProductMetrics(fakeProd, state.settings, 0);
     document.getElementById('modalPlannerPreview').innerHTML = `
-      <strong>Simulasi Planner Otomatis:</strong>
-      Safety Stock: <strong>${m.safetyStock}</strong> &bull;
-      Titik Pesan Ulang (ROP): <strong>${m.reorderPoint}</strong> &bull;
-      Batas Max Stok: <strong>${m.maxStock}</strong> &bull;
-      Status Saat Ini: <strong>${m.statusLabel}</strong>
-      ${m.recommendedOrderQty > 0 ? ` &bull; Saran Beli: <strong>${m.recommendedOrderQty}</strong>` : ''}
+      <strong>Simulasi Planner:</strong> Safety: <strong>${m.safetyStock}</strong> &bull;
+      ROP: <strong>${m.reorderPoint}</strong> &bull; Max: <strong>${m.maxStock}</strong> &bull;
+      Status: <strong>${m.statusLabel}</strong>${m.recommendedOrderQty > 0 ? ` &bull; Saran Beli: <strong>${m.recommendedOrderQty}</strong>` : ''}
     `;
   }
 
-  function openProductModal(productId = null) {
+  function openProductModal(productId = null, duplicateFromId = null) {
     const form = document.getElementById('productForm');
     form.reset();
     document.getElementById('prodId').value = '';
     const supSelect = document.getElementById('prodSupplier');
+    const parentSelect = document.getElementById('prodParentId');
+    parentSelect.innerHTML =
+      '<option value="">(Tidak Ada / Produk Utama)</option>' +
+      state.products
+        .filter((x) => x.id !== productId)
+        .map((x) => `<option value="${x.id}">${escapeHtml(x.name)}</option>`)
+        .join('');
+
+    const sourceId = productId || duplicateFromId;
     const saveMoreBtn = document.getElementById('btnSaveAndAddMore');
 
-    if (productId) {
-      const p = state.products.find((x) => x.id === productId);
+    if (sourceId) {
+      const p = state.products.find((x) => x.id === sourceId);
       if (!p) return;
-      document.getElementById('productModalTitle').textContent = 'Edit Item / Produk';
-      saveMoreBtn.hidden = true;
-      document.getElementById('prodId').value = p.id;
-      document.getElementById('prodSku').value = p.sku;
-      document.getElementById('prodName').value = p.name;
+      document.getElementById('productModalTitle').textContent = productId ? 'Edit Item / Produk' : 'Duplikasi Item Baru';
+      saveMoreBtn.hidden = Boolean(productId);
+      document.getElementById('prodId').value = productId ? p.id : '';
+      document.getElementById('prodSku').value = productId ? p.sku : `${p.sku}-COPY`;
+      document.getElementById('prodBarcode').value = productId ? p.barcode || '' : '';
+      document.getElementById('prodName').value = productId ? p.name : `${p.name} (Salinan)`;
       document.getElementById('prodCategory').value = p.category;
+      document.getElementById('prodBrand').value = p.brand || '';
       populateSupplierSelect(supSelect, p.supplier);
       document.getElementById('prodUnit').value = p.unit;
-      document.getElementById('prodStock').value = p.stock;
+      document.getElementById('prodStock').value = productId ? p.stock : 0;
       document.getElementById('prodAvgDailySales').value = p.avgDailySales;
       document.getElementById('prodLeadTime').value = p.leadTimeDays;
       document.getElementById('prodTargetDays').value = p.targetCoverDays || '';
-      document.getElementById('prodSafetyStock').value =
-        p.safetyStock !== undefined && p.safetyStock !== null ? p.safetyStock : '';
+      document.getElementById('prodSafetyStock').value = p.safetyStock !== undefined && p.safetyStock !== null ? p.safetyStock : '';
       document.getElementById('prodCostPrice').value = p.costPrice;
       document.getElementById('prodSellPrice').value = p.sellPrice;
+      document.getElementById('prodHppMethod').value = p.hppMethod || 'FEFO';
+      document.getElementById('prodPricingMode').value = p.pricingMode || 'SINGLE';
+      document.getElementById('prodPriceUmum').value = p.tierPrices?.umum ?? p.sellPrice;
+      document.getElementById('prodPriceMember').value = p.tierPrices?.member ?? p.sellPrice;
+      document.getElementById('prodPriceReseller').value = p.tierPrices?.reseller ?? p.sellPrice;
+      document.getElementById('prodQtyTiersText').value = (p.qtyTiers || []).map((t) => `${t.minQty}:${t.price}`).join(', ');
       document.getElementById('prodRack').value = p.rack || '';
       document.getElementById('prodExpiry').value = p.expiryDate || '';
+      document.getElementById('prodParentId').value = p.parentId || '';
+      document.getElementById('prodIsRepack').checked = Boolean(p.isRepack);
+      document.getElementById('prodKeywordsAi').value = p.keywordsAi || '';
       document.getElementById('prodNotes').value = p.notes || '';
+      document.getElementById('prodUnitsList').innerHTML = (p.units || []).map(createUnitRowHtml).join('');
     } else {
       document.getElementById('productModalTitle').textContent = 'Tambah Item Baru';
       saveMoreBtn.hidden = false;
@@ -1178,9 +1597,366 @@
       document.getElementById('prodUnit').value = 'Pcs';
       document.getElementById('prodCostPrice').value = 0;
       document.getElementById('prodSellPrice').value = 0;
+      document.getElementById('prodUnitsList').innerHTML = createUnitRowHtml({ unitName: 'Pcs', conversionQty: 1, unitSellingPrice: 0 });
     }
     updateModalPlannerPreview();
     openModal('productModal');
+  }
+
+  function openStockCardModal(productId) {
+    const p = state.products.find((x) => x.id === productId);
+    if (!p) return;
+    document.getElementById('stockCardTitle').textContent = `Kartu Stok & Batch FEFO — ${p.name}`;
+
+    const batches = (state.productBatches || []).filter((b) => b.productId === productId);
+    const batchRows = batches.length
+      ? batches
+          .map((b) => {
+            const d = Planner.daysBetweenToday(b.expiryDate);
+            const expTag =
+              d === null
+                ? '-'
+                : d <= 0
+                  ? '<span class="tag-exp danger">Expired</span>'
+                  : d < 30
+                    ? `<span class="tag-exp danger">&lt;30h (${d}h)</span>`
+                    : d <= 60
+                      ? `<span class="tag-exp warning">${d} hari</span>`
+                      : `${d} hari`;
+            return `<tr><td><strong>${escapeHtml(b.batchCode)}</strong></td><td>${escapeHtml(b.expiryDate || '-')} ${expTag}</td><td class="num"><strong>${formatQty(b.remainingQty)}</strong> ${escapeHtml(p.unit)}</td><td class="num">${formatRupiah(b.buyPrice)}</td><td>${escapeHtml(b.receivedAt || '-')}</td></tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="5" class="empty-state">Belum ada catatan batch khusus (menggunakan stok master).</td></tr>';
+
+    const moves = (state.movements || []).filter((m) => m.productId === productId).slice().reverse().slice(0, 25);
+    const moveRows = moves.length
+      ? moves
+          .map(
+            (m) => `
+          <tr>
+            <td>${escapeHtml(new Date(m.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
+            <td>${escapeHtml(m.type)} (${escapeHtml(m.refNo || '-')})</td>
+            <td>${escapeHtml(m.batchCode || '-')}</td>
+            <td class="num">${m.qtyIn ? '+' + formatQty(m.qtyIn) : '-'}</td>
+            <td class="num">${m.qtyOut ? '-' + formatQty(m.qtyOut) : '-'}</td>
+            <td class="num"><strong>${formatQty(m.afterStock)}</strong></td>
+            <td>${escapeHtml(m.createdBy || '-')} &bull; ${escapeHtml(m.note || '')}</td>
+          </tr>`
+          )
+          .join('')
+      : '<tr><td colspan="7" class="empty-state">Belum ada riwayat mutasi untuk item ini.</td></tr>';
+
+    document.getElementById('stockCardBody').innerHTML = `
+      <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+        <div><span class="muted">Kode:</span> <strong>${escapeHtml(p.sku)}</strong></div>
+        <div><span class="muted">Barcode:</span> <strong>${escapeHtml(p.barcode || '-')}</strong></div>
+        <div><span class="muted">Stok Total:</span> <strong>${formatQty(p.stock)} ${escapeHtml(p.unit)}</strong></div>
+        <div><span class="muted">Sistem HPP:</span> <strong>${escapeHtml(p.hppMethod || 'FEFO')}</strong></div>
+      </div>
+      <h4 style="margin-bottom:0.4rem;">Daftar Batch Kedaluwarsa (FEFO)</h4>
+      <div class="table-responsive" style="margin-bottom:1rem;">
+        <table class="data-table compact">
+          <thead><tr><th>Kode Batch</th><th>Expired</th><th class="num">Sisa Qty</th><th class="num">Harga Beli Batch</th><th>Tanggal Masuk</th></tr></thead>
+          <tbody>${batchRows}</tbody>
+        </table>
+      </div>
+      <h4 style="margin-bottom:0.4rem;">Riwayat Kartu Stok (25 Terakhir)</h4>
+      <div class="table-responsive">
+        <table class="data-table compact">
+          <thead><tr><th>Waktu</th><th>Transaksi / Ref</th><th>Batch</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo</th><th>Petugas &amp; Catatan</th></tr></thead>
+          <tbody>${moveRows}</tbody>
+        </table>
+      </div>
+    `;
+    openModal('stockCardModal');
+  }
+
+  // ==================== AUTO-REPACK (BUKA KARUNG) ====================
+  function openRepackModal() {
+    const srcSel = document.getElementById('repSourceProduct');
+    const tgtSel = document.getElementById('repTargetProduct');
+    const sources = state.products.filter((p) => (Number(p.stock) || 0) > 0);
+    if (!sources.length) {
+      showToast('Tidak ada produk berstok yang bisa dibuka karungnya.', 'warning');
+      return;
+    }
+
+    srcSel.innerHTML = sources
+      .map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)})</option>`)
+      .join('');
+    const defaultKarung = sources.find((p) => /karung|20kg/i.test(p.name)) || sources[0];
+    srcSel.value = defaultKarung.id;
+
+    tgtSel.innerHTML =
+      '<option value="__NEW__">+ Buat Produk Repack Baru Otomatis (1kg)</option>' +
+      state.products
+        .map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)})</option>`)
+        .join('');
+
+    const defaultChild = state.products.find((p) => p.parentId === defaultKarung.id || (p.isRepack && p.id !== defaultKarung.id));
+    if (defaultChild) tgtSel.value = defaultChild.id;
+
+    document.getElementById('repQtySource').value = 1;
+    document.getElementById('repQtyTarget').value = 20;
+    document.getElementById('repPackagingCost').value = (Number(state.settings.defaultPackagingCost) || 500) * 20;
+
+    refreshRepackBatches();
+    openModal('repackModal');
+  }
+
+  function refreshRepackBatches() {
+    const srcId = document.getElementById('repSourceProduct').value;
+    const srcProd = state.products.find((p) => p.id === srcId);
+    const batchSel = document.getElementById('repSourceBatch');
+    const batches = Store.getProductBatchesFefo(state, srcId);
+    if (batches.length) {
+      batchSel.innerHTML = batches
+        .map((b) => `<option value="${b.id}">${escapeHtml(b.batchCode)} • Sisa ${formatQty(b.remainingQty)} • Exp: ${escapeHtml(b.expiryDate || '-')} • HPP ${formatRupiah(b.buyPrice)}</option>`)
+        .join('');
+    } else {
+      batchSel.innerHTML = `<option value="">Stok Induk (${formatQty(srcProd?.stock || 0)}) • Exp: ${escapeHtml(srcProd?.expiryDate || '-')}</option>`;
+    }
+    updateRepackPreview();
+  }
+
+  function updateRepackPreview() {
+    const srcId = document.getElementById('repSourceProduct').value;
+    const batchId = document.getElementById('repSourceBatch').value;
+    const srcProd = state.products.find((p) => p.id === srcId);
+    const batch = (state.productBatches || []).find((b) => b.id === batchId);
+    const qtySrc = Math.max(0.01, Number(document.getElementById('repQtySource').value) || 1);
+    const qtyTgt = Math.max(0.01, Number(document.getElementById('repQtyTarget').value) || 1);
+    const packCost = Math.max(0, Number(document.getElementById('repPackagingCost').value) || 0);
+
+    const buyPerKarung = batch ? Number(batch.buyPrice) || srcProd?.costPrice || 0 : srcProd?.costPrice || 0;
+    const totalModal = buyPerKarung * qtySrc + packCost;
+    const hppPerUnit = Math.round(totalModal / qtyTgt);
+    const exp = batch?.expiryDate || srcProd?.expiryDate || '-';
+
+    document.getElementById('repackPreviewBox').innerHTML = `
+      <strong>Simulasi Auto-Repack:</strong>
+      Modal Karung (${formatRupiah(buyPerKarung)} × ${qtySrc}) + Kemasan (${formatRupiah(packCost)}) = <strong>${formatRupiah(totalModal)}</strong><br/>
+      <strong>HPP Baru per Bungkus/Kg:</strong> ${formatRupiah(hppPerUnit)} &bull;
+      <strong>Pewarisan Expired:</strong> ${escapeHtml(exp)}
+    `;
+  }
+
+  // ==================== OPEN LABEL BARCODE ====================
+  function openBarcodeModal(productId = null) {
+    const sel = document.getElementById('bcProductSelect');
+    if (!state.products.length) {
+      showToast('Tambahkan item terlebih dahulu.', 'warning');
+      return;
+    }
+    sel.innerHTML = state.products
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.sku)})</option>`)
+      .join('');
+    if (productId) sel.value = productId;
+    syncBarcodeInputsFromProduct();
+    openModal('barcodeModal');
+  }
+
+  function syncBarcodeInputsFromProduct() {
+    const p = state.products.find((x) => x.id === document.getElementById('bcProductSelect').value);
+    if (!p) return;
+    document.getElementById('bcCodeInput').value = p.barcode || `2000${String(Date.now()).slice(-8)}`;
+    document.getElementById('bcExpiryInput').value = p.expiryDate || '';
+    updateBarcodePreview();
+  }
+
+  function updateBarcodePreview() {
+    const p = state.products.find((x) => x.id === document.getElementById('bcProductSelect').value);
+    if (!p) return;
+    const code = document.getElementById('bcCodeInput').value.trim() || p.sku;
+    const exp = document.getElementById('bcExpiryInput').value;
+    document.getElementById('bcPreviewBox').innerHTML = `
+      <div class="barcode-sticker">
+        <div class="sticker-store">${escapeHtml(state.settings.storeName || 'WOLU WOLU POS')}</div>
+        <div class="sticker-name">${escapeHtml(p.name)}</div>
+        <div>${AI.renderCode128Svg(code, 38)}</div>
+        <div class="sticker-footer">
+          <strong>${formatRupiah(p.sellPrice)}</strong>
+          <span>${exp ? 'EXP: ' + escapeHtml(exp) : escapeHtml(p.rack || p.sku)}</span>
+        </div>
+      </div>`;
+  }
+
+  // ==================== AI CHAT-TO-CART & PRICELIST MODALS ====================
+  function renderAiChatPreview(result) {
+    const box = document.getElementById('aiChatPreviewBox');
+    const items = result?.items || [];
+    lastAiChatItems = items.map((it) => Object.assign({}, it));
+    document.getElementById('btnApplyAiCart').disabled = !items.length;
+
+    if (!items.length) {
+      box.innerHTML = '<div class="empty-state">Tidak ada item pesanan yang dapat dikenali dari teks WhatsApp tersebut.</div>';
+      return;
+    }
+
+    const headerNote = `<div class="muted" style="margin-bottom:0.5rem;">Mode: <strong>${result.engine === 'gemini' ? 'Google Gemini AI' : 'Parser Offline Lokal'}</strong> &bull; ${escapeHtml(result.customer_note || '')}</div>`;
+    const prodOptions = (selectedId) =>
+      state.products
+        .map((p) => `<option value="${p.id}" ${p.id === selectedId ? 'selected' : ''}>${escapeHtml(p.name)} (Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)})</option>`)
+        .join('');
+
+    box.innerHTML =
+      headerNote +
+      items
+        .map((it, idx) => {
+          const isHigh = it.confidence === 'high' && it.product_id;
+          const alts = (it.alternative_product_ids || [])
+            .map((id) => state.products.find((p) => p.id === id))
+            .filter(Boolean)
+            .map((p) => p.name)
+            .join(', ');
+          return `
+            <div class="ai-preview-item ${isHigh ? 'conf-high' : 'conf-low'}" data-idx="${idx}">
+              <div style="display:flex;justify-content:space-between;gap:0.5rem;align-items:center;">
+                <strong>Teks WA: "${escapeHtml(it.raw_text)}"</strong>
+                <span class="badge ${isHigh ? 'badge-optimal' : 'badge-reorder'}">${isHigh ? '✓ Pasti (Hijau)' : '⚠️ Cek / Ambigu (Kuning)'}</span>
+              </div>
+              <div style="display:flex;gap:0.5rem;align-items:center;">
+                <select class="ai-item-prod" data-idx="${idx}" style="flex:1;">
+                  <option value="">-- Abaikan --</option>
+                  ${prodOptions(it.product_id)}
+                </select>
+                <input type="number" min="0.01" step="any" class="ai-item-qty" data-idx="${idx}" value="${it.qty || 1}" style="width:90px;" />
+              </div>
+              <div class="prod-sub">${escapeHtml(it.reason || '')}${alts ? ` &bull; Alternatif: ${escapeHtml(alts)}` : ''}</div>
+            </div>`;
+        })
+        .join('');
+  }
+
+  function renderAiPricelistPreview(res) {
+    lastAiPricelistResult = res;
+    const items = res?.items || [];
+    document.getElementById('btnSaveAiPricelist').disabled = !items.length;
+    const box = document.getElementById('aiPricelistResultBox');
+    if (!items.length) {
+      box.innerHTML = '<div class="empty-state">Tidak ada baris harga yang berhasil diekstrak.</div>';
+      return;
+    }
+
+    const supName = document.getElementById('aiPriceSupplierOverride').value.trim() || res.supplier_name || 'Agen Baru';
+    const prodOpts = (selId) =>
+      '<option value="">-- Pilih Produk Katalog --</option>' +
+      state.products.map((p) => `<option value="${p.id}" ${p.id === selId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+
+    box.innerHTML = `
+      <div class="muted" style="margin-bottom:0.5rem;">Supplier terdeteksi: <strong>${escapeHtml(supName)}</strong> (${res.engine === 'gemini' ? 'Gemini Vision' : 'Parser Teks Offline'})</div>
+      <div class="table-responsive">
+        <table class="data-table compact">
+          <thead><tr><th>Teks Nota / Brosur</th><th>Cocokkan Produk</th><th class="num">Harga Beli</th><th>Bonus</th><th class="num">Efektif Bersih</th></tr></thead>
+          <tbody>
+            ${items
+              .map((it, idx) => {
+                const eff = Planner.computeEffectivePrice(it.buy_price, it.bonus_buy_qty || 1, it.bonus_free_qty || 0);
+                return `
+                  <tr>
+                    <td>${escapeHtml(it.raw_name)}</td>
+                    <td><select class="ai-sp-prod" data-idx="${idx}">${prodOpts(it.matched_product_id)}</select></td>
+                    <td class="num">${formatRupiah(it.buy_price)}</td>
+                    <td>${escapeHtml(it.bonus_rule || '-')}</td>
+                    <td class="num"><strong>${formatRupiah(eff)}</strong></td>
+                  </tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  // ==================== PURCHASE MODAL ====================
+  function createPurchaseRowHtml(item = {}) {
+    const prodOpts = state.products
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => `<option value="${p.id}" ${p.id === item.productId ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.unit)})</option>`)
+      .join('');
+    return `
+      <tr>
+        <td><select class="pur-item-prod" required>${prodOpts}</select></td>
+        <td class="num"><input type="number" class="pur-item-qty" min="0.01" step="any" value="${item.qty ?? 1}" style="width:78px;text-align:right;" required /></td>
+        <td class="num"><input type="number" class="pur-item-price" min="0" step="100" value="${item.buyPrice ?? 0}" style="width:105px;text-align:right;" required /></td>
+        <td><input type="text" class="pur-item-batch" value="${escapeHtml(item.batchCode || 'B-' + Store.todayIso().replace(/-/g, '').slice(2))}" style="width:105px;" /></td>
+        <td><input type="date" class="pur-item-exp" value="${escapeHtml(item.expiryDate || '')}" /></td>
+        <td class="num pur-item-sub">Rp 0</td>
+        <td><button type="button" class="btn-icon btn-del-pur-row">✕</button></td>
+      </tr>`;
+  }
+
+  function updatePurchaseTotalPreview() {
+    let total = 0;
+    document.querySelectorAll('#purchaseItemsBody tr').forEach((tr) => {
+      const q = Number(tr.querySelector('.pur-item-qty').value) || 0;
+      const p = Number(tr.querySelector('.pur-item-price').value) || 0;
+      const sub = Math.round(q * p);
+      total += sub;
+      tr.querySelector('.pur-item-sub').textContent = formatRupiah(sub);
+    });
+    document.getElementById('purGrandTotalDisplay').textContent = formatRupiah(total);
+  }
+
+  function openPurchaseModal(purchaseId = null) {
+    if (!state.products.length) {
+      showToast('Tambahkan minimal 1 item produk sebelum mencatat pembelian.', 'warning');
+      return;
+    }
+    const form = document.getElementById('purchaseForm');
+    form.reset();
+    document.getElementById('purId').value = '';
+    const supSel = document.getElementById('purSupplier');
+    supSel.innerHTML = (state.suppliers || [])
+      .map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
+      .join('');
+    if (!supSel.options.length) supSel.innerHTML = '<option value="">Tanpa Supplier</option>';
+
+    const tbody = document.getElementById('purchaseItemsBody');
+    if (purchaseId) {
+      const pur = (state.purchases || []).find((x) => x.id === purchaseId);
+      if (!pur) return;
+      document.getElementById('purchaseModalTitle').textContent = `Edit Pembelian ${pur.transactionNo}`;
+      document.getElementById('purId').value = pur.id;
+      document.getElementById('purDate').value = pur.purchaseDate;
+      supSel.value = pur.supplierId || '';
+      document.getElementById('purInvoiceNote').value = pur.invoiceNoteNo || '';
+      document.getElementById('purNotes').value = pur.notes || '';
+      tbody.innerHTML = (pur.items || []).map(createPurchaseRowHtml).join('');
+    } else {
+      document.getElementById('purchaseModalTitle').textContent = 'Catat Pembelian Barang Masuk (Faktur)';
+      document.getElementById('purDate').value = Store.todayIso();
+      const firstProd = state.products[0];
+      tbody.innerHTML = createPurchaseRowHtml({ productId: firstProd?.id, qty: 1, buyPrice: firstProd?.costPrice || 0 });
+    }
+    updatePurchaseTotalPreview();
+    openModal('purchaseModal');
+  }
+
+  // ==================== CUSTOMER & SUPPLIER MODALS ====================
+  function openCustomerModal(customerId = null) {
+    const form = document.getElementById('customerForm');
+    form.reset();
+    document.getElementById('custId').value = '';
+    if (customerId) {
+      const c = (state.customers || []).find((x) => x.id === customerId);
+      if (!c) return;
+      document.getElementById('customerModalTitle').textContent = 'Edit Pelanggan';
+      document.getElementById('custId').value = c.id;
+      document.getElementById('custName').value = c.name;
+      document.getElementById('custType').value = c.customerType;
+      document.getElementById('custShopName').value = c.shopName || '';
+      document.getElementById('custPhone').value = c.phone || '';
+      document.getElementById('custPoints').value = c.pointsBalance || 0;
+      document.getElementById('custAddress').value = c.shopAddress || '';
+    } else {
+      document.getElementById('customerModalTitle').textContent = 'Tambah Pelanggan Baru';
+      document.getElementById('custType').value = 'MEMBER';
+    }
+    document.getElementById('custShopReqMark').hidden = document.getElementById('custType').value !== 'TENGKULAK';
+    openModal('customerModal');
   }
 
   function openSupplierModal(supplierId = null, returnTarget = null) {
@@ -1188,49 +1964,46 @@
     const form = document.getElementById('supplierForm');
     form.reset();
     document.getElementById('supId').value = '';
-
     if (supplierId) {
       const s = (state.suppliers || []).find((x) => x.id === supplierId);
       if (!s) return;
       document.getElementById('supplierModalTitle').textContent = 'Edit Supplier';
       document.getElementById('supId').value = s.id;
       document.getElementById('supName').value = s.name;
+      document.getElementById('supContactPerson').value = s.contactPerson || '';
       document.getElementById('supPhone').value = s.phone || '';
       document.getElementById('supLeadTime').value = Number(s.leadTimeDays) || 0;
+      document.getElementById('supPaymentTerms').value = s.paymentTerms || '';
       document.getElementById('supAddress').value = s.address || '';
       document.getElementById('supNotes').value = s.notes || '';
     } else {
       document.getElementById('supplierModalTitle').textContent = 'Tambah Supplier Baru';
       document.getElementById('supLeadTime').value = 2;
+      document.getElementById('supPaymentTerms').value = 'Cash / Transfer';
     }
     openModal('supplierModal');
   }
 
   function createBulkRowHtml() {
     const masterList = (state.suppliers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
-    const supOpts =
-      '<option value="Tanpa Supplier">Tanpa Supplier</option>' +
-      masterList.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-
+    const supOpts = '<option value="Tanpa Supplier">Tanpa Supplier</option>' + masterList.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
     return `
       <tr>
-        <td><input type="text" class="bulk-sku" placeholder="MK-001" /></td>
+        <td><input type="text" class="bulk-sku" placeholder="ITM001" /></td>
         <td><input type="text" class="bulk-name" placeholder="Nama Item *" /></td>
-        <td><input type="text" class="bulk-cat" list="categorySuggestions" value="Makanan Kucing" /></td>
+        <td><input type="text" class="bulk-cat" list="categorySuggestions" value="Dry Food" /></td>
         <td><select class="bulk-sup">${supOpts}</select></td>
         <td><input type="text" class="bulk-unit" list="unitSuggestions" value="Pcs" style="width:72px;" /></td>
-        <td class="num"><input type="number" class="bulk-stock" min="0" value="0" style="width:68px;text-align:right;" /></td>
+        <td class="num"><input type="number" class="bulk-stock" min="0" step="any" value="0" style="width:68px;text-align:right;" /></td>
         <td class="num"><input type="number" class="bulk-ads" min="0" step="0.1" value="1" style="width:68px;text-align:right;" /></td>
         <td class="num"><input type="number" class="bulk-cost" min="0" step="100" value="0" style="width:96px;text-align:right;" /></td>
         <td class="num"><input type="number" class="bulk-sell" min="0" step="100" value="0" style="width:96px;text-align:right;" /></td>
-        <td><button type="button" class="btn-icon btn-remove-bulk-row" title="Hapus baris">✕</button></td>
-      </tr>
-    `;
+        <td><button type="button" class="btn-icon btn-remove-bulk-row">✕</button></td>
+      </tr>`;
   }
 
   function openBulkAddItemsModal() {
-    const tbody = document.getElementById('bulkAddTableBody');
-    tbody.innerHTML = createBulkRowHtml() + createBulkRowHtml() + createBulkRowHtml();
+    document.getElementById('bulkAddTableBody').innerHTML = createBulkRowHtml() + createBulkRowHtml() + createBulkRowHtml();
     openModal('bulkAddItemsModal');
   }
 
@@ -1243,61 +2016,391 @@
     sel.innerHTML = state.products
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map(
-        (p) =>
-          `<option value="${p.id}">${escapeHtml(p.name)} (Stok: ${p.stock} ${escapeHtml(p.unit)})</option>`
-      )
+      .map((p) => `<option value="${p.id}">${escapeHtml(p.name)} (Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)})</option>`)
       .join('');
     document.getElementById('qsQty').value = 1;
     document.getElementById('qsNote').value = '';
     openModal('quickSaleModal');
   }
 
-  function logMovement(type, product, delta, note) {
-    state.movements.push({
-      id: Store.uid('mv'),
-      timestamp: new Date().toISOString(),
-      type,
-      productId: product.id,
-      productName: product.name,
-      delta,
-      afterStock: product.stock,
-      note,
-    });
-    if (state.movements.length > 200) {
-      state.movements = state.movements.slice(-200);
-    }
-  }
-
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
-    // Navigation
-    document.querySelectorAll('.nav-item').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-    document.querySelectorAll('[data-goto]').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.goto));
-    });
-    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.toggle('open');
-    });
+    document.querySelectorAll('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
+    document.getElementById('mobileMenuBtn').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
+    document.querySelectorAll('.modal-close, [data-close]').forEach((btn) =>
+      btn.addEventListener('click', () => closeModal(btn.dataset.close || btn.closest('.modal-backdrop').id))
+    );
 
-    // Modal close buttons
-    document.querySelectorAll('.modal-close, [data-close]').forEach((btn) => {
-      btn.addEventListener('click', () => closeModal(btn.dataset.close || btn.closest('.modal-backdrop').id));
-    });
-
-    // Topbar & Produk/Supplier Buttons
+    // Topbar buttons
     document.getElementById('btnGlobalAddProduct').addEventListener('click', () => openProductModal());
     document.getElementById('btnAddProductTab').addEventListener('click', () => openProductModal());
     document.getElementById('btnBulkAddProducts').addEventListener('click', openBulkAddItemsModal);
-    document.getElementById('btnAddSupplier').addEventListener('click', () => openSupplierModal(null, null));
-    document.getElementById('btnQuickAddSupplierFromProd').addEventListener('click', () =>
-      openSupplierModal(null, 'productModal')
-    );
+    document.getElementById('btnOpenRepackTop').addEventListener('click', openRepackModal);
+    document.getElementById('btnPosOpenRepack').addEventListener('click', openRepackModal);
+    document.getElementById('btnPosOpenBarcode').addEventListener('click', () => openBarcodeModal());
+    document.getElementById('btnOpenBarcodeFromProducts').addEventListener('click', () => openBarcodeModal());
     document.getElementById('btnQuickSale').addEventListener('click', openQuickSaleModal);
+    document.getElementById('btnAddSupplier').addEventListener('click', () => openSupplierModal(null, null));
+    document.getElementById('btnQuickAddSupplierFromProd').addEventListener('click', () => openSupplierModal(null, 'productModal'));
 
-    // Auto-fill lead time when picking a supplier for a new product
+    // Keyboard shortcuts for Kasir POS
+    document.addEventListener('keydown', (e) => {
+      if (activeTab !== 'pos') return;
+      if (e.key === 'F1') {
+        e.preventDefault();
+        document.getElementById('posSearchInput').focus();
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        document.getElementById('posCustomerSelect').focus();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        openModal('aiChatCartModal');
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        openRepackModal();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        openBarcodeModal();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        holdCurrentCart();
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        if (posCart.length && confirm('Kosongkan keranjang kasir saat ini?')) {
+          posCart = [];
+          renderPos(getEnrichedProducts());
+        }
+      } else if (e.key === 'F12') {
+        e.preventDefault();
+        checkoutPos();
+      }
+    });
+
+    // POS Events
+    const posSearch = document.getElementById('posSearchInput');
+    posSearch.addEventListener('input', () => renderPos(getEnrichedProducts()));
+    posSearch.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const code = posSearch.value.trim();
+      if (!code) return;
+      // Barcode scan match (unit barcode or product barcode or SKU)
+      for (const p of state.products) {
+        const matchedUnit = (p.units || []).find((u) => u.unitBarcode && u.unitBarcode.toLowerCase() === code.toLowerCase());
+        if (matchedUnit) {
+          addToPosCart(p.id, 1, matchedUnit.unitName);
+          posSearch.value = '';
+          return;
+        }
+        if ((p.barcode && p.barcode.toLowerCase() === code.toLowerCase()) || p.sku.toLowerCase() === code.toLowerCase()) {
+          addToPosCart(p.id, 1);
+          posSearch.value = '';
+          return;
+        }
+      }
+      // Fallback: if 1 search result, add it
+      const matches = state.products.filter((p) => p.name.toLowerCase().includes(code.toLowerCase()));
+      if (matches.length === 1) {
+        addToPosCart(matches[0].id, 1);
+        posSearch.value = '';
+      }
+    });
+
+    document.getElementById('posCategoryFilter').addEventListener('change', (e) => {
+      posCategoryChip = e.target.value;
+      renderPos(getEnrichedProducts());
+    });
+    document.getElementById('posCategoryChips').addEventListener('click', (e) => {
+      const chip = e.target.closest('.pos-chip');
+      if (!chip) return;
+      posCategoryChip = chip.dataset.cat;
+      renderPos(getEnrichedProducts());
+    });
+    document.getElementById('posProductGrid').addEventListener('click', (e) => {
+      const card = e.target.closest('.pos-prod-card');
+      if (card) addToPosCart(card.dataset.id, 1);
+    });
+    document.getElementById('posCustomerSelect').addEventListener('change', (e) => {
+      posCustomerId = e.target.value;
+      renderPos(getEnrichedProducts());
+    });
+    document.getElementById('btnPosAddCustomer').addEventListener('click', () => openCustomerModal(null));
+
+    const posCartEl = document.getElementById('posCartItems');
+    posCartEl.addEventListener('click', (e) => {
+      const rm = e.target.closest('.pos-remove-line');
+      const inc = e.target.closest('.pos-qty-inc');
+      const dec = e.target.closest('.pos-qty-dec');
+      if (rm) {
+        posCart = posCart.filter((x) => x.cartLineId !== rm.dataset.lineId);
+        renderPos(getEnrichedProducts());
+      } else if (inc || dec) {
+        const line = posCart.find((x) => x.cartLineId === (inc || dec).dataset.lineId);
+        if (!line) return;
+        const step = line.unitName === 'Kg' ? 0.5 : 1;
+        line.qty = inc ? Store.roundQty(line.qty + step) : Math.max(0.01, Store.roundQty(line.qty - step));
+        renderPos(getEnrichedProducts());
+      }
+    });
+    posCartEl.addEventListener('change', (e) => {
+      const qtyIn = e.target.closest('.pos-qty-input');
+      const unitSel = e.target.closest('.pos-unit-select');
+      if (qtyIn) {
+        const line = posCart.find((x) => x.cartLineId === qtyIn.dataset.lineId);
+        if (line) {
+          line.qty = Math.max(0.01, Store.roundQty(qtyIn.value));
+          renderPos(getEnrichedProducts());
+        }
+      } else if (unitSel) {
+        const line = posCart.find((x) => x.cartLineId === unitSel.dataset.lineId);
+        if (line) {
+          line.unitName = unitSel.value;
+          renderPos(getEnrichedProducts());
+        }
+      }
+    });
+
+    document.getElementById('posPaidAmount').addEventListener('input', () => {
+      const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+      const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
+      updatePosChangeDisplay(evalRes.grandTotal);
+    });
+    document.getElementById('btnPosHold').addEventListener('click', holdCurrentCart);
+    document.getElementById('btnPosViewHeld').addEventListener('click', openHeldCartsModal);
+    document.getElementById('btnPosClear').addEventListener('click', () => {
+      if (!posCart.length || confirm('Batalkan dan kosongkan keranjang belanja?')) {
+        posCart = [];
+        document.getElementById('posPaidAmount').value = '';
+        renderPos(getEnrichedProducts());
+      }
+    });
+    document.getElementById('btnPosCheckout').addEventListener('click', checkoutPos);
+
+    document.getElementById('heldCartsBody').addEventListener('click', (e) => {
+      const resBtn = e.target.closest('.btn-resume-hold');
+      const delBtn = e.target.closest('.btn-delete-hold');
+      if (resBtn) {
+        const h = (state.heldTransactions || []).find((x) => x.id === resBtn.dataset.id);
+        if (!h) return;
+        posCart = (h.items || []).map((it) => Object.assign({}, it));
+        if (h.customerId) posCustomerId = h.customerId;
+        state.heldTransactions = state.heldTransactions.filter((x) => x.id !== h.id);
+        persist();
+        closeModal('heldCartsModal');
+        renderActiveTab();
+        showToast('Keranjang Hold dipulihkan.');
+      } else if (delBtn) {
+        state.heldTransactions = (state.heldTransactions || []).filter((x) => x.id !== delBtn.dataset.id);
+        persist();
+        openHeldCartsModal();
+        renderGlobalBadges(getEnrichedProducts());
+      }
+    });
+
+    // AI Chat-to-Cart Modal Events
+    document.getElementById('btnOpenAiChatCart').addEventListener('click', () => {
+      document.getElementById('aiChatPreviewBox').innerHTML = '';
+      document.getElementById('btnApplyAiCart').disabled = true;
+      openModal('aiChatCartModal');
+    });
+    document.getElementById('btnFillSampleWa').addEventListener('click', () => {
+      document.getElementById('aiWaInput').value =
+        'Halo kak mau pesan:\n- bolt tuna repack 2 kilo\n- wf whiskas tuna 4 pouch\n- pakan curah salmon 500 gr\n- pasir 1';
+    });
+    document.getElementById('btnRunAiChatParse').addEventListener('click', async () => {
+      const txt = document.getElementById('aiWaInput').value.trim();
+      if (!txt) {
+        showToast('Tempel pesan WhatsApp pelanggan terlebih dahulu.', 'warning');
+        return;
+      }
+      const btn = document.getElementById('btnRunAiChatParse');
+      btn.disabled = true;
+      btn.textContent = 'Memproses AI...';
+      try {
+        const res = await AI.parseWhatsAppOrder(txt, state.products, state.settings);
+        renderAiChatPreview(res);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Proses ke Pratinjau Keranjang';
+      }
+    });
+    document.getElementById('aiChatPreviewBox').addEventListener('change', (e) => {
+      const idx = Number(e.target.dataset.idx);
+      if (isNaN(idx) || !lastAiChatItems[idx]) return;
+      if (e.target.classList.contains('ai-item-prod')) {
+        lastAiChatItems[idx].product_id = e.target.value;
+      } else if (e.target.classList.contains('ai-item-qty')) {
+        lastAiChatItems[idx].qty = Math.max(0.01, Number(e.target.value) || 1);
+      }
+    });
+    document.getElementById('btnApplyAiCart').addEventListener('click', () => {
+      let added = 0;
+      lastAiChatItems.forEach((it) => {
+        if (it.product_id) {
+          addToPosCart(it.product_id, Math.max(0.01, Number(it.qty) || 1));
+          added += 1;
+        }
+      });
+      closeModal('aiChatCartModal');
+      if (added) showToast(`${added} item dari AI Chat-to-Cart masuk ke keranjang!`);
+    });
+
+    // Auto-Repack Events
+    document.getElementById('repSourceProduct').addEventListener('change', refreshRepackBatches);
+    ['repSourceBatch', 'repQtySource', 'repQtyTarget', 'repPackagingCost'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', updateRepackPreview);
+    });
+    document.getElementById('repackForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const srcId = document.getElementById('repSourceProduct').value;
+      const batchId = document.getElementById('repSourceBatch').value;
+      const tgtId = document.getElementById('repTargetProduct').value;
+      const qtySrc = Math.max(0.01, Store.roundQty(document.getElementById('repQtySource').value));
+      const qtyTgt = Math.max(0.01, Store.roundQty(document.getElementById('repQtyTarget').value));
+      const packCost = Math.max(0, Number(document.getElementById('repPackagingCost').value) || 0);
+
+      const srcProd = state.products.find((p) => p.id === srcId);
+      if (!srcProd) return;
+      if (qtySrc > Store.roundQty(srcProd.stock) + 1e-6) {
+        showToast(`Stok ${srcProd.name} tidak cukup (tersisa ${srcProd.stock}).`, 'error');
+        return;
+      }
+
+      let sourceBatch = (state.productBatches || []).find((b) => b.id === batchId);
+      let inheritedExp = sourceBatch?.expiryDate || srcProd.expiryDate || '';
+      let srcBuyPrice = sourceBatch ? Number(sourceBatch.buyPrice) || srcProd.costPrice : srcProd.costPrice;
+
+      if (sourceBatch) {
+        if (qtySrc > Number(sourceBatch.remainingQty) + 1e-6) {
+          showToast(`Stok batch ${sourceBatch.batchCode} hanya tersisa ${sourceBatch.remainingQty}.`, 'error');
+          return;
+        }
+        sourceBatch.remainingQty = Store.roundQty(sourceBatch.remainingQty - qtySrc);
+        Store.syncProductFromBatches(state, srcProd.id);
+      } else {
+        srcProd.stock = Store.roundQty(srcProd.stock - qtySrc);
+      }
+
+      const unitHpp = Math.round((srcBuyPrice * qtySrc + packCost) / qtyTgt);
+      let tgtProd = state.products.find((p) => p.id === tgtId);
+      if (tgtId === '__NEW__' || !tgtProd) {
+        tgtProd = Store.normalizeProduct({
+          id: Store.uid('prod'),
+          sku: `${srcProd.sku}-RPK`,
+          barcode: `2000${String(Date.now()).slice(-8)}`,
+          name: `${srcProd.name.replace(/\(Karung\)/i, '').trim()} (Repack 1kg)`,
+          brand: srcProd.brand,
+          category: srcProd.category,
+          supplier: srcProd.supplier,
+          unit: 'Bks',
+          stock: 0,
+          avgDailySales: Math.max(1, srcProd.avgDailySales * 10),
+          leadTimeDays: 1,
+          costPrice: unitHpp,
+          sellPrice: Math.ceil((unitHpp * 1.2) / 500) * 500,
+          hppMethod: 'FEFO',
+          pricingMode: 'SINGLE',
+          isRepack: true,
+          parentId: srcProd.id,
+          rack: srcProd.rack,
+          expiryDate: inheritedExp,
+          notes: `Repack otomatis dari ${srcProd.name}`,
+        });
+        state.products.push(tgtProd);
+      }
+
+      const newBatch = {
+        id: Store.uid('bat'),
+        productId: tgtProd.id,
+        batchCode: `RPK-${Store.todayIso().replace(/-/g, '').slice(2)}`,
+        expiryDate: inheritedExp,
+        remainingQty: qtyTgt,
+        buyPrice: unitHpp,
+        receivedAt: Store.todayIso(),
+      };
+      state.productBatches = state.productBatches || [];
+      state.productBatches.push(newBatch);
+      tgtProd.costPrice = unitHpp;
+      Store.syncProductFromBatches(state, tgtProd.id);
+
+      const refNo = `RPK-${Store.todayIso().replace(/-/g, '')}-${String((state.repackRecords || []).length + 1).padStart(2, '0')}`;
+      state.repackRecords = state.repackRecords || [];
+      state.repackRecords.push({
+        id: Store.uid('rpk'),
+        timestamp: new Date().toISOString(),
+        sourceProductId: srcProd.id,
+        sourceBatchId: sourceBatch?.id || '',
+        targetProductId: tgtProd.id,
+        targetBatchId: newBatch.id,
+        qtySource: qtySrc,
+        qtyTarget: qtyTgt,
+        packagingCost: packCost,
+        unitHpp,
+        inheritedExpiry: inheritedExp,
+        createdBy: state.settings.cashierName || 'Kasir',
+      });
+
+      logMovement('REPACK_OUT', srcProd, -qtySrc, `Buka karung menjadi ${qtyTgt} ${tgtProd.unit} ${tgtProd.name}`, { refNo, batchCode: sourceBatch?.batchCode || '-' });
+      logMovement('REPACK_IN', tgtProd, qtyTgt, `Hasil repack (HPP ${formatRupiah(unitHpp)}, Exp ${inheritedExp || '-'})`, { refNo, batchId: newBatch.id, batchCode: newBatch.batchCode });
+
+      persist();
+      closeModal('repackModal');
+      renderActiveTab();
+      showToast(`Auto-Repack selesai! ${qtyTgt} ${tgtProd.unit} ditambahkan (HPP ${formatRupiah(unitHpp)}).`);
+    });
+
+    // Open Label Barcode Modal Events
+    document.getElementById('bcProductSelect').addEventListener('change', syncBarcodeInputsFromProduct);
+    ['bcCodeInput', 'bcExpiryInput'].forEach((id) => document.getElementById(id).addEventListener('input', updateBarcodePreview));
+    document.getElementById('btnBcGenerateCode').addEventListener('click', () => {
+      document.getElementById('bcCodeInput').value = `2000${String(Date.now()).slice(-8)}`;
+      updateBarcodePreview();
+    });
+    document.getElementById('btnBcSaveToProduct').addEventListener('click', () => {
+      const p = state.products.find((x) => x.id === document.getElementById('bcProductSelect').value);
+      if (!p) return;
+      p.barcode = document.getElementById('bcCodeInput').value.trim() || p.sku;
+      if (p.units?.[0]) p.units[0].unitBarcode = p.barcode;
+      persist();
+      renderActiveTab();
+      showToast(`Barcode ${p.barcode} disimpan ke ${p.name}.`);
+    });
+    document.getElementById('btnBcPrintStickers').addEventListener('click', () => {
+      const p = state.products.find((x) => x.id === document.getElementById('bcProductSelect').value);
+      if (!p) return;
+      Export.printBarcodeLabels(
+        [
+          {
+            name: p.name,
+            sku: p.sku,
+            rack: p.rack,
+            barcode: document.getElementById('bcCodeInput').value.trim() || p.sku,
+            sellPrice: p.sellPrice,
+            expiryDate: document.getElementById('bcExpiryInput').value,
+            copies: document.getElementById('bcCopies').value,
+          },
+        ],
+        state.settings
+      );
+    });
+
+    // Product Modal Events
+    document.getElementById('btnGenProdBarcode').addEventListener('click', () => {
+      document.getElementById('prodBarcode').value = `2000${String(Date.now()).slice(-8)}`;
+    });
+    document.getElementById('btnAddProductUnitRow').addEventListener('click', () => {
+      document.getElementById('prodUnitsList').insertAdjacentHTML('beforeend', createUnitRowHtml({ conversionQty: 1 }));
+    });
+    document.getElementById('prodUnitsList').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-del-unit');
+      if (!btn) return;
+      if (document.querySelectorAll('#prodUnitsList .unit-row-grid').length > 1) {
+        btn.closest('.unit-row-grid').remove();
+      } else {
+        showToast('Minimal harus ada 1 satuan.', 'warning');
+      }
+    });
     document.getElementById('prodSupplier').addEventListener('change', (e) => {
       if (document.getElementById('prodId').value) return;
       const sup = (state.suppliers || []).find((s) => s.name === e.target.value);
@@ -1306,12 +2409,8 @@
         updateModalPlannerPreview();
       }
     });
-
-    // Product Form Live Preview
-    ['prodStock', 'prodAvgDailySales', 'prodLeadTime', 'prodTargetDays', 'prodSafetyStock', 'prodCostPrice', 'prodSellPrice', 'prodExpiry'].forEach(
-      (id) => {
-        document.getElementById(id).addEventListener('input', updateModalPlannerPreview);
-      }
+    ['prodStock', 'prodAvgDailySales', 'prodLeadTime', 'prodTargetDays', 'prodSafetyStock', 'prodCostPrice', 'prodSellPrice', 'prodExpiry'].forEach((id) =>
+      document.getElementById(id).addEventListener('input', updateModalPlannerPreview)
     );
 
     function saveProductFromForm(keepOpen = false) {
@@ -1319,21 +2418,62 @@
       if (!form.reportValidity()) return;
 
       const id = document.getElementById('prodId').value;
+      const baseUnit = document.getElementById('prodUnit').value.trim() || 'Pcs';
+      const sellPrice = Math.max(0, Number(document.getElementById('prodSellPrice').value) || 0);
+      const barcode = document.getElementById('prodBarcode').value.trim() || document.getElementById('prodSku').value.trim();
+
+      const units = [...document.querySelectorAll('#prodUnitsList .unit-row-grid')]
+        .map((row) => ({
+          id: Store.uid('u'),
+          unitName: row.querySelector('.u-name').value.trim() || baseUnit,
+          conversionQty: Math.max(0.001, Number(row.querySelector('.u-conv').value) || 1),
+          unitBarcode: row.querySelector('.u-barcode').value.trim() || barcode,
+          unitSellingPrice: Math.max(0, Number(row.querySelector('.u-price').value) || sellPrice),
+        }))
+        .filter((u) => u.unitName);
+
+      const qtyTiers = document
+        .getElementById('prodQtyTiersText')
+        .value.split(',')
+        .map((part) => {
+          const [m, pr] = part.split(':').map((x) => Number(x.trim()));
+          return m > 0 && pr > 0 ? { minQty: m, price: pr } : null;
+        })
+        .filter(Boolean);
+
+      const stockVal = Store.roundQty(Math.max(0, Number(document.getElementById('prodStock').value) || 0));
+      const costPrice = Math.max(0, Number(document.getElementById('prodCostPrice').value) || 0);
+      const expiryDate = document.getElementById('prodExpiry').value;
+
       const payload = {
         sku: document.getElementById('prodSku').value.trim(),
+        barcode,
         name: document.getElementById('prodName').value.trim(),
         category: document.getElementById('prodCategory').value.trim(),
+        brand: document.getElementById('prodBrand').value.trim() || 'Umum',
         supplier: document.getElementById('prodSupplier').value.trim() || 'Tanpa Supplier',
-        unit: document.getElementById('prodUnit').value.trim(),
-        stock: Math.max(0, Number(document.getElementById('prodStock').value) || 0),
+        unit: baseUnit,
+        stock: stockVal,
         avgDailySales: Math.max(0, Number(document.getElementById('prodAvgDailySales').value) || 0),
         leadTimeDays: Math.max(0, Number(document.getElementById('prodLeadTime').value) || 0),
         targetCoverDays: document.getElementById('prodTargetDays').value.trim(),
         safetyStock: document.getElementById('prodSafetyStock').value.trim(),
-        costPrice: Math.max(0, Number(document.getElementById('prodCostPrice').value) || 0),
-        sellPrice: Math.max(0, Number(document.getElementById('prodSellPrice').value) || 0),
+        costPrice,
+        sellPrice,
+        hppMethod: document.getElementById('prodHppMethod').value,
+        pricingMode: document.getElementById('prodPricingMode').value,
+        tierPrices: {
+          umum: Number(document.getElementById('prodPriceUmum').value) || sellPrice,
+          member: Number(document.getElementById('prodPriceMember').value) || sellPrice,
+          reseller: Number(document.getElementById('prodPriceReseller').value) || sellPrice,
+        },
+        qtyTiers,
+        units: units.length ? units : [{ id: Store.uid('u'), unitName: baseUnit, conversionQty: 1, unitBarcode: barcode, unitSellingPrice: sellPrice }],
         rack: document.getElementById('prodRack').value.trim(),
-        expiryDate: document.getElementById('prodExpiry').value,
+        expiryDate,
+        parentId: document.getElementById('prodParentId').value,
+        isRepack: document.getElementById('prodIsRepack').checked,
+        keywordsAi: document.getElementById('prodKeywordsAi').value.trim(),
         notes: document.getElementById('prodNotes').value.trim(),
       };
 
@@ -1344,27 +2484,29 @@
           showToast('Item berhasil diperbarui.');
         }
       } else {
-        const newProd = Object.assign({ id: Store.uid('prod') }, payload);
+        const newProd = Store.normalizeProduct(Object.assign({ id: Store.uid('prod') }, payload));
         state.products.push(newProd);
+        if (stockVal > 0) {
+          state.productBatches.push({
+            id: Store.uid('bat'),
+            productId: newProd.id,
+            batchCode: `INIT-${Store.todayIso().slice(5).replace('-', '')}`,
+            expiryDate,
+            remainingQty: stockVal,
+            buyPrice: costPrice,
+            receivedAt: Store.todayIso(),
+          });
+        }
         showToast(`Item "${payload.name}" ditambahkan.`);
       }
 
       persist();
       renderActiveTab();
-
       if (keepOpen && !id) {
-        const lastSup = payload.supplier;
-        const lastCat = payload.category;
         form.reset();
         document.getElementById('prodId').value = '';
-        document.getElementById('prodCategory').value = lastCat;
-        populateSupplierSelect(document.getElementById('prodSupplier'), lastSup);
         document.getElementById('prodUnit').value = 'Pcs';
-        document.getElementById('prodStock').value = 0;
-        document.getElementById('prodAvgDailySales').value = 1;
-        document.getElementById('prodLeadTime').value = payload.leadTimeDays;
-        document.getElementById('prodCostPrice').value = 0;
-        document.getElementById('prodSellPrice').value = 0;
+        document.getElementById('prodUnitsList').innerHTML = createUnitRowHtml({ unitName: 'Pcs', conversionQty: 1, unitSellingPrice: 0 });
         updateModalPlannerPreview();
         document.getElementById('prodSku').focus();
       } else {
@@ -1372,167 +2514,24 @@
       }
     }
 
-    // Product Form Submit
     document.getElementById('productForm').addEventListener('submit', (e) => {
       e.preventDefault();
       saveProductFromForm(false);
     });
+    document.getElementById('btnSaveAndAddMore').addEventListener('click', () => saveProductFromForm(true));
 
-    document.getElementById('btnSaveAndAddMore').addEventListener('click', () => {
-      saveProductFromForm(true);
-    });
-
-    // Supplier Form Submit
-    document.getElementById('supplierForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const id = document.getElementById('supId').value;
-      const name = document.getElementById('supName').value.trim();
-      if (!name) return;
-
-      const duplicate = (state.suppliers || []).find(
-        (s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase()
-      );
-      if (duplicate) {
-        showToast(`Supplier "${name}" sudah ada dalam daftar.`, 'warning');
-        return;
-      }
-
-      const payload = {
-        name,
-        phone: document.getElementById('supPhone').value.trim(),
-        leadTimeDays: Math.max(0, Number(document.getElementById('supLeadTime').value) || 0),
-        address: document.getElementById('supAddress').value.trim(),
-        notes: document.getElementById('supNotes').value.trim(),
-      };
-
-      if (id) {
-        const idx = (state.suppliers || []).findIndex((s) => s.id === id);
-        if (idx !== -1) {
-          const oldName = state.suppliers[idx].name;
-          state.suppliers[idx] = Object.assign({}, state.suppliers[idx], payload);
-          if (oldName !== name) {
-            state.products.forEach((p) => {
-              if (p.supplier === oldName) p.supplier = name;
-            });
-          }
-          showToast('Data supplier diperbarui.');
-        }
-      } else {
-        state.suppliers = state.suppliers || [];
-        state.suppliers.push(Object.assign({ id: Store.uid('sup') }, payload));
-        showToast(`Supplier "${name}" ditambahkan.`);
-      }
-
-      persist();
-      closeModal('supplierModal');
-
-      if (quickAddSupplierTarget === 'productModal') {
-        populateSupplierSelect(document.getElementById('prodSupplier'), name);
-        if (!document.getElementById('prodId').value) {
-          document.getElementById('prodLeadTime').value = payload.leadTimeDays;
-          updateModalPlannerPreview();
-        }
-      }
-      quickAddSupplierTarget = null;
-      renderActiveTab();
-    });
-
-    // Bulk Add Items Modal Actions
-    document.getElementById('btnAddBulkRow').addEventListener('click', () => {
-      document.getElementById('bulkAddTableBody').insertAdjacentHTML('beforeend', createBulkRowHtml());
-    });
-
-    document.getElementById('bulkAddTableBody').addEventListener('click', (e) => {
-      const rem = e.target.closest('.btn-remove-bulk-row');
-      if (rem) {
-        const rows = document.querySelectorAll('#bulkAddTableBody tr');
-        if (rows.length > 1) {
-          rem.closest('tr').remove();
-        } else {
-          showToast('Minimal harus ada 1 baris.', 'warning');
-        }
-      }
-    });
-
-    document.getElementById('btnSaveBulkItems').addEventListener('click', () => {
-      const rows = [...document.querySelectorAll('#bulkAddTableBody tr')];
-      let added = 0;
-      rows.forEach((tr, idx) => {
-        const name = tr.querySelector('.bulk-name').value.trim();
-        if (!name) return;
-        let sku = tr.querySelector('.bulk-sku').value.trim();
-        if (!sku) {
-          sku = `SKU-${String(state.products.length + added + 1).padStart(3, '0')}`;
-        }
-        const supName = tr.querySelector('.bulk-sup').value || 'Tanpa Supplier';
-        const supObj = (state.suppliers || []).find((s) => s.name === supName);
-        state.products.push({
-          id: Store.uid('prod'),
-          sku,
-          name,
-          category: tr.querySelector('.bulk-cat').value.trim() || 'Umum',
-          supplier: supName,
-          unit: tr.querySelector('.bulk-unit').value.trim() || 'Pcs',
-          stock: Math.max(0, Number(tr.querySelector('.bulk-stock').value) || 0),
-          avgDailySales: Math.max(0, Number(tr.querySelector('.bulk-ads').value) || 0),
-          leadTimeDays: supObj ? Number(supObj.leadTimeDays) || 2 : 2,
-          safetyStock: '',
-          targetCoverDays: '',
-          costPrice: Math.max(0, Number(tr.querySelector('.bulk-cost').value) || 0),
-          sellPrice: Math.max(0, Number(tr.querySelector('.bulk-sell').value) || 0),
-          rack: '',
-          expiryDate: '',
-          notes: '',
-        });
-        added += 1;
-      });
-
-      if (added === 0) {
-        showToast('Isi minimal 1 Nama Item untuk disimpan.', 'warning');
-        return;
-      }
-
-      persist();
-      closeModal('bulkAddItemsModal');
-      showToast(`${added} item baru berhasil ditambahkan ke daftar.`);
-      renderActiveTab();
-    });
-
-    // Quick Sale Form Submit
-    document.getElementById('quickSaleForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const pid = document.getElementById('qsProduct').value;
-      const qty = Math.max(1, Number(document.getElementById('qsQty').value) || 1);
-      const type = document.getElementById('qsType').value;
-      const note = document.getElementById('qsNote').value.trim();
-
-      const prod = state.products.find((p) => p.id === pid);
-      if (!prod) return;
-      if (qty > prod.stock) {
-        showToast(`Stok tidak cukup! Stok ${prod.name} saat ini ${prod.stock}.`, 'error');
-        return;
-      }
-
-      prod.stock -= qty;
-      logMovement(type, prod, -qty, note || 'Pencatatan barang keluar');
-      persist();
-      closeModal('quickSaleModal');
-      showToast(`Berhasil mencatat ${qty} ${prod.unit} ${prod.name} keluar.`);
-      renderActiveTab();
-    });
-
-    // Products Table Actions & Bulk Select/Delete
+    // Products Table Actions
     document.getElementById('productsTableBody').addEventListener('click', (e) => {
-      const editBtn = e.target.closest('.btn-edit-product');
-      const delBtn = e.target.closest('.btn-delete-product');
-      if (editBtn) {
-        openProductModal(editBtn.dataset.id);
-      } else if (delBtn) {
-        const p = state.products.find((x) => x.id === delBtn.dataset.id);
-        if (!p) return;
-        if (confirm(`Hapus item "${p.name}" dari daftar?`)) {
-          deleteProductsByIds([p.id]);
-        }
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      if (btn.classList.contains('btn-edit-product')) openProductModal(id);
+      else if (btn.classList.contains('btn-dup-product')) openProductModal(null, id);
+      else if (btn.classList.contains('btn-card-product')) openStockCardModal(id);
+      else if (btn.classList.contains('btn-label-product')) openBarcodeModal(id);
+      else if (btn.classList.contains('btn-delete-product')) {
+        const p = state.products.find((x) => x.id === id);
+        if (p && confirm(`Hapus item "${p.name}" dari daftar?`)) deleteProductsByIds([p.id]);
       }
     });
 
@@ -1541,109 +2540,512 @@
       if (!cb) return;
       if (cb.checked) selectedProductIds.add(cb.dataset.id);
       else selectedProductIds.delete(cb.dataset.id);
-      const visibleIds = [...document.querySelectorAll('#productsTableBody .prod-row-check')].map(
-        (el) => el.dataset.id
-      );
-      updateProductBulkUi(visibleIds);
+      updateProductBulkUi([...document.querySelectorAll('#productsTableBody .prod-row-check')].map((el) => el.dataset.id));
     });
-
     document.getElementById('productsCheckAll').addEventListener('change', (e) => {
       const checked = e.target.checked;
-      const visibleIds = [...document.querySelectorAll('#productsTableBody .prod-row-check')].map(
-        (el) => el.dataset.id
-      );
-      visibleIds.forEach((id) => {
-        if (checked) selectedProductIds.add(id);
-        else selectedProductIds.delete(id);
+      [...document.querySelectorAll('#productsTableBody .prod-row-check')].forEach((el) => {
+        if (checked) selectedProductIds.add(el.dataset.id);
+        else selectedProductIds.delete(el.dataset.id);
       });
       renderProducts(getEnrichedProducts());
     });
-
     document.getElementById('btnBulkDeleteProducts').addEventListener('click', () => {
       const ids = [...selectedProductIds];
-      if (!ids.length) return;
-      if (confirm(`Hapus ${ids.length} item terpilih dari daftar produk?`)) {
-        deleteProductsByIds(ids);
+      if (ids.length && confirm(`Hapus ${ids.length} item terpilih?`)) deleteProductsByIds(ids);
+    });
+    ['productSearch', 'productCategoryFilter', 'productBrandFilter', 'productRackFilter', 'productSort'].forEach((id) =>
+      document.getElementById(id).addEventListener('input', () => renderProducts(getEnrichedProducts()))
+    );
+    document.getElementById('btnExportProductsCsv').addEventListener('click', () => {
+      const enriched = getEnrichedProducts();
+      const headers = ['Kode Item', 'Barcode', 'Nama Item', 'Jenis', 'Merk', 'Rak', 'Supplier', 'Satuan', 'Stok', 'Harga Pokok', 'Harga Jual', 'Sistem HPP', 'Mode Harga', 'Expired'];
+      const rows = enriched.map((p) => [p.sku, p.barcode, p.name, p.category, p.brand, p.rack, p.supplier, p.unit, p.stock, p.costPrice, p.sellPrice, p.hppMethod, p.pricingMode, p.expiryDate]);
+      Export.exportCsv(`master-item-${Store.todayIso()}.csv`, headers, rows);
+      showToast('Master item diekspor ke CSV.');
+    });
+
+    // Bulk Add Items
+    document.getElementById('btnAddBulkRow').addEventListener('click', () =>
+      document.getElementById('bulkAddTableBody').insertAdjacentHTML('beforeend', createBulkRowHtml())
+    );
+    document.getElementById('bulkAddTableBody').addEventListener('click', (e) => {
+      const rem = e.target.closest('.btn-remove-bulk-row');
+      if (rem && document.querySelectorAll('#bulkAddTableBody tr').length > 1) rem.closest('tr').remove();
+    });
+    document.getElementById('btnSaveBulkItems').addEventListener('click', () => {
+      const rows = [...document.querySelectorAll('#bulkAddTableBody tr')];
+      let added = 0;
+      rows.forEach((tr) => {
+        const name = tr.querySelector('.bulk-name').value.trim();
+        if (!name) return;
+        const sku = tr.querySelector('.bulk-sku').value.trim() || `ITM${String(state.products.length + added + 1).padStart(3, '0')}`;
+        const supName = tr.querySelector('.bulk-sup').value || 'Tanpa Supplier';
+        const supObj = (state.suppliers || []).find((s) => s.name === supName);
+        const prod = Store.normalizeProduct({
+          id: Store.uid('prod'),
+          sku,
+          name,
+          category: tr.querySelector('.bulk-cat').value.trim() || 'Dry Food',
+          supplier: supName,
+          unit: tr.querySelector('.bulk-unit').value.trim() || 'Pcs',
+          stock: Store.roundQty(Math.max(0, Number(tr.querySelector('.bulk-stock').value) || 0)),
+          avgDailySales: Math.max(0, Number(tr.querySelector('.bulk-ads').value) || 0),
+          leadTimeDays: supObj ? Number(supObj.leadTimeDays) || 2 : 2,
+          costPrice: Math.max(0, Number(tr.querySelector('.bulk-cost').value) || 0),
+          sellPrice: Math.max(0, Number(tr.querySelector('.bulk-sell').value) || 0),
+        });
+        state.products.push(prod);
+        added += 1;
+      });
+      if (!added) {
+        showToast('Isi minimal 1 Nama Item.', 'warning');
+        return;
+      }
+      persist();
+      closeModal('bulkAddItemsModal');
+      showToast(`${added} item baru ditambahkan.`);
+      renderActiveTab();
+    });
+
+    // Quick Stock Out
+    document.getElementById('quickSaleForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pid = document.getElementById('qsProduct').value;
+      const qty = Math.max(0.01, Store.roundQty(document.getElementById('qsQty').value));
+      const type = document.getElementById('qsType').value;
+      const note = document.getElementById('qsNote').value.trim();
+      const prod = state.products.find((p) => p.id === pid);
+      if (!prod) return;
+      const res = Store.deductStockFefo(state, prod, qty);
+      if (!res.ok) {
+        showToast(res.error, 'error');
+        return;
+      }
+      logMovement(type, prod, -qty, note || 'Barang keluar manual', { batchCode: res.deductions[0]?.batchCode || '-' });
+      persist();
+      closeModal('quickSaleModal');
+      showToast(`${formatQty(qty)} ${prod.unit} ${prod.name} dicatat keluar (FEFO).`);
+      renderActiveTab();
+    });
+
+    // Purchases Events
+    document.getElementById('btnAddPurchase').addEventListener('click', () => openPurchaseModal(null));
+    ['purchaseSearch', 'purchasePeriodFilter', 'purchaseDateFrom', 'purchaseDateTo'].forEach((id) =>
+      document.getElementById(id).addEventListener('input', renderPurchases)
+    );
+    document.getElementById('btnAddPurchaseRow').addEventListener('click', () => {
+      const first = state.products[0];
+      document.getElementById('purchaseItemsBody').insertAdjacentHTML(
+        'beforeend',
+        createPurchaseRowHtml({ productId: first?.id, qty: 1, buyPrice: first?.costPrice || 0 })
+      );
+      updatePurchaseTotalPreview();
+    });
+    document.getElementById('purchaseItemsBody').addEventListener('input', (e) => {
+      if (e.target.classList.contains('pur-item-prod')) {
+        const p = state.products.find((x) => x.id === e.target.value);
+        if (p) e.target.closest('tr').querySelector('.pur-item-price').value = p.costPrice;
+      }
+      updatePurchaseTotalPreview();
+    });
+    document.getElementById('purchaseItemsBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-del-pur-row');
+      if (btn && document.querySelectorAll('#purchaseItemsBody tr').length > 1) {
+        btn.closest('tr').remove();
+        updatePurchaseTotalPreview();
+      }
+    });
+    document.getElementById('purchaseForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const purId = document.getElementById('purId').value;
+      const supId = document.getElementById('purSupplier').value;
+      const supObj = (state.suppliers || []).find((s) => s.id === supId);
+      const user = state.settings.cashierName || state.settings.defaultOfficer || 'Admin';
+      const rows = [...document.querySelectorAll('#purchaseItemsBody tr')];
+      const items = [];
+
+      rows.forEach((tr) => {
+        const pid = tr.querySelector('.pur-item-prod').value;
+        const prod = state.products.find((p) => p.id === pid);
+        const qty = Store.roundQty(Math.max(0.01, Number(tr.querySelector('.pur-item-qty').value) || 0));
+        const buyPrice = Math.max(0, Number(tr.querySelector('.pur-item-price').value) || 0);
+        const batchCode = tr.querySelector('.pur-item-batch').value.trim() || `B-${Store.todayIso().slice(5).replace('-', '')}`;
+        const expiryDate = tr.querySelector('.pur-item-exp').value;
+        if (prod && qty > 0) {
+          items.push({
+            productId: prod.id,
+            sku: prod.sku,
+            name: prod.name,
+            unitName: prod.unit,
+            qty,
+            buyPrice,
+            batchCode,
+            expiryDate,
+            subtotal: Math.round(qty * buyPrice),
+          });
+        }
+      });
+
+      if (!items.length) return;
+      const grandTotal = items.reduce((s, it) => s + it.subtotal, 0);
+      const purDate = document.getElementById('purDate').value || Store.todayIso();
+
+      if (purId) {
+        const idx = (state.purchases || []).findIndex((x) => x.id === purId);
+        if (idx !== -1) {
+          state.purchases[idx] = Object.assign({}, state.purchases[idx], {
+            purchaseDate: purDate,
+            supplierId: supId,
+            supplierName: supObj?.name || 'Tanpa Supplier',
+            invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
+            notes: document.getElementById('purNotes').value.trim(),
+            grandTotal,
+            updatedBy: user,
+            items,
+          });
+          showToast('Metadata faktur pembelian diperbarui.');
+        }
+      } else {
+        const txNo = `BL-${purDate.slice(0, 7).replace('-', '')}-${String((state.purchases || []).length + 1).padStart(4, '0')}`;
+        const newPur = {
+          id: Store.uid('pur'),
+          transactionNo: txNo,
+          purchaseDate: purDate,
+          supplierId: supId,
+          supplierName: supObj?.name || 'Tanpa Supplier',
+          invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
+          notes: document.getElementById('purNotes').value.trim(),
+          grandTotal,
+          createdBy: user,
+          updatedBy: '-',
+          items: [],
+        };
+
+        items.forEach((it) => {
+          const batchId = Store.uid('bat');
+          state.productBatches.push({
+            id: batchId,
+            productId: it.productId,
+            batchCode: it.batchCode,
+            expiryDate: it.expiryDate,
+            remainingQty: it.qty,
+            initialQty: it.qty,
+            buyPrice: it.buyPrice,
+            receivedAt: purDate,
+            purchaseId: newPur.id,
+          });
+          newPur.items.push(Object.assign({}, it, { batchId }));
+          const prod = state.products.find((p) => p.id === it.productId);
+          if (prod) {
+            prod.costPrice = it.buyPrice;
+            Store.syncProductFromBatches(state, prod.id);
+            logMovement('PURCHASE', prod, it.qty, `Pembelian ${txNo} (${supObj?.name || '-'})`, {
+              refNo: txNo,
+              batchId,
+              batchCode: it.batchCode,
+              createdBy: user,
+            });
+          }
+        });
+
+        state.purchases = state.purchases || [];
+        state.purchases.push(newPur);
+        showToast(`Pembelian ${txNo} disimpan & batch FEFO ditambahkan!`);
+      }
+
+      persist();
+      closeModal('purchaseModal');
+      renderActiveTab();
+    });
+
+    document.getElementById('purchasesTableBody').addEventListener('click', (e) => {
+      const editBtn = e.target.closest('.btn-edit-purchase');
+      const delBtn = e.target.closest('.btn-del-purchase');
+      if (editBtn) {
+        openPurchaseModal(editBtn.dataset.id);
+      } else if (delBtn) {
+        const pur = (state.purchases || []).find((x) => x.id === delBtn.dataset.id);
+        if (!pur) return;
+        const linkedBatches = (state.productBatches || []).filter((b) => b.purchaseId === pur.id);
+        const alreadySold = linkedBatches.some((b) => Number(b.remainingQty) < Number(b.initialQty || b.remainingQty));
+        if (alreadySold) {
+          showToast('Tidak dapat menghapus faktur ini karena stok batch sudah sebagian terjual!', 'error');
+          return;
+        }
+        if (!confirm(`Hapus faktur ${pur.transactionNo} dan batalkan stok batch yang masuk?`)) return;
+        const affectedProds = new Set(linkedBatches.map((b) => b.productId));
+        state.productBatches = (state.productBatches || []).filter((b) => b.purchaseId !== pur.id);
+        affectedProds.forEach((pid) => Store.syncProductFromBatches(state, pid));
+        state.purchases = state.purchases.filter((x) => x.id !== pur.id);
+        persist();
+        renderActiveTab();
+        showToast(`Faktur ${pur.transactionNo} dihapus.`);
       }
     });
 
-    // Suppliers Table Actions & Bulk Select/Delete
-    document.getElementById('supplierSearch').addEventListener('input', () => {
-      renderSuppliers(getEnrichedProducts());
+    // Customers Events
+    document.getElementById('btnAddCustomer').addEventListener('click', () => openCustomerModal(null));
+    ['customerSearch', 'customerTypeFilter'].forEach((id) => document.getElementById(id).addEventListener('input', renderCustomers));
+    document.getElementById('custType').addEventListener('change', (e) => {
+      document.getElementById('custShopReqMark').hidden = e.target.value !== 'TENGKULAK';
+    });
+    document.getElementById('customerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('custId').value;
+      const customerType = document.getElementById('custType').value;
+      const shopName = document.getElementById('custShopName').value.trim();
+      if (customerType === 'TENGKULAK' && !shopName) {
+        showToast('Nama Toko wajib diisi untuk pelanggan kategori Tengkulak!', 'error');
+        document.getElementById('custShopName').focus();
+        return;
+      }
+      const payload = {
+        name: document.getElementById('custName').value.trim(),
+        customerType,
+        shopName,
+        phone: document.getElementById('custPhone').value.trim(),
+        pointsBalance: Math.max(0, Number(document.getElementById('custPoints').value) || 0),
+        shopAddress: document.getElementById('custAddress').value.trim(),
+      };
+      if (id) {
+        const idx = state.customers.findIndex((c) => c.id === id);
+        if (idx !== -1) state.customers[idx] = Object.assign({}, state.customers[idx], payload);
+        showToast('Data pelanggan diperbarui.');
+      } else {
+        const newCust = Object.assign({ id: Store.uid('cust') }, payload);
+        state.customers.push(newCust);
+        posCustomerId = newCust.id;
+        showToast(`Pelanggan "${payload.name}" ditambahkan.`);
+      }
+      persist();
+      closeModal('customerModal');
+      renderActiveTab();
+    });
+    document.getElementById('customersTableBody').addEventListener('click', (e) => {
+      const editBtn = e.target.closest('.btn-edit-customer');
+      const delBtn = e.target.closest('.btn-del-customer');
+      if (editBtn) openCustomerModal(editBtn.dataset.id);
+      else if (delBtn && confirm('Hapus pelanggan ini?')) {
+        state.customers = state.customers.filter((c) => c.id !== delBtn.dataset.id);
+        persist();
+        renderActiveTab();
+      }
     });
 
+    // Supplier Events
+    document.getElementById('supplierForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('supId').value;
+      const name = document.getElementById('supName').value.trim();
+      if (!name) return;
+      const payload = {
+        name,
+        contactPerson: document.getElementById('supContactPerson').value.trim(),
+        phone: document.getElementById('supPhone').value.trim(),
+        leadTimeDays: Math.max(0, Number(document.getElementById('supLeadTime').value) || 0),
+        paymentTerms: document.getElementById('supPaymentTerms').value.trim(),
+        address: document.getElementById('supAddress').value.trim(),
+        notes: document.getElementById('supNotes').value.trim(),
+      };
+      if (id) {
+        const idx = state.suppliers.findIndex((s) => s.id === id);
+        if (idx !== -1) state.suppliers[idx] = Object.assign({}, state.suppliers[idx], payload);
+        showToast('Supplier diperbarui.');
+      } else {
+        state.suppliers.push(Object.assign({ id: Store.uid('sup') }, payload));
+        showToast(`Supplier "${name}" ditambahkan.`);
+      }
+      persist();
+      closeModal('supplierModal');
+      if (quickAddSupplierTarget === 'productModal') {
+        populateSupplierSelect(document.getElementById('prodSupplier'), name);
+      }
+      quickAddSupplierTarget = null;
+      renderActiveTab();
+    });
+    document.getElementById('supplierSearch').addEventListener('input', () => renderSuppliers(getEnrichedProducts()));
     document.getElementById('suppliersTableBody').addEventListener('click', (e) => {
       const editBtn = e.target.closest('.btn-edit-supplier');
       const delBtn = e.target.closest('.btn-delete-supplier');
-      if (editBtn) {
-        openSupplierModal(editBtn.dataset.id, null);
-      } else if (delBtn) {
-        deleteSuppliersByIds([delBtn.dataset.id]);
-      }
+      if (editBtn) openSupplierModal(editBtn.dataset.id, null);
+      else if (delBtn) deleteSuppliersByIds([delBtn.dataset.id]);
     });
-
     document.getElementById('suppliersTableBody').addEventListener('change', (e) => {
       const cb = e.target.closest('.sup-row-check');
       if (!cb) return;
       if (cb.checked) selectedSupplierIds.add(cb.dataset.id);
       else selectedSupplierIds.delete(cb.dataset.id);
-      const visibleIds = [...document.querySelectorAll('#suppliersTableBody .sup-row-check')].map(
-        (el) => el.dataset.id
-      );
-      updateSupplierBulkUi(visibleIds);
+      updateSupplierBulkUi([...document.querySelectorAll('#suppliersTableBody .sup-row-check')].map((el) => el.dataset.id));
     });
-
     document.getElementById('suppliersCheckAll').addEventListener('change', (e) => {
       const checked = e.target.checked;
-      const visibleIds = [...document.querySelectorAll('#suppliersTableBody .sup-row-check')].map(
-        (el) => el.dataset.id
-      );
-      visibleIds.forEach((id) => {
-        if (checked) selectedSupplierIds.add(id);
-        else selectedSupplierIds.delete(id);
+      [...document.querySelectorAll('#suppliersTableBody .sup-row-check')].forEach((el) => {
+        if (checked) selectedSupplierIds.add(el.dataset.id);
+        else selectedSupplierIds.delete(el.dataset.id);
       });
       renderSuppliers(getEnrichedProducts());
     });
-
     document.getElementById('btnBulkDeleteSuppliers').addEventListener('click', () => {
       const ids = [...selectedSupplierIds];
       if (ids.length) deleteSuppliersByIds(ids);
     });
 
-    ['productSearch', 'productCategoryFilter', 'productSort'].forEach((id) => {
-      document.getElementById(id).addEventListener('input', () => renderProducts(getEnrichedProducts()));
+    // Planner & AI Price Comparator Events
+    document.getElementById('btnOpenAiPricelist').addEventListener('click', () => {
+      document.getElementById('aiPricelistResultBox').innerHTML = '';
+      document.getElementById('btnSaveAiPricelist').disabled = true;
+      openModal('aiPricelistModal');
+    });
+    document.getElementById('btnSamplePricelist').addEventListener('click', () => {
+      document.getElementById('aiPriceTextInput').value =
+        'Supplier: Agen Sumber Rezeki\nPasir Bentonite Gumpal Kopi 10L Rp 37.500 beli 10 gratis 1\nBolt Cat Tuna Donat 20kg Rp 360.000 min 5';
+    });
+    document.getElementById('btnRunAiPricelist').addEventListener('click', async () => {
+      const rawText = document.getElementById('aiPriceTextInput').value.trim();
+      const file = document.getElementById('aiPriceFileInput').files?.[0];
+      if (!rawText && !file) {
+        showToast('Unggah foto/PDF atau tempel teks pricelist terlebih dahulu.', 'warning');
+        return;
+      }
+      const btn = document.getElementById('btnRunAiPricelist');
+      btn.disabled = true;
+      btn.textContent = 'Mengekstrak...';
+      try {
+        let fileBase64 = '';
+        let mimeType = '';
+        if (file) {
+          mimeType = file.type || 'image/jpeg';
+          fileBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+        }
+        const res = await AI.parsePricelistWithAi({ rawText, fileBase64, mimeType, products: state.products, settings: state.settings });
+        renderAiPricelistPreview(res);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Ekstrak & Hitung Harga Efektif';
+      }
+    });
+    document.getElementById('aiPricelistResultBox').addEventListener('change', (e) => {
+      const sel = e.target.closest('.ai-sp-prod');
+      if (!sel || !lastAiPricelistResult?.items) return;
+      const idx = Number(sel.dataset.idx);
+      const p = state.products.find((x) => x.id === sel.value);
+      lastAiPricelistResult.items[idx].matched_product_id = p ? p.id : '';
+      lastAiPricelistResult.items[idx].matched_product_name = p ? p.name : '';
+    });
+    document.getElementById('btnSaveAiPricelist').addEventListener('click', () => {
+      if (!lastAiPricelistResult?.items?.length) return;
+      const supName = document.getElementById('aiPriceSupplierOverride').value.trim() || lastAiPricelistResult.supplier_name || 'Agen Baru';
+      let saved = 0;
+      lastAiPricelistResult.items.forEach((it) => {
+        if (!it.matched_product_id) return;
+        const prod = state.products.find((p) => p.id === it.matched_product_id);
+        if (!prod) return;
+        const bQty = Math.max(1, Number(it.bonus_buy_qty) || 1);
+        const fQty = Math.max(0, Number(it.bonus_free_qty) || 0);
+        const eff = Planner.computeEffectivePrice(it.buy_price, bQty, fQty);
+        state.supplierPrices.push({
+          id: Store.uid('sp'),
+          supplierId: '',
+          supplierName: supName,
+          productId: prod.id,
+          productName: prod.name,
+          buyPrice: Number(it.buy_price) || 0,
+          minOrderQty: Number(it.min_order_qty) || 1,
+          bonusRule: it.bonus_rule || 'Tanpa bonus',
+          bonusBuyQty: bQty,
+          bonusFreeQty: fQty,
+          effectiveUnitPrice: eff,
+          notes: it.notes || '',
+          updatedAt: Store.todayIso(),
+        });
+        saved += 1;
+      });
+      if (!saved) {
+        showToast('Cocokkan minimal 1 baris ke produk katalog sebelum menyimpan.', 'warning');
+        return;
+      }
+      persist();
+      closeModal('aiPricelistModal');
+      renderActiveTab();
+      showToast(`${saved} penawaran harga agen disimpan & dibandingkan otomatis!`);
     });
 
-    document.getElementById('btnExportProductsCsv').addEventListener('click', () => {
-      const enriched = getEnrichedProducts();
-      const headers = [
-        'SKU', 'Nama Produk', 'Kategori', 'Supplier', 'Satuan', 'Stok Sistem',
-        'Jual/Hari', 'Lead Time (Hr)', 'Safety Stock', 'ROP', 'Max Stok',
-        'Status', 'Harga Beli', 'Harga Jual', 'Expired', 'Rak',
-      ];
-      const rows = enriched.map((p) => [
-        p.sku, p.name, p.category, p.supplier, p.unit, p.stock,
-        p.avgDailySales, p.leadTimeDays, p.metrics.safetyStock, p.metrics.reorderPoint, p.metrics.maxStock,
-        p.metrics.statusLabel, p.costPrice, p.sellPrice, p.expiryDate || '', p.rack || '',
-      ]);
-      Export.exportCsv(`master-produk-${Store.todayIso()}.csv`, headers, rows);
-      showToast('Master produk diekspor ke CSV.');
+    document.getElementById('btnAddSupplierPriceManual').addEventListener('click', () => {
+      document.getElementById('spProduct').innerHTML = state.products.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+      document.getElementById('spSupplier').innerHTML = (state.suppliers || []).map((s) => `<option value="${s.name}">${escapeHtml(s.name)}</option>`).join('');
+      const p0 = state.products[0];
+      document.getElementById('spBuyPrice').value = p0?.costPrice || 0;
+      document.getElementById('spBonusBuy').value = 1;
+      document.getElementById('spBonusFree').value = 0;
+      document.getElementById('spEffectivePreview').textContent = `Harga Efektif: ${formatRupiah(p0?.costPrice || 0)}`;
+      openModal('supplierPriceModal');
+    });
+    ['spBuyPrice', 'spBonusBuy', 'spBonusFree'].forEach((id) =>
+      document.getElementById(id).addEventListener('input', () => {
+        const eff = Planner.computeEffectivePrice(
+          document.getElementById('spBuyPrice').value,
+          document.getElementById('spBonusBuy').value,
+          document.getElementById('spBonusFree').value
+        );
+        document.getElementById('spEffectivePreview').textContent = `Harga Efektif Bersih: ${formatRupiah(eff)}`;
+      })
+    );
+    document.getElementById('supplierPriceForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const prod = state.products.find((p) => p.id === document.getElementById('spProduct').value);
+      const supName = document.getElementById('spSupplier').value;
+      if (!prod) return;
+      const buyPrice = Math.max(0, Number(document.getElementById('spBuyPrice').value) || 0);
+      const bQty = Math.max(1, Number(document.getElementById('spBonusBuy').value) || 1);
+      const fQty = Math.max(0, Number(document.getElementById('spBonusFree').value) || 0);
+      state.supplierPrices.push({
+        id: Store.uid('sp'),
+        supplierId: '',
+        supplierName: supName,
+        productId: prod.id,
+        productName: prod.name,
+        buyPrice,
+        minOrderQty: Math.max(1, Number(document.getElementById('spMoq').value) || 1),
+        bonusRule: fQty > 0 ? `Beli ${bQty} gratis ${fQty}` : 'Tanpa bonus',
+        bonusBuyQty: bQty,
+        bonusFreeQty: fQty,
+        effectiveUnitPrice: Planner.computeEffectivePrice(buyPrice, bQty, fQty),
+        updatedAt: Store.todayIso(),
+      });
+      persist();
+      closeModal('supplierPriceModal');
+      renderActiveTab();
+      showToast('Penawaran harga distributor disimpan.');
+    });
+    document.getElementById('supplierPriceCompareBody').addEventListener('click', (e) => {
+      const del = e.target.closest('.btn-del-sp');
+      if (del) {
+        state.supplierPrices = (state.supplierPrices || []).filter((x) => x.id !== del.dataset.id);
+        persist();
+        renderActiveTab();
+      }
     });
 
-    // ==================== OPNAME EVENTS ====================
-    ['opnameDate', 'opnameOfficer', 'opnameNote'].forEach((id) => {
+    // Opname Events
+    ['opnameDate', 'opnameOfficer', 'opnameNote'].forEach((id) =>
       document.getElementById(id).addEventListener('input', () => {
         state.opnameDraft.date = document.getElementById('opnameDate').value;
         state.opnameDraft.officer = document.getElementById('opnameOfficer').value;
         state.opnameDraft.note = document.getElementById('opnameNote').value;
         persist();
-      });
-    });
-
-    ['opnameSearch', 'opnameCategoryFilter', 'opnameStatusFilter'].forEach((id) => {
-      document.getElementById(id).addEventListener('input', () => renderOpname(getEnrichedProducts()));
-    });
-
+      })
+    );
+    ['opnameSearch', 'opnameCategoryFilter', 'opnameStatusFilter'].forEach((id) =>
+      document.getElementById(id).addEventListener('input', () => renderOpname(getEnrichedProducts()))
+    );
     const opnameTbody = document.getElementById('opnameTableBody');
     opnameTbody.addEventListener('input', (e) => {
       const qtyInput = e.target.closest('.opname-qty-input');
@@ -1651,11 +3053,9 @@
       if (qtyInput) {
         const pid = qtyInput.dataset.id;
         state.opnameDraft.items[pid] = state.opnameDraft.items[pid] || {};
-        state.opnameDraft.items[pid].physicalQty =
-          qtyInput.value === '' ? '' : Math.max(0, Math.floor(Number(qtyInput.value) || 0));
+        state.opnameDraft.items[pid].physicalQty = qtyInput.value === '' ? '' : Math.max(0, Store.roundQty(qtyInput.value));
         persist();
-        // Update row metrics without losing focus
-        updateSingleOpnameRow(pid);
+        renderGlobalBadges(getEnrichedProducts());
       } else if (reasonInput) {
         const pid = reasonInput.dataset.id;
         state.opnameDraft.items[pid] = state.opnameDraft.items[pid] || {};
@@ -1663,7 +3063,9 @@
         persist();
       }
     });
-
+    opnameTbody.addEventListener('change', (e) => {
+      if (e.target.closest('.opname-qty-input')) renderOpname(getEnrichedProducts());
+    });
     opnameTbody.addEventListener('click', (e) => {
       const inc = e.target.closest('.opname-inc');
       const dec = e.target.closest('.opname-dec');
@@ -1672,15 +3074,11 @@
       const prod = state.products.find((p) => p.id === pid);
       if (!prod) return;
       const entry = (state.opnameDraft.items[pid] = state.opnameDraft.items[pid] || {});
-      const current =
-        entry.physicalQty === undefined || entry.physicalQty === ''
-          ? prod.stock
-          : Number(entry.physicalQty) || 0;
-      entry.physicalQty = inc ? current + 1 : Math.max(0, current - 1);
+      const current = entry.physicalQty === undefined || entry.physicalQty === '' ? prod.stock : Number(entry.physicalQty) || 0;
+      entry.physicalQty = inc ? Store.roundQty(current + 1) : Math.max(0, Store.roundQty(current - 1));
       persist();
       renderOpname(getEnrichedProducts());
     });
-
     document.getElementById('btnOpnameFillAllMatch').addEventListener('click', () => {
       state.products.forEach((p) => {
         const entry = state.opnameDraft.items[p.id];
@@ -1690,81 +3088,56 @@
       });
       persist();
       renderActiveTab();
-      showToast('Semua item yang masih kosong diisi sesuai stok sistem.');
+      showToast('Semua item kosong diisi sesuai stok sistem.');
     });
-
     document.getElementById('btnOpnameResetDraft').addEventListener('click', () => {
-      if (confirm('Kosongkan semua angka stok fisik pada sesi opname ini?')) {
+      if (confirm('Kosongkan draft stok fisik?')) {
         state.opnameDraft.items = {};
         persist();
         renderActiveTab();
-        showToast('Draft opname direset.');
       }
     });
-
     document.getElementById('btnPrintOpname').addEventListener('click', () => {
-      const enriched = getEnrichedProducts();
-      const rows = computeOpnameRows(enriched);
-      const summary = computeOpnameSummary(rows);
+      const rows = computeOpnameRows(getEnrichedProducts());
       Export.printOpnameReport({
         settings: state.settings,
         date: state.opnameDraft.date || Store.todayIso(),
         officer: state.opnameDraft.officer,
         note: state.opnameDraft.note,
         rows,
-        summary,
+        summary: computeOpnameSummary(rows),
       });
     });
-
     document.getElementById('btnExportOpnameCsv').addEventListener('click', () => {
       const rows = computeOpnameRows(getEnrichedProducts());
-      const headers = [
-        'SKU', 'Nama Produk', 'Kategori', 'Rak', 'Satuan',
-        'Stok Sistem', 'Stok Fisik', 'Selisih Qty', 'Harga Modal', 'Selisih Nilai (Rp)', 'Alasan',
-      ];
-      const csvRows = rows.map((r) => [
-        r.sku, r.name, r.category, r.rack || '', r.unit,
-        r.systemQty, r.physicalQty ?? '', r.status === 'UNCOUNTED' ? '' : r.diffQty,
-        r.costPrice, r.status === 'UNCOUNTED' ? '' : r.diffValue, r.reason,
-      ]);
-      Export.exportCsv(`laporan-stok-opname-${state.opnameDraft.date || Store.todayIso()}.csv`, headers, csvRows);
+      Export.exportCsv(
+        `laporan-stok-opname-${state.opnameDraft.date || Store.todayIso()}.csv`,
+        ['SKU', 'Nama Produk', 'Kategori', 'Rak', 'Satuan', 'Stok Sistem', 'Stok Fisik', 'Selisih Qty', 'Harga Modal', 'Selisih Nilai', 'Alasan'],
+        rows.map((r) => [r.sku, r.name, r.category, r.rack || '', r.unit, r.systemQty, r.physicalQty ?? '', r.diffQty, r.costPrice, r.diffValue, r.reason])
+      );
       showToast('Laporan stok opname diekspor ke CSV.');
     });
-
     document.getElementById('btnFinalizeOpname').addEventListener('click', () => {
-      const enriched = getEnrichedProducts();
-      const rows = computeOpnameRows(enriched);
+      const rows = computeOpnameRows(getEnrichedProducts());
       const summary = computeOpnameSummary(rows);
-
       if (summary.counted === 0) {
-        showToast('Belum ada satupun produk yang dihitung fisiknya!', 'warning');
+        showToast('Belum ada item yang dihitung fisiknya.', 'warning');
         return;
       }
-
-      if (
-        summary.uncounted > 0 &&
-        !confirm(`Masih ada ${summary.uncounted} produk yang belum dihitung. Tetap finalisasi laporan?`)
-      ) {
-        return;
-      }
-
-      const syncStock = confirm(
-        `Simpan laporan opname (${summary.diffCount} item selisih, selisih nilai ${formatRupiah(summary.totalVarianceValue)}).\n\nKlik OK untuk sekaligus memperbarui Stok Sistem sesuai hasil Stok Fisik.\nKlik Cancel jika ingin simpan laporan saja tanpa ubah stok sistem.`
-      );
-
+      if (summary.uncounted > 0 && !confirm(`Masih ada ${summary.uncounted} item belum dihitung. Tetap finalisasi?`)) return;
+      const syncStock = confirm(`Simpan laporan opname (${summary.diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}).\n\nOK = Perbarui Stok Sistem sekaligus.`);
       const countedRows = rows.filter((r) => r.status !== 'UNCOUNTED');
       if (syncStock) {
         countedRows.forEach((r) => {
           const prod = state.products.find((p) => p.id === r.productId);
-          if (prod && prod.stock !== r.physicalQty) {
-            const delta = r.physicalQty - prod.stock;
+          if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
+            const delta = Store.roundQty(r.physicalQty - prod.stock);
             prod.stock = r.physicalQty;
             logMovement('OPNAME', prod, delta, r.reason || `Penyesuaian Opname ${state.opnameDraft.date}`);
           }
         });
       }
-
-      const report = {
+      state.opnameHistory.push({
         id: Store.uid('op'),
         date: state.opnameDraft.date || Store.todayIso(),
         officer: state.opnameDraft.officer || state.settings.defaultOfficer,
@@ -1779,20 +3152,17 @@
         totalPhysicalValue: summary.totalPhysicalValue,
         stockUpdated: syncStock,
         items: countedRows,
-      };
-
-      state.opnameHistory.push(report);
+      });
       state.opnameDraft.items = {};
       persist();
-      showToast('Laporan stok opname berhasil difinalisasi & disimpan!');
+      showToast('Laporan stok opname difinalisasi.');
       renderActiveTab();
     });
 
-    // ==================== PLANNER EVENTS ====================
-    ['plannerSearch', 'plannerStatusFilter', 'plannerSupplierFilter'].forEach((id) => {
-      document.getElementById(id).addEventListener('input', () => renderPlanner(getEnrichedProducts()));
-    });
-
+    // Planner Table & Supplier PO Events
+    ['plannerSearch', 'plannerStatusFilter', 'plannerSupplierFilter'].forEach((id) =>
+      document.getElementById(id).addEventListener('input', () => renderPlanner(getEnrichedProducts()))
+    );
     document.getElementById('plannerTableBody').addEventListener('change', (e) => {
       const check = e.target.closest('.planner-row-check');
       const qtyInput = e.target.closest('.qty-plan-input');
@@ -1800,113 +3170,89 @@
         const pid = check.dataset.id;
         plannerSelection[pid] = plannerSelection[pid] || { selected: false, orderQty: 1 };
         plannerSelection[pid].selected = check.checked;
-        if (check.checked && (!plannerSelection[pid].orderQty || plannerSelection[pid].orderQty <= 0)) {
-          const prod = getEnrichedProducts().find((x) => x.id === pid);
-          plannerSelection[pid].orderQty = prod?.metrics.recommendedOrderQty || 1;
-        }
         renderPlanner(getEnrichedProducts());
       } else if (qtyInput) {
         const pid = qtyInput.dataset.id;
         const val = Math.max(0, Math.floor(Number(qtyInput.value) || 0));
-        plannerSelection[pid] = plannerSelection[pid] || { selected: false, orderQty: val };
-        plannerSelection[pid].orderQty = val;
-        if (val > 0) plannerSelection[pid].selected = true;
+        plannerSelection[pid] = { selected: val > 0, orderQty: val };
         renderPlanner(getEnrichedProducts());
       }
     });
-
     document.getElementById('plannerCheckAll').addEventListener('change', (e) => {
       const checked = e.target.checked;
       document.querySelectorAll('#plannerTableBody .planner-row-check').forEach((cb) => {
-        const pid = cb.dataset.id;
-        plannerSelection[pid] = plannerSelection[pid] || { selected: false, orderQty: 1 };
-        plannerSelection[pid].selected = checked;
+        plannerSelection[cb.dataset.id] = plannerSelection[cb.dataset.id] || { selected: false, orderQty: 1 };
+        plannerSelection[cb.dataset.id].selected = checked;
       });
       renderPlanner(getEnrichedProducts());
     });
-
     document.getElementById('btnAutoSelectRestock').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
       enriched.forEach((p) => {
         const need = p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER';
-        plannerSelection[p.id] = {
-          selected: need,
-          orderQty: need ? p.metrics.recommendedOrderQty : 0,
-        };
+        plannerSelection[p.id] = { selected: need, orderQty: need ? p.metrics.recommendedOrderQty : 0 };
       });
       renderPlanner(enriched);
-      showToast('Produk Kritis & Perlu Restok dipilih otomatis sesuai batas Max Stok.');
     });
-
     document.getElementById('btnClearSelection').addEventListener('click', () => {
-      Object.keys(plannerSelection).forEach((id) => {
-        plannerSelection[id].selected = false;
-      });
+      Object.keys(plannerSelection).forEach((id) => (plannerSelection[id].selected = false));
       renderPlanner(getEnrichedProducts());
     });
-
     document.getElementById('btnPrintRestock').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
       const items = enriched
         .filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0)
-        .map((p) => Object.assign({}, p, { orderQty: plannerSelection[p.id].orderQty }));
-      if (!items.length) {
-        showToast('Pilih minimal 1 produk untuk dicetak.', 'warning');
-        return;
-      }
-      const totalBudget = items.reduce((sum, it) => sum + it.orderQty * it.costPrice, 0);
+        .map((p) => {
+          const off = bestOffers[p.id]?.cheapest;
+          return Object.assign({}, p, {
+            orderQty: plannerSelection[p.id].orderQty,
+            supplier: off ? off.supplierName : p.supplier,
+            effectiveCostPrice: off ? off.effectiveUnitPrice : p.costPrice,
+          });
+        });
+      if (!items.length) return showToast('Pilih minimal 1 item.', 'warning');
+      const totalBudget = items.reduce((s, it) => s + it.orderQty * it.effectiveCostPrice, 0);
       Export.printRestockPlan({ settings: state.settings, items, totalBudget });
     });
-
     document.getElementById('btnExportRestockCsv').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
-      const items = enriched
-        .filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0)
-        .map((p) => Object.assign({}, p, { orderQty: plannerSelection[p.id].orderQty }));
-      if (!items.length) {
-        showToast('Pilih minimal 1 produk untuk diekspor.', 'warning');
-        return;
-      }
-      const headers = ['Supplier', 'SKU', 'Nama Produk', 'Stok Kini', 'ROP', 'Max Stok', 'Qty Belanja', 'Satuan', 'Harga Beli', 'Subtotal'];
-      const rows = items.map((it) => [
-        it.supplier, it.sku, it.name, it.stock, it.metrics.reorderPoint, it.metrics.maxStock,
-        it.orderQty, it.unit, it.costPrice, it.orderQty * it.costPrice,
-      ]);
-      Export.exportCsv(`rencana-belanja-restok-${Store.todayIso()}.csv`, headers, rows);
-      showToast('Rencana belanja restok diekspor ke CSV.');
+      const items = enriched.filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0);
+      if (!items.length) return showToast('Pilih minimal 1 item.', 'warning');
+      Export.exportCsv(
+        `rencana-belanja-${Store.todayIso()}.csv`,
+        ['Supplier', 'SKU', 'Nama Produk', 'Qty Belanja', 'Satuan', 'Harga Beli'],
+        items.map((p) => [p.supplier, p.sku, p.name, plannerSelection[p.id].orderQty, p.unit, p.costPrice])
+      );
     });
 
-    // Supplier card actions (WhatsApp & Create PO)
     document.getElementById('supplierOrderGroups').addEventListener('click', (e) => {
       const waBtn = e.target.closest('.btn-wa-supplier');
       const poBtn = e.target.closest('.btn-create-po');
       if (!waBtn && !poBtn) return;
-
       const supplierName = (waBtn || poBtn).dataset.supplier;
-      const enriched = getEnrichedProducts();
-      const items = enriched
-        .filter(
-          (p) =>
-            (p.supplier || 'Supplier Umum') === supplierName &&
-            plannerSelection[p.id]?.selected &&
-            plannerSelection[p.id]?.orderQty > 0
-        )
-        .map((p) => Object.assign({}, p, { orderQty: plannerSelection[p.id].orderQty }));
-
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
+      const items = getEnrichedProducts()
+        .filter((p) => {
+          const effSup = bestOffers[p.id]?.cheapest?.supplierName || p.supplier || 'Supplier Umum';
+          return effSup === supplierName && plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0;
+        })
+        .map((p) => {
+          const off = bestOffers[p.id]?.cheapest;
+          return Object.assign({}, p, {
+            orderQty: plannerSelection[p.id].orderQty,
+            effectiveCostPrice: off ? off.effectiveUnitPrice : p.costPrice,
+          });
+        });
       if (!items.length) return;
-
       if (waBtn) {
         document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${supplierName}`;
-        document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(
-          supplierName,
-          items,
-          state.settings
-        );
+        document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(supplierName, items, state.settings);
         openModal('waOrderModal');
-      } else if (poBtn) {
-        const totalCost = items.reduce((s, it) => s + it.orderQty * it.costPrice, 0);
+      } else {
+        const totalCost = items.reduce((s, it) => s + it.orderQty * it.effectiveCostPrice, 0);
         const poNum = `PO-${Store.todayIso().replace(/-/g, '')}-${String(state.purchaseOrders.length + 1).padStart(2, '0')}`;
-        const newPo = {
+        state.purchaseOrders.push({
           id: Store.uid('po'),
           poNumber: poNum,
           createdAt: Store.todayIso(),
@@ -1919,60 +3265,67 @@
             name: it.name,
             unit: it.unit,
             qty: it.orderQty,
-            costPrice: it.costPrice,
+            costPrice: it.effectiveCostPrice,
           })),
-        };
-        state.purchaseOrders.push(newPo);
+        });
         items.forEach((it) => {
-          logMovement('PO_CREATE', it, 0, `Dibuat ${poNum} (${it.orderQty} ${it.unit}) ke ${supplierName}`);
+          logMovement('PO_CREATE', it, 0, `Dibuat ${poNum} (${it.orderQty} ${it.unit}) ke ${supplierName}`, { refNo: poNum });
           plannerSelection[it.id].selected = false;
         });
         persist();
-        showToast(`${poNum} untuk ${supplierName} disimpan sebagai PO Dalam Pengiriman.`);
+        showToast(`${poNum} dibuat untuk ${supplierName}.`);
         renderActiveTab();
       }
     });
 
     document.getElementById('btnCopyWaText').addEventListener('click', () => {
       const txt = document.getElementById('waOrderText').value;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(txt).then(() => showToast('Teks pesanan disalin!'));
-      } else {
-        document.getElementById('waOrderText').select();
-        document.execCommand('copy');
-        showToast('Teks pesanan disalin!');
-      }
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('Teks disalin!'));
     });
 
-    // ==================== HISTORY & PO EVENTS ====================
+    // History, Reprint & PO Receive
+    document.getElementById('posTransactionsBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-reprint-tx');
+      if (!btn) return;
+      const tx = (state.transactions || []).find((x) => x.id === btn.dataset.id);
+      if (tx) Export.printPosReceipt(tx, state.settings);
+    });
     document.getElementById('poListContainer').addEventListener('click', (e) => {
       const recBtn = e.target.closest('.btn-receive-po');
       const cancelBtn = e.target.closest('.btn-cancel-po');
       if (recBtn) {
         const po = state.purchaseOrders.find((x) => x.id === recBtn.dataset.id);
         if (!po || po.status !== 'PENDING') return;
-        if (!confirm(`Konfirmasi barang dari ${po.poNumber} (${po.supplier}) sudah tiba dan tambahkan ke stok sistem?`)) {
-          return;
-        }
+        const expDate = prompt(`Konfirmasi terima ${po.poNumber} (${po.supplier}).\nMasukkan Tanggal Expired barang datang (YYYY-MM-DD, kosongkan jika tidak ada):`, '');
+        if (expDate === null) return;
         po.status = 'RECEIVED';
         po.receivedAt = Store.todayIso();
         po.items.forEach((it) => {
           const prod = state.products.find((p) => p.id === it.productId);
           if (prod) {
-            prod.stock += Number(it.qty) || 0;
-            logMovement('PO_RECEIVE', prod, Number(it.qty) || 0, `Penerimaan ${po.poNumber}`);
+            const batchId = Store.uid('bat');
+            const batchCode = `${po.poNumber}`;
+            state.productBatches.push({
+              id: batchId,
+              productId: prod.id,
+              batchCode,
+              expiryDate: expDate.trim(),
+              remainingQty: Number(it.qty) || 0,
+              buyPrice: Number(it.costPrice) || prod.costPrice,
+              receivedAt: Store.todayIso(),
+            });
+            Store.syncProductFromBatches(state, prod.id);
+            logMovement('PO_RECEIVE', prod, Number(it.qty) || 0, `Penerimaan ${po.poNumber}`, { refNo: po.poNumber, batchId, batchCode });
           }
         });
         persist();
-        showToast(`Stok dari ${po.poNumber} berhasil ditambahkan!`);
+        showToast(`Stok & batch FEFO dari ${po.poNumber} ditambahkan!`);
         renderActiveTab();
       } else if (cancelBtn) {
         const po = state.purchaseOrders.find((x) => x.id === cancelBtn.dataset.id);
-        if (!po) return;
-        if (confirm(`Batalkan & hapus ${po.poNumber}?`)) {
+        if (po && confirm(`Batalkan ${po.poNumber}?`)) {
           state.purchaseOrders = state.purchaseOrders.filter((x) => x.id !== po.id);
           persist();
-          showToast(`${po.poNumber} dibatalkan.`);
           renderActiveTab();
         }
       }
@@ -1985,88 +3338,45 @@
       if (!op) return;
       currentViewedOpnameId = op.id;
       document.getElementById('opnameDetailTitle').textContent = `Laporan Stok Opname — ${op.date}`;
-
       const rowsHtml = (op.items || [])
-        .map(
-          (r) => `
-        <tr>
-          <td><strong>${escapeHtml(r.sku)}</strong> - ${escapeHtml(r.name)}</td>
-          <td class="num">${r.systemQty} ${escapeHtml(r.unit)}</td>
-          <td class="num">${r.physicalQty} ${escapeHtml(r.unit)}</td>
-          <td class="num">${r.diffQty > 0 ? '+' + r.diffQty : r.diffQty}</td>
-          <td class="num">${formatRupiah(r.diffValue)}</td>
-          <td>${escapeHtml(r.reason || '-')}</td>
-        </tr>`
-        )
+        .map((r) => `<tr><td><strong>${escapeHtml(r.sku)}</strong> - ${escapeHtml(r.name)}</td><td class="num">${r.systemQty} ${escapeHtml(r.unit)}</td><td class="num">${r.physicalQty} ${escapeHtml(r.unit)}</td><td class="num">${r.diffQty}</td><td class="num">${formatRupiah(r.diffValue)}</td><td>${escapeHtml(r.reason || '-')}</td></tr>`)
         .join('');
-
-      document.getElementById('opnameDetailBody').innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:1.25rem;margin-bottom:1rem;">
-          <div><span class="muted">Petugas:</span> <strong>${escapeHtml(op.officer || '-')}</strong></div>
-          <div><span class="muted">Catatan:</span> <strong>${escapeHtml(op.note || '-')}</strong></div>
-          <div><span class="muted">Selisih Nilai:</span> <strong>${formatRupiah(op.totalVarianceValue)}</strong></div>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table compact">
-            <thead>
-              <tr>
-                <th>Produk</th>
-                <th class="num">Sistem</th>
-                <th class="num">Fisik</th>
-                <th class="num">Selisih</th>
-                <th class="num">Selisih Nilai</th>
-                <th>Alasan</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-      `;
+      document.getElementById('opnameDetailBody').innerHTML = `<div class="table-responsive"><table class="data-table compact"><thead><tr><th>Produk</th><th class="num">Sistem</th><th class="num">Fisik</th><th class="num">Selisih</th><th class="num">Selisih Nilai</th><th>Alasan</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
       openModal('opnameDetailModal');
     });
-
     document.getElementById('btnPrintSavedOpname').addEventListener('click', () => {
       const op = state.opnameHistory.find((x) => x.id === currentViewedOpnameId);
-      if (!op) return;
-      Export.printOpnameReport({
-        settings: state.settings,
-        date: op.date,
-        officer: op.officer,
-        note: op.note,
-        rows: op.items || [],
-        summary: {
-          totalSkus: op.totalSkus,
-          matchedCount: op.matchedCount,
-          diffCount: op.diffCount,
-          totalSystemValue: op.totalSystemValue,
-          totalPhysicalValue: op.totalPhysicalValue,
-          totalVarianceValue: op.totalVarianceValue,
-        },
-      });
+      if (op) Export.printOpnameReport({ settings: state.settings, date: op.date, officer: op.officer, note: op.note, rows: op.items || [], summary: op });
     });
 
-    // ==================== SETTINGS EVENTS ====================
+    // Settings Events
     document.getElementById('settingsForm').addEventListener('submit', (e) => {
       e.preventDefault();
       state.settings = {
-        storeName: document.getElementById('setStoreName').value.trim() || 'Toko / Petshop',
+        storeName: document.getElementById('setStoreName').value.trim() || 'WOLU WOLU POS',
+        cashierName: document.getElementById('setCashierName').value.trim() || 'Budi',
         storeAddress: document.getElementById('setStoreAddress').value.trim(),
         defaultOfficer: document.getElementById('setDefaultOfficer').value.trim(),
         targetCoverDays: Math.max(3, Number(document.getElementById('setTargetCoverDays').value) || 14),
         safetyBufferDays: Math.max(0, Number(document.getElementById('setSafetyFactor').value) || 0),
         overstockThresholdPct: Math.max(100, Number(document.getElementById('setOverstockThreshold').value) || 115),
         expiryWarningDays: Math.max(7, Number(document.getElementById('setExpiryWarningDays').value) || 60),
+        defaultPackagingCost: Math.max(0, Number(document.getElementById('setDefaultPackagingCost').value) || 0),
+        resellerMinItems: Math.max(1, Number(document.getElementById('setResellerMinItems').value) || 4),
+        resellerMinTotal: Math.max(0, Number(document.getElementById('setResellerMinTotal').value) || 250000),
+        resellerDiscountPerPcs: Math.max(0, Number(document.getElementById('setResellerDiscount').value) || 500),
+        geminiApiKey: document.getElementById('setGeminiApiKey').value.trim(),
+        geminiModel: document.getElementById('setGeminiModel').value || 'gemini-2.5-flash',
       };
       persist();
       renderActiveTab();
-      showToast('Pengaturan toko berhasil disimpan.');
+      showToast('Pengaturan WOLU WOLU POS berhasil disimpan.');
     });
 
     document.getElementById('btnBackupJson').addEventListener('click', () => {
-      Export.exportJson(`backup-petstock-${Store.todayIso()}.json`, state);
+      Export.exportJson(`backup-wolu-pos-${Store.todayIso()}.json`, state);
       showToast('File backup JSON diunduh.');
     });
-
     document.getElementById('inputRestoreJson').addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -2074,9 +3384,7 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (!Array.isArray(parsed.products)) {
-            throw new Error('Format JSON tidak valid.');
-          }
+          if (!Array.isArray(parsed.products)) throw new Error('Format JSON tidak valid.');
           state = Object.assign(Store.createInitialState(), parsed);
           persist();
           plannerInitialized = false;
@@ -2089,96 +3397,45 @@
       reader.readAsText(file);
       e.target.value = '';
     });
-
     document.getElementById('btnResetDemoData').addEventListener('click', () => {
-      if (confirm('Muat ulang data contoh petshop? Data yang ada sekarang akan diganti.')) {
+      if (confirm('Muat ulang data contoh WOLU WOLU POS? Data sekarang akan diganti.')) {
         state = Store.createInitialState();
+        posCart = [];
         persist();
         plannerInitialized = false;
         renderActiveTab();
-        showToast('Data contoh petshop berhasil dimuat.');
+        showToast('Data contoh WOLU WOLU POS berhasil dimuat.');
       }
     });
-
     document.getElementById('btnClearAllData').addEventListener('click', () => {
-      if (confirm('PERINGATAN: Semua item, supplier, riwayat opname, dan PO akan dihapus permanen. Lanjutkan?')) {
+      if (confirm('PERINGATAN: Kosongkan semua item, batch, transaksi, pembelian, dan riwayat?')) {
         state = {
           settings: state.settings,
           suppliers: [],
+          customers: [{ id: 'cust_umum', name: 'Pelanggan Umum', customerType: 'UMUM', shopName: '', shopAddress: '', phone: '', pointsBalance: 0 }],
           products: [],
-          opnameDraft: {
-            date: Store.todayIso(),
-            officer: state.settings.defaultOfficer || '',
-            note: '',
-            items: {},
-          },
+          productBatches: [],
+          repackRecords: [],
+          transactions: [],
+          heldTransactions: [],
+          purchases: [],
+          supplierPrices: [],
+          opnameDraft: { date: Store.todayIso(), officer: state.settings.defaultOfficer || '', note: '', items: {} },
           opnameHistory: [],
           purchaseOrders: [],
           movements: [],
         };
+        posCart = [];
         selectedProductIds.clear();
         selectedSupplierIds.clear();
         persist();
         plannerInitialized = false;
         renderActiveTab();
-        showToast('Semua data item, supplier & riwayat dikosongkan.');
+        showToast('Semua data operasional dikosongkan.');
       }
     });
   }
 
-  function updateSingleOpnameRow(productId) {
-    const enriched = getEnrichedProducts();
-    renderGlobalBadges(enriched);
-    const allRows = computeOpnameRows(enriched);
-    const summary = computeOpnameSummary(allRows);
-
-    const varClass =
-      summary.totalVarianceValue < 0 ? 'diff-neg' : summary.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
-
-    document.getElementById('opnameSummaryBar').innerHTML = `
-      <div class="opname-stat">
-        <span>Progres Hitung</span>
-        <strong>${summary.counted} / ${summary.totalSkus} SKU</strong>
-      </div>
-      <div class="opname-stat">
-        <span>Cocok / Ada Selisih</span>
-        <strong>${summary.matchedCount} Cocok &bull; <span class="diff-neg">${summary.diffCount} Selisih</span></strong>
-      </div>
-      <div class="opname-stat">
-        <span>Nilai Stok Sistem</span>
-        <strong>${formatRupiah(summary.totalSystemValue)}</strong>
-      </div>
-      <div class="opname-stat">
-        <span>Selisih Nilai Opname</span>
-        <strong class="${varClass}">${formatRupiah(summary.totalVarianceValue)}</strong>
-      </div>
-    `;
-
-    const r = allRows.find((x) => x.productId === productId);
-    const tr = document.querySelector(`tr[data-opname-id="${productId}"]`);
-    if (!r || !tr) return;
-
-    const diffCls = r.diffQty < 0 ? 'diff-neg' : r.diffQty > 0 ? 'diff-pos' : 'diff-zero';
-    const diffStr =
-      r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
-    const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
-
-    let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
-    if (r.status === 'MATCH') badge = '<span class="badge badge-optimal">✓ Cocok</span>';
-    else if (r.status === 'DIFF') {
-      badge =
-        r.diffQty < 0
-          ? '<span class="badge badge-critical">Selisih Kurang</span>'
-          : '<span class="badge badge-info">Selisih Lebih</span>';
-    }
-
-    const cells = tr.querySelectorAll('td');
-    cells[4].innerHTML = `<span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span>`;
-    cells[5].innerHTML = `<span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span>`;
-    cells[7].innerHTML = badge;
-  }
-
-  // Init
   document.addEventListener('DOMContentLoaded', () => {
     bindEvents();
     renderActiveTab();

@@ -18,16 +18,124 @@
     return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
 
+  function roundQty(val) {
+    return Math.round((Number(val) || 0) * 1000) / 1000;
+  }
+
   function getDefaultSettings() {
     return {
       storeName: 'WOLU WOLU PET STORE',
       storeAddress: 'Wolu Wolu Pet Store (@woluwolupetindo)',
       defaultOfficer: 'Budi Santoso',
+      cashierName: 'Budi',
       targetCoverDays: 14,
       safetyBufferDays: 3,
       overstockThresholdPct: 115,
       expiryWarningDays: 60,
+      defaultPackagingCost: 500,
+      resellerMinItems: 4,
+      resellerMinTotal: 250000,
+      resellerDiscountPerPcs: 500,
+      geminiApiKey: '',
+      geminiModel: 'gemini-2.5-flash',
     };
+  }
+
+  function createDemoSuppliers() {
+    return [
+      {
+        id: 'sup_01',
+        name: 'PT Petindo Makmur',
+        contactPerson: 'Andi Wijaya',
+        phone: '0811-2233-4455',
+        leadTimeDays: 3,
+        paymentTerms: 'Tempo 14 Hari',
+        address: 'Jakarta Barat',
+        notes: 'Distributor resmi Royal Canin, Pro Plan, & Ciao Churu',
+      },
+      {
+        id: 'sup_02',
+        name: 'PT Mars Petcare Dist',
+        contactPerson: 'Siti Aminah',
+        phone: '0812-9988-7766',
+        leadTimeDays: 2,
+        paymentTerms: 'Tempo 7 Hari',
+        address: 'Bekasi',
+        notes: 'Distributor Whiskas & Pedigree',
+      },
+      {
+        id: 'sup_03',
+        name: 'CV Sahabat Ternak',
+        contactPerson: 'Hendra',
+        phone: '0813-4567-8910',
+        leadTimeDays: 3,
+        paymentTerms: 'Cash / Transfer',
+        address: 'Tangerang',
+        notes: 'Pakan karungan & repack',
+      },
+      {
+        id: 'sup_04',
+        name: 'UD Karya Anabul',
+        contactPerson: 'Dewi Lestari',
+        phone: '0815-7766-5544',
+        leadTimeDays: 2,
+        paymentTerms: 'Cash / COD',
+        address: 'Depok',
+        notes: 'Pasir kucing, litter box, & kandang besi',
+      },
+      {
+        id: 'sup_05',
+        name: 'PT Medika Satwa',
+        contactPerson: 'drh. Rian',
+        phone: '0817-3344-5566',
+        leadTimeDays: 4,
+        paymentTerms: 'Tempo 14 Hari',
+        address: 'Jakarta Selatan',
+        notes: 'Vitamin, obat kutu, & suplemen hewan',
+      },
+      {
+        id: 'sup_06',
+        name: 'Agen Sumber Rezeki',
+        contactPerson: 'Pak Jaya',
+        phone: '0818-6655-4433',
+        leadTimeDays: 2,
+        paymentTerms: 'Cash / Promo Grosir',
+        address: 'Bandung',
+        notes: 'Spesialis pasir gumpal & promo beli 10 gratis 1',
+      },
+    ];
+  }
+
+  function createDemoCustomers() {
+    return [
+      {
+        id: 'cust_umum',
+        name: 'Pelanggan Umum',
+        customerType: 'UMUM',
+        shopName: '',
+        shopAddress: '',
+        phone: '',
+        pointsBalance: 0,
+      },
+      {
+        id: 'cust_member_1',
+        name: 'Rina Kusuma',
+        customerType: 'MEMBER',
+        shopName: '',
+        shopAddress: 'Jl. Melati No. 12',
+        phone: '0812-3344-5500',
+        pointsBalance: 120,
+      },
+      {
+        id: 'cust_tengkulak_1',
+        name: 'H. Ahmad',
+        customerType: 'TENGKULAK',
+        shopName: 'Toko Berkah Petshop',
+        shopAddress: 'Pasar Minggu Blok C-4',
+        phone: '0813-8899-0011',
+        pointsBalance: 450,
+      },
+    ];
   }
 
   function createDemoProducts() {
@@ -35,44 +143,69 @@
       {
         id: 'p_01',
         sku: 'MK-RC-2KG',
+        barcode: '3182550702195',
         name: 'Royal Canin Kitten 2kg',
-        category: 'Makanan Kucing',
+        brand: 'Royal Canin',
+        category: 'Dry Food',
         supplier: 'PT Petindo Makmur',
         unit: 'Pack',
-        stock: 2,
+        stock: 4,
         avgDailySales: 1.5,
         leadTimeDays: 3,
         safetyStock: '',
         targetCoverDays: '',
         costPrice: 245000,
         sellPrice: 295000,
+        hppMethod: 'FEFO',
+        pricingMode: 'TIER',
+        tierPrices: { umum: 295000, member: 285000, reseller: 278000 },
+        qtyTiers: [],
+        units: [{ id: 'u_p01_1', unitName: 'Pack', conversionQty: 1, unitBarcode: '3182550702195', unitSellingPrice: 295000 }],
+        isRepack: false,
+        parentId: '',
         rack: 'Rak A-01',
         expiryDate: isoDateOffset(240),
+        keywordsAi: 'rc, royal canin, kitten, df, dry food, 2kg',
         notes: 'Best seller dry food kitten',
       },
       {
         id: 'p_02',
         sku: 'MK-WH-POUCH',
-        name: 'Whiskas Pouch Tuna 80g',
-        category: 'Makanan Kucing',
+        barcode: '8853301100215',
+        name: 'Whiskas Pouch Tuna 85g',
+        brand: 'Whiskas',
+        category: 'Wet Food',
         supplier: 'PT Mars Petcare Dist',
-        unit: 'Pouch',
-        stock: 0,
+        unit: 'Pcs',
+        stock: 64,
         avgDailySales: 12,
         leadTimeDays: 2,
         safetyStock: 24,
         targetCoverDays: 14,
         costPrice: 6200,
-        sellPrice: 8500,
-        rack: 'Rak A-02',
+        sellPrice: 7500,
+        hppMethod: 'FEFO',
+        pricingMode: 'UNIT',
+        tierPrices: { umum: 7500, member: 7200, reseller: 7000 },
+        qtyTiers: [{ minQty: 24, price: 6900 }],
+        units: [
+          { id: 'u_p02_1', unitName: 'Pcs', conversionQty: 1, unitBarcode: '8853301100215', unitSellingPrice: 7500 },
+          { id: 'u_p02_2', unitName: 'Dus (24 Pcs)', conversionQty: 24, unitBarcode: '8853301100222', unitSellingPrice: 165000 },
+        ],
+        isRepack: false,
+        parentId: '',
+        rack: 'Rak B-03',
         expiryDate: isoDateOffset(190),
-        notes: 'Habis terjual pagi ini',
+        keywordsAi: 'wf, wet food, whiskas, pouch, tuna, 85gr, 80gr',
+        notes: 'Bisa jual per Pcs atau per Dus isi 24',
       },
       {
         id: 'p_03',
         sku: 'MK-BLT-20KG',
+        barcode: '899123450001',
         name: 'Bolt Cat Tuna Donat 20kg (Karung)',
-        category: 'Makanan Kucing',
+        brand: 'Bolt',
+        category: 'Dry Food',
         supplier: 'CV Sahabat Ternak',
         unit: 'Karung',
         stock: 4,
@@ -82,15 +215,84 @@
         targetCoverDays: 14,
         costPrice: 365000,
         sellPrice: 430000,
+        hppMethod: 'FEFO',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 430000, member: 420000, reseller: 410000 },
+        qtyTiers: [],
+        units: [{ id: 'u_p03_1', unitName: 'Karung', conversionQty: 1, unitBarcode: '899123450001', unitSellingPrice: 430000 }],
+        isRepack: false,
+        parentId: '',
         rack: 'Gudang B-01',
         expiryDate: isoDateOffset(160),
-        notes: 'Untuk repack & pembelian karungan',
+        keywordsAi: 'bolt, tuna, karung, 20kg, df, dry food',
+        notes: 'Karung induk untuk Auto-Repack 1kg & penjualan karungan',
+      },
+      {
+        id: 'p_03r',
+        sku: 'ITM001',
+        barcode: '899123450012',
+        name: 'Bolt Tuna 1kg (Repack)',
+        brand: 'Bolt',
+        category: 'Dry Food',
+        supplier: 'CV Sahabat Ternak',
+        unit: 'Bks',
+        stock: 18,
+        avgDailySales: 4.2,
+        leadTimeDays: 1,
+        safetyStock: 8,
+        targetCoverDays: 14,
+        costPrice: 18750,
+        sellPrice: 22000,
+        hppMethod: 'FEFO',
+        pricingMode: 'QTY_TIER',
+        tierPrices: { umum: 22000, member: 21500, reseller: 21000 },
+        qtyTiers: [
+          { minQty: 5, price: 21500 },
+          { minQty: 10, price: 20500 },
+        ],
+        units: [{ id: 'u_p03r_1', unitName: 'Bks', conversionQty: 1, unitBarcode: '899123450012', unitSellingPrice: 22000 }],
+        isRepack: true,
+        parentId: 'p_03',
+        rack: 'Rak A-01',
+        expiryDate: isoDateOffset(160),
+        keywordsAi: 'bolt, tuna, 1kg, sekilo, 2 kilo, repack, ecer, df',
+        notes: 'Hasil pecah karung dari Bolt Cat Tuna 20kg',
+      },
+      {
+        id: 'p_curah',
+        sku: 'ITM002',
+        barcode: '200000000105',
+        name: 'Pakan Curah Salmon (Timbang)',
+        brand: 'Curah',
+        category: 'Dry Food',
+        supplier: 'CV Sahabat Ternak',
+        unit: 'Kg',
+        stock: 14.5,
+        avgDailySales: 2.5,
+        leadTimeDays: 2,
+        safetyStock: 5,
+        targetCoverDays: 14,
+        costPrice: 32000,
+        sellPrice: 40000,
+        hppMethod: 'AVERAGE',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 40000, member: 39000, reseller: 38000 },
+        qtyTiers: [],
+        units: [{ id: 'u_curah_1', unitName: 'Kg', conversionQty: 1, unitBarcode: '200000000105', unitSellingPrice: 40000 }],
+        isRepack: true,
+        parentId: '',
+        rack: 'Rak A-02',
+        expiryDate: isoDateOffset(120),
+        keywordsAi: 'curah, salmon, timbang, 500gr, 0.5, kilo, df',
+        notes: 'Mendukung qty desimal (mis. 0.5 kg atau 0.75 kg)',
       },
       {
         id: 'p_04',
         sku: 'MK-PRO-15',
+        barcode: '885012500412',
         name: 'Pro Plan Adult Salmon 1.5kg',
-        category: 'Makanan Kucing',
+        brand: 'Pro Plan',
+        category: 'Dry Food',
         supplier: 'PT Petindo Makmur',
         unit: 'Pack',
         stock: 28,
@@ -100,50 +302,24 @@
         targetCoverDays: 14,
         costPrice: 185000,
         sellPrice: 225000,
+        hppMethod: 'FEFO',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 225000, member: 220000, reseller: 215000 },
+        qtyTiers: [],
+        units: [],
+        isRepack: false,
+        parentId: '',
         rack: 'Rak A-03',
         expiryDate: isoDateOffset(45),
-        notes: 'Stok berlebih + mendekati expired, jangan restok!',
-      },
-      {
-        id: 'p_05',
-        sku: 'MA-PDG-3KG',
-        name: 'Pedigree Adult Beef & Veg 3kg',
-        category: 'Makanan Anjing',
-        supplier: 'PT Mars Petcare Dist',
-        unit: 'Pack',
-        stock: 5,
-        avgDailySales: 1.0,
-        leadTimeDays: 2,
-        safetyStock: '',
-        targetCoverDays: '',
-        costPrice: 135000,
-        sellPrice: 168000,
-        rack: 'Rak B-01',
-        expiryDate: isoDateOffset(220),
-        notes: '',
-      },
-      {
-        id: 'p_06',
-        sku: 'MA-RC-MINI',
-        name: 'Royal Canin Mini Adult 2kg',
-        category: 'Makanan Anjing',
-        supplier: 'PT Petindo Makmur',
-        unit: 'Pack',
-        stock: 9,
-        avgDailySales: 0.6,
-        leadTimeDays: 3,
-        safetyStock: '',
-        targetCoverDays: '',
-        costPrice: 230000,
-        sellPrice: 278000,
-        rack: 'Rak B-02',
-        expiryDate: isoDateOffset(260),
-        notes: '',
+        keywordsAi: 'proplan, pro plan, salmon, 1.5kg, df',
+        notes: 'Stok berlebih + mendekati expired (30-60 hari)',
       },
       {
         id: 'p_07',
         sku: 'PS-TOF-7L',
+        barcode: '899701230077',
         name: 'Tofu Cat Litter Lavender 7L',
+        brand: 'Tofu Litter',
         category: 'Pasir & Kebersihan',
         supplier: 'UD Karya Anabul',
         unit: 'Pack',
@@ -154,50 +330,52 @@
         targetCoverDays: 14,
         costPrice: 38000,
         sellPrice: 52000,
+        hppMethod: 'FEFO',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 52000, member: 50000, reseller: 48000 },
+        qtyTiers: [],
+        units: [],
+        isRepack: false,
+        parentId: '',
         rack: 'Rak C-01',
         expiryDate: '',
+        keywordsAi: 'pasir, tofu, lavender, wangi, 7l, litter',
         notes: 'Fast moving weekend',
       },
       {
         id: 'p_08',
-        sku: 'PS-BEN-25L',
-        name: 'Pasir Bentonite Gumpal Kopi 25L',
+        sku: 'PS-KOPI-10L',
+        barcode: '899701230088',
+        name: 'Pasir Bentonite Gumpal Kopi 10L',
+        brand: 'Markotops',
         category: 'Pasir & Kebersihan',
-        supplier: 'UD Karya Anabul',
-        unit: 'Karung',
-        stock: 22,
-        avgDailySales: 1.5,
+        supplier: 'Agen Sumber Rezeki',
+        unit: 'Sak',
+        stock: 9,
+        avgDailySales: 3.2,
         leadTimeDays: 2,
-        safetyStock: '',
+        safetyStock: 6,
         targetCoverDays: 14,
-        costPrice: 72000,
-        sellPrice: 95000,
+        costPrice: 34090,
+        sellPrice: 45000,
+        hppMethod: 'FEFO',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 45000, member: 44000, reseller: 43000 },
+        qtyTiers: [],
+        units: [],
+        isRepack: false,
+        parentId: '',
         rack: 'Gudang C-02',
         expiryDate: '',
-        notes: '',
-      },
-      {
-        id: 'p_09',
-        sku: 'VT-NTR-GEL',
-        name: 'Nutri-Plus Gel Vitamin 120g',
-        category: 'Vitamin & Obat',
-        supplier: 'PT Medika Satwa',
-        unit: 'Tube',
-        stock: 3,
-        avgDailySales: 0.9,
-        leadTimeDays: 4,
-        safetyStock: 3,
-        targetCoverDays: 20,
-        costPrice: 98000,
-        sellPrice: 129000,
-        rack: 'Etalase Kasir',
-        expiryDate: isoDateOffset(300),
-        notes: 'Lead time agak lama (4 hari)',
+        keywordsAi: 'pasir, gumpal, kopi, coffee, 10l, bentonite',
+        notes: 'Agen Sumber Rezeki punya promo Beli 10 Gratis 1',
       },
       {
         id: 'p_10',
         sku: 'VT-DRM-50ML',
+        barcode: '400722103451',
         name: 'Obat Tetes Kutu Revolution Cat',
+        brand: 'Zoetis',
         category: 'Vitamin & Obat',
         supplier: 'PT Medika Satwa',
         unit: 'Pcs',
@@ -208,104 +386,52 @@
         targetCoverDays: 14,
         costPrice: 82000,
         sellPrice: 115000,
+        hppMethod: 'FEFO',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 115000, member: 112000, reseller: 110000 },
+        qtyTiers: [],
+        units: [],
+        isRepack: false,
+        parentId: '',
         rack: 'Etalase Kasir',
         expiryDate: isoDateOffset(25),
-        notes: 'Mendekati expired, prioritaskan promo',
-      },
-      {
-        id: 'p_11',
-        sku: 'VT-FSH-OIL',
-        name: 'Salmon Fish Oil Capsule (50s)',
-        category: 'Vitamin & Obat',
-        supplier: 'PT Medika Satwa',
-        unit: 'Botol',
-        stock: 35,
-        avgDailySales: 0.4,
-        leadTimeDays: 3,
-        safetyStock: 2,
-        targetCoverDays: 14,
-        costPrice: 34000,
-        sellPrice: 55000,
-        rack: 'Rak D-01',
-        expiryDate: isoDateOffset(180),
-        notes: 'Overstock karena pembelian bulan lalu terlalu banyak',
-      },
-      {
-        id: 'p_12',
-        sku: 'GR-SHP-KT',
-        name: 'Shampoo Anti Kutu & Jamur 250ml',
-        category: 'Grooming & Shampoo',
-        supplier: 'CV Grooming Nusantara',
-        unit: 'Botol',
-        stock: 10,
-        avgDailySales: 0.7,
-        leadTimeDays: 2,
-        safetyStock: '',
-        targetCoverDays: 14,
-        costPrice: 28000,
-        sellPrice: 45000,
-        rack: 'Rak D-02',
-        expiryDate: isoDateOffset(365),
-        notes: '',
+        keywordsAi: 'obat kutu, tetes kutu, revolution, vitamin',
+        notes: 'Mendekati expired (< 30 hari), prioritaskan promo!',
       },
       {
         id: 'p_13',
-        sku: 'GR-PRFM-LV',
-        name: 'Parfum Bulu Anabul Lavender 100ml',
-        category: 'Grooming & Shampoo',
-        supplier: 'CV Grooming Nusantara',
-        unit: 'Botol',
-        stock: 19,
-        avgDailySales: 0.2,
-        leadTimeDays: 2,
-        safetyStock: 1,
-        targetCoverDays: 14,
-        costPrice: 22000,
-        sellPrice: 38000,
-        rack: 'Rak D-03',
-        expiryDate: '',
-        notes: 'Slow moving, tahan > 3 bulan',
-      },
-      {
-        id: 'p_14',
-        sku: 'AK-KND-60',
-        name: 'Kandang Lipat Besi Size L (60cm)',
-        category: 'Aksesoris & Kandang',
+        sku: 'AK-KLG-LNC',
+        barcode: '899441122001',
+        name: 'Kalung Kucing Lonceng Adjustable',
+        brand: 'PetStar',
+        category: 'Aksesoris',
         supplier: 'UD Karya Anabul',
         unit: 'Pcs',
-        stock: 2,
-        avgDailySales: 0.4,
-        leadTimeDays: 3,
+        stock: 25,
+        avgDailySales: 0.25,
+        leadTimeDays: 2,
         safetyStock: 2,
         targetCoverDays: 14,
-        costPrice: 145000,
-        sellPrice: 210000,
-        rack: 'Area Display',
+        costPrice: 6500,
+        sellPrice: 12000,
+        hppMethod: 'LAST',
+        pricingMode: 'SINGLE',
+        tierPrices: { umum: 12000, member: 11500, reseller: 11000 },
+        qtyTiers: [],
+        units: [],
+        isRepack: false,
+        parentId: '',
+        rack: 'Rak D-02',
         expiryDate: '',
-        notes: '',
-      },
-      {
-        id: 'p_15',
-        sku: 'AK-LTR-BX',
-        name: 'Litter Box Bak Pasir + Sekop',
-        category: 'Aksesoris & Kandang',
-        supplier: 'UD Karya Anabul',
-        unit: 'Pcs',
-        stock: 8,
-        avgDailySales: 0.5,
-        leadTimeDays: 2,
-        safetyStock: '',
-        targetCoverDays: 14,
-        costPrice: 32000,
-        sellPrice: 55000,
-        rack: 'Rak E-01',
-        expiryDate: '',
-        notes: '',
+        keywordsAi: 'kalung, lonceng, aksesoris, kucing',
+        notes: 'Slow moving (Kelas C)',
       },
       {
         id: 'p_16',
         sku: 'SN-CHU-TNA',
+        barcode: '4901133718410',
         name: 'Ciao Churu Snack Kucing Tuna (4x14g)',
+        brand: 'Inaba',
         category: 'Snack & Treats',
         supplier: 'PT Petindo Makmur',
         unit: 'Pack',
@@ -316,62 +442,161 @@
         targetCoverDays: 14,
         costPrice: 21000,
         sellPrice: 29000,
+        hppMethod: 'FEFO',
+        pricingMode: 'TIER',
+        tierPrices: { umum: 29000, member: 28000, reseller: 27000 },
+        qtyTiers: [],
+        units: [],
+        isRepack: false,
+        parentId: '',
         rack: 'Etalase Kasir',
         expiryDate: isoDateOffset(140),
-        notes: 'Sering dibeli impulsif di kasir',
+        keywordsAi: 'churu, ciao, snack, tuna, liquid, cat treat',
+        notes: 'Fast moving di kasir',
       },
     ];
   }
 
-  function createDemoSuppliers() {
+  function createDemoBatches(products) {
+    const batches = [];
+    (products || []).forEach((p, idx) => {
+      if (p.id === 'p_03r') {
+        batches.push({
+          id: 'bat_p03r_a',
+          productId: 'p_03r',
+          batchCode: 'BATCH-A1',
+          expiryDate: isoDateOffset(95),
+          remainingQty: 10,
+          buyPrice: 18200,
+          receivedAt: isoDateOffset(-20),
+        });
+        batches.push({
+          id: 'bat_p03r_b',
+          productId: 'p_03r',
+          batchCode: 'BATCH-B2',
+          expiryDate: isoDateOffset(160),
+          remainingQty: 8,
+          buyPrice: 18750,
+          receivedAt: isoDateOffset(-5),
+        });
+      } else if ((Number(p.stock) || 0) > 0) {
+        batches.push({
+          id: `bat_${p.id}_1`,
+          productId: p.id,
+          batchCode: `B-${String(idx + 1).padStart(2, '0')}A`,
+          expiryDate: p.expiryDate || '',
+          remainingQty: Number(p.stock) || 0,
+          buyPrice: Number(p.costPrice) || 0,
+          receivedAt: isoDateOffset(-10),
+        });
+      }
+    });
+    return batches;
+  }
+
+  function createDemoSupplierPrices() {
     return [
       {
-        id: 'sup_01',
-        name: 'PT Petindo Makmur',
-        phone: '0811-2233-4455',
-        leadTimeDays: 3,
-        address: 'Jakarta Barat',
-        notes: 'Distributor resmi Royal Canin, Pro Plan, & Ciao Churu',
+        id: 'sp_01',
+        supplierId: 'sup_06',
+        supplierName: 'Agen Sumber Rezeki',
+        productId: 'p_08',
+        productName: 'Pasir Bentonite Gumpal Kopi 10L',
+        buyPrice: 37500,
+        minOrderQty: 10,
+        bonusRule: 'Beli 10 gratis 1',
+        bonusBuyQty: 10,
+        bonusFreeQty: 1,
+        effectiveUnitPrice: Math.round((37500 * 10) / 11),
+        notes: 'Promo kulakan mingguan',
+        updatedAt: todayIso(),
       },
       {
-        id: 'sup_02',
-        name: 'PT Mars Petcare Dist',
-        phone: '0812-9988-7766',
-        leadTimeDays: 2,
-        address: 'Bekasi',
-        notes: 'Distributor Whiskas & Pedigree',
+        id: 'sp_02',
+        supplierId: 'sup_04',
+        supplierName: 'UD Karya Anabul',
+        productId: 'p_08',
+        productName: 'Pasir Bentonite Gumpal Kopi 10L',
+        buyPrice: 36000,
+        minOrderQty: 5,
+        bonusRule: 'Tanpa bonus',
+        bonusBuyQty: 1,
+        bonusFreeQty: 0,
+        effectiveUnitPrice: 36000,
+        notes: 'Harga reguler',
+        updatedAt: todayIso(),
       },
       {
-        id: 'sup_03',
-        name: 'CV Sahabat Ternak',
-        phone: '0813-4567-8910',
-        leadTimeDays: 3,
-        address: 'Tangerang',
-        notes: 'Pakan karungan & repack',
+        id: 'sp_03',
+        supplierId: 'sup_03',
+        supplierName: 'CV Sahabat Ternak',
+        productId: 'p_03',
+        productName: 'Bolt Cat Tuna Donat 20kg (Karung)',
+        buyPrice: 365000,
+        minOrderQty: 5,
+        bonusRule: 'Tanpa bonus',
+        bonusBuyQty: 1,
+        bonusFreeQty: 0,
+        effectiveUnitPrice: 365000,
+        notes: 'Harga terbaik karungan',
+        updatedAt: todayIso(),
       },
       {
-        id: 'sup_04',
-        name: 'UD Karya Anabul',
-        phone: '0815-7766-5544',
-        leadTimeDays: 2,
-        address: 'Depok',
-        notes: 'Pasir kucing, litter box, & kandang besi',
+        id: 'sp_04',
+        supplierId: 'sup_01',
+        supplierName: 'PT Petindo Makmur',
+        productId: 'p_03',
+        productName: 'Bolt Cat Tuna Donat 20kg (Karung)',
+        buyPrice: 378000,
+        minOrderQty: 3,
+        bonusRule: 'Tempo 14 Hari',
+        bonusBuyQty: 1,
+        bonusFreeQty: 0,
+        effectiveUnitPrice: 378000,
+        notes: 'Stok cadangan jika CV Sahabat Ternak kosong',
+        updatedAt: todayIso(),
       },
+    ];
+  }
+
+  function createDemoPurchases() {
+    const dt = todayIso();
+    return [
       {
-        id: 'sup_05',
-        name: 'PT Medika Satwa',
-        phone: '0817-3344-5566',
-        leadTimeDays: 4,
-        address: 'Jakarta Selatan',
-        notes: 'Vitamin, obat kutu, & suplemen hewan',
-      },
-      {
-        id: 'sup_06',
-        name: 'CV Grooming Nusantara',
-        phone: '0818-6655-4433',
-        leadTimeDays: 2,
-        address: 'Bandung',
-        notes: 'Shampoo, parfum bulu, & perlengkapan grooming',
+        id: 'pur_demo_1',
+        transactionNo: 'BL-' + dt.slice(0, 7).replace('-', '') + '-0001',
+        purchaseDate: dt,
+        supplierId: 'sup_01',
+        supplierName: 'PT Petindo Makmur',
+        invoiceNoteNo: 'INV-PT-99812',
+        notes: 'Restok Dry Food & Churu',
+        grandTotal: 1400000,
+        createdBy: 'Admin',
+        updatedBy: '-',
+        items: [
+          {
+            productId: 'p_01',
+            sku: 'MK-RC-2KG',
+            name: 'Royal Canin Kitten 2kg',
+            unitName: 'Pack',
+            qty: 4,
+            buyPrice: 245000,
+            batchCode: 'B-01A',
+            expiryDate: isoDateOffset(240),
+            subtotal: 980000,
+          },
+          {
+            productId: 'p_16',
+            sku: 'SN-CHU-TNA',
+            name: 'Ciao Churu Snack Kucing Tuna (4x14g)',
+            unitName: 'Pack',
+            qty: 20,
+            buyPrice: 21000,
+            batchCode: 'B-11A',
+            expiryDate: isoDateOffset(140),
+            subtotal: 420000,
+          },
+        ],
       },
     ];
   }
@@ -386,8 +611,10 @@
       list.push({
         id: uid('sup'),
         name,
+        contactPerson: '',
         phone: '',
         leadTimeDays: Math.max(0, Number(p.leadTimeDays) || 2),
+        paymentTerms: 'Cash',
         address: '',
         notes: '',
       });
@@ -395,20 +622,87 @@
     return list;
   }
 
+  function normalizeProduct(p, idx = 0) {
+    const sellPrice = Math.max(0, Number(p.sellPrice) || 0);
+    const costPrice = Math.max(0, Number(p.costPrice) || 0);
+    const unit = (p.unit || 'Pcs').trim();
+    const units =
+      Array.isArray(p.units) && p.units.length
+        ? p.units
+        : [
+            {
+              id: uid('u'),
+              unitName: unit,
+              conversionQty: 1,
+              unitBarcode: p.barcode || p.sku || '',
+              unitSellingPrice: sellPrice,
+            },
+          ];
+    return Object.assign(
+      {
+        id: p.id || uid('prod'),
+        sku: p.sku || `ITM${String(idx + 1).padStart(3, '0')}`,
+        barcode: p.barcode || p.sku || `20000000${String(idx + 1).padStart(4, '0')}`,
+        name: p.name || 'Produk Baru',
+        brand: p.brand || (p.name ? p.name.split(' ')[0] : 'Umum'),
+        category: p.category || 'Dry Food',
+        supplier: p.supplier || 'Tanpa Supplier',
+        unit,
+        stock: roundQty(Math.max(0, Number(p.stock) || 0)),
+        avgDailySales: Math.max(0, Number(p.avgDailySales) || 0),
+        leadTimeDays: Math.max(0, Number(p.leadTimeDays) || 2),
+        safetyStock: p.safetyStock ?? '',
+        targetCoverDays: p.targetCoverDays ?? '',
+        costPrice,
+        sellPrice,
+        hppMethod: p.hppMethod || 'FEFO',
+        pricingMode: p.pricingMode || 'SINGLE',
+        tierPrices: Object.assign(
+          {
+            umum: sellPrice,
+            member: Math.max(0, sellPrice - 1000),
+            reseller: Math.max(0, sellPrice - 500),
+          },
+          p.tierPrices || {}
+        ),
+        qtyTiers: Array.isArray(p.qtyTiers) ? p.qtyTiers : [],
+        units,
+        isRepack: Boolean(p.isRepack),
+        parentId: p.parentId || '',
+        rack: p.rack || '',
+        expiryDate: p.expiryDate || '',
+        keywordsAi: p.keywordsAi || '',
+        notes: p.notes || '',
+      },
+      p,
+      {
+        unit,
+        units,
+      }
+    );
+  }
+
   function createInitialState() {
-    const products = createDemoProducts();
+    const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
+    const batches = createDemoBatches(products);
     return {
       settings: getDefaultSettings(),
       suppliers: createDemoSuppliers(),
+      customers: createDemoCustomers(),
       products,
+      productBatches: batches,
+      repackRecords: [],
+      transactions: [],
+      heldTransactions: [],
+      purchases: createDemoPurchases(),
+      supplierPrices: createDemoSupplierPrices(),
       opnameDraft: {
         date: todayIso(),
         officer: 'Budi Santoso',
         note: 'Stok Opname Mingguan',
         items: {
-          p_01: { physicalQty: 2, reason: '' },
-          p_02: { physicalQty: 0, reason: '' },
-          p_07: { physicalQty: 10, reason: '1 pack sobek di gudang' },
+          p_01: { physicalQty: 4, reason: '' },
+          p_03r: { physicalQty: 18, reason: '' },
         },
       },
       opnameHistory: [
@@ -417,34 +711,24 @@
           date: isoDateOffset(-7),
           officer: 'Budi Santoso',
           note: 'Stok Opname Rutin Minggu Lalu',
-          totalSkus: 16,
-          matchedCount: 14,
-          diffCount: 2,
-          totalVarianceQty: -2,
-          totalVarianceValue: -76000,
-          totalSystemValue: 17520000,
-          totalPhysicalValue: 17444000,
+          totalSkus: 11,
+          matchedCount: 10,
+          diffCount: 1,
+          totalVarianceQty: -1,
+          totalVarianceValue: -38000,
+          totalSystemValue: 11250000,
+          totalPhysicalValue: 11212000,
           stockUpdated: true,
           items: [
             {
               sku: 'PS-TOF-7L',
               name: 'Tofu Cat Litter Lavender 7L',
               unit: 'Pack',
-              systemQty: 14,
-              physicalQty: 13,
+              systemQty: 12,
+              physicalQty: 11,
               diffQty: -1,
               diffValue: -38000,
               reason: 'Kemasan bocor saat bongkar muat',
-            },
-            {
-              sku: 'PS-TOF-7L-2',
-              name: 'Tofu Cat Litter Matcha 7L',
-              unit: 'Pack',
-              systemQty: 10,
-              physicalQty: 9,
-              diffQty: -1,
-              diffValue: -38000,
-              reason: 'Selisih kasir',
             },
           ],
         },
@@ -454,17 +738,17 @@
           id: 'po_demo_1',
           poNumber: 'PO-' + todayIso().replace(/-/g, '') + '-01',
           createdAt: isoDateOffset(-1),
-          supplier: 'PT Mars Petcare Dist',
+          supplier: 'Agen Sumber Rezeki',
           status: 'PENDING',
-          totalCost: 248000,
+          totalCost: 340900,
           items: [
             {
-              productId: 'p_02',
-              sku: 'MK-WH-POUCH',
-              name: 'Whiskas Pouch Tuna 80g',
-              unit: 'Pouch',
-              qty: 40,
-              costPrice: 6200,
+              productId: 'p_08',
+              sku: 'PS-KOPI-10L',
+              name: 'Pasir Bentonite Gumpal Kopi 10L',
+              unit: 'Sak',
+              qty: 10,
+              costPrice: 34090,
             },
           ],
         },
@@ -473,22 +757,17 @@
         {
           id: 'mv_1',
           timestamp: new Date(Date.now() - 3600 * 1000 * 3).toISOString(),
-          type: 'SALE',
-          productId: 'p_02',
-          productName: 'Whiskas Pouch Tuna 80g',
-          delta: -10,
-          afterStock: 0,
-          note: 'Penjualan pagi',
-        },
-        {
-          id: 'mv_2',
-          timestamp: new Date(Date.now() - 3600 * 1000 * 24).toISOString(),
           type: 'PO_CREATE',
-          productId: 'p_02',
-          productName: 'Whiskas Pouch Tuna 80g',
+          refNo: 'PO-DEMO-01',
+          productId: 'p_08',
+          productName: 'Pasir Bentonite Gumpal Kopi 10L',
+          batchCode: '-',
+          qtyIn: 0,
+          qtyOut: 0,
           delta: 0,
-          afterStock: 0,
-          note: 'Dibuat PO 40 Pouch ke PT Mars Petcare Dist',
+          afterStock: 9,
+          createdBy: 'Budi',
+          note: 'Dibuat PO 10 Sak ke Agen Sumber Rezeki (Promo 10+1)',
         },
       ],
     };
@@ -507,17 +786,38 @@
       if (settings.storeName === 'Paw & Care Petshop') {
         settings.storeName = 'WOLU WOLU PET STORE';
       }
-      const products = Array.isArray(parsed.products) ? parsed.products : [];
+
+      const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
+      const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));
       const suppliers = Array.isArray(parsed.suppliers)
         ? parsed.suppliers
         : deriveSuppliersFromProducts(products);
+      const customers =
+        Array.isArray(parsed.customers) && parsed.customers.length
+          ? parsed.customers
+          : createDemoCustomers();
+
+      let productBatches = Array.isArray(parsed.productBatches) ? parsed.productBatches : null;
+      if (!productBatches) {
+        productBatches = createDemoBatches(products);
+      }
+
       return {
         settings,
         suppliers,
+        customers,
         products,
+        productBatches,
+        repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
+        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
+        purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
+        supplierPrices: Array.isArray(parsed.supplierPrices)
+          ? parsed.supplierPrices
+          : createDemoSupplierPrices(),
         opnameDraft: parsed.opnameDraft || {
           date: todayIso(),
-          officer: parsed.settings?.defaultOfficer || '',
+          officer: settings.defaultOfficer || '',
           note: '',
           items: {},
         },
@@ -539,14 +839,128 @@
     }
   }
 
+  /**
+   * Urutkan batch untuk metode FEFO: tanggal expired terdekat di urutan pertama,
+   * batch tanpa tanggal expired di urutan paling akhir.
+   */
+  function getProductBatchesFefo(state, productId) {
+    return (state.productBatches || [])
+      .filter((b) => b.productId === productId && (Number(b.remainingQty) || 0) > 0)
+      .sort((a, b) => {
+        if (a.expiryDate && b.expiryDate) {
+          return a.expiryDate.localeCompare(b.expiryDate) || (a.receivedAt || '').localeCompare(b.receivedAt || '');
+        }
+        if (a.expiryDate && !b.expiryDate) return -1;
+        if (!a.expiryDate && b.expiryDate) return 1;
+        return (a.receivedAt || '').localeCompare(b.receivedAt || '');
+      });
+  }
+
+  /**
+   * Sinkronkan total stok & tanggal expired terdekat produk dari batch aktifnya.
+   */
+  function syncProductFromBatches(state, productId) {
+    const prod = state.products.find((p) => p.id === productId);
+    if (!prod) return;
+    const batches = getProductBatchesFefo(state, productId);
+    if (batches.length > 0) {
+      prod.stock = roundQty(batches.reduce((sum, b) => sum + (Number(b.remainingQty) || 0), 0));
+      const nearestExp = batches.find((b) => b.expiryDate);
+      if (nearestExp) prod.expiryDate = nearestExp.expiryDate;
+    } else {
+      const anyBatch = (state.productBatches || []).some((b) => b.productId === productId);
+      if (anyBatch) {
+        prod.stock = 0;
+      }
+    }
+  }
+
+  /**
+   * Potong stok menggunakan metode FEFO (First Expired, First Out) dan hitung HPP aktual.
+   */
+  function deductStockFefo(state, product, qtyNeeded) {
+    const qty = roundQty(qtyNeeded);
+    if (qty <= 0) return { ok: true, deductions: [], costSnapshot: product.costPrice || 0 };
+    if (roundQty(product.stock) + 1e-6 < qty) {
+      return { ok: false, error: `Stok ${product.name} tidak mencukupi (tersisa ${product.stock} ${product.unit})` };
+    }
+
+    const batches = getProductBatchesFefo(state, product.id);
+    if (!batches.length) {
+      product.stock = roundQty(Math.max(0, product.stock - qty));
+      return {
+        ok: true,
+        deductions: [
+          {
+            batchId: '',
+            batchCode: '-',
+            expiryDate: product.expiryDate || '',
+            qty,
+            buyPrice: product.costPrice || 0,
+          },
+        ],
+        costSnapshot: Number(product.costPrice) || 0,
+      };
+    }
+
+    let remainingToTake = qty;
+    const deductions = [];
+    let totalCost = 0;
+
+    for (const batch of batches) {
+      if (remainingToTake <= 1e-6) break;
+      const avail = Number(batch.remainingQty) || 0;
+      const take = roundQty(Math.min(avail, remainingToTake));
+      batch.remainingQty = roundQty(avail - take);
+      remainingToTake = roundQty(remainingToTake - take);
+      const bCost = Number(batch.buyPrice) || Number(product.costPrice) || 0;
+      totalCost += take * bCost;
+      deductions.push({
+        batchId: batch.id,
+        batchCode: batch.batchCode,
+        expiryDate: batch.expiryDate || '',
+        qty: take,
+        buyPrice: bCost,
+      });
+    }
+
+    // Jika batch lebih sedikit dari stok master (legacy fallback)
+    if (remainingToTake > 1e-6) {
+      totalCost += remainingToTake * (Number(product.costPrice) || 0);
+      deductions.push({
+        batchId: '',
+        batchCode: 'STOK-AWAL',
+        expiryDate: product.expiryDate || '',
+        qty: remainingToTake,
+        buyPrice: Number(product.costPrice) || 0,
+      });
+    }
+
+    let costSnapshot = totalCost / qty;
+    if (product.hppMethod === 'AVERAGE') {
+      costSnapshot = Number(product.costPrice) || costSnapshot;
+    } else if (product.hppMethod === 'LAST') {
+      costSnapshot = Number(product.costPrice) || costSnapshot;
+    }
+
+    syncProductFromBatches(state, product.id);
+    return { ok: true, deductions, costSnapshot: Math.round(costSnapshot) };
+  }
+
   PetStock.Store = {
     STORAGE_KEY,
     uid,
     todayIso,
+    roundQty,
     getDefaultSettings,
     createDemoSuppliers,
+    createDemoCustomers,
     createInitialState,
+    normalizeProduct,
     loadState,
     saveState,
+    getProductBatchesFefo,
+    syncProductFromBatches,
+    deductStockFefo,
   };
 })(window);
