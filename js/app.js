@@ -1739,7 +1739,7 @@
     const backdrop = document.getElementById(id);
     if (!backdrop) return;
     backdrop.hidden = false;
-    const bodyEl = backdrop.querySelector('.modal-body');
+    const bodyEl = backdrop.querySelector('.prod-modal-content') || backdrop.querySelector('.modal-body');
     if (bodyEl) bodyEl.scrollTop = 0;
     syncBodyModalLock();
   }
@@ -1794,6 +1794,30 @@
     });
   }
 
+  const PRODUCT_TAB_LABELS = {
+    general: 'Data Umum',
+    stock: 'Stok & Planner',
+    pricing: 'Harga Jual & Grosir',
+    units: 'Multi-Satuan & Repack',
+  };
+
+  function setProductModalTab(tabKey = 'general') {
+    const modal = document.getElementById('productModal');
+    if (!modal) return;
+    const targetKey = PRODUCT_TAB_LABELS[tabKey] ? tabKey : 'general';
+    modal.querySelectorAll('.prod-modal-tab').forEach((btn) => {
+      const active = btn.dataset.prodTab === targetKey;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    modal.querySelectorAll('.prod-tab-pane').forEach((pane) => {
+      const active = pane.dataset.prodPane === targetKey;
+      pane.classList.toggle('active', active);
+    });
+    const contentEl = document.getElementById('prodModalContent');
+    if (contentEl) contentEl.scrollTop = 0;
+  }
+
   function updateModalPlannerPreview() {
     const fakeProd = {
       stock: Number(document.getElementById('prodStock').value) || 0,
@@ -1806,10 +1830,21 @@
       expiryDate: document.getElementById('prodExpiry').value,
     };
     const m = Planner.calculateProductMetrics(fakeProd, state.settings, 0);
+    const statusCls =
+      m.status === 'CRITICAL'
+        ? 'status-critical'
+        : m.status === 'REORDER'
+          ? 'status-reorder'
+          : m.status === 'OPTIMAL'
+            ? 'status-optimal'
+            : '';
     document.getElementById('modalPlannerPreview').innerHTML = `
-      <strong>Simulasi Planner:</strong> Safety: <strong>${m.safetyStock}</strong> &bull;
-      ROP: <strong>${m.reorderPoint}</strong> &bull; Max: <strong>${m.maxStock}</strong> &bull;
-      Status: <strong>${m.statusLabel}</strong>${m.recommendedOrderQty > 0 ? ` &bull; Saran Beli: <strong>${m.recommendedOrderQty}</strong>` : ''}
+      <strong>Simulasi Planner:</strong>
+      <span class="planner-pill-badge">Safety: <strong>${m.safetyStock}</strong></span>
+      <span class="planner-pill-badge">ROP: <strong>${m.reorderPoint}</strong></span>
+      <span class="planner-pill-badge">Max: <strong>${m.maxStock}</strong></span>
+      <span class="planner-pill-badge ${statusCls}">Status: <strong>${m.statusLabel}</strong></span>
+      ${m.recommendedOrderQty > 0 ? `<span class="planner-pill-badge status-reorder">Saran Beli: <strong>${m.recommendedOrderQty}</strong></span>` : ''}
     `;
   }
 
@@ -1817,6 +1852,7 @@
     const form = document.getElementById('productForm');
     form.reset();
     document.getElementById('prodId').value = '';
+    setProductModalTab('general');
     const supSelect = document.getElementById('prodSupplier');
     const parentSelect = document.getElementById('prodParentId');
     parentSelect.innerHTML =
@@ -2818,6 +2854,14 @@
     });
 
     // Product Modal Events
+    const prodModalSidebar = document.querySelector('#productModal .prod-modal-sidebar');
+    if (prodModalSidebar) {
+      prodModalSidebar.addEventListener('click', (e) => {
+        const tabBtn = e.target.closest('.prod-modal-tab');
+        if (!tabBtn) return;
+        setProductModalTab(tabBtn.dataset.prodTab);
+      });
+    }
     document.getElementById('btnGenProdBarcode').addEventListener('click', () => {
       document.getElementById('prodBarcode').value = `2000${String(Date.now()).slice(-8)}`;
     });
@@ -2894,18 +2938,44 @@
       document.getElementById(id).addEventListener('input', updateModalPlannerPreview)
     );
 
+    function validateProductModalFields() {
+      const paneOrder = ['general', 'stock', 'pricing', 'units'];
+      const modal = document.getElementById('productModal');
+      for (const paneKey of paneOrder) {
+        const pane = modal?.querySelector(`.prod-tab-pane[data-prod-pane="${paneKey}"]`);
+        if (!pane) continue;
+        const fields = pane.querySelectorAll('input, select, textarea');
+        for (const field of fields) {
+          if (field.disabled) continue;
+          if (typeof field.checkValidity === 'function' && !field.checkValidity()) {
+            setProductModalTab(paneKey);
+            focusNoScroll(field);
+            if (typeof field.reportValidity === 'function') field.reportValidity();
+            showToast(`Lengkapi isian wajib di tab "${PRODUCT_TAB_LABELS[paneKey]}" terlebih dahulu.`, 'warning');
+            return false;
+          }
+        }
+      }
+
+      const costEl = document.getElementById('prodCostPrice');
+      const sellEl = document.getElementById('prodSellPrice');
+      if (!/\d/.test(costEl.value.trim()) || !/\d/.test(sellEl.value.trim())) {
+        setProductModalTab('pricing');
+        focusNoScroll(!/\d/.test(costEl.value.trim()) ? costEl : sellEl);
+        showToast('Harga Pokok dan Harga Jual Dasar wajib diisi angka yang valid.', 'error');
+        return false;
+      }
+      return true;
+    }
+
     function saveProductFromForm(keepOpen = false) {
       const form = document.getElementById('productForm');
-      if (!form.reportValidity()) return;
+      if (!validateProductModalFields()) return;
 
       const id = document.getElementById('prodId').value;
       const baseUnit = document.getElementById('prodUnit').value.trim() || 'Pcs';
       const costRaw = document.getElementById('prodCostPrice').value.trim();
       const sellRaw = document.getElementById('prodSellPrice').value.trim();
-      if (!/\d/.test(costRaw) || !/\d/.test(sellRaw)) {
-        showToast('Harga Pokok dan Harga Jual Dasar wajib diisi angka yang valid.', 'error');
-        return;
-      }
 
       const costPrice = Math.max(0, parseRupiah(costRaw));
       let sellPrice = Math.max(0, parseRupiah(sellRaw));
@@ -3050,6 +3120,7 @@
       if (keepOpen && !id) {
         form.reset();
         document.getElementById('prodId').value = '';
+        setProductModalTab('general');
         document.getElementById('prodUnit').value = 'Pcs';
         document.getElementById('prodCostPrice').value = formatRupiahInput(0);
         document.getElementById('prodSellPrice').value = formatRupiahInput(0);
