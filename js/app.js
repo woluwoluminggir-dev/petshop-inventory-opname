@@ -4,7 +4,7 @@
   const PetStock = (global.PetStock = global.PetStock || {});
   const { Planner, Pricing, Store, Charts, Export, AI } = PetStock;
   const { escapeHtml } = Charts;
-  const { formatRupiah, formatRupiahInput, parseRupiah, parseQtyTiers, formatNumber } = Planner;
+  const { formatRupiah, formatRupiahInput, formatLiveRupiahTyping, parseRupiah, parseQtyTiers, formatNumber } = Planner;
 
   let state = Store.loadState();
   let activeTab = 'pos';
@@ -2224,9 +2224,55 @@
       }
     });
 
-    document.getElementById('posPaidAmount').addEventListener('input', () => {
+    const paidEl = document.getElementById('posPaidAmount');
+    // Izinkan tombol titik '.' memicu koma desimal ',' bila belum ada koma
+    paidEl.addEventListener('keydown', (e) => {
+      if (e.key === '.') {
+        e.preventDefault();
+        const val = paidEl.value;
+        if (!val.includes(',')) {
+          const start = paidEl.selectionStart ?? val.length;
+          const end = paidEl.selectionEnd ?? start;
+          const nextRaw = val.slice(0, start) + ',' + val.slice(end);
+          const { formatted, caret } = formatLiveRupiahTyping(nextRaw, start + 1);
+          paidEl.value = formatted;
+          if (typeof paidEl.setSelectionRange === 'function') {
+            paidEl.setSelectionRange(caret, caret);
+          }
+          const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+          const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
+          updatePosChangeDisplay(evalRes.grandTotal);
+        }
+      }
+    });
+
+    paidEl.addEventListener('input', () => {
+      const caretBefore = paidEl.selectionStart;
+      const { formatted, caret } = formatLiveRupiahTyping(paidEl.value, caretBefore);
+      if (paidEl.value !== formatted) {
+        paidEl.value = formatted;
+        if (typeof paidEl.setSelectionRange === 'function') {
+          paidEl.setSelectionRange(caret, caret);
+        }
+      }
       const customer = (state.customers || []).find((c) => c.id === posCustomerId);
       const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
+      updatePosChangeDisplay(evalRes.grandTotal);
+    });
+
+    document.getElementById('posQuickCashBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.pos-cash-btn');
+      if (!btn) return;
+      const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+      const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
+      const mode = btn.dataset.cash;
+      if (mode === 'CLEAR') {
+        paidEl.value = '';
+      } else if (mode === 'EXACT') {
+        paidEl.value = formatRupiahInput(evalRes.grandTotal);
+      } else {
+        paidEl.value = formatRupiahInput(parseRupiah(mode));
+      }
       updatePosChangeDisplay(evalRes.grandTotal);
     });
     document.getElementById('btnPosHold').addEventListener('click', holdCurrentCart);

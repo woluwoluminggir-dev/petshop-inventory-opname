@@ -181,8 +181,15 @@
                   </div>
                   <div class="form-group">
                     <label for="posPaidAmount">Jumlah Bayar (Rp)</label>
-                    <input type="text" inputmode="decimal" id="posPaidAmount" class="rupiah-input" placeholder="Otomatis pas" />
+                    <input type="text" inputmode="decimal" id="posPaidAmount" class="rupiah-input rupiah-live" placeholder="Otomatis pas" autocomplete="off" />
                   </div>
+                </div>
+                <div class="pos-quick-cash" id="posQuickCashBar" aria-label="Nominal cepat pembayaran">
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="EXACT">Uang Pas</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="50000">Rp 50.000</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="100000">Rp 100.000</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="200000">Rp 200.000</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="CLEAR" title="Kembali ke mode otomatis pas">Reset</button>
                 </div>
                 <div class="pos-change-bar">
                   <span>Kembalian:</span>

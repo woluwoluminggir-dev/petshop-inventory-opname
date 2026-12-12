@@ -94,6 +94,74 @@
     return formatRupiah(amount, { decimals: 'auto', showPrefix: true });
   }
 
+  /**
+   * Format input Rupiah secara live saat kasir mengetik dengan mempertahankan
+   * tanda koma desimal (maks 2 digit) dan menghitung posisi kursor baru yang stabil.
+   */
+  function formatLiveRupiahTyping(rawValue, caretPos = null) {
+    const str = String(rawValue ?? '');
+    const pos = caretPos === null || caretPos === undefined ? str.length : Math.max(0, Math.min(str.length, caretPos));
+    const commaIdx = str.indexOf(',');
+    const hasDecimal = commaIdx !== -1;
+
+    // Hitung karakter bermakna (digit + koma desimal pertama) sebelum kursor
+    let sigBefore = 0;
+    let seenFirstComma = false;
+    for (let i = 0; i < pos; i++) {
+      const ch = str[i];
+      if (/\d/.test(ch)) {
+        sigBefore += 1;
+      } else if (ch === ',' && !seenFirstComma) {
+        seenFirstComma = true;
+        sigBefore += 1;
+      }
+    }
+
+    let intDigits = '';
+    let decDigits = '';
+    let prependedZero = false;
+
+    if (hasDecimal) {
+      const rawInt = str.slice(0, commaIdx).replace(/\D/g, '');
+      if (!rawInt) {
+        intDigits = '0';
+        prependedZero = true;
+      } else {
+        intDigits = rawInt.replace(/^0+(?=\d)/, '') || '0';
+      }
+      decDigits = str.slice(commaIdx + 1).replace(/\D/g, '').slice(0, 2);
+    } else {
+      const rawInt = str.replace(/\D/g, '');
+      if (!rawInt) return { formatted: '', caret: 0 };
+      intDigits = rawInt.replace(/^0+(?=\d)/, '') || '0';
+    }
+
+    if (prependedZero && seenFirstComma) {
+      sigBefore += 1;
+    }
+
+    const intFormatted = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const formatted = 'Rp ' + intFormatted + (hasDecimal ? ',' + decDigits : '');
+
+    let newCaret = formatted.length;
+    if (sigBefore <= 0) {
+      newCaret = Math.min(3, formatted.length);
+    } else {
+      let seen = 0;
+      for (let i = 0; i < formatted.length; i++) {
+        if (/\d/.test(formatted[i]) || formatted[i] === ',') {
+          seen += 1;
+          if (seen === sigBefore) {
+            newCaret = i + 1;
+            break;
+          }
+        }
+      }
+    }
+
+    return { formatted, caret: newCaret };
+  }
+
   function parseQtyTiers(raw) {
     if (Array.isArray(raw)) {
       return raw
@@ -535,6 +603,7 @@
     parseRupiah,
     formatRupiah,
     formatRupiahInput,
+    formatLiveRupiahTyping,
     parseQtyTiers,
     formatNumber,
     daysBetweenToday,
