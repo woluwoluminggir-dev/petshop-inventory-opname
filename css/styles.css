@@ -252,11 +252,11 @@ body {
   background: linear-gradient(90deg, #ffffff 0%, #fffaf2 100%);
   border-top: 3px solid var(--primary);
   border-bottom: 1px solid var(--border);
-  padding: 0.9rem 1.5rem;
+  padding: 0.68rem 1.35rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.9rem;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -265,11 +265,13 @@ body {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.8rem;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
-.topbar-left > div {
+.topbar-left > div,
+.topbar-heading {
   min-width: 0;
 }
 
@@ -291,20 +293,61 @@ body {
 }
 
 .page-title {
+  font-family: "Avenir Next", "Montserrat", "Nunito", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
   color: var(--text);
 }
 
-.page-subtitle {
+.page-title.is-brand-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+
+.brand-wordmark {
+  color: #d92d18;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.brand-pos-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.48rem;
+  border-radius: 7px;
   font-size: 12.5px;
-  color: var(--text-muted);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #2a140e;
+  background: #fde9b8;
+  border: 1px solid #ecc67c;
+  line-height: 1.2;
+}
+
+.page-subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #5c3d30;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.55rem;
+  flex-shrink: 0;
 }
 
 .content-area {
@@ -1299,6 +1342,15 @@ body.modal-open {
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1024px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 0.68rem 1rem;
+    gap: 0.65rem;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
 
   .dashboard-grid,
   .history-split,

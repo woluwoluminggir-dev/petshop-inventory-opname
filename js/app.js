@@ -189,8 +189,8 @@
 
   const TAB_META = {
     pos: {
-      title: 'Kasir Point of Sale (WOLU WOLU POS)',
-      subtitle: 'Scan barcode, timbang pakan curah, validasi harga tengkulak otomatis, dan AI Chat-to-Cart.',
+      title: 'WOLU WOLU POS',
+      subtitle: 'Kasir Grosir & Ecer • Scan Barcode & Pakan Curah',
     },
     dashboard: {
       title: 'Dashboard Kesehatan Stok & ABC',
@@ -308,7 +308,13 @@
       panel.classList.toggle('active', panel.id === `tab-${tab}`);
     });
     const meta = TAB_META[tab] || TAB_META.pos;
-    document.getElementById('pageTitle').textContent = meta.title;
+    const titleEl = document.getElementById('pageTitle');
+    titleEl.classList.toggle('is-brand-title', tab === 'pos');
+    if (tab === 'pos') {
+      titleEl.innerHTML = '<span class="brand-wordmark">WOLU WOLU</span> <span class="brand-pos-tag">POS</span>';
+    } else {
+      titleEl.textContent = meta.title;
+    }
     document.getElementById('pageSubtitle').textContent = meta.subtitle;
     closeMobileSidebar();
     renderActiveTab();
