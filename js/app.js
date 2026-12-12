@@ -24,6 +24,145 @@
   let lastUpdatedCartLineId = null;
   let posCartHighlightTimer = null;
 
+  // Sidebar Root State (Single Source of Truth pada #appShell)
+  const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
+  let isSidebarCollapsed = readSidebarCollapsedPref();
+  let isMobileSidebarOpen = false;
+  let sidebarBindingsCleanup = null;
+
+  function readSidebarCollapsedPref() {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function writeSidebarCollapsedPref(collapsed) {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'true' : 'false');
+    } catch (err) {
+      // Abaikan jika penyimpanan lokal dibatasi lingkungan
+    }
+  }
+
+  function isNarrowViewport() {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: 820px)').matches;
+    }
+    return typeof window !== 'undefined' && Number(window.innerWidth) > 0 && Number(window.innerWidth) <= 820;
+  }
+
+  function applySidebarState() {
+    const appShell = document.getElementById('appShell');
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('mobileMenuBtn');
+    const backdrop = document.getElementById('sidebarBackdrop');
+    if (!appShell || !sidebar) return;
+
+    const narrow = isNarrowViewport();
+    const collapsedDesktop = !narrow && isSidebarCollapsed;
+    const openMobile = narrow && isMobileSidebarOpen;
+    const isVisible = narrow ? openMobile : !collapsedDesktop;
+
+    appShell.classList.toggle('sidebar-collapsed', collapsedDesktop);
+    appShell.classList.toggle('sidebar-mobile-open', openMobile);
+    sidebar.classList.toggle('open', openMobile);
+    sidebar.setAttribute('aria-hidden', isVisible ? 'false' : 'true');
+
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', isVisible ? 'true' : 'false');
+      toggleBtn.setAttribute('aria-label', isVisible ? 'Sembunyikan Sidebar Menu' : 'Tampilkan Sidebar Menu');
+      toggleBtn.classList.toggle('is-active', !isVisible);
+    }
+    if (backdrop) {
+      backdrop.hidden = !openMobile;
+      backdrop.setAttribute('aria-hidden', openMobile ? 'false' : 'true');
+    }
+  }
+
+  function toggleSidebar() {
+    if (isNarrowViewport()) {
+      isMobileSidebarOpen = !isMobileSidebarOpen;
+    } else {
+      isSidebarCollapsed = !isSidebarCollapsed;
+      writeSidebarCollapsedPref(isSidebarCollapsed);
+    }
+    applySidebarState();
+  }
+
+  function closeMobileSidebar() {
+    if (!isMobileSidebarOpen) return;
+    isMobileSidebarOpen = false;
+    applySidebarState();
+  }
+
+  function bindSidebarEvents() {
+    if (typeof sidebarBindingsCleanup === 'function') {
+      sidebarBindingsCleanup();
+      sidebarBindingsCleanup = null;
+    }
+
+    const toggleBtn = document.getElementById('mobileMenuBtn');
+    const backdrop = document.getElementById('sidebarBackdrop');
+
+    const onToggleClick = (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      toggleSidebar();
+    };
+
+    const onBackdropClick = () => {
+      closeMobileSidebar();
+    };
+
+    const onSidebarKeydown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key || '').toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (e.key === 'Escape' && isNarrowViewport() && isMobileSidebarOpen && !document.querySelector('.modal-backdrop:not([hidden])')) {
+        closeMobileSidebar();
+      }
+    };
+
+    const onWindowResize = () => {
+      if (!isNarrowViewport() && isMobileSidebarOpen) {
+        isMobileSidebarOpen = false;
+      }
+      applySidebarState();
+    };
+
+    const cleanup = () => {
+      if (toggleBtn && typeof toggleBtn.removeEventListener === 'function') {
+        toggleBtn.removeEventListener('click', onToggleClick);
+      }
+      if (backdrop && typeof backdrop.removeEventListener === 'function') {
+        backdrop.removeEventListener('click', onBackdropClick);
+      }
+      if (typeof document.removeEventListener === 'function') {
+        document.removeEventListener('keydown', onSidebarKeydown);
+      }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('resize', onWindowResize);
+        window.removeEventListener('pagehide', cleanup);
+        window.removeEventListener('beforeunload', cleanup);
+      }
+    };
+
+    if (toggleBtn) toggleBtn.addEventListener('click', onToggleClick);
+    if (backdrop) backdrop.addEventListener('click', onBackdropClick);
+    document.addEventListener('keydown', onSidebarKeydown);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('pagehide', cleanup);
+      window.addEventListener('beforeunload', cleanup);
+    }
+
+    sidebarBindingsCleanup = cleanup;
+    applySidebarState();
+  }
+
   function focusNoScroll(el) {
     if (!el || typeof el.focus !== 'function') return;
     try {
@@ -171,7 +310,7 @@
     const meta = TAB_META[tab] || TAB_META.pos;
     document.getElementById('pageTitle').textContent = meta.title;
     document.getElementById('pageSubtitle').textContent = meta.subtitle;
-    document.getElementById('sidebar').classList.remove('open');
+    closeMobileSidebar();
     renderActiveTab();
     if (tab === 'pos' && !isPosPaymentOrProtectedFocus()) {
       focusNoScroll(document.getElementById('posSearchInput'));
@@ -2165,9 +2304,9 @@
 
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
+    bindSidebarEvents();
     document.querySelectorAll('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
     document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
-    document.getElementById('mobileMenuBtn').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
     document.querySelectorAll('.modal-close, [data-close]').forEach((btn) =>
       btn.addEventListener('click', () => closeModal(btn.dataset.close || btn.closest('.modal-backdrop').id))
     );

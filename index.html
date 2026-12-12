@@ -10,7 +10,7 @@
 </head>
 
 <body>
-  <div class="app-shell">
+  <div class="app-shell" id="appShell">
     <!-- Sidebar Navigation -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
@@ -79,12 +79,13 @@
         </div>
       </div>
     </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden aria-hidden="true"></div>
 
     <!-- Main Content Area -->
     <div class="main-wrapper">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Buka Menu">☰</button>
+          <button type="button" class="btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Sembunyikan Sidebar Menu" aria-controls="sidebar" aria-expanded="true" title="Tampilkan / Sembunyikan Sidebar (Ctrl+B / Cmd+B)">☰</button>
           <div>
             <h2 class="page-title" id="pageTitle">Kasir Point of Sale (WOLU WOLU POS)</h2>
             <p class="page-subtitle" id="pageSubtitle">Scan barcode, timbang pakan curah, validasi harga tengkulak otomatis, dan AI Chat-to-Cart.</p>

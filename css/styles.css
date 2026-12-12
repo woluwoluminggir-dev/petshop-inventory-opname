@@ -55,6 +55,23 @@ body {
 .app-shell {
   display: flex;
   min-height: 100vh;
+  width: 100%;
+  overflow-x: clip;
+}
+
+.sidebar-backdrop {
+  display: none;
+  pointer-events: none;
+}
+
+@media (min-width: 821px) {
+  .app-shell.sidebar-collapsed .sidebar {
+    display: none;
+  }
+
+  .app-shell.sidebar-collapsed .content-area {
+    max-width: 100%;
+  }
 }
 
 .sidebar {
@@ -249,10 +266,28 @@ body {
   display: flex;
   align-items: center;
   gap: 0.85rem;
+  min-width: 0;
+}
+
+.topbar-left > div {
+  min-width: 0;
 }
 
 .mobile-menu-btn {
-  display: none;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  font-size: 16px;
+  position: relative;
+  z-index: 3;
+}
+
+.mobile-menu-btn.is-active {
+  background: var(--primary-soft);
+  border-color: rgba(239, 68, 35, 0.35);
+  color: var(--primary);
 }
 
 .page-title {
@@ -1279,12 +1314,30 @@ body.modal-open {
 @media (max-width: 820px) {
   .sidebar {
     position: fixed;
-    left: -260px;
-    transition: left 0.2s ease;
+    top: 0;
+    bottom: 0;
+    left: -280px;
+    z-index: 40;
+    transition: left 0.2s ease, visibility 0.2s ease;
+    visibility: hidden;
+    pointer-events: none;
   }
 
+  .app-shell.sidebar-mobile-open .sidebar,
   .sidebar.open {
     left: 0;
+    visibility: visible;
+    pointer-events: auto;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar-backdrop:not([hidden]) {
+    display: block;
+    pointer-events: auto;
+    position: fixed;
+    inset: 0;
+    background: rgba(42, 20, 14, 0.38);
+    z-index: 35;
   }
 
   .mobile-menu-btn {
