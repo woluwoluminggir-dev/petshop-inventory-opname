@@ -273,8 +273,8 @@ body {
 }
 
 .content-area {
-  padding: 1.35rem 1.5rem 2.5rem;
-  max-width: 1460px;
+  padding: 1.15rem 1.2rem 2rem;
+  max-width: 1600px;
   width: 100%;
   margin: 0 auto;
 }
@@ -1349,14 +1349,14 @@ body.modal-open {
 
 .pos-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr);
-  gap: 1.15rem;
+  grid-template-columns: minmax(0, 0.96fr) minmax(420px, 1.04fr);
+  gap: 0.95rem;
   align-items: start;
 }
 
 @media (min-width: 1280px) {
   .pos-layout {
-    grid-template-columns: minmax(0, 1.1fr) minmax(440px, 1fr);
+    grid-template-columns: minmax(0, 0.9fr) minmax(480px, 1.1fr);
   }
 }
 
@@ -1411,8 +1411,8 @@ body.modal-open {
 
 .pos-product-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 0.65rem;
   flex: 1 1 auto;
   min-height: 240px;
   overflow-y: auto;
