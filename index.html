@@ -518,30 +518,47 @@
               </div>
             </div>
 
-            <div class="table-responsive">
-              <table class="data-table compact">
+            <div class="table-responsive products-table-wrap">
+              <table class="data-table compact products-grid-table">
                 <thead>
                   <tr>
-                    <th style="width: 32px;">
+                    <th class="col-center" style="width: 34px;">
                       <input type="checkbox" id="productsCheckAll" title="Pilih semua item yang tampil" />
                     </th>
                     <th>Kode Item</th>
                     <th>Barcode</th>
-                    <th>Nama Item &amp; Rak</th>
+                    <th>Nama Item</th>
+                    <th>Rak</th>
                     <th class="num">Stok</th>
-                    <th>Satuan</th>
+                    <th class="num">Stok Min.</th>
+                    <th class="col-center">Satuan</th>
                     <th>Jenis</th>
                     <th>Merk</th>
+                    <th>Tipe Item</th>
                     <th class="num">Harga Pokok</th>
                     <th class="num">Harga Jual</th>
+                    <th>Status Jual</th>
                     <th>Sistem HPP</th>
-                    <th>Keterangan &amp; Exp</th>
+                    <th>Keterangan</th>
                     <th>Supplier</th>
-                    <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="productsTableBody"></tbody>
               </table>
+            </div>
+
+            <div class="products-bottom-bar" id="productsBottomBar">
+              <div class="products-action-bar">
+                <div class="products-action-buttons" role="toolbar" aria-label="Aksi item terpilih">
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionEdit" disabled>✏️ Edit</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionDuplicate" disabled>📄 Duplikat</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionCard" disabled>📋 Kartu Stok</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionLabel" disabled>🏷️ Label</button>
+                  <button type="button" class="btn btn-sm btn-danger-outline" id="btnProdActionDelete" disabled>🗑️ Hapus</button>
+                </div>
+                <div class="products-active-hint" id="activeProductHint">Pilih satu item pada tabel untuk menjalankan aksi</div>
+              </div>
+              <div class="products-summary-meta muted" id="productsSummaryMeta">0 item</div>
             </div>
           </div>
         </section>

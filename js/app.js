@@ -11,6 +11,7 @@
   let plannerSelection = {};
   let plannerInitialized = false;
   let currentViewedOpnameId = null;
+  let activeProductId = null;
   let selectedProductIds = new Set();
   let selectedSupplierIds = new Set();
   let quickAddSupplierTarget = null;
@@ -1264,6 +1265,52 @@
     }
   }
 
+  function getPricingSchemeCompactLabel(p) {
+    if (p.pricingMode === 'QTY_TIER') {
+      const cnt = (p.qtyTiers || []).length;
+      return cnt ? `Grosir Qty (${cnt})` : 'Grosir Qty';
+    }
+    if (p.pricingMode === 'TIER') {
+      return p.tierPrices ? `Level (M: ${formatRupiah(p.tierPrices.member)})` : 'Level Harga';
+    }
+    if (p.pricingMode === 'UNIT') return 'Multi-Satuan';
+    return 'Satu Harga';
+  }
+
+  function syncActiveProductActionBar(visibleList = null) {
+    if (activeProductId && !state.products.some((p) => p.id === activeProductId)) {
+      activeProductId = null;
+    }
+    const pool = Array.isArray(visibleList) ? visibleList : state.products;
+    const activeProd = activeProductId ? pool.find((p) => p.id === activeProductId) || null : null;
+
+    const tbody = document.getElementById('productsTableBody');
+    if (tbody && typeof tbody.querySelectorAll === 'function') {
+      tbody.querySelectorAll('tr[data-id]').forEach((row) => {
+        row.classList.toggle('is-selected', Boolean(activeProd && row.dataset.id === activeProd.id));
+      });
+    }
+
+    const actionIds = [
+      'btnProdActionEdit',
+      'btnProdActionDuplicate',
+      'btnProdActionCard',
+      'btnProdActionLabel',
+      'btnProdActionDelete',
+    ];
+    actionIds.forEach((btnId) => {
+      const btn = document.getElementById(btnId);
+      if (btn) btn.disabled = !activeProd;
+    });
+
+    const hintEl = document.getElementById('activeProductHint');
+    if (hintEl) {
+      hintEl.innerHTML = activeProd
+        ? `Item dipilih: <strong>[${escapeHtml(activeProd.sku)}] ${escapeHtml(activeProd.name)}</strong>`
+        : 'Pilih satu item pada tabel untuk menjalankan aksi';
+    }
+  }
+
   function deleteProductsByIds(ids) {
     const idSet = new Set(ids);
     const removedCount = state.products.filter((p) => idSet.has(p.id)).length;
@@ -1275,6 +1322,9 @@
       delete plannerSelection[id];
       selectedProductIds.delete(id);
     });
+    if (activeProductId && idSet.has(activeProductId)) {
+      activeProductId = null;
+    }
     persist();
     showToast(`${removedCount} item berhasil dihapus.`);
     renderActiveTab();
@@ -1309,57 +1359,67 @@
 
     updateProductBulkUi(list.map((p) => p.id));
 
+    const summaryEl = document.getElementById('productsSummaryMeta');
+    if (summaryEl) {
+      summaryEl.textContent = list.length === enriched.length
+        ? `${list.length} item`
+        : `${list.length} dari ${enriched.length} item`;
+    }
+
     const tbody = document.getElementById('productsTableBody');
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="14" class="empty-state">Tidak ada item yang cocok.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="17" class="empty-state">Tidak ada item yang cocok.</td></tr>';
+      syncActiveProductActionBar(list);
       return;
     }
 
     tbody.innerHTML = list
       .map((p) => {
         const m = p.metrics;
-        const expBadge = p.expiryDate
-          ? `<div class="prod-sub">${escapeHtml(p.expiryDate)} ${m.expirySeverity !== 'none' ? `<span class="tag-exp ${m.expirySeverity}">${escapeHtml(m.expiryNote)}</span>` : ''}</div>`
-          : '';
         const isChecked = selectedProductIds.has(p.id);
+        const isActiveRow = activeProductId === p.id;
         const unitCount = (p.units || []).length;
         const baseUnitObj = (p.units || []).find((u) => Number(u.conversionQty) === 1) || p.units?.[0];
         const effectiveDisplaySell = Pricing.resolveRegularUnitPrice(p, baseUnitObj || { unitName: p.unit, conversionQty: 1, unitSellingPrice: p.sellPrice }, 1, null);
-        const tierHint = p.pricingMode === 'QTY_TIER' && (p.qtyTiers || []).length
-          ? `${p.pricingMode} (${p.qtyTiers.length} tier)`
-          : p.pricingMode === 'TIER' && p.tierPrices
-            ? `TIER (M: ${formatRupiah(p.tierPrices.member)})`
-            : (p.pricingMode || 'SINGLE');
+        const statusClsMap = {
+          CRITICAL: 'badge-critical',
+          REORDER: 'badge-reorder',
+          OPTIMAL: 'badge-optimal',
+          OVERSTOCK: 'badge-overstock',
+        };
+        const compactStatus = `<span class="badge badge-compact ${statusClsMap[m.status] || 'badge-neutral'}">${escapeHtml(m.statusLabel)}</span>`;
+        const typeBadge = p.isRepack
+          ? '<span class="badge badge-compact badge-info">Repack/Curah</span>'
+          : '<span class="badge badge-compact badge-neutral">Utama</span>';
+        const unitLabel = unitCount > 1 ? `${escapeHtml(p.unit)} (+${unitCount - 1})` : escapeHtml(p.unit);
+        const expInline = p.expiryDate
+          ? `<span class="tag-exp ${m.expirySeverity !== 'none' ? m.expirySeverity : ''}" title="Expired: ${escapeHtml(p.expiryDate)}">Exp ${escapeHtml(p.expiryDate)}</span>`
+          : '';
+        const notesText = p.notes ? escapeHtml(p.notes) : (expInline ? '' : '-');
         return `
-          <tr>
-            <td><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
-            <td><strong>${escapeHtml(p.sku)}</strong></td>
-            <td class="prod-sub">${escapeHtml(p.barcode || '-')}</td>
-            <td>
-              <div class="prod-title">${escapeHtml(p.name)}</div>
-              <div class="prod-sub">Rak: ${escapeHtml(p.rack || '-')}${p.isRepack ? ' &bull; Repack/Curah' : ''}${unitCount > 1 ? ` &bull; ${unitCount} satuan` : ''}</div>
-            </td>
-            <td class="num"><strong>${formatQty(p.stock)}</strong><div>${getStatusBadge(m.status, m.statusLabel)}</div></td>
-            <td>${escapeHtml(p.unit)}</td>
+          <tr data-id="${p.id}" class="${isActiveRow ? 'is-selected' : ''}">
+            <td class="col-center"><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
+            <td class="col-mono"><strong>${escapeHtml(p.sku)}</strong></td>
+            <td class="col-mono prod-sub">${escapeHtml(p.barcode || '-')}</td>
+            <td class="col-name" title="${escapeHtml(p.name)}"><strong>${escapeHtml(p.name)}</strong></td>
+            <td>${escapeHtml(p.rack || '-')}</td>
+            <td class="num col-num"><strong>${formatQty(p.stock)}</strong> ${compactStatus}</td>
+            <td class="num col-num">${formatQty(m.safetyStock)}</td>
+            <td class="col-center">${unitLabel}</td>
             <td>${escapeHtml(p.category)}</td>
             <td>${escapeHtml(p.brand || '-')}</td>
-            <td class="num">${formatRupiah(p.costPrice)}</td>
-            <td class="num"><strong>${formatRupiah(effectiveDisplaySell)}</strong><div class="prod-sub">${escapeHtml(tierHint)}</div></td>
-            <td><span class="badge badge-neutral">${escapeHtml(p.hppMethod || 'FEFO')}</span></td>
-            <td><div class="prod-sub">${escapeHtml(p.notes || '-')}</div>${expBadge}</td>
+            <td>${typeBadge}</td>
+            <td class="num col-num">${formatRupiah(p.costPrice)}</td>
+            <td class="num col-num"><strong>${formatRupiah(effectiveDisplaySell)}</strong></td>
+            <td><span class="prod-sub">${escapeHtml(getPricingSchemeCompactLabel(p))}</span></td>
+            <td><span class="badge badge-compact badge-neutral">${escapeHtml(p.hppMethod || 'FEFO')}</span></td>
+            <td class="col-notes" title="${escapeHtml((p.notes || '') + (p.expiryDate ? ' • Exp: ' + p.expiryDate : ''))}">${notesText}${expInline}</td>
             <td>${escapeHtml(p.supplier)}</td>
-            <td>
-              <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-outline btn-edit-product" data-id="${p.id}">Edit</button>
-                <button type="button" class="btn btn-sm btn-outline btn-dup-product" data-id="${p.id}" title="Duplikasi item">Duplikat</button>
-                <button type="button" class="btn btn-sm btn-outline btn-card-product" data-id="${p.id}">Kartu Stok</button>
-                <button type="button" class="btn btn-sm btn-outline btn-label-product" data-id="${p.id}">Label</button>
-                <button type="button" class="btn btn-sm btn-outline btn-delete-product" data-id="${p.id}" style="color:var(--danger);">Hapus</button>
-              </div>
-            </td>
           </tr>`;
       })
       .join('');
+
+    syncActiveProductActionBar(list);
   }
 
   // ==================== DAFTAR PEMBELIAN (FAKTUR) ====================
@@ -3143,20 +3203,50 @@
     });
     document.getElementById('btnSaveAndAddMore').addEventListener('click', () => saveProductFromForm(true));
 
-    // Products Table Actions
-    document.getElementById('productsTableBody').addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      const id = btn.dataset.id;
-      if (btn.classList.contains('btn-edit-product')) openProductModal(id);
-      else if (btn.classList.contains('btn-dup-product')) openProductModal(null, id);
-      else if (btn.classList.contains('btn-card-product')) openStockCardModal(id);
-      else if (btn.classList.contains('btn-label-product')) openBarcodeModal(id);
-      else if (btn.classList.contains('btn-delete-product')) {
-        const p = state.products.find((x) => x.id === id);
-        if (p && confirm(`Hapus item "${p.name}" dari daftar?`)) deleteProductsByIds([p.id]);
-      }
+    // Products Table Row Selection & Bottom Horizontal Action Bar
+    const productsTbody = document.getElementById('productsTableBody');
+    productsTbody.addEventListener('click', (e) => {
+      if (e.target.closest('input.prod-row-check')) return;
+      const row = e.target.closest('tr[data-id]');
+      if (!row) return;
+      activeProductId = row.dataset.id;
+      syncActiveProductActionBar();
     });
+    productsTbody.addEventListener('dblclick', (e) => {
+      if (e.target.closest('input.prod-row-check')) return;
+      const row = e.target.closest('tr[data-id]');
+      if (!row) return;
+      activeProductId = row.dataset.id;
+      syncActiveProductActionBar();
+      openProductModal(row.dataset.id);
+    });
+
+    const runSelectedProductAction = (handler) => {
+      if (!activeProductId) return;
+      const p = state.products.find((x) => x.id === activeProductId);
+      if (!p) {
+        activeProductId = null;
+        syncActiveProductActionBar();
+        return;
+      }
+      handler(p);
+    };
+    const btnProdEdit = document.getElementById('btnProdActionEdit');
+    const btnProdDup = document.getElementById('btnProdActionDuplicate');
+    const btnProdCard = document.getElementById('btnProdActionCard');
+    const btnProdLabel = document.getElementById('btnProdActionLabel');
+    const btnProdDel = document.getElementById('btnProdActionDelete');
+    if (btnProdEdit) btnProdEdit.addEventListener('click', () => runSelectedProductAction((p) => openProductModal(p.id)));
+    if (btnProdDup) btnProdDup.addEventListener('click', () => runSelectedProductAction((p) => openProductModal(null, p.id)));
+    if (btnProdCard) btnProdCard.addEventListener('click', () => runSelectedProductAction((p) => openStockCardModal(p.id)));
+    if (btnProdLabel) btnProdLabel.addEventListener('click', () => runSelectedProductAction((p) => openBarcodeModal(p.id)));
+    if (btnProdDel) {
+      btnProdDel.addEventListener('click', () =>
+        runSelectedProductAction((p) => {
+          if (confirm(`Hapus item "${p.name}" dari daftar?`)) deleteProductsByIds([p.id]);
+        })
+      );
+    }
 
     document.getElementById('productsTableBody').addEventListener('change', (e) => {
       const cb = e.target.closest('.prod-row-check');
@@ -4024,6 +4114,9 @@
       if (confirm('Muat ulang data contoh WOLU WOLU POS? Data sekarang akan diganti.')) {
         state = Store.createInitialState();
         posCart = [];
+        activeProductId = null;
+        selectedProductIds.clear();
+        selectedSupplierIds.clear();
         persist();
         plannerInitialized = false;
         renderActiveTab();
@@ -4049,6 +4142,7 @@
           movements: [],
         };
         posCart = [];
+        activeProductId = null;
         selectedProductIds.clear();
         selectedSupplierIds.clear();
         persist();
