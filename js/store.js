@@ -665,7 +665,7 @@
           },
           p.tierPrices || {}
         ),
-        qtyTiers: Array.isArray(p.qtyTiers) ? p.qtyTiers : [],
+        qtyTiers: PetStock.Planner?.parseQtyTiers ? PetStock.Planner.parseQtyTiers(p.qtyTiers) : (Array.isArray(p.qtyTiers) ? p.qtyTiers : []),
         units,
         isRepack: Boolean(p.isRepack),
         parentId: p.parentId || '',
@@ -944,7 +944,7 @@
     }
 
     syncProductFromBatches(state, product.id);
-    return { ok: true, deductions, costSnapshot: Math.round(costSnapshot) };
+    return { ok: true, deductions, costSnapshot: Math.round(costSnapshot * 100) / 100 };
   }
 
   PetStock.Store = {

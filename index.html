@@ -979,11 +979,11 @@
           <div class="form-row-4">
             <div class="form-group">
               <label for="prodCostPrice">Harga Pokok / HPP (Rp) *</label>
-              <input type="number" id="prodCostPrice" min="0" step="100" required />
+              <input type="text" inputmode="decimal" id="prodCostPrice" class="rupiah-input" placeholder="Rp 18.750 atau Rp 12.345,67" required />
             </div>
             <div class="form-group">
               <label for="prodSellPrice">Harga Jual Dasar (Rp) *</label>
-              <input type="number" id="prodSellPrice" min="0" step="100" required />
+              <input type="text" inputmode="decimal" id="prodSellPrice" class="rupiah-input" placeholder="Rp 22.000 atau Rp 12.345,67" required />
             </div>
             <div class="form-group">
               <label for="prodHppMethod">Sistem HPP</label>
@@ -1006,30 +1006,39 @@
 
           <!-- Pricing Details Panel -->
           <div class="subpanel-box" id="prodTierPanel">
-            <div class="form-row-3" style="margin-bottom:0.4rem;">
+            <div class="form-row-3" style="margin-bottom:0.65rem;">
               <div class="form-group">
                 <label for="prodPriceUmum">Harga Level Umum (Rp)</label>
-                <input type="number" id="prodPriceUmum" min="0" step="100" />
+                <input type="text" inputmode="decimal" id="prodPriceUmum" class="rupiah-input" placeholder="Rp 0" />
               </div>
               <div class="form-group">
                 <label for="prodPriceMember">Harga Level Member (Rp)</label>
-                <input type="number" id="prodPriceMember" min="0" step="100" />
+                <input type="text" inputmode="decimal" id="prodPriceMember" class="rupiah-input" placeholder="Rp 0" />
               </div>
               <div class="form-group">
                 <label for="prodPriceReseller">Harga Level Reseller (Rp)</label>
-                <input type="number" id="prodPriceReseller" min="0" step="100" />
+                <input type="text" inputmode="decimal" id="prodPriceReseller" class="rupiah-input" placeholder="Rp 0" />
               </div>
             </div>
-            <div class="form-group">
-              <label for="prodQtyTiersText">Harga Berdasarkan Jumlah (Format: <code>minQty:harga, minQty:harga</code> — contoh: <code>5:21500, 10:20500</code>)</label>
-              <input type="text" id="prodQtyTiersText" placeholder="5:21500, 10:20500" />
+            <div class="qty-tier-section">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.45rem;flex-wrap:wrap;">
+                <div>
+                  <strong>Harga Berdasarkan Jumlah (Grosir Bertingkat)</strong>
+                  <div class="hint">Atur harga satuan otomatis lebih murah saat beli mencapai jumlah minimum tertentu.</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" id="btnAddQtyTierRow">＋ Tambah Tier / Aturan Harga</button>
+              </div>
+              <div id="prodQtyTiersList" class="qty-tier-rows"></div>
             </div>
           </div>
 
           <!-- Multi-Unit Conversion Editor -->
           <div class="subpanel-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
-              <strong>Konversi Multi-Satuan (Misal: 1 Dus = 24 Pcs)</strong>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;flex-wrap:wrap;gap:0.5rem;">
+              <div>
+                <strong>Konversi Multi-Satuan (Misal: 1 Dus = 24 Pcs)</strong>
+                <div class="hint">Kolom: Nama Satuan &bull; Nilai Konversi &bull; Barcode Satuan &bull; Harga Jual Satuan</div>
+              </div>
               <button type="button" class="btn btn-sm btn-outline" id="btnAddProductUnitRow">+ Tambah Satuan</button>
             </div>
             <div id="prodUnitsList" class="unit-rows"></div>

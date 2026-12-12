@@ -1738,3 +1738,71 @@ body.modal-open {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+
+/* ==================== QTY TIER ROWS & RUPIAH INPUT ==================== */
+.rupiah-input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.qty-tier-section {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.6rem;
+}
+
+.qty-tier-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.qty-tier-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 0.45rem 0.65rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.qty-tier-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.4fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.55rem;
+}
+
+.qty-tier-qty-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.qty-tier-qty-wrap input {
+  text-align: right;
+  font-weight: 700;
+}
+
+.qt-unit-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .qty-tier-row {
+    grid-template-columns: 1fr;
+  }
+}

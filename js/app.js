@@ -4,7 +4,7 @@
   const PetStock = (global.PetStock = global.PetStock || {});
   const { Planner, Pricing, Store, Charts, Export, AI } = PetStock;
   const { escapeHtml } = Charts;
-  const { formatRupiah, formatNumber } = Planner;
+  const { formatRupiah, formatRupiahInput, parseRupiah, parseQtyTiers, formatNumber } = Planner;
 
   let state = Store.loadState();
   let activeTab = 'pos';
@@ -362,6 +362,7 @@
       return true;
     });
 
+    const customer = (state.customers || []).find((c) => c.id === posCustomerId);
     const grid = document.getElementById('posProductGrid');
     if (!filtered.length) {
       grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">Tidak ada item yang cocok.</div>';
@@ -370,6 +371,8 @@
         .map((p) => {
           const out = (Number(p.stock) || 0) <= 0;
           const warnDot = p.metrics.status === 'CRITICAL' ? ' [!]' : '';
+          const baseUnitObj = p.units?.[0] || { unitName: p.unit, conversionQty: 1, unitSellingPrice: p.sellPrice };
+          const displayPrice = Pricing.resolveRegularUnitPrice(p, baseUnitObj, 1, customer);
           const expTag =
             p.metrics.expirySeverity === 'danger'
               ? '<span class="tag-exp danger">Exp &lt;30h</span>'
@@ -383,7 +386,7 @@
                 <span>${escapeHtml(p.brand || '')}</span>
               </div>
               <div class="pos-prod-name">${escapeHtml(p.name)}</div>
-              <div class="pos-prod-price">${formatRupiah(p.sellPrice)}${p.unit === 'Kg' ? ' / kg' : ''}</div>
+              <div class="pos-prod-price">${formatRupiah(displayPrice)}${p.unit === 'Kg' ? ' / kg' : ''}</div>
               <div class="pos-prod-meta">
                 <span>Stok: <strong>${formatQty(p.stock)} ${escapeHtml(p.unit)}</strong>${warnDot}</span>
                 ${expTag}
@@ -395,7 +398,6 @@
     }
 
     // Evaluate Cart & Tengkulak rules
-    const customer = (state.customers || []).find((c) => c.id === posCustomerId);
     const evalRes = Pricing.evaluatePosCart(posCart, state.products, customer, state.settings);
     const v = evalRes.validation;
 
@@ -1099,6 +1101,13 @@
           : '';
         const isChecked = selectedProductIds.has(p.id);
         const unitCount = (p.units || []).length;
+        const baseUnitObj = (p.units || []).find((u) => Number(u.conversionQty) === 1) || p.units?.[0];
+        const effectiveDisplaySell = Pricing.resolveRegularUnitPrice(p, baseUnitObj || { unitName: p.unit, conversionQty: 1, unitSellingPrice: p.sellPrice }, 1, null);
+        const tierHint = p.pricingMode === 'QTY_TIER' && (p.qtyTiers || []).length
+          ? `${p.pricingMode} (${p.qtyTiers.length} tier)`
+          : p.pricingMode === 'TIER' && p.tierPrices
+            ? `TIER (M: ${formatRupiah(p.tierPrices.member)})`
+            : (p.pricingMode || 'SINGLE');
         return `
           <tr>
             <td><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
@@ -1113,7 +1122,7 @@
             <td>${escapeHtml(p.category)}</td>
             <td>${escapeHtml(p.brand || '-')}</td>
             <td class="num">${formatRupiah(p.costPrice)}</td>
-            <td class="num"><strong>${formatRupiah(p.sellPrice)}</strong><div class="prod-sub">${escapeHtml(p.pricingMode || 'SINGLE')}</div></td>
+            <td class="num"><strong>${formatRupiah(effectiveDisplaySell)}</strong><div class="prod-sub">${escapeHtml(tierHint)}</div></td>
             <td><span class="badge badge-neutral">${escapeHtml(p.hppMethod || 'FEFO')}</span></td>
             <td><div class="prod-sub">${escapeHtml(p.notes || '-')}</div>${expBadge}</td>
             <td>${escapeHtml(p.supplier)}</td>
@@ -1526,9 +1535,41 @@
         <input type="text" class="u-name" placeholder="Nama Satuan (mis. Dus)" value="${escapeHtml(u.unitName || '')}" />
         <input type="number" class="u-conv" min="0.001" step="any" placeholder="Konversi (24)" value="${u.conversionQty ?? 1}" />
         <input type="text" class="u-barcode" placeholder="Barcode Satuan" value="${escapeHtml(u.unitBarcode || '')}" />
-        <input type="number" class="u-price" min="0" step="100" placeholder="Harga Jual" value="${u.unitSellingPrice ?? 0}" />
+        <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(u.unitSellingPrice ?? 0))}" />
         <button type="button" class="btn-icon btn-del-unit" title="Hapus satuan">✕</button>
       </div>`;
+  }
+
+  function createQtyTierRowHtml(t = {}, unitLabel = 'Pcs') {
+    const minVal = t.minQty !== undefined && t.minQty !== null && t.minQty !== '' ? t.minQty : '';
+    const priceVal = t.price !== undefined && t.price !== null && t.price !== '' ? formatRupiahInput(t.price) : '';
+    return `
+      <div class="qty-tier-row">
+        <div class="qty-tier-qty-wrap">
+          <span class="muted" style="white-space:nowrap;">Min</span>
+          <input type="number" min="0.01" step="any" class="qt-min" placeholder="1" value="${escapeHtml(minVal)}" />
+          <span class="qt-unit-label">${escapeHtml(unitLabel || 'Pcs')}</span>
+        </div>
+        <input type="text" inputmode="decimal" class="qt-price rupiah-input" placeholder="Harga Tier (mis. Rp 19.000)" value="${escapeHtml(priceVal)}" />
+        <button type="button" class="btn-icon btn-del-qty-tier" title="Hapus tier harga">✕</button>
+      </div>`;
+  }
+
+  function renderQtyTierRows(tiers, unitLabel) {
+    const listEl = document.getElementById('prodQtyTiersList');
+    const parsed = parseQtyTiers(tiers);
+    if (!parsed.length) {
+      listEl.innerHTML = '<div class="qty-tier-empty">Belum ada tier harga jumlah. Klik <strong>＋ Tambah Tier / Aturan Harga</strong> jika menggunakan Mode 4 (Grosir Bertingkat).</div>';
+      return;
+    }
+    listEl.innerHTML = parsed.map((t) => createQtyTierRowHtml(t, unitLabel)).join('');
+  }
+
+  function syncQtyTierUnitLabels() {
+    const unitLabel = document.getElementById('prodUnit').value.trim() || 'Pcs';
+    document.querySelectorAll('#prodQtyTiersList .qt-unit-label').forEach((el) => {
+      el.textContent = unitLabel;
+    });
   }
 
   function updateModalPlannerPreview() {
@@ -1538,8 +1579,8 @@
       leadTimeDays: Number(document.getElementById('prodLeadTime').value) || 0,
       targetCoverDays: document.getElementById('prodTargetDays').value,
       safetyStock: document.getElementById('prodSafetyStock').value,
-      costPrice: Number(document.getElementById('prodCostPrice').value) || 0,
-      sellPrice: Number(document.getElementById('prodSellPrice').value) || 0,
+      costPrice: parseRupiah(document.getElementById('prodCostPrice').value),
+      sellPrice: parseRupiah(document.getElementById('prodSellPrice').value),
       expiryDate: document.getElementById('prodExpiry').value,
     };
     const m = Planner.calculateProductMetrics(fakeProd, state.settings, 0);
@@ -1584,21 +1625,25 @@
       document.getElementById('prodLeadTime').value = p.leadTimeDays;
       document.getElementById('prodTargetDays').value = p.targetCoverDays || '';
       document.getElementById('prodSafetyStock').value = p.safetyStock !== undefined && p.safetyStock !== null ? p.safetyStock : '';
-      document.getElementById('prodCostPrice').value = p.costPrice;
-      document.getElementById('prodSellPrice').value = p.sellPrice;
+      document.getElementById('prodCostPrice').value = formatRupiahInput(p.costPrice);
+      document.getElementById('prodSellPrice').value = formatRupiahInput(p.sellPrice);
+      document.getElementById('prodSellPrice').dataset.lastSellPrice = String(p.sellPrice ?? 0);
       document.getElementById('prodHppMethod').value = p.hppMethod || 'FEFO';
       document.getElementById('prodPricingMode').value = p.pricingMode || 'SINGLE';
-      document.getElementById('prodPriceUmum').value = p.tierPrices?.umum ?? p.sellPrice;
-      document.getElementById('prodPriceMember').value = p.tierPrices?.member ?? p.sellPrice;
-      document.getElementById('prodPriceReseller').value = p.tierPrices?.reseller ?? p.sellPrice;
-      document.getElementById('prodQtyTiersText').value = (p.qtyTiers || []).map((t) => `${t.minQty}:${t.price}`).join(', ');
+      document.getElementById('prodPriceUmum').value = formatRupiahInput(p.tierPrices?.umum ?? p.sellPrice);
+      document.getElementById('prodPriceMember').value = formatRupiahInput(p.tierPrices?.member ?? p.sellPrice);
+      document.getElementById('prodPriceReseller').value = formatRupiahInput(p.tierPrices?.reseller ?? p.sellPrice);
+      renderQtyTierRows(p.qtyTiers, p.unit);
       document.getElementById('prodRack').value = p.rack || '';
       document.getElementById('prodExpiry').value = p.expiryDate || '';
       document.getElementById('prodParentId').value = p.parentId || '';
       document.getElementById('prodIsRepack').checked = Boolean(p.isRepack);
       document.getElementById('prodKeywordsAi').value = p.keywordsAi || '';
       document.getElementById('prodNotes').value = p.notes || '';
-      document.getElementById('prodUnitsList').innerHTML = (p.units || []).map(createUnitRowHtml).join('');
+      const unitRows = (p.units || []).length
+        ? p.units
+        : [{ unitName: p.unit, conversionQty: 1, unitBarcode: p.barcode || p.sku, unitSellingPrice: p.sellPrice }];
+      document.getElementById('prodUnitsList').innerHTML = unitRows.map(createUnitRowHtml).join('');
     } else {
       document.getElementById('productModalTitle').textContent = 'Tambah Item Baru';
       saveMoreBtn.hidden = false;
@@ -1608,8 +1653,13 @@
       document.getElementById('prodAvgDailySales').value = 1;
       document.getElementById('prodLeadTime').value = selectedSup ? selectedSup.leadTimeDays : 2;
       document.getElementById('prodUnit').value = 'Pcs';
-      document.getElementById('prodCostPrice').value = 0;
-      document.getElementById('prodSellPrice').value = 0;
+      document.getElementById('prodCostPrice').value = formatRupiahInput(0);
+      document.getElementById('prodSellPrice').value = formatRupiahInput(0);
+      document.getElementById('prodSellPrice').dataset.lastSellPrice = '0';
+      document.getElementById('prodPriceUmum').value = formatRupiahInput(0);
+      document.getElementById('prodPriceMember').value = formatRupiahInput(0);
+      document.getElementById('prodPriceReseller').value = formatRupiahInput(0);
+      renderQtyTierRows([], 'Pcs');
       document.getElementById('prodUnitsList').innerHTML = createUnitRowHtml({ unitName: 'Pcs', conversionQty: 1, unitSellingPrice: 0 });
     }
     updateModalPlannerPreview();
@@ -2398,12 +2448,70 @@
       );
     });
 
+    // Global Indonesian Rupiah blur formatter
+    document.addEventListener('focusout', (e) => {
+      const inp = e.target.closest('.rupiah-input');
+      if (!inp) return;
+      if (inp.value.trim() === '' && !inp.required) return;
+      const parsed = parseRupiah(inp.value);
+      inp.value = formatRupiahInput(parsed);
+    });
+
     // Product Modal Events
     document.getElementById('btnGenProdBarcode').addEventListener('click', () => {
       document.getElementById('prodBarcode').value = `2000${String(Date.now()).slice(-8)}`;
     });
+    document.getElementById('prodUnit').addEventListener('input', syncQtyTierUnitLabels);
+
+    // Sinkronkan Harga Jual Dasar <-> Satuan dasar (conversionQty = 1)
+    document.getElementById('prodSellPrice').addEventListener('input', (e) => {
+      const newSell = Math.max(0, parseRupiah(e.target.value));
+      const prevSell = parseRupiah(e.target.dataset.lastSellPrice || '0');
+      document.querySelectorAll('#prodUnitsList .unit-row-grid').forEach((row) => {
+        const conv = Number(row.querySelector('.u-conv').value) || 1;
+        if (Math.abs(conv - 1) < 0.001) {
+          const uPriceEl = row.querySelector('.u-price');
+          const curUPrice = parseRupiah(uPriceEl.value);
+          if (!uPriceEl.dataset.userEdited || curUPrice === prevSell) {
+            uPriceEl.value = formatRupiahInput(newSell);
+          }
+        }
+      });
+      e.target.dataset.lastSellPrice = String(newSell);
+    });
+
+    document.getElementById('btnAddQtyTierRow').addEventListener('click', () => {
+      const listEl = document.getElementById('prodQtyTiersList');
+      const emptyEl = listEl.querySelector('.qty-tier-empty');
+      if (emptyEl) emptyEl.remove();
+      const unitLabel = document.getElementById('prodUnit').value.trim() || 'Pcs';
+      listEl.insertAdjacentHTML('beforeend', createQtyTierRowHtml({ minQty: 1, price: parseRupiah(document.getElementById('prodSellPrice').value) }, unitLabel));
+    });
+    document.getElementById('prodQtyTiersList').addEventListener('click', (e) => {
+      const btn = e.target.closest('.btn-del-qty-tier');
+      if (!btn) return;
+      btn.closest('.qty-tier-row').remove();
+      if (!document.querySelector('#prodQtyTiersList .qty-tier-row')) {
+        renderQtyTierRows([], document.getElementById('prodUnit').value.trim() || 'Pcs');
+      }
+    });
+
     document.getElementById('btnAddProductUnitRow').addEventListener('click', () => {
-      document.getElementById('prodUnitsList').insertAdjacentHTML('beforeend', createUnitRowHtml({ conversionQty: 1 }));
+      document.getElementById('prodUnitsList').insertAdjacentHTML('beforeend', createUnitRowHtml({ conversionQty: 1, unitSellingPrice: parseRupiah(document.getElementById('prodSellPrice').value) }));
+    });
+    document.getElementById('prodUnitsList').addEventListener('input', (e) => {
+      const uPrice = e.target.closest('.u-price');
+      if (!uPrice) return;
+      uPrice.dataset.userEdited = '1';
+      const row = uPrice.closest('.unit-row-grid');
+      const conv = Number(row.querySelector('.u-conv').value) || 1;
+      if (Math.abs(conv - 1) < 0.001) {
+        const val = Math.max(0, parseRupiah(uPrice.value));
+        const sellEl = document.getElementById('prodSellPrice');
+        sellEl.value = formatRupiahInput(val);
+        sellEl.dataset.lastSellPrice = String(val);
+        updateModalPlannerPreview();
+      }
     });
     document.getElementById('prodUnitsList').addEventListener('click', (e) => {
       const btn = e.target.closest('.btn-del-unit');
@@ -2432,30 +2540,59 @@
 
       const id = document.getElementById('prodId').value;
       const baseUnit = document.getElementById('prodUnit').value.trim() || 'Pcs';
-      const sellPrice = Math.max(0, Number(document.getElementById('prodSellPrice').value) || 0);
+      const costRaw = document.getElementById('prodCostPrice').value.trim();
+      const sellRaw = document.getElementById('prodSellPrice').value.trim();
+      if (!/\d/.test(costRaw) || !/\d/.test(sellRaw)) {
+        showToast('Harga Pokok dan Harga Jual Dasar wajib diisi angka yang valid.', 'error');
+        return;
+      }
+
+      const costPrice = Math.max(0, parseRupiah(costRaw));
+      let sellPrice = Math.max(0, parseRupiah(sellRaw));
       const barcode = document.getElementById('prodBarcode').value.trim() || document.getElementById('prodSku').value.trim();
+      const pricingMode = document.getElementById('prodPricingMode').value;
 
       const units = [...document.querySelectorAll('#prodUnitsList .unit-row-grid')]
-        .map((row) => ({
-          id: Store.uid('u'),
-          unitName: row.querySelector('.u-name').value.trim() || baseUnit,
-          conversionQty: Math.max(0.001, Number(row.querySelector('.u-conv').value) || 1),
-          unitBarcode: row.querySelector('.u-barcode').value.trim() || barcode,
-          unitSellingPrice: Math.max(0, Number(row.querySelector('.u-price').value) || sellPrice),
-        }))
+        .map((row) => {
+          const uName = row.querySelector('.u-name').value.trim() || baseUnit;
+          const uConv = Math.max(0.001, Number(row.querySelector('.u-conv').value) || 1);
+          const uPriceRaw = row.querySelector('.u-price').value.trim();
+          const uPrice = uPriceRaw !== '' && /\d/.test(uPriceRaw)
+            ? Math.max(0, parseRupiah(uPriceRaw))
+            : Planner.roundCurrency(sellPrice * uConv);
+          return {
+            id: Store.uid('u'),
+            unitName: uName,
+            conversionQty: uConv,
+            unitBarcode: row.querySelector('.u-barcode').value.trim() || barcode,
+            unitSellingPrice: uPrice,
+          };
+        })
         .filter((u) => u.unitName);
 
-      const qtyTiers = document
-        .getElementById('prodQtyTiersText')
-        .value.split(',')
-        .map((part) => {
-          const [m, pr] = part.split(':').map((x) => Number(x.trim()));
-          return m > 0 && pr > 0 ? { minQty: m, price: pr } : null;
+      // Pastikan sellPrice & harga satuan dasar (conversionQty = 1) selalu sinkron sesuai mode aktif
+      const baseUnitEntry = units.find((u) => Math.abs(Number(u.conversionQty) - 1) < 0.001);
+      if (pricingMode === 'UNIT' && baseUnitEntry && baseUnitEntry.unitSellingPrice > 0) {
+        sellPrice = baseUnitEntry.unitSellingPrice;
+      } else if (baseUnitEntry && pricingMode === 'SINGLE') {
+        baseUnitEntry.unitSellingPrice = sellPrice;
+      }
+
+      const umumRaw = document.getElementById('prodPriceUmum').value.trim();
+      const memberRaw = document.getElementById('prodPriceMember').value.trim();
+      const resellerRaw = document.getElementById('prodPriceReseller').value.trim();
+
+      const qtyTiers = [...document.querySelectorAll('#prodQtyTiersList .qty-tier-row')]
+        .map((row) => {
+          const minQty = Number(row.querySelector('.qt-min').value) || 0;
+          const priceRaw = row.querySelector('.qt-price').value.trim();
+          const price = /\d/.test(priceRaw) ? Math.max(0, parseRupiah(priceRaw)) : -1;
+          return minQty > 0 && price >= 0 ? { minQty, price } : null;
         })
-        .filter(Boolean);
+        .filter(Boolean)
+        .sort((a, b) => a.minQty - b.minQty);
 
       const stockVal = Store.roundQty(Math.max(0, Number(document.getElementById('prodStock').value) || 0));
-      const costPrice = Math.max(0, Number(document.getElementById('prodCostPrice').value) || 0);
       const expiryDate = document.getElementById('prodExpiry').value;
 
       const payload = {
@@ -2474,11 +2611,11 @@
         costPrice,
         sellPrice,
         hppMethod: document.getElementById('prodHppMethod').value,
-        pricingMode: document.getElementById('prodPricingMode').value,
+        pricingMode,
         tierPrices: {
-          umum: Number(document.getElementById('prodPriceUmum').value) || sellPrice,
-          member: Number(document.getElementById('prodPriceMember').value) || sellPrice,
-          reseller: Number(document.getElementById('prodPriceReseller').value) || sellPrice,
+          umum: /\d/.test(umumRaw) ? Math.max(0, parseRupiah(umumRaw)) : sellPrice,
+          member: /\d/.test(memberRaw) ? Math.max(0, parseRupiah(memberRaw)) : sellPrice,
+          reseller: /\d/.test(resellerRaw) ? Math.max(0, parseRupiah(resellerRaw)) : sellPrice,
         },
         qtyTiers,
         units: units.length ? units : [{ id: Store.uid('u'), unitName: baseUnit, conversionQty: 1, unitBarcode: barcode, unitSellingPrice: sellPrice }],
@@ -2493,8 +2630,43 @@
       if (id) {
         const idx = state.products.findIndex((p) => p.id === id);
         if (idx !== -1) {
-          state.products[idx] = Object.assign({}, state.products[idx], payload);
-          showToast('Item berhasil diperbarui.');
+          const prevProd = state.products[idx];
+          const oldCost = Number(prevProd.costPrice) || 0;
+          const oldStock = Number(prevProd.stock) || 0;
+          state.products[idx] = Object.assign({}, prevProd, payload);
+
+          // Sinkronkan batch FEFO aktif bila harga pokok atau stok diedit langsung dari form
+          const activeBatches = Store.getProductBatchesFefo(state, id);
+          if (Math.abs(costPrice - oldCost) > 0.001 && activeBatches.length) {
+            if (activeBatches.length === 1) {
+              activeBatches[0].buyPrice = costPrice;
+            } else {
+              activeBatches.forEach((b) => {
+                if (Math.abs((Number(b.buyPrice) || 0) - oldCost) < 0.001) {
+                  b.buyPrice = costPrice;
+                }
+              });
+            }
+          }
+          if (Math.abs(stockVal - oldStock) >= 0.001) {
+            const delta = Store.roundQty(stockVal - oldStock);
+            if (activeBatches.length) {
+              const targetBatch = activeBatches[activeBatches.length - 1];
+              targetBatch.remainingQty = Store.roundQty(Math.max(0, (Number(targetBatch.remainingQty) || 0) + delta));
+            } else if (stockVal > 0) {
+              state.productBatches.push({
+                id: Store.uid('bat'),
+                productId: id,
+                batchCode: `EDIT-${Store.todayIso().slice(5).replace('-', '')}`,
+                expiryDate,
+                remainingQty: stockVal,
+                buyPrice: costPrice,
+                receivedAt: Store.todayIso(),
+              });
+            }
+            logMovement('OPNAME', state.products[idx], delta, 'Penyesuaian stok via Edit Item');
+          }
+          showToast(`Item "${payload.name}" berhasil diperbarui.`);
         }
       } else {
         const newProd = Store.normalizeProduct(Object.assign({ id: Store.uid('prod') }, payload));
@@ -2519,6 +2691,13 @@
         form.reset();
         document.getElementById('prodId').value = '';
         document.getElementById('prodUnit').value = 'Pcs';
+        document.getElementById('prodCostPrice').value = formatRupiahInput(0);
+        document.getElementById('prodSellPrice').value = formatRupiahInput(0);
+        document.getElementById('prodSellPrice').dataset.lastSellPrice = '0';
+        document.getElementById('prodPriceUmum').value = formatRupiahInput(0);
+        document.getElementById('prodPriceMember').value = formatRupiahInput(0);
+        document.getElementById('prodPriceReseller').value = formatRupiahInput(0);
+        renderQtyTierRows([], 'Pcs');
         document.getElementById('prodUnitsList').innerHTML = createUnitRowHtml({ unitName: 'Pcs', conversionQty: 1, unitSellingPrice: 0 });
         updateModalPlannerPreview();
         document.getElementById('prodSku').focus();

@@ -3,10 +3,120 @@
 
   const PetStock = (global.PetStock = global.PetStock || {});
 
-  function formatRupiah(amount) {
-    const val = Math.round(Number(amount) || 0);
+  function roundCurrency(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+  }
+
+  /**
+   * Parse input harga Rupiah bergaya Indonesia ("Rp 12.345,67", "19000,5", "19.000")
+   * maupun angka/desimal standar menjadi number valid dengan presisi hingga 2 desimal.
+   */
+  function parseRupiah(value) {
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? roundCurrency(value) : 0;
+    }
+    let str = String(value ?? '').trim();
+    if (!str) return 0;
+
+    const isNegative = str.startsWith('-');
+    str = str.replace(/rp/gi, '').replace(/[^\d.,]/g, '');
+    if (!str) return 0;
+
+    const hasDot = str.includes('.');
+    const hasComma = str.includes(',');
+
+    if (hasDot && hasComma) {
+      const lastDot = str.lastIndexOf('.');
+      const lastComma = str.lastIndexOf(',');
+      if (lastComma > lastDot) {
+        // Format Indonesia: 12.345,67
+        str = str.replace(/\./g, '').replace(',', '.');
+      } else {
+        // Format US: 12,345.67
+        str = str.replace(/,/g, '');
+      }
+    } else if (hasComma) {
+      const parts = str.split(',');
+      if (parts.length === 2 && parts[1].length <= 2) {
+        // Koma desimal Indonesia: 19000,5 atau 12345,67
+        str = parts[0] + '.' + parts[1];
+      } else if (parts.length > 2) {
+        const dec = parts.pop();
+        str = parts.join('') + (dec.length <= 2 ? '.' + dec : dec);
+      } else if (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3) {
+        str = parts.join('');
+      } else {
+        str = str.replace(',', '.');
+      }
+    } else if (hasDot) {
+      const parts = str.split('.');
+      if (parts.length > 2) {
+        // Pemisah ribuan berulang: 1.250.000
+        str = parts.join('');
+      } else if (parts.length === 2 && parts[1].length === 3 && parts[0].length <= 3 && parts[0] !== '0') {
+        // Pemisah ribuan tunggal bergaya Indonesia: 19.000 / 430.000
+        str = parts.join('');
+      }
+      // Jika 1 atau 2 digit setelah titik (mis. 12345.67 atau 19000.5), biarkan sebagai desimal
+    }
+
+    const num = parseFloat(str);
+    if (!Number.isFinite(num)) return 0;
+    return roundCurrency(isNegative ? -num : num);
+  }
+
+  /**
+   * Format angka ke Rupiah Indonesia (titik pemisah ribuan, koma desimal).
+   * @param {number|string} amount
+   * @param {{ decimals?: 'auto'|number, showPrefix?: boolean }} options
+   */
+  function formatRupiah(amount, options = {}) {
+    const { decimals = 'auto', showPrefix = true } = options;
+    const val = typeof amount === 'string' ? parseRupiah(amount) : roundCurrency(amount);
     const sign = val < 0 ? '-' : '';
-    return sign + 'Rp ' + Math.abs(val).toLocaleString('id-ID');
+    const absVal = Math.abs(val);
+
+    let fracDigits = 0;
+    if (typeof decimals === 'number') {
+      fracDigits = Math.max(0, Math.min(2, decimals));
+    } else {
+      fracDigits = Math.abs(absVal - Math.round(absVal)) > 0.0001 ? 2 : 0;
+    }
+
+    const formatted = absVal.toLocaleString('id-ID', {
+      minimumFractionDigits: fracDigits,
+      maximumFractionDigits: fracDigits,
+    });
+    return (showPrefix ? sign + 'Rp ' : sign) + formatted;
+  }
+
+  function formatRupiahInput(amount) {
+    return formatRupiah(amount, { decimals: 'auto', showPrefix: true });
+  }
+
+  function parseQtyTiers(raw) {
+    if (Array.isArray(raw)) {
+      return raw
+        .map((t) => ({
+          minQty: Math.max(0.01, Number(t?.minQty) || 0),
+          price: Math.max(0, parseRupiah(t?.price)),
+        }))
+        .filter((t) => t.minQty > 0 && t.price >= 0)
+        .sort((a, b) => a.minQty - b.minQty);
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw
+        .split(',')
+        .map((part) => {
+          const [m, pr] = part.split(':').map((x) => x.trim());
+          const minQty = Number(m) || 0;
+          const price = parseRupiah(pr);
+          return minQty > 0 ? { minQty, price } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.minQty - b.minQty);
+    }
+    return [];
   }
 
   function formatNumber(num, decimals = 0) {
@@ -241,11 +351,11 @@
   }
 
   function computeEffectivePrice(buyPrice, bonusBuyQty = 1, bonusFreeQty = 0) {
-    const price = Math.max(0, Number(buyPrice) || 0);
+    const price = Math.max(0, parseRupiah(buyPrice));
     const b = Math.max(1, Number(bonusBuyQty) || 1);
     const f = Math.max(0, Number(bonusFreeQty) || 0);
-    if (f <= 0) return Math.round(price);
-    return Math.round((price * b) / (b + f));
+    if (f <= 0) return roundCurrency(price);
+    return roundCurrency((price * b) / (b + f));
   }
 
   function getBestOffersByProduct(supplierPrices) {
@@ -278,7 +388,7 @@
         if (v > 0) candidates.push(v);
       });
     }
-    (product.qtyTiers || []).forEach((t) => {
+    parseQtyTiers(product.qtyTiers).forEach((t) => {
       const v = Number(t.price);
       if (v > 0) candidates.push(v);
     });
@@ -295,8 +405,10 @@
     const mode = product.pricingMode || 'SINGLE';
     const custType = customer?.customerType || 'UMUM';
 
-    if (mode === 'UNIT' && unitObj && Number(unitObj.unitSellingPrice) > 0) {
-      return Math.round(Number(unitObj.unitSellingPrice));
+    if (mode === 'UNIT' && unitObj && Number(unitObj.unitSellingPrice) >= 0) {
+      if (Number(unitObj.unitSellingPrice) > 0) {
+        return roundCurrency(Number(unitObj.unitSellingPrice));
+      }
     }
 
     if (mode === 'TIER' && product.tierPrices) {
@@ -306,23 +418,24 @@
       } else if (custType === 'TENGKULAK' && Number(product.tierPrices.reseller) > 0) {
         basePrice = Number(product.tierPrices.reseller);
       }
-      return Math.round(basePrice * conv);
+      return roundCurrency(basePrice * conv);
     }
 
-    if (mode === 'QTY_TIER' && Array.isArray(product.qtyTiers) && product.qtyTiers.length) {
+    const tiers = parseQtyTiers(product.qtyTiers);
+    if (mode === 'QTY_TIER' && tiers.length) {
       const baseQty = qty * conv;
-      const matched = product.qtyTiers
+      const matched = tiers
         .slice()
         .filter((t) => baseQty >= (Number(t.minQty) || 0) && Number(t.price) > 0)
         .sort((a, b) => Number(b.minQty) - Number(a.minQty))[0];
-      if (matched) return Math.round(Number(matched.price) * conv);
+      if (matched) return roundCurrency(Number(matched.price) * conv);
     }
 
     // Default / SINGLE
     if (unitObj && conv !== 1 && Number(unitObj.unitSellingPrice) > 0) {
-      return Math.round(Number(unitObj.unitSellingPrice));
+      return roundCurrency(Number(unitObj.unitSellingPrice));
     }
-    return Math.round((Number(product.sellPrice) || 0) * conv);
+    return roundCurrency((Number(product.sellPrice) || 0) * conv);
   }
 
   /**
@@ -353,7 +466,7 @@
       const qty = Math.max(0, Number(item.qty) || 0);
       const regularUnitPrice = resolveRegularUnitPrice(product, unitObj, qty, customer);
       const lowestPerPcs = getLowestPricePerBaseUnit(product);
-      const tengkulakUnitPrice = Math.round(Math.max(0, lowestPerPcs - discPerPcs) * conv);
+      const tengkulakUnitPrice = roundCurrency(Math.max(0, lowestPerPcs - discPerPcs) * conv);
 
       return {
         cartLineId: item.cartLineId,
@@ -369,14 +482,13 @@
         tengkulakUnitPrice: Math.min(regularUnitPrice, tengkulakUnitPrice),
         appliedUnitPrice: regularUnitPrice,
         isTengkulakPrice: false,
-        subtotal: Math.round(qty * regularUnitPrice),
+        subtotal: roundCurrency(qty * regularUnitPrice),
       };
     }).filter(Boolean);
 
-    const regularSubtotal = lines.reduce((sum, l) => sum + l.subtotal, 0);
-    const tengkulakProjectedTotal = lines.reduce(
-      (sum, l) => sum + Math.round(l.qty * l.tengkulakUnitPrice),
-      0
+    const regularSubtotal = roundCurrency(lines.reduce((sum, l) => sum + l.subtotal, 0));
+    const tengkulakProjectedTotal = roundCurrency(
+      lines.reduce((sum, l) => sum + roundCurrency(l.qty * l.tengkulakUnitPrice), 0)
     );
 
     const isRegisteredTengkulak =
@@ -392,12 +504,12 @@
       lines.forEach((l) => {
         l.appliedUnitPrice = l.tengkulakUnitPrice;
         l.isTengkulakPrice = l.tengkulakUnitPrice < l.regularUnitPrice;
-        l.subtotal = Math.round(l.qty * l.appliedUnitPrice);
+        l.subtotal = roundCurrency(l.qty * l.appliedUnitPrice);
       });
     }
 
-    const grandTotal = lines.reduce((sum, l) => sum + l.subtotal, 0);
-    const resellerSavings = Math.max(0, regularSubtotal - grandTotal);
+    const grandTotal = roundCurrency(lines.reduce((sum, l) => sum + l.subtotal, 0));
+    const resellerSavings = roundCurrency(Math.max(0, regularSubtotal - grandTotal));
 
     return {
       lines,
@@ -419,7 +531,11 @@
   }
 
   PetStock.Planner = {
+    roundCurrency,
+    parseRupiah,
     formatRupiah,
+    formatRupiahInput,
+    parseQtyTiers,
     formatNumber,
     daysBetweenToday,
     calculateProductMetrics,
