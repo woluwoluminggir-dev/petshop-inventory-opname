@@ -1499,12 +1499,25 @@
   }
 
   // ==================== MODALS & HELPERS ====================
+  function syncBodyModalLock() {
+    const hasOpenModal = [...document.querySelectorAll('.modal-backdrop')].some((el) => !el.hidden);
+    document.body.classList.toggle('modal-open', hasOpenModal);
+  }
+
   function openModal(id) {
-    document.getElementById(id).hidden = false;
+    const backdrop = document.getElementById(id);
+    if (!backdrop) return;
+    backdrop.hidden = false;
+    const bodyEl = backdrop.querySelector('.modal-body');
+    if (bodyEl) bodyEl.scrollTop = 0;
+    syncBodyModalLock();
   }
 
   function closeModal(id) {
-    document.getElementById(id).hidden = true;
+    const backdrop = document.getElementById(id);
+    if (!backdrop) return;
+    backdrop.hidden = true;
+    syncBodyModalLock();
   }
 
   function createUnitRowHtml(u = {}) {

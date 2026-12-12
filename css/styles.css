@@ -1018,14 +1018,27 @@ textarea:focus {
   margin-top: 0.4rem;
 }
 
+body.modal-open {
+  overflow: hidden;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.55);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  overflow: hidden;
+  overscroll-behavior: contain;
   z-index: 100;
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop {
+    padding: 1.5rem;
+  }
 }
 
 .modal-backdrop[hidden] {
@@ -1038,9 +1051,18 @@ textarea:focus {
   box-shadow: var(--shadow-lg);
   width: 100%;
   max-width: 540px;
-  max-height: 92vh;
+  max-height: 90vh;
+  max-height: min(90dvh, calc(100dvh - 1.5rem));
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1052,13 +1074,29 @@ textarea:focus {
   max-width: 1080px;
 }
 
+.modal-body .form-group,
+.modal-body .form-row-2 > *,
+.modal-body .form-row-3 > *,
+.modal-body .form-row-4 > *,
+.modal-body .unit-row-grid > * {
+  min-width: 0;
+}
+
+.modal-body input,
+.modal-body select,
+.modal-body textarea {
+  max-width: 100%;
+}
+
 .input-with-btn {
   display: flex;
   gap: 0.4rem;
   align-items: stretch;
+  min-width: 0;
 }
 
-.input-with-btn select {
+.input-with-btn select,
+.input-with-btn input {
   flex: 1;
   min-width: 0;
 }
@@ -1071,25 +1109,33 @@ textarea:focus {
 }
 
 .modal-header {
-  padding: 1rem 1.25rem;
+  padding: 0.95rem 1.25rem;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .modal-body {
   padding: 1.15rem 1.25rem;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .modal-footer {
   padding: 0.85rem 1.25rem;
   border-top: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.6rem;
   background: var(--surface-alt);
+  flex-shrink: 0;
 }
 
 .code-textarea {
