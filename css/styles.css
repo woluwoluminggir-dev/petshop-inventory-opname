@@ -1533,6 +1533,7 @@ body.modal-open {
 }
 
 .pos-cart-items {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -1551,6 +1552,13 @@ body.modal-open {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.pos-cart-line.is-just-updated {
+  border-color: var(--primary);
+  background: #fffbeb;
+  box-shadow: 0 0 0 2px rgba(217, 56, 20, 0.14);
 }
 
 .pos-cart-line-top {
@@ -1655,6 +1663,11 @@ body.modal-open {
 
 .pos-pay-inputs > * {
   min-width: 0;
+}
+
+#posPaidAmount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .pos-quick-cash {
