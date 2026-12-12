@@ -1,0 +1,17 @@
+# Abaikan file non-aset saat mengunggah ke Cloudflare Workers Static Assets / Pages
+.git/
+.gitignore
+.assetsignore
+.dev.vars
+.dev.vars.example
+.vscode/
+.idea/
+.DS_Store
+.wrangler/
+node_modules/
+package.json
+package-lock.json
+wrangler.jsonc
+README.md
+server.rb
+start.command

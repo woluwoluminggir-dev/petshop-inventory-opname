@@ -1,0 +1,25 @@
+{
+  // Skema resmi Wrangler (tersedia setelah `npm install`)
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "petshop-inventory-opname",
+  "compatibility_date": "2026-12-12",
+  "compatibility_flags": ["nodejs_compat"],
+  // Aplikasi statis murni (HTML/CSS/JS) tanpa Worker server-side atau binding D1/KV/R2
+  "assets": {
+    "directory": ".",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  // Aktifkan Logs & Traces sesuai standar produksi Cloudflare Workers
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
+  }
+}

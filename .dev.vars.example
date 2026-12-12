@@ -1,0 +1,7 @@
+# Template Environment Variables / Secrets lokal untuk Wrangler (`wrangler dev`)
+# Proyek ini saat ini merupakan aplikasi statis client-side (penyimpanan di localStorage)
+# sehingga belum membutuhkan environment variable atau secret apa pun.
+#
+# Jika di masa depan Anda menambahkan Worker API / binding (D1, KV, R2, dll.),
+# salin file ini menjadi `.dev.vars` (sudah diabaikan oleh .gitignore) lalu isi nilainya:
+# EXAMPLE_SECRET="nilai-rahasia-lokal"

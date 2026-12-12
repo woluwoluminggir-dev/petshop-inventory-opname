@@ -1,0 +1,16 @@
+{
+  "name": "petshop-inventory-opname",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PetStock Pro — Aplikasi Stok Opname & Inventory Planner Toko / Petshop",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "echo 'Zero-build static site: no build step required'",
+    "preview": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:pages": "wrangler pages deploy . --project-name=petshop-inventory-opname"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}
