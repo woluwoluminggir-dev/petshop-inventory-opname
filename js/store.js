@@ -18,6 +18,39 @@
     return hasAny ? out : null;
   }
 
+  function normalizeDenomAmounts(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    let hasAny = false;
+    CASH_DENOMINATIONS.forEach((denom) => {
+      const amt = Math.max(0, Math.round((Number(raw[denom] ?? raw[String(denom)]) || 0) * 100) / 100);
+      if (amt > 0) hasAny = true;
+      out[String(denom)] = amt;
+    });
+    return hasAny ? out : null;
+  }
+
+  function normalizeDenomValidation(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const issues = Array.isArray(raw.issues)
+      ? raw.issues
+          .filter((x) => x && typeof x === 'object' && Number(x.denom) > 0)
+          .map((x) => ({
+            denom: Number(x.denom),
+            enteredAmount: Math.max(0, Number(x.enteredAmount) || 0),
+            remainder: Math.max(0, Number(x.remainder) || 0),
+          }))
+      : [];
+    if (!issues.length && !raw.hasNonMultiple) return null;
+    return {
+      hasNonMultiple: true,
+      status: String(raw.status || 'NON_MULTIPLE_CONFIRMED'),
+      confirmedAt: String(raw.confirmedAt || ''),
+      note: String(raw.note || ''),
+      issues,
+    };
+  }
+
   function isoDateOffset(daysOffset) {
     const d = new Date();
     d.setDate(d.getDate() + daysOffset);
@@ -1038,6 +1071,10 @@
             closeNote: String(s.closeNote || ''),
             openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),
             closingDenominationBreakdown: normalizeDenomBreakdown(s.closingDenominationBreakdown ?? s.closingCashBreakdown),
+            openingDenominationAmounts: normalizeDenomAmounts(s.openingDenominationAmounts),
+            closingDenominationAmounts: normalizeDenomAmounts(s.closingDenominationAmounts),
+            openingDenominationValidation: normalizeDenomValidation(s.openingDenominationValidation),
+            closingDenominationValidation: normalizeDenomValidation(s.closingDenominationValidation),
           }))
       : [];
 
@@ -1388,6 +1425,8 @@
     DEFAULT_MASTER_UNITS,
     CASH_DENOMINATIONS,
     normalizeDenomBreakdown,
+    normalizeDenomAmounts,
+    normalizeDenomValidation,
     normalizeMasterUnits,
     syncSuppliersFromExistingPurchases,
     getDefaultSettings,

@@ -694,17 +694,35 @@
           <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
           <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
           ${(() => {
+            const amts = shift.closingDenominationAmounts;
             const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown;
-            if (!bd || typeof bd !== 'object') return '';
-            const rows = Object.keys(bd)
-              .map((k) => ({ d: Number(k) || 0, c: Number(bd[k]) || 0 }))
-              .filter((x) => x.d > 0 && x.c > 0)
-              .sort((a, b) => b.d - a.d);
+            let rows = [];
+            if (amts && typeof amts === 'object') {
+              rows = Object.keys(amts)
+                .map((k) => {
+                  const d = Number(k) || 0;
+                  const a = Number(amts[k]) || 0;
+                  return { d, c: d > 0 ? Math.floor(a / d) : 0, a };
+                })
+                .filter((x) => x.d > 0 && x.a > 0)
+                .sort((a, b) => b.d - a.d);
+            } else if (bd && typeof bd === 'object') {
+              rows = Object.keys(bd)
+                .map((k) => {
+                  const d = Number(k) || 0;
+                  const c = Number(bd[k]) || 0;
+                  return { d, c, a: c * d };
+                })
+                .filter((x) => x.d > 0 && x.c > 0)
+                .sort((a, b) => b.d - a.d);
+            }
             if (!rows.length) return '';
+            const valMeta = shift.closingDenominationValidation;
             return `
               <div class="receipt-divider"></div>
               <div style="font-size:9.5px;font-weight:700;margin-bottom:2px;">Rincian Pecahan Fisik:</div>
-              ${rows.map((x) => `<div class="receipt-meta-row"><span>${x.c} x ${formatRupiah(x.d, { decimals: 2 })}</span><span>${formatRupiah(x.c * x.d, { decimals: 2 })}</span></div>`).join('')}
+              ${rows.map((x) => `<div class="receipt-meta-row"><span>${x.c} x ${formatRupiah(x.d, { decimals: 2 })}${x.a % x.d !== 0 ? ' *' : ''}</span><span>${formatRupiah(x.a, { decimals: 2 })}</span></div>`).join('')}
+              ${valMeta && valMeta.hasNonMultiple ? `<div style="font-size:9px;margin-top:2px;">* Pecahan non-kelipatan dikonfirmasi${valMeta.note ? ': ' + esc(valMeta.note) : ''}</div>` : ''}
             `;
           })()}
           ${shift.closeNote ? `<div style="margin-top:4px;font-size:9.5px;">Catatan: ${esc(shift.closeNote)}</div>` : ''}

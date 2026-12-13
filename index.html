@@ -2402,8 +2402,8 @@
                   <thead>
                     <tr>
                       <th>Pecahan</th>
-                      <th class="col-center" style="width:118px;">Jumlah</th>
-                      <th class="num">Subtotal</th>
+                      <th class="col-center" style="width:92px;">Jumlah</th>
+                      <th class="num" style="width:170px;">Nominal (Rp)</th>
                     </tr>
                   </thead>
                   <tbody id="openShiftDenomRows"></tbody>
@@ -2415,6 +2415,7 @@
                   </tfoot>
                 </table>
               </div>
+              <div class="denom-warn-banner" id="openShiftDenomWarnBanner" hidden></div>
             </div>
           </div>
 
@@ -2511,8 +2512,8 @@
                   <thead>
                     <tr>
                       <th>Pecahan</th>
-                      <th class="col-center" style="width:118px;">Jumlah</th>
-                      <th class="num">Subtotal</th>
+                      <th class="col-center" style="width:92px;">Jumlah</th>
+                      <th class="num" style="width:170px;">Nominal (Rp)</th>
                     </tr>
                   </thead>
                   <tbody id="closeShiftDenomRows"></tbody>
@@ -2524,6 +2525,7 @@
                   </tfoot>
                 </table>
               </div>
+              <div class="denom-warn-banner" id="closeShiftDenomWarnBanner" hidden></div>
             </div>
           </div>
 
@@ -2545,6 +2547,28 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi Peringatan Pecahan Non-Kelipatan -->
+  <div class="modal-backdrop" id="shiftDenomWarningModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="shiftDenomWarnTitle">
+      <div class="modal-header">
+        <h3 id="shiftDenomWarnTitle">⚠️ Pecahan Uang Bukan Kelipatan Valid</h3>
+        <button type="button" class="btn-icon modal-close" data-close="shiftDenomWarningModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13px;line-height:1.45;margin-bottom:0.55rem;">Terdapat baris rincian pecahan yang nominalnya <strong>bukan kelipatan</strong> nilai pecahan baris tersebut:</p>
+        <ul id="shiftDenomWarnList" class="denom-modal-warn-list"></ul>
+        <div class="form-group" style="margin-top:0.65rem;">
+          <label for="shiftDenomWarnNoteInput">Catatan Selisih / Alasan Pecahan (Opsional jika tetap simpan)</label>
+          <input type="text" id="shiftDenomWarnNoteInput" placeholder="Mis. Ada uang sobek / keping khusus / nominal langsung..." autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+        <button type="button" class="btn btn-outline" id="btnShiftDenomWarnFix">✏️ Koreksi Pecahan</button>
+        <button type="button" class="btn btn-primary" id="btnShiftDenomWarnConfirmSave">✅ Tetap Simpan dengan Catatan Selisih/Pecahan</button>
+      </div>
     </div>
   </div>
 
