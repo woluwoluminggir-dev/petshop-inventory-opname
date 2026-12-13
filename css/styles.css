@@ -1155,6 +1155,57 @@ textarea:focus {
   gap: 0.75rem;
 }
 
+.history-item.po-card-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+.po-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.po-card-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.btn-check-po.is-active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+  font-weight: 700;
+}
+
+.po-check-panel {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.po-check-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 12.5px;
+}
+
+.po-check-table {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+}
+
 .settings-form,
 .backup-actions {
   display: flex;

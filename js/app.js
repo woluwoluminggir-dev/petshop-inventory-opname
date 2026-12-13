@@ -36,6 +36,7 @@
   let posSearchDebounceTimer = null;
   let selectedPosHistoryTxId = null;
   let posTxEditDraft = null;
+  let expandedPoIds = new Set();
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -2812,38 +2813,82 @@
             : po.status === 'PARTIAL'
               ? '📦 Diterima Sebagian'
               : '🚚 Menunggu Kedatangan';
-        const chipsHtml = (po.items || [])
-          .map((it) => {
-            const ord = Math.max(0, Number(it.qty) || 0);
-            const rec = Math.max(0, Number(it.receivedQty) || 0);
-            const rem = Math.max(0, Store.roundQty(ord - rec));
-            const done = rem <= 0.001;
-            const cls = done ? 'is-done' : rec > 0 || po.status === 'PARTIAL' ? 'is-backorder' : '';
-            const qtyText = rec > 0 && !done
-              ? `${formatQty(rec)}/${formatQty(ord)} ${escapeHtml(it.unit)} (sisa ${formatQty(rem)})`
-              : `${formatQty(ord)} ${escapeHtml(it.unit)}`;
-            return `<span class="po-item-chip ${cls}">${escapeHtml(it.name)}: <strong>${qtyText}</strong></span>`;
-          })
-          .join('');
+        const isExpanded = expandedPoIds.has(po.id);
+        const itemCount = (po.items || []).length;
         const receiptsNote = (po.receipts || []).length
           ? `<div class="prod-sub" style="margin-top:0.25rem;">Faktur masuk: ${po.receipts.map((r) => `<strong>${escapeHtml(r.transactionNo)}</strong> (${formatRupiah(r.grandTotal)})`).join(', ')}</div>`
           : '';
-        return `
-          <div class="history-item">
-            <div style="flex:1;min-width:0;">
-              <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.2rem;flex-wrap:wrap;">
-                <strong>${escapeHtml(po.poNumber)}</strong>
-                <span class="badge ${badgeCls}">${statusText}</span>
+        let checkPanelHtml = '';
+        if (isExpanded) {
+          const itemRowsHtml = (po.items || [])
+            .map((it, idx) => {
+              const ord = Math.max(0, Number(it.qty) || 0);
+              const rec = Math.max(0, Number(it.receivedQty) || 0);
+              const rem = Math.max(0, Store.roundQty(ord - rec));
+              const done = rem <= 0.001;
+              const unitCost = Number(it.costPrice) || 0;
+              const lineTotal = Planner.roundCurrency(ord * unitCost);
+              const statusBadge = done
+                ? '<span class="badge badge-optimal">✓ Diterima</span>'
+                : rec > 0 || po.status === 'PARTIAL'
+                  ? `<span class="badge badge-info">Masuk ${formatQty(rec)} • Sisa ${formatQty(rem)}</span>`
+                  : '<span class="badge badge-reorder">Menunggu</span>';
+              return `
+                <tr>
+                  <td class="col-center">${idx + 1}</td>
+                  <td><strong>${escapeHtml(it.sku || '-')}</strong></td>
+                  <td>${escapeHtml(it.name || '-')}</td>
+                  <td class="num"><strong>${formatQty(ord)} ${escapeHtml(it.unit || '')}</strong></td>
+                  <td>${statusBadge}</td>
+                  <td class="num">${formatRupiah(unitCost)}</td>
+                  <td class="num"><strong>${formatRupiah(lineTotal)}</strong></td>
+                </tr>`;
+            })
+            .join('');
+          checkPanelHtml = `
+            <div class="po-check-panel" data-po-id="${po.id}">
+              <div class="po-check-panel-head">
+                <strong>📋 Daftar Barang PO (${itemCount} item)</strong>
+                <button type="button" class="btn btn-sm btn-outline btn-close-po-check" data-id="${po.id}">✕ Tutup</button>
               </div>
-              <div class="prod-sub"><strong>${escapeHtml(po.supplier)}</strong> &bull; Tgl PO: ${escapeHtml(po.createdAt)} &bull; Nilai PO: <strong>${formatRupiah(po.totalCost)}</strong></div>
-              <div class="po-item-breakdown">${chipsHtml}</div>
-              ${receiptsNote}
+              <div class="po-check-table">
+                <table class="data-table compact-grid-table">
+                  <thead>
+                    <tr>
+                      <th class="col-center" style="width:40px;">No</th>
+                      <th>Kode / SKU</th>
+                      <th>Nama Item</th>
+                      <th class="num">Qty PO</th>
+                      <th>Status Penerimaan</th>
+                      <th class="num">Harga Satuan</th>
+                      <th class="num">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>${itemRowsHtml || '<tr><td colspan="7" class="empty-state">Tidak ada item pada PO ini.</td></tr>'}</tbody>
+                </table>
+              </div>
+            </div>`;
+        }
+        return `
+          <div class="history-item po-card-item">
+            <div class="po-card-top">
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.2rem;flex-wrap:wrap;">
+                  <strong>${escapeHtml(po.poNumber)}</strong>
+                  <span class="badge ${badgeCls}">${statusText}</span>
+                  <span class="badge badge-neutral">${itemCount} item</span>
+                </div>
+                <div class="prod-sub"><strong>${escapeHtml(po.supplier)}</strong> &bull; Tgl PO: ${escapeHtml(po.createdAt)} &bull; Nilai PO: <strong>${formatRupiah(po.totalCost)}</strong></div>
+                ${receiptsNote}
+              </div>
+              <div class="po-card-actions">
+                <button type="button" class="btn btn-sm btn-outline btn-check-po ${isExpanded ? 'is-active' : ''}" data-id="${po.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Lihat / sembunyikan daftar barang pada PO ini">${isExpanded ? '▲ Tutup' : '🔍 CEK'}</button>
+                ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">📦 Terima Barang</button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">💬 WA</button>
+                ${po.status === 'PENDING' ? `<button type="button" class="btn btn-sm btn-outline btn-cancel-po" data-id="${po.id}" style="color:var(--danger);">Batal</button>` : ''}
+              </div>
             </div>
-            <div style="display:flex;gap:0.4rem;flex-shrink:0;flex-wrap:wrap;">
-              ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">📦 Terima Barang</button>` : ''}
-              <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">💬 WA</button>
-              ${po.status === 'PENDING' ? `<button type="button" class="btn btn-sm btn-outline btn-cancel-po" data-id="${po.id}" style="color:var(--danger);">Batal</button>` : ''}
-            </div>
+            ${checkPanelHtml}
           </div>`;
       })
       .join('');
@@ -8207,10 +8252,20 @@
     });
 
     document.getElementById('poListContainer').addEventListener('click', (e) => {
+      const checkBtn = e.target.closest('.btn-check-po');
+      const closeCheckBtn = e.target.closest('.btn-close-po-check');
       const recBtn = e.target.closest('.btn-receive-po');
       const waBtn = e.target.closest('.btn-wa-po');
       const cancelBtn = e.target.closest('.btn-cancel-po');
-      if (recBtn) {
+      if (checkBtn) {
+        const pid = checkBtn.dataset.id;
+        if (expandedPoIds.has(pid)) expandedPoIds.delete(pid);
+        else expandedPoIds.add(pid);
+        renderPurchaseOrders();
+      } else if (closeCheckBtn) {
+        expandedPoIds.delete(closeCheckBtn.dataset.id);
+        renderPurchaseOrders();
+      } else if (recBtn) {
         openPoReceiveModal(recBtn.dataset.id);
       } else if (waBtn) {
         const po = state.purchaseOrders.find((x) => x.id === waBtn.dataset.id);
