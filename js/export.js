@@ -694,7 +694,7 @@
           <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
           <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
           ${(() => {
-            const bd = shift.closingCashBreakdown;
+            const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown;
             if (!bd || typeof bd !== 'object') return '';
             const rows = Object.keys(bd)
               .map((k) => ({ d: Number(k) || 0, c: Number(bd[k]) || 0 }))

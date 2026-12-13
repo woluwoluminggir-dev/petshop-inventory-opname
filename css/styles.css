@@ -4315,3 +4315,21 @@ body.is-fullscreen-fallback {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+
+.shift-primary-cash-input {
+  font-size: 16px !important;
+  font-weight: 800;
+}
+
+.shift-denom-detail-row td {
+  background: #f8fafc;
+  padding: 0.5rem 0.75rem !important;
+}
+
+.shift-denom-detail-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 12px;
+  color: var(--text);
+}

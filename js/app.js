@@ -3821,9 +3821,37 @@
                 varianceHtml = `<span class="badge badge-critical">${formatRupiah(variance)} (Kurang)</span>`;
               }
             }
+            const openBd = s.openingDenominationBreakdown || s.openingCashBreakdown || null;
+            const closeBd = s.closingDenominationBreakdown || s.closingCashBreakdown || null;
+            const formatDenomList = (bd) => {
+              if (!bd || typeof bd !== 'object') return '';
+              const parts = Object.keys(bd)
+                .map((k) => ({ d: Number(k) || 0, c: Number(bd[k]) || 0 }))
+                .filter((x) => x.d > 0 && x.c > 0)
+                .sort((a, b) => b.d - a.d)
+                .map((x) => `${x.c} × ${formatRupiah(x.d, { decimals: 2 })}`);
+              return parts.join(' &bull; ');
+            };
+            const openBdText = formatDenomList(openBd);
+            const closeBdText = formatDenomList(closeBd);
+            const hasAnyDenom = Boolean(openBdText || closeBdText);
+            const denomToggleBtn = hasAnyDenom
+              ? ` <button type="button" class="btn btn-sm btn-outline btn-toggle-shift-denom" data-id="${s.id}" title="Lihat detail rincian pecahan uang">🧮 Rincian</button>`
+              : '';
             const actionHtml = isOpen
-              ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">🔒 Tutup</button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara">🖨️</button>`
-              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">🖨️ Rekap 58mm</button>`;
+              ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">🔒 Tutup</button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara">🖨️</button>${denomToggleBtn}`
+              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">🖨️ Rekap 58mm</button>${denomToggleBtn}`;
+            const detailRowHtml = hasAnyDenom
+              ? `
+                <tr class="shift-denom-detail-row" id="shiftDetailRow_${s.id}" hidden>
+                  <td colspan="10">
+                    <div class="shift-denom-detail-box">
+                      ${openBdText ? `<div><strong>Rincian Pecahan Modal Awal:</strong> ${openBdText}</div>` : ''}
+                      ${closeBdText ? `<div><strong>Rincian Pecahan Kas Fisik:</strong> ${closeBdText}</div>` : ''}
+                    </div>
+                  </td>
+                </tr>`
+              : '';
             return `
               <tr>
                 <td><strong>${escapeHtml(s.shiftNo || s.id)}</strong><div>${statusBadge}</div></td>
@@ -3836,13 +3864,19 @@
                   <strong>${sum.txCount} trx &bull; ${formatRupiah(sum.totalSales)}</strong>
                   <div class="prod-sub">Tunai: ${formatRupiah(sum.cashSalesTotal)} | Non: ${formatRupiah(sum.nonCashSalesTotal)}</div>
                 </td>
-                <td class="num">${formatRupiah(sum.openingCash)}</td>
+                <td class="num">
+                  ${formatRupiah(sum.openingCash)}
+                  ${openBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
+                </td>
                 <td class="num"><strong>${formatRupiah(sum.expectedCash)}</strong></td>
-                <td class="num">${actualCash !== null ? `<strong>${formatRupiah(actualCash)}</strong>` : '<span class="muted">-</span>'}</td>
+                <td class="num">
+                  ${actualCash !== null ? `<strong>${formatRupiah(actualCash)}</strong>` : '<span class="muted">-</span>'}
+                  ${closeBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
+                </td>
                 <td class="num">${varianceHtml}</td>
                 <td>${escapeHtml(s.closeNote || '-')}</td>
                 <td class="col-center">${actionHtml}</td>
-              </tr>`;
+              </tr>${detailRowHtml}`;
           })
           .join('');
       }
@@ -4021,6 +4055,7 @@
     lockId,
     resetBtnId,
     applyBtnId,
+    fitBtnId,
     onCashSynced,
   }) {
     const denoms = Store.CASH_DENOMINATIONS || [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
@@ -4045,6 +4080,7 @@
       const badgeEl = document.getElementById(badgeId);
       const lockEl = document.getElementById(lockId);
       const applyBtn = document.getElementById(applyBtnId);
+      const fitBtn = document.getElementById(fitBtnId);
       const cashEl = document.getElementById(cashInputId);
       if (totalEl) totalEl.textContent = totalStr;
 
@@ -4055,11 +4091,14 @@
 
       if (badgeEl) {
         badgeEl.textContent = differsFromManual && !isLocked
-          ? `Total Pecahan: ${totalStr} (Input manual aktif)`
+          ? `Total Pecahan: ${totalStr} (Nominal manual aktif)`
           : `Total Pecahan: ${totalStr}`;
       }
       if (applyBtn) {
         applyBtn.hidden = !(total > 0 && !isLocked && differsFromManual);
+      }
+      if (fitBtn) {
+        fitBtn.hidden = !(currentCashVal !== null && currentCashVal >= 500 && Math.abs(currentCashVal - total) > 0.001);
       }
     }
 
@@ -4112,6 +4151,24 @@
       }
     }
 
+    function fitManualAmountToDenoms() {
+      const cashEl = document.getElementById(cashInputId);
+      const raw = cashEl?.value?.trim() || '';
+      const manualVal = raw === '' ? 0 : Math.max(0, parseRupiah(raw));
+      let rem = Math.floor(manualVal);
+      const desc = denoms.slice().sort((a, b) => b - a);
+      desc.forEach((d) => {
+        const cnt = Math.floor(rem / d);
+        counts[d] = cnt;
+        rem -= cnt * d;
+      });
+      const lockEl = document.getElementById(lockId);
+      if (lockEl) lockEl.checked = rem === 0;
+      renderRows();
+      toggleAccordion(true);
+      return { fittedTotal: getTotal(), remainder: rem };
+    }
+
     function reset({ clearCashInput = true, collapse = false } = {}) {
       denoms.forEach((d) => {
         counts[d] = 0;
@@ -4145,6 +4202,12 @@
         if (lockEl) lockEl.checked = true;
         syncCashField(true);
       });
+      document.getElementById(fitBtnId)?.addEventListener('click', () => {
+        const res = fitManualAmountToDenoms();
+        if (res.remainder > 0) {
+          showToast(`Pecahan disesuaikan ke ${formatRupiah(res.fittedTotal, { decimals: 2 })} (sisa < Rp 500: ${formatRupiah(res.remainder)}).`, 'info');
+        }
+      });
       document.getElementById(lockId)?.addEventListener('change', (e) => {
         if (e.target.checked) syncCashField(true);
         else updateUiSummary();
@@ -4157,6 +4220,8 @@
         if (!denom || !Object.prototype.hasOwnProperty.call(counts, denom)) return;
         const cnt = Math.max(0, Math.floor(Number(inputEl.value) || 0));
         counts[denom] = cnt;
+        const lockEl = document.getElementById(lockId);
+        if (lockEl) lockEl.checked = true;
         const row = typeof inputEl.closest === 'function' ? inputEl.closest('tr') : null;
         const subEl = row && typeof row.querySelector === 'function' ? row.querySelector('.denom-row-sub') : null;
         if (subEl) subEl.textContent = formatRupiah(denom * cnt, { decimals: 2 });
@@ -4173,6 +4238,7 @@
       renderRows,
       toggleAccordion,
       syncCashField,
+      fitManualAmountToDenoms,
       handleManualCashInput,
       getTotal,
       getBreakdown,
@@ -4242,9 +4308,9 @@
     if (timeEl) {
       timeEl.textContent = `Waktu Buka: ${formatShiftDateTime(new Date().toISOString())}`;
     }
-    if (openShiftDenomCtrl) openShiftDenomCtrl.reset({ clearCashInput: true, collapse: false });
+    if (openShiftDenomCtrl) openShiftDenomCtrl.reset({ clearCashInput: true, collapse: true });
     openModal('openShiftModal');
-    if (cashierEl) focusNoScroll(cashierEl);
+    if (cashEl) focusNoScroll(cashEl);
   }
 
   function openCloseShiftModal() {
@@ -4272,7 +4338,7 @@
     const noteIn = document.getElementById('shiftCloseNoteInput');
     if (actualIn) actualIn.value = '';
     if (noteIn) noteIn.value = '';
-    if (closeShiftDenomCtrl) closeShiftDenomCtrl.reset({ clearCashInput: true, collapse: false });
+    if (closeShiftDenomCtrl) closeShiftDenomCtrl.reset({ clearCashInput: true, collapse: true });
     updateCloseShiftVariancePreview();
     openModal('closeShiftModal');
     if (actualIn) focusNoScroll(actualIn);
@@ -6606,6 +6672,7 @@
       lockId: 'openShiftDenomSyncLock',
       resetBtnId: 'btnResetOpenDenom',
       applyBtnId: 'btnApplyOpenDenom',
+      fitBtnId: 'btnFitOpenDenom',
     });
     openShiftDenomCtrl.bind();
 
@@ -6620,6 +6687,7 @@
       lockId: 'closeShiftDenomSyncLock',
       resetBtnId: 'btnResetCloseDenom',
       applyBtnId: 'btnApplyCloseDenom',
+      fitBtnId: 'btnFitCloseDenom',
       onCashSynced: () => updateCloseShiftVariancePreview(),
     });
     closeShiftDenomCtrl.bind();
@@ -6672,8 +6740,8 @@
         closingCashActual: null,
         variance: 0,
         closeNote: '',
-        openingCashBreakdown: openShiftDenomCtrl ? openShiftDenomCtrl.getBreakdown() : null,
-        closingCashBreakdown: null,
+        openingDenominationBreakdown: openShiftDenomCtrl ? openShiftDenomCtrl.getBreakdown() : null,
+        closingDenominationBreakdown: null,
       };
       state.shifts.push(newShift);
       persist();
@@ -6712,7 +6780,7 @@
         closingCashActual: actualCash,
         variance: actualCash !== null ? actualCash - summary.expectedCash : 0,
         closeNote: note,
-        closingCashBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
+        closingDenominationBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
       });
       if (typeof Export.printShiftSummary === 'function') {
         Export.printShiftSummary(previewShift, state.settings);
@@ -6742,7 +6810,7 @@
         closingCashActual: actualCash,
         variance,
         closeNote,
-        closingCashBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
+        closingDenominationBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
       });
       persist();
       closeModal('closeShiftModal');
@@ -6758,6 +6826,12 @@
       }
     });
     document.getElementById('shiftHistoryBody')?.addEventListener('click', (e) => {
+      const denomBtn = e.target.closest('.btn-toggle-shift-denom');
+      if (denomBtn) {
+        const detailRow = document.getElementById(`shiftDetailRow_${denomBtn.dataset.id}`);
+        if (detailRow) detailRow.hidden = !detailRow.hidden;
+        return;
+      }
       const printBtn = e.target.closest('.btn-print-shift');
       if (printBtn) {
         const s = (state.shifts || []).find((x) => x.id === printBtn.dataset.id);

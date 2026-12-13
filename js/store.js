@@ -1036,8 +1036,8 @@
             closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
             variance: Number(s.variance) || 0,
             closeNote: String(s.closeNote || ''),
-            openingCashBreakdown: normalizeDenomBreakdown(s.openingCashBreakdown),
-            closingCashBreakdown: normalizeDenomBreakdown(s.closingCashBreakdown),
+            openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),
+            closingDenominationBreakdown: normalizeDenomBreakdown(s.closingDenominationBreakdown ?? s.closingCashBreakdown),
           }))
       : [];
 

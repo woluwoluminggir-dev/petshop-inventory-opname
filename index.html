@@ -2370,23 +2370,19 @@
       </div>
       <form id="openShiftForm">
         <div class="modal-body">
-          <p class="muted" style="margin-bottom:0.85rem;font-size:12.5px;">Catat nama kasir bertugas dan modal awal uang tunai di laci kasir sebelum memulai transaksi penjualan.</p>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="shiftCashierName">Nama Kasir</label>
-              <input type="text" id="shiftCashierName" placeholder="Masukkan nama kasir (mis. Indra)" required autocomplete="off" />
-            </div>
-            <div class="form-group">
+          <div class="form-group">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
               <label for="shiftOpeningCashInput">Modal Awal Laci Kas (Rp)</label>
-              <input type="text" inputmode="decimal" id="shiftOpeningCashInput" class="rupiah-input rupiah-live" placeholder="Rp 0" autocomplete="off" required />
-              <small class="hint">Uang kembalian/modal tunai di laci saat mulai shift.</small>
+              <button type="button" class="btn btn-sm btn-outline" id="btnFitOpenDenom" style="padding:2px 8px;font-size:11px;" hidden>⚖️ Sesuaikan ke Pecahan</button>
             </div>
+            <input type="text" inputmode="decimal" id="shiftOpeningCashInput" class="rupiah-input rupiah-live shift-primary-cash-input" placeholder="Rp 0 — ketik langsung nominal modal awal..." autocomplete="off" required />
+            <small class="hint">Ketik cepat nominal modal awal laci saat ini, atau buka rincian pecahan di bawah (opsional).</small>
           </div>
 
           <div class="denom-accordion" id="openShiftDenomWrap">
             <div class="denom-accordion-head">
               <button type="button" class="btn btn-sm btn-outline denom-toggle-btn" id="btnToggleOpenDenom" aria-expanded="false" aria-controls="openShiftDenomBody">
-                🧮 Rincian Pecahan Uang (Opsional) <span class="denom-chevron">▸</span>
+                🧮 Rincian Pecahan Modal Awal (Opsional) <span class="denom-chevron">▸</span>
               </button>
               <span class="denom-head-total muted" id="openShiftDenomBadge">Total Pecahan: Rp 0,00</span>
             </div>
@@ -2420,6 +2416,11 @@
                 </table>
               </div>
             </div>
+          </div>
+
+          <div class="form-group" style="margin-top:0.55rem;">
+            <label for="shiftCashierName">Nama Kasir</label>
+            <input type="text" id="shiftCashierName" placeholder="Masukkan nama kasir (mis. Indra)" required autocomplete="off" />
           </div>
 
           <div class="shift-meta-notice" id="openShiftTimePreview">Waktu Buka: -</div>
@@ -2469,11 +2470,14 @@
 
           <div class="form-row-2" style="margin-top:0.85rem;align-items:end;">
             <div class="form-group">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
                 <label for="shiftClosingActualInput">Uang Tunai Fisik di Laci (Rp)</label>
-                <button type="button" class="btn btn-sm btn-outline" id="btnCloseShiftMatchExpected" style="padding:2px 7px;font-size:11px;">Pas Estimasi</button>
+                <div style="display:flex;gap:0.3rem;">
+                  <button type="button" class="btn btn-sm btn-outline" id="btnFitCloseDenom" style="padding:2px 7px;font-size:11px;" hidden>⚖️ Sesuaikan ke Pecahan</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnCloseShiftMatchExpected" style="padding:2px 7px;font-size:11px;">Pas Estimasi</button>
+                </div>
               </div>
-              <input type="text" inputmode="decimal" id="shiftClosingActualInput" class="rupiah-input rupiah-live" placeholder="Masukkan hitung uang fisik (Rp 0)" autocomplete="off" required />
+              <input type="text" inputmode="decimal" id="shiftClosingActualInput" class="rupiah-input rupiah-live shift-primary-cash-input" placeholder="Ketik langsung total uang fisik (Rp 0)" autocomplete="off" required />
             </div>
             <div class="shift-variance-box is-match" id="closeShiftVarianceBox">
               <div class="shift-var-head">
@@ -2487,7 +2491,7 @@
           <div class="denom-accordion" id="closeShiftDenomWrap" style="margin-top:0.65rem;">
             <div class="denom-accordion-head">
               <button type="button" class="btn btn-sm btn-outline denom-toggle-btn" id="btnToggleCloseDenom" aria-expanded="false" aria-controls="closeShiftDenomBody">
-                🧮 Rincian Pecahan Uang (Opsional) <span class="denom-chevron">▸</span>
+                🧮 Hitung Fisik per Pecahan Uang (Opsional) <span class="denom-chevron">▸</span>
               </button>
               <span class="denom-head-total muted" id="closeShiftDenomBadge">Total Pecahan: Rp 0,00</span>
             </div>
