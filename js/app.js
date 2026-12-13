@@ -1117,6 +1117,91 @@
   }
 
   // ==================== INVENTORY PLANNER & COMPARE ====================
+  function getAgentSourceBadgeClass(sourceType) {
+    if (sourceType === 'OFFER') return 'is-offer';
+    if (sourceType === 'HISTORY_CHEAPEST' || sourceType === 'HISTORY_LAST') return 'is-history';
+    if (sourceType === 'MANUAL') return 'is-manual';
+    return 'is-master';
+  }
+
+  function buildProductAgentOptions(p, bestOffers, conv = 1, matchedUnit = null) {
+    const offerGroup = bestOffers?.[p.id];
+    const seen = new Set();
+    const list = [];
+
+    function pushOpt(opt) {
+      const name = String(opt?.supplierName || '').trim();
+      if (!name) return;
+      const lower = name.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      list.push(opt);
+    }
+
+    (offerGroup?.all || []).forEach((entry) => {
+      const basePrice = Math.max(0, Number(entry.effectiveUnitPrice) || Number(entry.buyPrice) || 0);
+      pushOpt({
+        supplierName: entry.supplierName,
+        basePrice,
+        unitCost: Planner.roundCurrency(basePrice * conv),
+        sourceType: entry.sourceType || 'OFFER',
+        sourceLabel: entry.sourceLabel || 'Penawaran Agen',
+        bonusRule: entry.bonusRule || '',
+        purchaseDate: entry.purchaseDate || '',
+        lastBuyPrice: entry.lastBuyPrice ?? null,
+        lastBuyDate: entry.lastBuyDate || '',
+      });
+    });
+
+    const masterUnitCost =
+      matchedUnit && matchedUnit.unitCostPrice !== undefined && matchedUnit.unitCostPrice !== null
+        ? Planner.roundCurrency(Number(matchedUnit.unitCostPrice) || 0)
+        : Planner.roundCurrency((Number(p.costPrice) || 0) * conv);
+    const masterBaseCost = Math.max(0, Number(p.costPrice) || 0);
+
+    if (p.supplier && p.supplier !== 'Tanpa Supplier') {
+      pushOpt({
+        supplierName: p.supplier,
+        basePrice: masterBaseCost,
+        unitCost: masterUnitCost,
+        sourceType: 'MASTER',
+        sourceLabel: 'Master Item',
+        bonusRule: '',
+        purchaseDate: '',
+      });
+    }
+
+    (state.suppliers || [])
+      .slice()
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+      .forEach((s) => {
+        if (!s?.name) return;
+        pushOpt({
+          supplierName: s.name,
+          basePrice: masterBaseCost,
+          unitCost: masterUnitCost,
+          sourceType: 'SUPPLIER_MASTER',
+          sourceLabel: 'Daftar Supplier',
+          bonusRule: '',
+          purchaseDate: '',
+        });
+      });
+
+    if (!list.length) {
+      pushOpt({
+        supplierName: p.supplier || 'Tanpa Supplier',
+        basePrice: masterBaseCost,
+        unitCost: masterUnitCost,
+        sourceType: 'MASTER',
+        sourceLabel: 'Master Item',
+        bonusRule: '',
+        purchaseDate: '',
+      });
+    }
+
+    return list;
+  }
+
   function resolvePlannerOrderEntry(p, sel, bestOffers) {
     const units = (p.units || []).length
       ? p.units
@@ -1124,21 +1209,56 @@
     const targetUnitName = (sel?.unitName || p.unit || units[0]?.unitName || 'Pcs').trim();
     const matchedUnit = units.find((u) => String(u.unitName).toLowerCase() === targetUnitName.toLowerCase());
     const conv = matchedUnit ? Math.max(0.001, Number(matchedUnit.conversionQty) || 1) : 1;
-    const offer = bestOffers[p.id]?.cheapest;
-    const effectiveSup = (sel?.supplierOverride || '').trim() || (offer ? offer.supplierName : p.supplier);
-    const unitCost =
-      offer && !sel?.supplierOverride
-        ? Planner.roundCurrency((Number(offer.effectiveUnitPrice) || 0) * conv)
-        : matchedUnit && matchedUnit.unitCostPrice !== undefined && matchedUnit.unitCostPrice !== null
-          ? Planner.roundCurrency(Number(matchedUnit.unitCostPrice) || 0)
-          : Planner.roundCurrency((Number(p.costPrice) || 0) * conv);
+    const offerGroup = bestOffers?.[p.id];
+    const cheapest = offerGroup?.cheapest || null;
+    const runnerUp = offerGroup?.runnerUp || null;
+    const agentOptions = buildProductAgentOptions(p, bestOffers, conv, matchedUnit);
+
+    const overrideSup = String(sel?.supplierOverride || '').trim();
+    let chosenOpt = null;
+    if (overrideSup) {
+      chosenOpt =
+        agentOptions.find((o) => o.supplierName.toLowerCase() === overrideSup.toLowerCase()) || {
+          supplierName: overrideSup,
+          basePrice: Math.max(0, Number(p.costPrice) || 0),
+          unitCost:
+            matchedUnit && matchedUnit.unitCostPrice !== undefined && matchedUnit.unitCostPrice !== null
+              ? Planner.roundCurrency(Number(matchedUnit.unitCostPrice) || 0)
+              : Planner.roundCurrency((Number(p.costPrice) || 0) * conv),
+          sourceType: 'MANUAL',
+          sourceLabel: 'Pilihan Manual',
+          bonusRule: '',
+        };
+    } else if (cheapest) {
+      chosenOpt =
+        agentOptions.find((o) => o.supplierName.toLowerCase() === cheapest.supplierName.toLowerCase()) ||
+        agentOptions[0];
+    } else {
+      chosenOpt = agentOptions[0];
+    }
+
+    const isOverride = Boolean(
+      overrideSup && (!cheapest || overrideSup.toLowerCase() !== cheapest.supplierName.toLowerCase())
+    );
+    const sourceType = isOverride && chosenOpt.sourceType === 'SUPPLIER_MASTER' ? 'MANUAL' : chosenOpt.sourceType;
+    const sourceLabel = chosenOpt.sourceLabel || 'Master Item';
+
     return {
       units,
       unitObj: matchedUnit || null,
       unitName: matchedUnit?.unitName || targetUnitName,
       conversionQty: conv,
-      effectiveSup,
-      unitCost,
+      effectiveSup: chosenOpt.supplierName,
+      unitCost: chosenOpt.unitCost,
+      basePrice: chosenOpt.basePrice,
+      sourceType,
+      sourceLabel,
+      bonusRule: chosenOpt.bonusRule || '',
+      purchaseDate: chosenOpt.purchaseDate || '',
+      isOverride,
+      cheapest,
+      runnerUp,
+      agentOptions,
     };
   }
 
@@ -1204,7 +1324,7 @@
     const q = document.getElementById('plannerSearch').value.trim().toLowerCase();
     const statusFilter = document.getElementById('plannerStatusFilter').value;
     const supFilter = document.getElementById('plannerSupplierFilter').value;
-    const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
+    const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
 
     const manualBar = document.getElementById('plannerManualAddBar');
     if (manualBar && !manualBar.hidden) {
@@ -1244,7 +1364,8 @@
     const filtered = enriched.filter((p) => {
       const sel = plannerSelection[p.id];
       const isManualSelected = Boolean(sel && sel.manualAdded && sel.selected);
-      const effSup = (sel?.supplierOverride || '').trim() || p.supplier;
+      const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
+      const effSup = resolved.effectiveSup || p.supplier;
       if (!isManualSelected) {
         if (statusFilter === 'NEED_RESTOCK') {
           if (p.metrics.status !== 'CRITICAL' && p.metrics.status !== 'REORDER') return false;
@@ -1274,18 +1395,37 @@
           const m = p.metrics;
           const sel = plannerSelection[p.id] || { selected: false, orderQty: m.recommendedOrderQty || 1, unitName: p.unit || 'Pcs' };
           const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
-          const offerGroup = bestOffers[p.id];
-          const best = offerGroup?.cheapest;
-          const runner = offerGroup?.runnerUp;
+          const best = resolved.cheapest;
+          const runner = resolved.runnerUp;
           const unitCost = resolved.unitCost;
           const subTotal = sel.selected ? sel.orderQty * unitCost : 0;
 
-          let compareHtml = `<span class="muted">${escapeHtml(resolved.effectiveSup)} (${formatRupiah(unitCost)}/${escapeHtml(resolved.unitName)})</span>`;
-          if (best && !sel.supplierOverride) {
-            const diffText = runner ? ` • Hemat ${formatRupiah(runner.effectiveUnitPrice - best.effectiveUnitPrice)}/unit vs ${escapeHtml(runner.supplierName)}` : '';
-            compareHtml = `<div><strong style="color:var(--success);">${escapeHtml(best.supplierName)}</strong></div>
-              <div class="prod-sub">${formatRupiah(unitCost)}/${escapeHtml(resolved.unitName)} (${escapeHtml(best.bonusRule || 'Normal')})${diffText}</div>`;
-          }
+          const supOptsHtml = resolved.agentOptions
+            .map((opt) => {
+              const isSel = opt.supplierName.toLowerCase() === String(resolved.effectiveSup || '').toLowerCase();
+              const isBestMark = best && opt.supplierName.toLowerCase() === best.supplierName.toLowerCase() ? '★ ' : '';
+              return `<option value="${escapeHtml(opt.supplierName)}" ${isSel ? 'selected' : ''}>${isBestMark}${escapeHtml(opt.supplierName)} — ${formatRupiah(opt.unitCost)} (${escapeHtml(opt.sourceLabel)})</option>`;
+            })
+            .join('');
+
+          const badgeCls = getAgentSourceBadgeClass(resolved.sourceType);
+          const isAutoBestSelected = best && resolved.effectiveSup.toLowerCase() === best.supplierName.toLowerCase();
+          const savingHint =
+            isAutoBestSelected && runner && runner.effectiveUnitPrice > best.effectiveUnitPrice
+              ? ` • Hemat ${formatRupiah(Planner.roundCurrency((runner.effectiveUnitPrice - best.effectiveUnitPrice) * resolved.conversionQty))}/${resolved.unitName} vs ${escapeHtml(runner.supplierName)}`
+              : resolved.bonusRule
+                ? ` • ${escapeHtml(resolved.bonusRule)}`
+                : resolved.purchaseDate
+                  ? ` • ${escapeHtml(resolved.purchaseDate)}`
+                  : '';
+          const compareHtml = `
+            <div class="planner-compare-cell">
+              <select class="planner-sup-select" data-id="${p.id}" title="Pilih / ganti agen untuk item ini">${supOptsHtml}</select>
+              <div class="compare-source-meta">
+                <span class="compare-source-badge ${badgeCls}">${escapeHtml(resolved.sourceLabel)}</span>
+                <span><strong>${formatRupiah(unitCost)}</strong>/${escapeHtml(resolved.unitName)}${savingHint}</span>
+              </div>
+            </div>`;
           const manualBadge = sel.manualAdded ? ' <span class="badge badge-compact badge-info">Manual</span>' : '';
           const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName);
 
@@ -1345,6 +1485,13 @@
 
   function renderSupplierOrderGroups(selectedItems, totalBudget) {
     document.getElementById('plannerTotalBudget').textContent = formatRupiah(totalBudget);
+    const batchPoBtn = document.getElementById('btnOpenBatchPoModal');
+    if (batchPoBtn) {
+      batchPoBtn.disabled = !selectedItems.length;
+      batchPoBtn.textContent = selectedItems.length
+        ? `🚚 Buat PO Semua Terpilih (${selectedItems.length})`
+        : '🚚 Buat PO Semua Terpilih';
+    }
     const container = document.getElementById('supplierOrderGroups');
 
     if (!selectedItems.length) {
@@ -5305,6 +5452,7 @@
       const check = e.target.closest('.planner-row-check');
       const qtyInput = e.target.closest('.qty-plan-input');
       const unitSelect = e.target.closest('.unit-plan-select');
+      const supSelect = e.target.closest('.planner-sup-select');
       if (check) {
         const pid = check.dataset.id;
         const p = state.products.find((x) => x.id === pid);
@@ -5322,6 +5470,16 @@
         const pid = unitSelect.dataset.id;
         plannerSelection[pid] = plannerSelection[pid] || { selected: true, orderQty: 1 };
         plannerSelection[pid].unitName = unitSelect.value;
+        renderPlanner(getEnrichedProducts());
+      } else if (supSelect) {
+        const pid = supSelect.dataset.id;
+        const p = state.products.find((x) => x.id === pid);
+        const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+        const cheapestName = bestOffers[pid]?.cheapest?.supplierName || '';
+        const chosenSup = supSelect.value.trim();
+        plannerSelection[pid] = plannerSelection[pid] || { selected: false, orderQty: 1, unitName: p?.unit || 'Pcs' };
+        plannerSelection[pid].supplierOverride =
+          cheapestName && chosenSup.toLowerCase() === cheapestName.toLowerCase() ? '' : chosenSup;
         renderPlanner(getEnrichedProducts());
       }
     });
@@ -5356,7 +5514,7 @@
     });
     document.getElementById('btnPrintRestock').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
-      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
       const items = enriched
         .filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0)
         .map((p) => {
@@ -5374,7 +5532,7 @@
     });
     document.getElementById('btnExportRestockCsv').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
-      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
       const items = enriched
         .filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0)
         .map((p) => {
@@ -5389,12 +5547,299 @@
       );
     });
 
+    function updatePoCreatePreview() {
+      const tbody = document.getElementById('poCreateItemsBody');
+      if (!tbody) return;
+      const rows = [...tbody.querySelectorAll('tr[data-product-id]')];
+      const bySup = {};
+      let checkedCount = 0;
+
+      rows.forEach((tr) => {
+        const cb = tr.querySelector('.po-create-check');
+        const checked = Boolean(cb && cb.checked);
+        tr.classList.toggle('is-unchecked', !checked);
+        const qtyIn = tr.querySelector('.po-create-qty');
+        const supSel = tr.querySelector('.po-create-sup');
+        const priceIn = tr.querySelector('.po-create-price');
+        const subEl = tr.querySelector('.po-create-sub');
+
+        [qtyIn, supSel, priceIn].forEach((el) => {
+          if (el) el.disabled = !checked;
+        });
+
+        const qty = Math.max(0, Number(qtyIn ? qtyIn.value : 0) || 0);
+        const price = Math.max(0, parseRupiah(priceIn ? priceIn.value : 0));
+        const sub = Planner.roundCurrency(qty * price);
+        if (subEl) subEl.innerHTML = checked ? `<strong>${formatRupiah(sub)}</strong>` : '<span class="muted">-</span>';
+
+        if (checked && qty > 0) {
+          checkedCount += 1;
+          const supName = (supSel ? supSel.value : '').trim() || 'Supplier Umum';
+          if (!bySup[supName]) bySup[supName] = { count: 0, total: 0 };
+          bySup[supName].count += 1;
+          bySup[supName].total = Planner.roundCurrency(bySup[supName].total + sub);
+        }
+      });
+
+      const previewEl = document.getElementById('poCreateGroupingPreview');
+      if (previewEl) {
+        const supEntries = Object.entries(bySup);
+        if (!supEntries.length) {
+          previewEl.textContent = 'Centang minimal 1 item dengan Qty > 0 untuk menerbitkan PO.';
+        } else if (supEntries.length === 1) {
+          const [supName, info] = supEntries[0];
+          previewEl.innerHTML = `<strong>1 PO</strong> ke <strong>${escapeHtml(supName)}</strong> (${info.count} SKU &bull; Total <strong>${formatRupiah(info.total)}</strong>)`;
+        } else {
+          const desc = supEntries
+            .map(([sup, info]) => `${escapeHtml(sup)} (${info.count} SKU • ${formatRupiah(info.total)})`)
+            .join(', ');
+          previewEl.innerHTML = `<strong>${supEntries.length} PO terpisah</strong> akan diterbitkan (${checkedCount} item): ${desc}`;
+        }
+      }
+
+      const checkAll = document.getElementById('poCreateCheckAll');
+      if (checkAll) {
+        const allCbs = [...tbody.querySelectorAll('.po-create-check')];
+        checkAll.checked = allCbs.length > 0 && allCbs.every((c) => c.checked);
+      }
+    }
+
+    function openPoCreateModal(filterSupplierName = null) {
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+      const selectedEntries = getEnrichedProducts()
+        .map((p) => {
+          const sel = plannerSelection[p.id];
+          if (!sel?.selected || !(sel?.orderQty > 0)) return null;
+          const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
+          if (filterSupplierName && (resolved.effectiveSup || 'Supplier Umum') !== filterSupplierName) {
+            return null;
+          }
+          return { p, sel, resolved };
+        })
+        .filter(Boolean);
+
+      if (!selectedEntries.length) {
+        showToast('Pilih minimal 1 item dengan Qty > 0 untuk membuat Purchase Order (PO).', 'warning');
+        return;
+      }
+
+      const subInfo = document.getElementById('poCreateSubInfo');
+      if (subInfo) {
+        subInfo.textContent = filterSupplierName
+          ? `Draf PO untuk ${filterSupplierName} (${selectedEntries.length} item) — Anda masih bisa mengganti agen per item atau mengelompokkan ulang sebelum PO diterbitkan.`
+          : `${selectedEntries.length} item terpilih — periksa atau ganti agen/supplier per item sebelum menerbitkan Purchase Order.`;
+      }
+
+      const allSupNames = getAllSupplierNames(selectedEntries.map((e) => e.p));
+      selectedEntries.forEach((e) => {
+        e.resolved.agentOptions.forEach((opt) => {
+          if (opt.supplierName && !allSupNames.some((s) => s.toLowerCase() === opt.supplierName.toLowerCase())) {
+            allSupNames.push(opt.supplierName);
+          }
+        });
+      });
+      allSupNames.sort((a, b) => a.localeCompare(b));
+
+      const bulkSel = document.getElementById('poCreateBulkSupplier');
+      if (bulkSel) {
+        bulkSel.innerHTML = allSupNames.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+        if (filterSupplierName && allSupNames.includes(filterSupplierName)) {
+          bulkSel.value = filterSupplierName;
+        }
+      }
+
+      const tbody = document.getElementById('poCreateItemsBody');
+      if (tbody) {
+        tbody.innerHTML = selectedEntries
+          .map(({ p, sel, resolved }) => {
+            const supOpts = resolved.agentOptions
+              .map((opt) => {
+                const isSel = opt.supplierName.toLowerCase() === resolved.effectiveSup.toLowerCase();
+                return `<option value="${escapeHtml(opt.supplierName)}" data-cost="${opt.unitCost}" data-source-label="${escapeHtml(opt.sourceLabel)}" data-source-type="${escapeHtml(opt.sourceType)}" ${isSel ? 'selected' : ''}>${escapeHtml(opt.supplierName)} — ${formatRupiah(opt.unitCost)} (${escapeHtml(opt.sourceLabel)})</option>`;
+              })
+              .join('');
+            const badgeCls = getAgentSourceBadgeClass(resolved.sourceType);
+            return `
+              <tr data-product-id="${escapeHtml(p.id)}" data-conv="${resolved.conversionQty}" data-unit="${escapeHtml(resolved.unitName)}">
+                <td class="col-center"><input type="checkbox" class="po-create-check" checked /></td>
+                <td>
+                  <div class="prod-title">${escapeHtml(p.name)}</div>
+                  <div class="prod-sub">${escapeHtml(p.sku)}</div>
+                </td>
+                <td class="num"><input type="number" min="0.01" step="any" class="po-create-qty" value="${sel.orderQty}" /></td>
+                <td><strong>${escapeHtml(resolved.unitName)}</strong></td>
+                <td><select class="po-create-sup">${supOpts}</select></td>
+                <td class="po-create-source-cell"><span class="compare-source-badge ${badgeCls}">${escapeHtml(resolved.sourceLabel)}</span></td>
+                <td class="num"><input type="text" inputmode="decimal" class="po-create-price rupiah-input" value="${escapeHtml(formatRupiahInput(resolved.unitCost))}" /></td>
+                <td class="num col-num po-create-sub"><strong>${formatRupiah(sel.orderQty * resolved.unitCost)}</strong></td>
+              </tr>`;
+          })
+          .join('');
+      }
+
+      updatePoCreatePreview();
+      openModal('poCreateModal');
+    }
+
+    const btnOpenBatchPoModal = document.getElementById('btnOpenBatchPoModal');
+    if (btnOpenBatchPoModal) {
+      btnOpenBatchPoModal.addEventListener('click', () => openPoCreateModal(null));
+    }
+
+    const poCreateCheckAll = document.getElementById('poCreateCheckAll');
+    if (poCreateCheckAll) {
+      poCreateCheckAll.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        document.querySelectorAll('#poCreateItemsBody .po-create-check').forEach((cb) => {
+          cb.checked = checked;
+        });
+        updatePoCreatePreview();
+      });
+    }
+
+    const btnApplyPoBulkSupplier = document.getElementById('btnApplyPoBulkSupplier');
+    if (btnApplyPoBulkSupplier) {
+      btnApplyPoBulkSupplier.addEventListener('click', () => {
+        const bulkVal = (document.getElementById('poCreateBulkSupplier')?.value || '').trim();
+        if (!bulkVal) return;
+        const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+        document.querySelectorAll('#poCreateItemsBody tr[data-product-id]').forEach((tr) => {
+          const cb = tr.querySelector('.po-create-check');
+          if (!cb || !cb.checked) return;
+          const supSel = tr.querySelector('.po-create-sup');
+          if (supSel) {
+            ensureSelectHasOption(supSel, bulkVal);
+            const pid = tr.dataset.productId;
+            const conv = Math.max(0.001, Number(tr.dataset.conv) || 1);
+            const unitName = tr.dataset.unit || 'Pcs';
+            const prod = state.products.find((p) => p.id === pid);
+            if (prod) {
+              const resolved = resolvePlannerOrderEntry(prod, { unitName, supplierOverride: bulkVal }, bestOffers);
+              const priceIn = tr.querySelector('.po-create-price');
+              const srcCell = tr.querySelector('.po-create-source-cell');
+              if (priceIn) priceIn.value = formatRupiahInput(resolved.unitCost || Planner.roundCurrency((Number(prod.costPrice) || 0) * conv));
+              if (srcCell) {
+                srcCell.innerHTML = `<span class="compare-source-badge ${getAgentSourceBadgeClass(resolved.sourceType)}">${escapeHtml(resolved.sourceLabel)}</span>`;
+              }
+            }
+          }
+        });
+        updatePoCreatePreview();
+      });
+    }
+
+    const poCreateBody = document.getElementById('poCreateItemsBody');
+    if (poCreateBody) {
+      poCreateBody.addEventListener('change', (e) => {
+        const supSel = e.target.closest('.po-create-sup');
+        if (supSel) {
+          const tr = supSel.closest('tr[data-product-id]');
+          const pid = tr?.dataset.productId;
+          const unitName = tr?.dataset.unit || 'Pcs';
+          const prod = state.products.find((p) => p.id === pid);
+          if (tr && prod) {
+            const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+            const resolved = resolvePlannerOrderEntry(prod, { unitName, supplierOverride: supSel.value }, bestOffers);
+            const priceIn = tr.querySelector('.po-create-price');
+            const srcCell = tr.querySelector('.po-create-source-cell');
+            if (priceIn) priceIn.value = formatRupiahInput(resolved.unitCost);
+            if (srcCell) {
+              srcCell.innerHTML = `<span class="compare-source-badge ${getAgentSourceBadgeClass(resolved.sourceType)}">${escapeHtml(resolved.sourceLabel)}</span>`;
+            }
+          }
+        }
+        updatePoCreatePreview();
+      });
+      poCreateBody.addEventListener('input', () => updatePoCreatePreview());
+    }
+
+    const poCreateForm = document.getElementById('poCreateForm');
+    if (poCreateForm) {
+      poCreateForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rows = [...document.querySelectorAll('#poCreateItemsBody tr[data-product-id]')];
+        const groupedBySup = {};
+
+        rows.forEach((tr) => {
+          const cb = tr.querySelector('.po-create-check');
+          if (!cb || !cb.checked) return;
+          const pid = tr.dataset.productId;
+          const prod = state.products.find((p) => p.id === pid);
+          if (!prod) return;
+          const qty = Store.roundQty(Math.max(0, Number(tr.querySelector('.po-create-qty')?.value) || 0));
+          if (qty <= 0) return;
+
+          const supName = (tr.querySelector('.po-create-sup')?.value || '').trim() || prod.supplier || 'Supplier Umum';
+          const unit = tr.dataset.unit || prod.unit || 'Pcs';
+          const conversionQty = Math.max(0.001, Number(tr.dataset.conv) || 1);
+          const costPrice = Math.max(0, parseRupiah(tr.querySelector('.po-create-price')?.value || 0));
+          if (!groupedBySup[supName]) groupedBySup[supName] = [];
+          groupedBySup[supName].push({ prod, qty, unit, conversionQty, costPrice });
+        });
+
+        const supGroups = Object.entries(groupedBySup);
+        if (!supGroups.length) {
+          showToast('Centang minimal 1 item dengan Qty > 0 untuk menerbitkan PO.', 'warning');
+          return;
+        }
+
+        const createdPoNumbers = [];
+        supGroups.forEach(([supplierName, groupItems]) => {
+          const totalCost = Planner.roundCurrency(
+            groupItems.reduce((s, it) => s + it.qty * it.costPrice, 0)
+          );
+          const poNum = `PO-${Store.todayIso().replace(/-/g, '')}-${String(state.purchaseOrders.length + 1).padStart(2, '0')}`;
+          createdPoNumbers.push(poNum);
+          state.purchaseOrders.push({
+            id: Store.uid('po'),
+            poNumber: poNum,
+            createdAt: Store.todayIso(),
+            supplier: supplierName,
+            status: 'PENDING',
+            totalCost,
+            receipts: [],
+            items: groupItems.map((it) => ({
+              productId: it.prod.id,
+              sku: it.prod.sku,
+              name: it.prod.name,
+              unit: it.unit,
+              conversionQty: it.conversionQty || 1,
+              qty: it.qty,
+              receivedQty: 0,
+              costPrice: it.costPrice,
+            })),
+          });
+          groupItems.forEach((it) => {
+            logMovement('PO_CREATE', it.prod, 0, `Dibuat ${poNum} (${it.qty} ${it.unit}) ke ${supplierName}`, { refNo: poNum });
+            if (plannerSelection[it.prod.id]) {
+              plannerSelection[it.prod.id].selected = false;
+              plannerSelection[it.prod.id].manualAdded = false;
+              plannerSelection[it.prod.id].supplierOverride = supplierName;
+            }
+          });
+        });
+
+        persist();
+        closeModal('poCreateModal');
+        showToast(
+          createdPoNumbers.length === 1
+            ? `${createdPoNumbers[0]} diterbitkan untuk ${supGroups[0][0]} — lihat di menu Purchase Order (PO).`
+            : `${createdPoNumbers.length} PO diterbitkan (${createdPoNumbers.join(', ')}) — lihat di menu Purchase Order (PO).`
+        );
+        renderActiveTab();
+      });
+    }
+
     document.getElementById('supplierOrderGroups').addEventListener('click', (e) => {
       const waBtn = e.target.closest('.btn-wa-supplier');
       const poBtn = e.target.closest('.btn-create-po');
       if (!waBtn && !poBtn) return;
       const supplierName = (waBtn || poBtn).dataset.supplier;
-      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices);
+      if (poBtn) {
+        openPoCreateModal(supplierName);
+        return;
+      }
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
       const items = getEnrichedProducts()
         .filter((p) => {
           const sel = plannerSelection[p.id];
@@ -5413,41 +5858,9 @@
           });
         });
       if (!items.length) return;
-      if (waBtn) {
-        document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${supplierName}`;
-        document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(supplierName, items, state.settings);
-        openModal('waOrderModal');
-      } else {
-        const totalCost = Planner.roundCurrency(items.reduce((s, it) => s + it.orderQty * it.effectiveCostPrice, 0));
-        const poNum = `PO-${Store.todayIso().replace(/-/g, '')}-${String(state.purchaseOrders.length + 1).padStart(2, '0')}`;
-        state.purchaseOrders.push({
-          id: Store.uid('po'),
-          poNumber: poNum,
-          createdAt: Store.todayIso(),
-          supplier: supplierName,
-          status: 'PENDING',
-          totalCost,
-          receipts: [],
-          items: items.map((it) => ({
-            productId: it.id,
-            sku: it.sku,
-            name: it.name,
-            unit: it.unit,
-            conversionQty: it.conversionQty || 1,
-            qty: it.orderQty,
-            receivedQty: 0,
-            costPrice: it.effectiveCostPrice,
-          })),
-        });
-        items.forEach((it) => {
-          logMovement('PO_CREATE', it, 0, `Dibuat ${poNum} (${it.orderQty} ${it.unit}) ke ${supplierName}`, { refNo: poNum });
-          plannerSelection[it.id].selected = false;
-          plannerSelection[it.id].manualAdded = false;
-        });
-        persist();
-        showToast(`${poNum} dibuat untuk ${supplierName} — lihat di menu Purchase Order (PO).`);
-        renderActiveTab();
-      }
+      document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${supplierName}`;
+      document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(supplierName, items, state.settings);
+      openModal('waOrderModal');
     });
 
     document.getElementById('btnCopyWaText').addEventListener('click', () => {

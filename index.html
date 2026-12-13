@@ -515,9 +515,12 @@
                 <h3>🧾 Ringkasan Daftar Belanja per Supplier</h3>
                 <p class="muted">Kirim pesanan via WhatsApp atau simpan sebagai Purchase Order (PO).</p>
               </div>
-              <div class="shopping-total-box">
-                <span>Estimasi Total Belanja:</span>
-                <strong id="plannerTotalBudget">Rp 0</strong>
+              <div class="shopping-total-box" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+                <div>
+                  <span>Estimasi Total Belanja:</span>
+                  <strong id="plannerTotalBudget">Rp 0</strong>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="btnOpenBatchPoModal" disabled>🚚 Buat PO Semua Terpilih</button>
               </div>
             </div>
             <div id="supplierOrderGroups" class="supplier-groups"></div>
@@ -1387,6 +1390,58 @@
         <button type="button" class="btn btn-outline" id="btnBcSaveToProduct">💾 Simpan Barcode ke Item</button>
         <button type="button" class="btn btn-primary" id="btnBcPrintStickers">🖨️ Cetak Stiker Label</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi & Pilihan Agen Sebelum Terbitkan Purchase Order (PO) -->
+  <div class="modal-backdrop" id="poCreateModal" hidden>
+    <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="poCreateModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="poCreateModalTitle">🚚 Konfirmasi &amp; Pilih Agen Purchase Order (PO)</h3>
+          <div class="muted" id="poCreateSubInfo">Tinjau atau ubah pilihan agen/supplier per item sebelum menerbitkan PO.</div>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="poCreateModal">✕</button>
+      </div>
+      <form id="poCreateForm" novalidate>
+        <div class="modal-body">
+          <div class="po-create-toolbar">
+            <div class="po-create-bulk-wrap">
+              <label for="poCreateBulkSupplier">Ganti Semua ke 1 Agen (Opsional):</label>
+              <select id="poCreateBulkSupplier"></select>
+              <button type="button" class="btn btn-sm btn-outline" id="btnApplyPoBulkSupplier">Terapkan ke Semua</button>
+            </div>
+            <div class="hint">Jika item berasal dari beberapa agen berbeda, sistem otomatis menerbitkan <strong>PO terpisah per agen</strong> agar pesanan ke tiap distributor rapi.</div>
+          </div>
+
+          <div class="table-responsive po-receive-table-wrap">
+            <table class="data-table compact po-create-table">
+              <thead>
+                <tr>
+                  <th class="col-center" style="width:36px;">
+                    <input type="checkbox" id="poCreateCheckAll" checked title="Centang / lepas semua item" />
+                  </th>
+                  <th>Item Produk</th>
+                  <th class="num" style="width:90px;">Qty</th>
+                  <th style="width:95px;">Satuan</th>
+                  <th style="min-width:210px;">Agen / Supplier PO *</th>
+                  <th>Sumber Harga</th>
+                  <th class="num" style="min-width:135px;">Harga Beli / Unit</th>
+                  <th class="num">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody id="poCreateItemsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-split">
+          <div class="po-rec-footer-summary" id="poCreateGroupingPreview">0 PO siap diterbitkan</div>
+          <div class="prod-footer-actions">
+            <button type="button" class="btn btn-outline" data-close="poCreateModal">Batal</button>
+            <button type="submit" class="btn btn-primary">✅ Terbitkan Purchase Order (PO)</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

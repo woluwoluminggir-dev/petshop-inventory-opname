@@ -444,24 +444,163 @@
     return roundCurrency((price * b) / (b + f));
   }
 
-  function getBestOffersByProduct(supplierPrices) {
-    const grouped = {};
-    (supplierPrices || []).forEach((sp) => {
-      if (!sp.productId) return;
-      if (!grouped[sp.productId]) grouped[sp.productId] = [];
-      grouped[sp.productId].push(sp);
+  function getBestOffersByProduct(supplierPrices, purchases = [], products = []) {
+    const prodMap = {};
+    (products || []).forEach((p) => {
+      if (p && p.id) prodMap[p.id] = p;
     });
+
+    // Map per productId -> supplierKey -> { offer, lowestHistory, latestHistory, displayName }
+    const productSuppliers = {};
+    function ensureSlot(productId, supplierName) {
+      const supName = String(supplierName || '').trim();
+      if (!productId || !supName) return null;
+      const supKey = supName.toLowerCase();
+      if (!productSuppliers[productId]) productSuppliers[productId] = {};
+      if (!productSuppliers[productId][supKey]) {
+        productSuppliers[productId][supKey] = {
+          supplierName: supName,
+          offer: null,
+          lowestHistory: null,
+          latestHistory: null,
+        };
+      }
+      return productSuppliers[productId][supKey];
+    }
+
+    (supplierPrices || []).forEach((sp) => {
+      if (!sp || !sp.productId || !sp.supplierName) return;
+      const slot = ensureSlot(sp.productId, sp.supplierName);
+      if (!slot) return;
+      const basePrice = Math.max(0, Number(sp.effectiveUnitPrice) || Number(sp.buyPrice) || 0);
+      if (!slot.offer || basePrice < slot.offer.effectiveUnitPrice) {
+        slot.offer = Object.assign({}, sp, {
+          effectiveUnitPrice: basePrice,
+          sourceType: 'OFFER',
+          sourceLabel: 'Penawaran Agen',
+        });
+      }
+    });
+
+    (purchases || []).forEach((pur, purIdx) => {
+      if (!pur || !pur.supplierName) return;
+      const purDate = String(pur.purchaseDate || '');
+      (pur.items || []).forEach((it) => {
+        if (!it || !it.productId) return;
+        const prod = prodMap[it.productId];
+        let conv = Number(it.conversionQty) || 0;
+        if (conv <= 0 && prod && Array.isArray(prod.units) && it.unitName) {
+          const uMatch = prod.units.find(
+            (u) => String(u.unitName || '').trim().toLowerCase() === String(it.unitName).trim().toLowerCase()
+          );
+          if (uMatch) conv = Number(uMatch.conversionQty) || 0;
+        }
+        if (conv <= 0) conv = 1;
+
+        const rawBuyPrice = Math.max(0, Number(it.buyPrice) || 0);
+        const baseCost =
+          it.baseCostPrice !== undefined && Number(it.baseCostPrice) > 0
+            ? roundCurrency(Number(it.baseCostPrice))
+            : roundCurrency(rawBuyPrice / conv);
+        if (baseCost <= 0) return;
+
+        const slot = ensureSlot(it.productId, pur.supplierName);
+        if (!slot) return;
+
+        const entry = {
+          productId: it.productId,
+          supplierName: pur.supplierName.trim(),
+          effectiveUnitPrice: baseCost,
+          buyPrice: rawBuyPrice,
+          rawUnitName: it.unitName || prod?.unit || 'Pcs',
+          conversionQty: conv,
+          purchaseDate: purDate,
+          txNo: pur.transactionNo || '',
+          orderIdx: purIdx,
+        };
+
+        if (
+          !slot.lowestHistory ||
+          baseCost < slot.lowestHistory.effectiveUnitPrice ||
+          (Math.abs(baseCost - slot.lowestHistory.effectiveUnitPrice) < 0.01 &&
+            purDate >= slot.lowestHistory.purchaseDate)
+        ) {
+          slot.lowestHistory = entry;
+        }
+
+        if (
+          !slot.latestHistory ||
+          purDate > slot.latestHistory.purchaseDate ||
+          (purDate === slot.latestHistory.purchaseDate && purIdx >= slot.latestHistory.orderIdx)
+        ) {
+          slot.latestHistory = entry;
+        }
+      });
+    });
+
     const bestMap = {};
-    Object.entries(grouped).forEach(([productId, list]) => {
-      const sorted = list
-        .slice()
-        .sort((a, b) => (Number(a.effectiveUnitPrice) || a.buyPrice) - (Number(b.effectiveUnitPrice) || b.buyPrice));
+    Object.entries(productSuppliers).forEach(([productId, supSlots]) => {
+      const mergedList = Object.values(supSlots)
+        .map((slot) => {
+          const offer = slot.offer;
+          const low = slot.lowestHistory;
+          const lat = slot.latestHistory;
+
+          if (offer && (!low || offer.effectiveUnitPrice <= low.effectiveUnitPrice)) {
+            return Object.assign({}, offer, {
+              sourceType: 'OFFER',
+              sourceLabel: 'Penawaran Agen',
+              lastBuyPrice: lat ? lat.effectiveUnitPrice : null,
+              lastBuyDate: lat ? lat.purchaseDate : '',
+              lowestHistoryPrice: low ? low.effectiveUnitPrice : null,
+            });
+          }
+
+          if (low) {
+            const sameAsLast = lat && Math.abs(low.effectiveUnitPrice - lat.effectiveUnitPrice) < 0.01;
+            const sourceType = sameAsLast ? 'HISTORY_LAST' : 'HISTORY_CHEAPEST';
+            const sourceLabel = sameAsLast ? 'Terakhir Beli' : 'Termurah (Riwayat)';
+            return {
+              id: `hist_${productId}_${slot.supplierName}`,
+              supplierName: slot.supplierName,
+              productId,
+              buyPrice: low.buyPrice,
+              effectiveUnitPrice: low.effectiveUnitPrice,
+              rawUnitName: low.rawUnitName,
+              conversionQty: low.conversionQty,
+              bonusRule: low.txNo ? `Faktur ${low.txNo}` : 'Riwayat Pembelian',
+              purchaseDate: low.purchaseDate,
+              lastBuyPrice: lat ? lat.effectiveUnitPrice : low.effectiveUnitPrice,
+              lastBuyDate: lat ? lat.purchaseDate : low.purchaseDate,
+              offerPrice: offer ? offer.effectiveUnitPrice : null,
+              sourceType,
+              sourceLabel,
+            };
+          }
+
+          return offer;
+        })
+        .filter(Boolean)
+        .sort((a, b) => (Number(a.effectiveUnitPrice) || 0) - (Number(b.effectiveUnitPrice) || 0));
+
+      if (!mergedList.length) return;
+      if (mergedList[0].sourceType === 'HISTORY_LAST') {
+        mergedList[0].sourceLabel = 'Termurah (Riwayat)';
+      }
+
+      const bySupplier = {};
+      mergedList.forEach((item) => {
+        bySupplier[String(item.supplierName || '').trim().toLowerCase()] = item;
+      });
+
       bestMap[productId] = {
-        cheapest: sorted[0],
-        runnerUp: sorted[1] || null,
-        all: sorted,
+        cheapest: mergedList[0],
+        runnerUp: mergedList[1] || null,
+        all: mergedList,
+        bySupplier,
       };
     });
+
     return bestMap;
   }
 
