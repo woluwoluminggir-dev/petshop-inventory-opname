@@ -1591,7 +1591,7 @@ body.modal-open {
 }
 
 .unit-pricing-table .col-unit {
-  min-width: 105px;
+  min-width: 155px;
 }
 
 .unit-pricing-table select.u-name {
@@ -1718,6 +1718,39 @@ body.modal-open {
   margin-top: 0.55rem;
   display: flex;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.modal-backdrop-top {
+  z-index: 140;
+}
+
+.modal-sm {
+  max-width: 440px;
+}
+
+.u-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 145px;
+}
+
+.u-name-wrap select.u-name {
+  flex: 1 1 auto;
+  min-width: 86px;
+}
+
+.btn-unit-inline {
+  padding: 0.24rem 0.4rem !important;
+  font-size: 11px !important;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.settings-master-units-card {
+  grid-column: 1 / -1;
 }
 
 .repack-auto-box {

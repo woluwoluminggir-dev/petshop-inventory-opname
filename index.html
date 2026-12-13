@@ -964,6 +964,33 @@
                 </div>
               </div>
             </div>
+
+            <div class="card settings-master-units-card" id="masterUnitsCard">
+              <div class="card-header">
+                <div>
+                  <h3>📏 Kelola Master Satuan</h3>
+                  <p class="muted">Tambah, ubah penamaan/kode (mis. <code>Sak</code> &rarr; <code>SAK</code>), atau hapus satuan toko. Perubahan nama otomatis sinkron ke item, PO, &amp; form tanpa mengubah nilai konversi.</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="btnAddMasterUnit">＋ Satuan Baru</button>
+              </div>
+              <div class="toolbar-row" style="margin-bottom:0.65rem;">
+                <input type="search" id="masterUnitSearch" class="search-input" placeholder="Cari satuan (mis. SAK, KALENG, PCS)..." />
+                <span class="muted" id="masterUnitCountInfo" style="font-size:12px;"></span>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Kode / Nama Satuan</th>
+                      <th>Keterangan</th>
+                      <th class="num">Dipakai Item</th>
+                      <th style="width:130px;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="masterUnitsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </section>
       </main>
@@ -1036,6 +1063,7 @@
                     <option value="Aksesoris"></option>
                     <option value="Snack &amp; Treats"></option>
                   </datalist>
+                  <datalist id="unitSuggestions"></datalist>
                 </div>
                 <div class="form-group">
                   <label for="prodBrand">Merk</label>
@@ -1109,20 +1137,9 @@
                   <div class="form-group" style="margin-bottom:0;">
                     <label for="prodUnit">Satuan Dasar *</label>
                     <div class="base-unit-row">
-                      <select id="prodUnit" required>
-                        <option value="Pcs">PCS</option>
-                        <option value="Bks">BKS</option>
-                        <option value="Kg">KG</option>
-                        <option value="Sak">SAK</option>
-                        <option value="Karung">KARUNG</option>
-                        <option value="Box">BOX</option>
-                        <option value="Pack">PACK</option>
-                        <option value="Pouch">POUCH</option>
-                        <option value="Dus">DUS</option>
-                        <option value="Botol">BOTOL</option>
-                        <option value="Tube">TUBE</option>
-                        <option value="Liter">LITER</option>
-                      </select>
+                      <select id="prodUnit" required></select>
+                      <button type="button" class="btn btn-outline btn-sm" id="btnQuickEditBaseUnit" title="Edit satuan dasar yang dipilih">✏️</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="btnQuickAddBaseUnit" title="Tambah satuan baru ke Master Satuan">+ Satuan Baru</button>
                       <span class="hint base-unit-note">Satuan dasar adalah satuan terkecil untuk perhitungan stok.</span>
                     </div>
                   </div>
@@ -1161,6 +1178,7 @@
                 </div>
                 <div class="unit-grid-actions">
                   <button type="button" class="btn btn-sm btn-outline" id="btnAddProductUnitRow">+ Tambah Satuan Konversi</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnQuickAddGridUnit">+ Satuan Baru</button>
                 </div>
               </div>
 
@@ -1536,6 +1554,7 @@
               <thead>
                 <tr>
                   <th style="min-width:210px;">Produk *</th>
+                  <th style="min-width:115px;">Satuan *</th>
                   <th class="num">Qty Masuk *</th>
                   <th class="num">Harga Beli/Unit *</th>
                   <th>Kode Batch</th>
@@ -1702,6 +1721,35 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="supplierModal">Batal</button>
           <button type="submit" class="btn btn-primary">💾 Simpan Supplier</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Master Unit -->
+  <div class="modal-backdrop modal-backdrop-top" id="unitModal" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="unitModalTitle">
+      <div class="modal-header">
+        <h3 id="unitModalTitle">Tambah Satuan Baru</h3>
+        <button type="button" class="btn-icon modal-close" data-close="unitModal">✕</button>
+      </div>
+      <form id="unitForm">
+        <input type="hidden" id="unitId" />
+        <div class="modal-body">
+          <div class="form-group" style="margin-bottom:0.8rem;">
+            <label for="unitNameInput">Kode / Nama Satuan *</label>
+            <input type="text" id="unitNameInput" required maxlength="24" placeholder="Misal: KALENG, SACHET, PACK, PAIL" />
+            <div class="hint">Contoh: PCS, BKS, SAK, KALENG, SACHET, PAIL.</div>
+          </div>
+          <div class="form-group" style="margin-bottom:0.45rem;">
+            <label for="unitNoteInput">Keterangan (Opsional)</label>
+            <input type="text" id="unitNoteInput" maxlength="80" placeholder="Misal: Kemasan kaleng wet food 400g" />
+          </div>
+          <div class="hint" id="unitUsageHint" style="margin-top:0.45rem;"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="unitModal">Batal</button>
+          <button type="submit" class="btn btn-primary">💾 Simpan Satuan</button>
         </div>
       </form>
     </div>

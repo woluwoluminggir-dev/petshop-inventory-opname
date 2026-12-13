@@ -710,13 +710,73 @@
     );
   }
 
+  const DEFAULT_MASTER_UNITS = [
+    { id: 'unit_pcs', name: 'Pcs', note: 'Satuan eceran / per buah' },
+    { id: 'unit_bks', name: 'Bks', note: 'Kemasan bungkus eceran' },
+    { id: 'unit_kg', name: 'Kg', note: 'Satuan berat kilogram (curah)' },
+    { id: 'unit_sak', name: 'Sak', note: 'Kemasan sak / karung' },
+    { id: 'unit_karung', name: 'Karung', note: 'Kemasan karung besar' },
+    { id: 'unit_box', name: 'Box', note: 'Kemasan kotak / box' },
+    { id: 'unit_pack', name: 'Pack', note: 'Kemasan pack / bundel' },
+    { id: 'unit_pouch', name: 'Pouch', note: 'Kemasan pouch' },
+    { id: 'unit_dus', name: 'Dus', note: 'Kemasan dus / karton' },
+    { id: 'unit_botol', name: 'Botol', note: 'Kemasan botol' },
+    { id: 'unit_tube', name: 'Tube', note: 'Kemasan tube' },
+    { id: 'unit_liter', name: 'Liter', note: 'Satuan volume liter' },
+  ];
+
+  function normalizeMasterUnits(rawUnits, products = []) {
+    const out = [];
+    const seen = new Set();
+
+    function pushUnit(name, note = '', id = '') {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({
+        id: String(id || '').trim() || uid('unit'),
+        name: cleanName,
+        note: String(note || '').trim(),
+      });
+    }
+
+    if (Array.isArray(rawUnits) && rawUnits.length) {
+      rawUnits.forEach((u) => {
+        if (typeof u === 'string') pushUnit(u);
+        else if (u && typeof u === 'object') pushUnit(u.name, u.note, u.id);
+      });
+    } else {
+      DEFAULT_MASTER_UNITS.forEach((u) => pushUnit(u.name, u.note, u.id));
+    }
+
+    (Array.isArray(products) ? products : []).forEach((p) => {
+      if (!p) return;
+      if (p.unit) pushUnit(p.unit, 'Digunakan pada master item');
+      if (Array.isArray(p.units)) {
+        p.units.forEach((u) => {
+          if (u && u.unitName) pushUnit(u.unitName, 'Digunakan pada konversi item');
+        });
+      }
+    });
+
+    if (!out.length) {
+      DEFAULT_MASTER_UNITS.forEach((u) => pushUnit(u.name, u.note, u.id));
+    }
+
+    return out;
+  }
+
   function createInitialState() {
     const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
+    const units = normalizeMasterUnits(null, products);
     const batches = createDemoBatches(products);
     return {
       settings: getDefaultSettings(),
       suppliers: createDemoSuppliers(),
       customers: createDemoCustomers(),
+      units,
       products,
       productBatches: batches,
       repackRecords: [],
@@ -829,11 +889,13 @@
       if (!productBatches) {
         productBatches = createDemoBatches(products);
       }
+      const units = normalizeMasterUnits(parsed.units, products);
 
       return {
         settings,
         suppliers,
         customers,
+        units,
         products,
         productBatches,
         repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
@@ -980,6 +1042,8 @@
     uid,
     todayIso,
     roundQty,
+    DEFAULT_MASTER_UNITS,
+    normalizeMasterUnits,
     getDefaultSettings,
     createDemoSuppliers,
     createDemoCustomers,

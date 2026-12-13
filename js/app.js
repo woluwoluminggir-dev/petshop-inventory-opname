@@ -15,6 +15,7 @@
   let selectedProductIds = new Set();
   let selectedSupplierIds = new Set();
   let quickAddSupplierTarget = null;
+  let unitModalContext = null;
 
   // POS State
   let posCategoryChip = 'ALL';
@@ -471,6 +472,7 @@
 
   function renderActiveTab() {
     const enriched = getEnrichedProducts();
+    syncMasterUnitDatalist();
     syncPlannerSelection(enriched);
     renderGlobalBadges(enriched);
     populateFilterDropdowns(enriched);
@@ -1120,20 +1122,20 @@
       ? p.units
       : [{ unitName: p.unit || 'Pcs', conversionQty: 1, unitCostPrice: p.costPrice }];
     const targetUnitName = (sel?.unitName || p.unit || units[0]?.unitName || 'Pcs').trim();
-    const unitObj = units.find((u) => String(u.unitName).toLowerCase() === targetUnitName.toLowerCase()) || units[0];
-    const conv = Math.max(0.001, Number(unitObj?.conversionQty) || 1);
+    const matchedUnit = units.find((u) => String(u.unitName).toLowerCase() === targetUnitName.toLowerCase());
+    const conv = matchedUnit ? Math.max(0.001, Number(matchedUnit.conversionQty) || 1) : 1;
     const offer = bestOffers[p.id]?.cheapest;
     const effectiveSup = (sel?.supplierOverride || '').trim() || (offer ? offer.supplierName : p.supplier);
     const unitCost =
       offer && !sel?.supplierOverride
         ? Planner.roundCurrency((Number(offer.effectiveUnitPrice) || 0) * conv)
-        : unitObj?.unitCostPrice !== undefined && unitObj?.unitCostPrice !== null
-          ? Planner.roundCurrency(Number(unitObj.unitCostPrice) || 0)
+        : matchedUnit && matchedUnit.unitCostPrice !== undefined && matchedUnit.unitCostPrice !== null
+          ? Planner.roundCurrency(Number(matchedUnit.unitCostPrice) || 0)
           : Planner.roundCurrency((Number(p.costPrice) || 0) * conv);
     return {
       units,
-      unitObj,
-      unitName: unitObj?.unitName || targetUnitName,
+      unitObj: matchedUnit || null,
+      unitName: matchedUnit?.unitName || targetUnitName,
       conversionQty: conv,
       effectiveSup,
       unitCost,
@@ -1192,17 +1194,10 @@
     if (!prodSel || !unitSel) return;
     const p = state.products.find((x) => x.id === prodSel.value);
     if (!p) {
-      unitSel.innerHTML = '<option value="Pcs">Pcs</option>';
+      unitSel.innerHTML = buildUnitSelectOptionsHtml('Pcs');
       return;
     }
-    const units = (p.units || []).length ? p.units : [{ unitName: p.unit || 'Pcs', conversionQty: 1 }];
-    unitSel.innerHTML = units
-      .map((u) => {
-        const conv = Math.max(0.001, Number(u.conversionQty) || 1);
-        const label = conv > 1 ? `${escapeHtml(u.unitName)} (=${formatQty(conv)} ${escapeHtml(p.unit)})` : escapeHtml(u.unitName);
-        return `<option value="${escapeHtml(u.unitName)}">${label}</option>`;
-      })
-      .join('');
+    unitSel.innerHTML = buildProductAndMasterUnitOptionsHtml(p, p.unit || 'Pcs', { showConvDetail: true });
   }
 
   function renderPlanner(enriched) {
@@ -1292,9 +1287,7 @@
               <div class="prod-sub">${formatRupiah(unitCost)}/${escapeHtml(resolved.unitName)} (${escapeHtml(best.bonusRule || 'Normal')})${diffText}</div>`;
           }
           const manualBadge = sel.manualAdded ? ' <span class="badge badge-compact badge-info">Manual</span>' : '';
-          const unitOptions = resolved.units
-            .map((u) => `<option value="${escapeHtml(u.unitName)}" ${String(u.unitName).toLowerCase() === String(resolved.unitName).toLowerCase() ? 'selected' : ''}>${escapeHtml(u.unitName)}</option>`)
-            .join('');
+          const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName);
 
           return `
             <tr class="${m.status === 'CRITICAL' ? 'row-critical' : m.status === 'OVERSTOCK' ? 'row-overstock' : ''}">
@@ -2021,16 +2014,9 @@
         const remQty = Math.max(0, Store.roundQty((Number(it.qty) || 0) - (Number(it.receivedQty) || 0)));
         if (remQty <= 0.001) return '';
         const prod = state.products.find((p) => p.id === it.productId);
-        const units = (prod?.units || []).length
-          ? prod.units
-          : [{ unitName: it.unit || prod?.unit || 'Pcs', conversionQty: it.conversionQty || 1, unitCostPrice: it.costPrice || prod?.costPrice || 0 }];
-        const unitOpts = units
-          .map((u) => {
-            const conv = Math.max(0.001, Number(u.conversionQty) || 1);
-            const isSel = String(u.unitName).toLowerCase() === String(it.unit || '').toLowerCase();
-            return `<option value="${escapeHtml(u.unitName)}" data-conv="${conv}" ${isSel ? 'selected' : ''}>${escapeHtml(u.unitName)}</option>`;
-          })
-          .join('');
+        const unitOpts = buildProductAndMasterUnitOptionsHtml(prod, it.unit || prod?.unit || 'Pcs', {
+          fallbackConv: it.conversionQty || 1,
+        });
         const poConv = Math.max(0.001, Number(it.conversionQty) || 1);
         const defaultPrice = Math.max(0, Number(it.costPrice) || 0);
         return `
@@ -2191,6 +2177,7 @@
     document.getElementById('setResellerDiscount').value = s.resellerDiscountPerPcs ?? 500;
     document.getElementById('setGeminiApiKey').value = s.geminiApiKey || '';
     document.getElementById('setGeminiModel').value = s.geminiModel || 'gemini-2.5-flash';
+    renderMasterUnits();
   }
 
   // ==================== MODALS & HELPERS ====================
@@ -2215,7 +2202,64 @@
     syncBodyModalLock();
   }
 
-  const STANDARD_UNIT_OPTIONS = ['Pcs', 'Bks', 'Kg', 'Sak', 'Karung', 'Box', 'Pack', 'Pouch', 'Dus', 'Botol', 'Tube', 'Liter'];
+  const DEFAULT_MASTER_UNIT_LIST = ['Pcs', 'Bks', 'Kg', 'Sak', 'Karung', 'Box', 'Pack', 'Pouch', 'Dus', 'Botol', 'Tube', 'Liter'];
+
+  function ensureUnitsInitialized() {
+    if (!Array.isArray(state.units) || !state.units.length) {
+      if (typeof Store.normalizeMasterUnits === 'function') {
+        state.units = Store.normalizeMasterUnits(state.units, state.products);
+      } else {
+        state.units = DEFAULT_MASTER_UNIT_LIST.map((name, i) => ({ id: `unit_${i + 1}`, name, note: '' }));
+      }
+    }
+    return state.units;
+  }
+
+  function getMasterUnits() {
+    return ensureUnitsInitialized();
+  }
+
+  function getMasterUnitNames() {
+    const seen = new Set();
+    const names = [];
+    getMasterUnits().forEach((u) => {
+      const clean = String(u?.name || '').trim();
+      if (!clean) return;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        names.push(clean);
+      }
+    });
+    return names.length ? names : DEFAULT_MASTER_UNIT_LIST.slice();
+  }
+
+  function findMasterUnitByName(unitName) {
+    const target = String(unitName || '').trim().toLowerCase();
+    if (!target) return null;
+    return getMasterUnits().find((u) => String(u.name || '').trim().toLowerCase() === target) || null;
+  }
+
+  function countProductsUsingUnit(unitName) {
+    const target = String(unitName || '').trim().toLowerCase();
+    if (!target) return 0;
+    let count = 0;
+    (state.products || []).forEach((p) => {
+      if (!p) return;
+      const usesBase = String(p.unit || '').trim().toLowerCase() === target;
+      const usesConv = Array.isArray(p.units) && p.units.some((u) => String(u?.unitName || '').trim().toLowerCase() === target);
+      if (usesBase || usesConv) count += 1;
+    });
+    return count;
+  }
+
+  function syncMasterUnitDatalist() {
+    const dl = document.getElementById('unitSuggestions');
+    if (!dl) return;
+    dl.innerHTML = getMasterUnitNames()
+      .map((u) => `<option value="${escapeHtml(u)}"></option>`)
+      .join('');
+  }
 
   function ensureSelectHasOption(selectEl, unitValue) {
     if (!selectEl) return;
@@ -2237,8 +2281,8 @@
   }
 
   function buildUnitSelectOptionsHtml(selectedUnit) {
-    const val = String(selectedUnit || 'Pcs').trim() || 'Pcs';
-    const opts = STANDARD_UNIT_OPTIONS.slice();
+    const val = String(selectedUnit || getMasterUnitNames()[0] || 'Pcs').trim() || 'Pcs';
+    const opts = getMasterUnitNames();
     if (!opts.some((o) => o.toLowerCase() === val.toLowerCase())) {
       opts.push(val);
     }
@@ -2248,6 +2292,285 @@
         return `<option value="${escapeHtml(u)}" ${isSel ? 'selected' : ''}>${escapeHtml(u.toUpperCase())}</option>`;
       })
       .join('');
+  }
+
+  function populateUnitSelect(selectEl, selectedUnit) {
+    if (!selectEl) return;
+    const target = selectedUnit !== undefined && selectedUnit !== null ? selectedUnit : selectEl.value;
+    selectEl.innerHTML = buildUnitSelectOptionsHtml(target || getMasterUnitNames()[0] || 'Pcs');
+    if (target) ensureSelectHasOption(selectEl, target);
+  }
+
+  function buildProductAndMasterUnitOptionsHtml(prod, selectedUnit = '', opts = {}) {
+    const fallbackConv = Math.max(0.001, Number(opts.fallbackConv) || 1);
+    const baseName = String(prod?.unit || selectedUnit || 'Pcs').trim() || 'Pcs';
+    const prodUnits = Array.isArray(prod?.units) && prod.units.length
+      ? prod.units
+      : [{ unitName: baseName, conversionQty: fallbackConv }];
+    const entries = [];
+    const seen = new Set();
+
+    prodUnits.forEach((u) => {
+      const uName = String(u?.unitName || '').trim();
+      if (!uName) return;
+      const lower = uName.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      entries.push({ unitName: uName, conversionQty: Math.max(0.001, Number(u.conversionQty) || 1) });
+    });
+
+    getMasterUnitNames().forEach((uName) => {
+      const lower = uName.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        entries.push({ unitName: uName, conversionQty: 1 });
+      }
+    });
+
+    const target = String(selectedUnit || entries[0]?.unitName || 'Pcs').trim();
+    if (target && !seen.has(target.toLowerCase())) {
+      entries.push({ unitName: target, conversionQty: fallbackConv });
+    }
+
+    return entries
+      .map((u) => {
+        const isSel = u.unitName.toLowerCase() === target.toLowerCase();
+        const label =
+          opts.showConvDetail && u.conversionQty > 1
+            ? `${escapeHtml(u.unitName)} (=${formatQty(u.conversionQty)} ${escapeHtml(baseName)})`
+            : escapeHtml(u.unitName);
+        return `<option value="${escapeHtml(u.unitName)}" data-conv="${u.conversionQty}" ${isSel ? 'selected' : ''}>${label}</option>`;
+      })
+      .join('');
+  }
+
+  function propagateUnitRename(oldName, newName) {
+    const oldLower = String(oldName || '').trim().toLowerCase();
+    const cleanNew = String(newName || '').trim();
+    if (!oldLower || !cleanNew || oldName === cleanNew) return 0;
+    let updatedProducts = 0;
+
+    (state.products || []).forEach((p) => {
+      if (!p) return;
+      let touched = false;
+      if (String(p.unit || '').trim().toLowerCase() === oldLower) {
+        p.unit = cleanNew;
+        touched = true;
+      }
+      if (Array.isArray(p.units)) {
+        p.units.forEach((u) => {
+          if (u && String(u.unitName || '').trim().toLowerCase() === oldLower) {
+            u.unitName = cleanNew;
+            touched = true;
+          }
+        });
+      }
+      if (touched) updatedProducts += 1;
+    });
+
+    (posCart || []).forEach((line) => {
+      if (line && String(line.unitName || '').trim().toLowerCase() === oldLower) {
+        line.unitName = cleanNew;
+      }
+    });
+
+    Object.keys(plannerSelection || {}).forEach((pid) => {
+      const sel = plannerSelection[pid];
+      if (sel && String(sel.unitName || '').trim().toLowerCase() === oldLower) {
+        sel.unitName = cleanNew;
+      }
+    });
+
+    (state.purchaseOrders || []).forEach((po) => {
+      if (!po || (po.status !== 'PENDING' && po.status !== 'PARTIAL')) return;
+      (po.items || []).forEach((it) => {
+        if (it && String(it.unit || '').trim().toLowerCase() === oldLower) {
+          it.unit = cleanNew;
+        }
+      });
+    });
+
+    return updatedProducts;
+  }
+
+  function saveMasterUnitRecord({ id = '', name = '', note = '' }) {
+    const units = getMasterUnits();
+    const cleanName = String(name || '').trim();
+    const cleanNote = String(note || '').trim();
+    if (!cleanName) {
+      return { ok: false, error: 'Kode / nama satuan tidak boleh kosong.' };
+    }
+
+    const dup = units.find(
+      (u) => u.id !== id && String(u.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (dup) {
+      return { ok: false, error: `Satuan "${dup.name}" sudah ada di Master Satuan.` };
+    }
+
+    if (id) {
+      const existing = units.find((u) => u.id === id);
+      if (!existing) {
+        return { ok: false, error: 'Data satuan tidak ditemukan.' };
+      }
+      const oldName = existing.name;
+      existing.name = cleanName;
+      existing.note = cleanNote;
+      const updatedItemsCount = oldName !== cleanName ? propagateUnitRename(oldName, cleanName) : 0;
+      return { ok: true, unit: existing, isEdit: true, oldName, updatedItemsCount };
+    }
+
+    const created = { id: Store.uid('unit'), name: cleanName, note: cleanNote };
+    units.push(created);
+    return { ok: true, unit: created, isEdit: false, oldName: '', updatedItemsCount: 0 };
+  }
+
+  function deleteMasterUnitRecord(unitId) {
+    const units = getMasterUnits();
+    const idx = units.findIndex((u) => u.id === unitId);
+    if (idx === -1) return { ok: false, error: 'Satuan tidak ditemukan.' };
+    if (units.length <= 1) {
+      return { ok: false, error: 'Minimal harus ada 1 satuan aktif di Master Satuan.' };
+    }
+    const target = units[idx];
+    const usedCount = countProductsUsingUnit(target.name);
+    if (usedCount > 0) {
+      return {
+        ok: false,
+        usedCount,
+        error: `Satuan "${target.name}" masih dipakai oleh ${usedCount} item aktif sehingga tidak dapat dihapus.`,
+      };
+    }
+    units.splice(idx, 1);
+    return { ok: true, removed: target };
+  }
+
+  function refreshProductModalUnitControls(opts = {}) {
+    const baseSel = document.getElementById('prodUnit');
+    const rowEls = getUnitGridRows();
+    const oldLower = opts.oldName ? String(opts.oldName).trim().toLowerCase() : '';
+    const newName = opts.newName ? String(opts.newName).trim() : '';
+
+    if (baseSel) {
+      let nextBase = baseSel.value || getMasterUnitNames()[0] || 'Pcs';
+      if (opts.overrideBaseUnit) nextBase = opts.overrideBaseUnit;
+      else if (oldLower && nextBase.toLowerCase() === oldLower && newName) nextBase = newName;
+      populateUnitSelect(baseSel, nextBase);
+    }
+
+    rowEls.forEach((row, idx) => {
+      const nameSel = row.querySelector('.u-name');
+      if (!nameSel) return;
+      let nextVal = nameSel.value || 'Pcs';
+      if (idx === 0 && opts.overrideBaseUnit) {
+        nextVal = opts.overrideBaseUnit;
+      } else if (opts.overrideRowIndex === idx && opts.overrideRowUnit) {
+        nextVal = opts.overrideRowUnit;
+      } else if (oldLower && nextVal.toLowerCase() === oldLower && newName) {
+        nextVal = newName;
+      }
+      populateUnitSelect(nameSel, nextVal);
+    });
+
+    if (opts.overrideRowIndex === 0 && opts.overrideRowUnit && baseSel) {
+      populateUnitSelect(baseSel, opts.overrideRowUnit);
+    }
+
+    refreshUnitGridMeta();
+  }
+
+  function renderMasterUnits() {
+    const tbody = document.getElementById('masterUnitsTableBody');
+    const countInfo = document.getElementById('masterUnitCountInfo');
+    if (!tbody) return;
+
+    const searchInput = document.getElementById('masterUnitSearch');
+    const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+    const allUnits = getMasterUnits();
+    const filtered = q
+      ? allUnits.filter((u) => `${u.name} ${u.note || ''}`.toLowerCase().includes(q))
+      : allUnits;
+
+    if (countInfo) {
+      countInfo.textContent = `${allUnits.length} satuan terdaftar`;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-state">Tidak ada satuan yang cocok dengan pencarian.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((u) => {
+        const usedCount = countProductsUsingUnit(u.name);
+        const usedBadge =
+          usedCount > 0
+            ? `<span class="badge badge-compact badge-info">${usedCount} item</span>`
+            : '<span class="muted">0 item</span>';
+        const delDisabledTitle =
+          usedCount > 0
+            ? `Tidak bisa dihapus: dipakai ${usedCount} item aktif`
+            : 'Hapus satuan ini';
+        return `
+          <tr data-unit-id="${escapeHtml(u.id)}">
+            <td><strong>${escapeHtml(u.name)}</strong> <span class="muted" style="font-size:11px;">(${escapeHtml(u.name.toUpperCase())})</span></td>
+            <td>${u.note ? escapeHtml(u.note) : '<span class="muted">-</span>'}</td>
+            <td class="num">${usedBadge}</td>
+            <td>
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-outline btn-edit-master-unit" data-id="${escapeHtml(u.id)}">✏️ Edit</button>
+                <button type="button" class="btn btn-sm btn-outline btn-del-master-unit" data-id="${escapeHtml(u.id)}" ${usedCount > 0 ? 'data-locked="1"' : ''} title="${escapeHtml(delDisabledTitle)}" style="color:var(--danger);">🗑️</button>
+              </div>
+            </td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function openUnitModal(unitIdOrName = null, context = null) {
+    unitModalContext = context || { kind: 'settings' };
+    const form = document.getElementById('unitForm');
+    if (!form) return;
+    form.reset();
+
+    let unitObj = null;
+    if (unitIdOrName) {
+      unitObj =
+        getMasterUnits().find((u) => u.id === unitIdOrName) ||
+        findMasterUnitByName(unitIdOrName);
+    }
+
+    const titleEl = document.getElementById('unitModalTitle');
+    const idEl = document.getElementById('unitId');
+    const nameEl = document.getElementById('unitNameInput');
+    const noteEl = document.getElementById('unitNoteInput');
+    const hintEl = document.getElementById('unitUsageHint');
+
+    if (unitObj) {
+      titleEl.textContent = `Edit Satuan "${unitObj.name}"`;
+      idEl.value = unitObj.id;
+      nameEl.value = unitObj.name;
+      noteEl.value = unitObj.note || '';
+      const usedCount = countProductsUsingUnit(unitObj.name);
+      hintEl.textContent =
+        usedCount > 0
+          ? `Satuan ini sedang dipakai oleh ${usedCount} item aktif. Perubahan nama akan otomatis disinkronkan tanpa mengubah nilai konversi atau riwayat faktur lama.`
+          : 'Satuan ini belum dipakai item mana pun.';
+    } else {
+      titleEl.textContent = 'Tambah Satuan Baru';
+      idEl.value = '';
+      nameEl.value = '';
+      noteEl.value = '';
+      hintEl.textContent = 'Satuan baru akan otomatis tersedia di Form Item, Tabel Konversi, Planner, PO, dan Pembelian.';
+    }
+
+    openModal('unitModal');
+    setTimeout(() => {
+      if (nameEl) {
+        nameEl.focus();
+        if (typeof nameEl.select === 'function') nameEl.select();
+      }
+    }, 20);
   }
 
   function createUnitRowHtml(u = {}, rowIndex = 0, baseUnitName = 'Pcs') {
@@ -2260,7 +2583,11 @@
     return `
       <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}">
         <td class="col-unit">
-          <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
+          <div class="u-name-wrap">
+            <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
+            <button type="button" class="btn btn-outline btn-unit-inline btn-edit-row-unit" title="Edit satuan ini">✏️</button>
+            <button type="button" class="btn btn-outline btn-unit-inline btn-add-row-unit" title="Tambah satuan baru">+</button>
+          </div>
         </td>
         <td class="col-type">
           <span class="badge badge-compact ${isBase ? 'badge-optimal' : 'badge-info'}">${isBase ? 'Satuan Dasar' : 'Konversi'}</span>
@@ -2511,7 +2838,7 @@
       document.getElementById('prodCategory').value = p.category;
       document.getElementById('prodBrand').value = p.brand || '';
       populateSupplierSelect(supSelect, p.supplier);
-      ensureSelectHasOption(unitSelect, p.unit || 'Pcs');
+      populateUnitSelect(unitSelect, p.unit || 'Pcs');
       document.getElementById('prodStock').value = productId ? p.stock : 0;
       document.getElementById('prodAvgDailySales').value = p.avgDailySales;
       document.getElementById('prodLeadTime').value = p.leadTimeDays;
@@ -2559,7 +2886,7 @@
       document.getElementById('prodStock').value = 0;
       document.getElementById('prodAvgDailySales').value = 1;
       document.getElementById('prodLeadTime').value = selectedSup ? selectedSup.leadTimeDays : 2;
-      ensureSelectHasOption(unitSelect, 'Pcs');
+      populateUnitSelect(unitSelect, 'Pcs');
       setSelectedProductPricingMode('SINGLE');
       if (flexEl) flexEl.checked = false;
       if (allowRepackEl) allowRepackEl.checked = false;
@@ -2841,14 +3168,23 @@
 
   // ==================== PURCHASE MODAL ====================
   function createPurchaseRowHtml(item = {}) {
-    const prodOpts = state.products
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => `<option value="${p.id}" ${p.id === item.productId ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.unit)})</option>`)
+    const sortedProds = state.products.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const selectedProd =
+      sortedProds.find((p) => p.id === item.productId) ||
+      sortedProds[0] ||
+      null;
+    const prodOpts = sortedProds
+      .map((p) => `<option value="${p.id}" ${p.id === selectedProd?.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.unit)})</option>`)
       .join('');
+    const unitOpts = buildProductAndMasterUnitOptionsHtml(
+      selectedProd,
+      item.unitName || selectedProd?.unit || 'Pcs',
+      { fallbackConv: item.conversionQty || 1 }
+    );
     return `
       <tr>
         <td><select class="pur-item-prod" required>${prodOpts}</select></td>
+        <td><select class="pur-item-unit">${unitOpts}</select></td>
         <td class="num"><input type="number" class="pur-item-qty" min="0.01" step="any" value="${item.qty ?? 1}" style="width:78px;text-align:right;" required /></td>
         <td class="num"><input type="number" class="pur-item-price" min="0" step="100" value="${item.buyPrice ?? 0}" style="width:105px;text-align:right;" required /></td>
         <td><input type="text" class="pur-item-batch" value="${escapeHtml(item.batchCode || 'B-' + Store.todayIso().replace(/-/g, '').slice(2))}" style="width:105px;" /></td>
@@ -3570,11 +3906,11 @@
       }
     });
 
-    document.getElementById('btnAddProductUnitRow').addEventListener('click', () => {
+    function appendProductUnitConversionRow(preferredUnit = '') {
       const rows = getUnitGridRows();
       const baseUnit = document.getElementById('prodUnit').value.trim() || 'Pcs';
       const basePrices = getBaseUnitMetricsFromGrid();
-      const suggestedUnit = rows.length === 1 && baseUnit.toLowerCase() !== 'sak' ? 'Sak' : 'Box';
+      const suggestedUnit = preferredUnit || (rows.length === 1 && baseUnit.toLowerCase() !== 'sak' ? 'Sak' : 'Box');
       const newHtml = createUnitRowHtml(
         {
           unitName: suggestedUnit,
@@ -3602,7 +3938,31 @@
         }
       }
       refreshUnitGridMeta({ autoEnableOnAdd: true });
+    }
+
+    document.getElementById('btnAddProductUnitRow').addEventListener('click', () => {
+      appendProductUnitConversionRow('');
     });
+
+    const btnQuickAddBaseUnit = document.getElementById('btnQuickAddBaseUnit');
+    if (btnQuickAddBaseUnit) {
+      btnQuickAddBaseUnit.addEventListener('click', () => {
+        openUnitModal(null, { kind: 'prodBase' });
+      });
+    }
+    const btnQuickEditBaseUnit = document.getElementById('btnQuickEditBaseUnit');
+    if (btnQuickEditBaseUnit) {
+      btnQuickEditBaseUnit.addEventListener('click', () => {
+        const curBase = (document.getElementById('prodUnit')?.value || getMasterUnitNames()[0] || 'Pcs').trim();
+        openUnitModal(curBase, { kind: 'prodBase' });
+      });
+    }
+    const btnQuickAddGridUnit = document.getElementById('btnQuickAddGridUnit');
+    if (btnQuickAddGridUnit) {
+      btnQuickAddGridUnit.addEventListener('click', () => {
+        openUnitModal(null, { kind: 'prodGridNewRow' });
+      });
+    }
 
     function handleUnitGridChange(e) {
       const row = e.target.closest('tr.unit-row-grid');
@@ -3727,6 +4087,25 @@
     prodUnitsListEl.addEventListener('input', handleUnitGridChange);
     prodUnitsListEl.addEventListener('change', handleUnitGridChange);
     prodUnitsListEl.addEventListener('click', (e) => {
+      const editUnitBtn = e.target.closest('.btn-edit-row-unit');
+      if (editUnitBtn) {
+        const row = editUnitBtn.closest('tr.unit-row-grid');
+        const rows = getUnitGridRows();
+        const idx = rows.indexOf(row);
+        const curName = row?.querySelector('.u-name')?.value || 'Pcs';
+        openUnitModal(curName, { kind: 'prodGridRow', rowIndex: idx });
+        return;
+      }
+
+      const addUnitBtn = e.target.closest('.btn-add-row-unit');
+      if (addUnitBtn) {
+        const row = addUnitBtn.closest('tr.unit-row-grid');
+        const rows = getUnitGridRows();
+        const idx = rows.indexOf(row);
+        openUnitModal(null, { kind: 'prodGridRow', rowIndex: idx });
+        return;
+      }
+
       const genBtn = e.target.closest('.btn-gen-unit-barcode');
       if (genBtn) {
         const row = genBtn.closest('tr.unit-row-grid');
@@ -3966,7 +4345,7 @@
         form.reset();
         document.getElementById('prodId').value = '';
         setProductModalTab('general');
-        ensureSelectHasOption(document.getElementById('prodUnit'), 'Pcs');
+        populateUnitSelect(document.getElementById('prodUnit'), 'Pcs');
         setSelectedProductPricingMode('SINGLE');
         if (document.getElementById('prodFlexiblePrice')) document.getElementById('prodFlexiblePrice').checked = false;
         if (document.getElementById('prodAllowRepack')) document.getElementById('prodAllowRepack').checked = false;
@@ -4140,6 +4519,38 @@
       );
       updatePurchaseTotalPreview();
     });
+    document.getElementById('purchaseItemsBody').addEventListener('change', (e) => {
+      const tr = e.target.closest('tr');
+      if (!tr) return;
+      if (e.target.classList.contains('pur-item-prod')) {
+        const p = state.products.find((x) => x.id === e.target.value);
+        if (p) {
+          const unitSel = tr.querySelector('.pur-item-unit');
+          if (unitSel) {
+            unitSel.innerHTML = buildProductAndMasterUnitOptionsHtml(p, p.unit || 'Pcs');
+          }
+          tr.querySelector('.pur-item-price').value = p.costPrice || 0;
+        }
+        updatePurchaseTotalPreview();
+        return;
+      }
+      if (e.target.classList.contains('pur-item-unit')) {
+        const pid = tr.querySelector('.pur-item-prod')?.value;
+        const p = state.products.find((x) => x.id === pid);
+        if (p) {
+          const unitObj = (p.units || []).find(
+            (u) => String(u.unitName).toLowerCase() === String(e.target.value).toLowerCase()
+          );
+          const conv = Math.max(0.001, Number(unitObj?.conversionQty) || 1);
+          const suggested =
+            unitObj?.unitCostPrice !== undefined && unitObj?.unitCostPrice !== null
+              ? unitObj.unitCostPrice
+              : Planner.roundCurrency((Number(p.costPrice) || 0) * conv);
+          tr.querySelector('.pur-item-price').value = suggested;
+        }
+        updatePurchaseTotalPreview();
+      }
+    });
     document.getElementById('purchaseItemsBody').addEventListener('input', (e) => {
       if (e.target.classList.contains('pur-item-prod')) {
         const p = state.products.find((x) => x.id === e.target.value);
@@ -4166,6 +4577,12 @@
       rows.forEach((tr) => {
         const pid = tr.querySelector('.pur-item-prod').value;
         const prod = state.products.find((p) => p.id === pid);
+        const unitSel = tr.querySelector('.pur-item-unit');
+        const unitName = (unitSel ? unitSel.value : prod?.unit) || prod?.unit || 'Pcs';
+        const unitObj = (prod?.units || []).find(
+          (u) => String(u.unitName).toLowerCase() === String(unitName).toLowerCase()
+        );
+        const conv = Math.max(0.001, Number(unitObj?.conversionQty) || 1);
         const qty = Store.roundQty(Math.max(0.01, Number(tr.querySelector('.pur-item-qty').value) || 0));
         const buyPrice = Math.max(0, Number(tr.querySelector('.pur-item-price').value) || 0);
         const batchCode = tr.querySelector('.pur-item-batch').value.trim() || `B-${Store.todayIso().slice(5).replace('-', '')}`;
@@ -4175,8 +4592,10 @@
             productId: prod.id,
             sku: prod.sku,
             name: prod.name,
-            unitName: prod.unit,
+            unitName,
+            conversionQty: conv,
             qty,
+            baseQty: Store.roundQty(qty * conv),
             buyPrice,
             batchCode,
             expiryDate,
@@ -5070,6 +5489,7 @@
           const parsed = JSON.parse(reader.result);
           if (!Array.isArray(parsed.products)) throw new Error('Format JSON tidak valid.');
           state = Object.assign(Store.createInitialState(), parsed);
+          state.units = Store.normalizeMasterUnits(parsed.units, state.products);
           persist();
           plannerInitialized = false;
           renderActiveTab();
@@ -5100,6 +5520,7 @@
           settings: state.settings,
           suppliers: [],
           customers: [{ id: 'cust_umum', name: 'Pelanggan Umum', customerType: 'UMUM', shopName: '', shopAddress: '', phone: '', pointsBalance: 0 }],
+          units: getMasterUnits(),
           products: [],
           productBatches: [],
           repackRecords: [],
@@ -5122,6 +5543,94 @@
         showToast('Semua data operasional dikosongkan.');
       }
     });
+
+    // Master Satuan Events
+    const btnAddMasterUnit = document.getElementById('btnAddMasterUnit');
+    if (btnAddMasterUnit) {
+      btnAddMasterUnit.addEventListener('click', () => openUnitModal(null, { kind: 'settings' }));
+    }
+    const masterUnitSearchEl = document.getElementById('masterUnitSearch');
+    if (masterUnitSearchEl) {
+      masterUnitSearchEl.addEventListener('input', renderMasterUnits);
+    }
+    const masterUnitsTbody = document.getElementById('masterUnitsTableBody');
+    if (masterUnitsTbody) {
+      masterUnitsTbody.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('.btn-edit-master-unit');
+        if (editBtn) {
+          openUnitModal(editBtn.dataset.id, { kind: 'settings' });
+          return;
+        }
+        const delBtn = e.target.closest('.btn-del-master-unit');
+        if (delBtn) {
+          const uObj = getMasterUnits().find((u) => u.id === delBtn.dataset.id);
+          if (!uObj) return;
+          const used = countProductsUsingUnit(uObj.name);
+          if (used > 0) {
+            showToast(`Satuan "${uObj.name}" masih dipakai oleh ${used} item aktif sehingga tidak dapat dihapus.`, 'error');
+            return;
+          }
+          if (!confirm(`Hapus satuan "${uObj.name}" dari Master Satuan?`)) return;
+          const res = deleteMasterUnitRecord(uObj.id);
+          if (!res.ok) {
+            showToast(res.error, 'error');
+            return;
+          }
+          persist();
+          syncMasterUnitDatalist();
+          refreshProductModalUnitControls();
+          renderMasterUnits();
+          showToast(`Satuan "${res.removed.name}" dihapus dari Master Satuan.`);
+        }
+      });
+    }
+
+    const unitForm = document.getElementById('unitForm');
+    if (unitForm) {
+      unitForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const unitId = document.getElementById('unitId').value.trim();
+        const name = document.getElementById('unitNameInput').value.trim();
+        const note = document.getElementById('unitNoteInput').value.trim();
+        const res = saveMasterUnitRecord({ id: unitId, name, note });
+        if (!res.ok) {
+          showToast(res.error, 'error');
+          return;
+        }
+
+        const savedName = res.unit.name;
+        const ctx = unitModalContext || { kind: 'settings' };
+        persist();
+        syncMasterUnitDatalist();
+        closeModal('unitModal');
+
+        const prodModalEl = document.getElementById('productModal');
+        const isProdModalOpen = Boolean(prodModalEl && !prodModalEl.hidden);
+        if (isProdModalOpen) {
+          if (!res.isEdit && ctx.kind === 'prodBase') {
+            refreshProductModalUnitControls({ overrideBaseUnit: savedName });
+          } else if (!res.isEdit && ctx.kind === 'prodGridRow' && typeof ctx.rowIndex === 'number') {
+            refreshProductModalUnitControls({ overrideRowIndex: ctx.rowIndex, overrideRowUnit: savedName });
+          } else if (!res.isEdit && ctx.kind === 'prodGridNewRow') {
+            refreshProductModalUnitControls();
+            appendProductUnitConversionRow(savedName);
+          } else {
+            refreshProductModalUnitControls({ oldName: res.oldName, newName: savedName });
+          }
+        }
+
+        if (activeTab === 'planner') syncPlannerManualUnitSelect();
+        renderActiveTab();
+
+        if (res.isEdit) {
+          const extra = res.updatedItemsCount > 0 ? ` (${res.updatedItemsCount} item disinkronkan)` : '';
+          showToast(`Satuan "${savedName}" diperbarui${extra}.`);
+        } else {
+          showToast(`Satuan "${savedName}" ditambahkan ke Master Satuan.`);
+        }
+        unitModalContext = null;
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
