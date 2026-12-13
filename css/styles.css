@@ -3483,3 +3483,48 @@ div.unit-row-grid {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* ==================== FULLSCREEN MODE (POS) ==================== */
+.btn-fullscreen-toggle {
+  gap: 0.35rem;
+}
+
+.btn-fullscreen-toggle .fs-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.btn-fullscreen-toggle.is-fullscreen-active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+  font-weight: 700;
+}
+
+html.is-app-fullscreen,
+body.is-app-fullscreen {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+}
+
+html.is-app-fullscreen .app-shell.is-pos-active,
+body.is-fullscreen-fallback .app-shell.is-pos-active {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+html.is-app-fullscreen .app-shell.is-pos-active .content-area,
+body.is-fullscreen-fallback .app-shell.is-pos-active .content-area {
+  max-width: 100%;
+}
+
+body.is-fullscreen-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+}

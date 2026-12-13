@@ -102,6 +102,103 @@
     applySidebarState();
   }
 
+  function getNativeFullscreenElement() {
+    if (typeof document === 'undefined') return null;
+    return (
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement ||
+      null
+    );
+  }
+
+  let isFallbackFullscreen = false;
+
+  function isAppFullscreenActive() {
+    return Boolean(getNativeFullscreenElement()) || isFallbackFullscreen;
+  }
+
+  function syncFullscreenUi() {
+    const nativeActive = Boolean(getNativeFullscreenElement());
+    if (nativeActive && isFallbackFullscreen) {
+      isFallbackFullscreen = false;
+    }
+    const active = nativeActive || isFallbackFullscreen;
+    if (typeof document !== 'undefined') {
+      if (document.documentElement && document.documentElement.classList) {
+        document.documentElement.classList.toggle('is-app-fullscreen', active);
+      }
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle('is-app-fullscreen', active);
+        document.body.classList.toggle('is-fullscreen-fallback', !nativeActive && isFallbackFullscreen);
+      }
+    }
+    const btn = document.getElementById('btnPosFullscreen');
+    if (btn) {
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('is-fullscreen-active', active);
+      btn.setAttribute(
+        'title',
+        active ? 'Keluar dari Mode Layar Penuh (Esc / F10)' : 'Masuk Mode Layar Penuh (F10)'
+      );
+      const iconEl = btn.querySelector ? btn.querySelector('.fs-icon') : null;
+      const labelEl = btn.querySelector ? btn.querySelector('.fs-label') : null;
+      if (iconEl) iconEl.textContent = active ? '⤡' : '⛶';
+      if (labelEl) labelEl.textContent = active ? 'Exit Full Screen' : 'Full Screen';
+      if (!iconEl && !labelEl) {
+        btn.textContent = active ? '⤡ Exit Full Screen' : '⛶ Full Screen';
+      }
+    }
+  }
+
+  async function toggleAppFullscreen() {
+    const active = isAppFullscreenActive();
+    if (active) {
+      if (getNativeFullscreenElement()) {
+        try {
+          const exitFn =
+            document.exitFullscreen ||
+            document.webkitExitFullscreen ||
+            document.mozCancelFullScreen ||
+            document.msExitFullscreen;
+          if (typeof exitFn === 'function') {
+            await exitFn.call(document);
+          }
+        } catch (err) {
+          // Abaikan error browser policy saat keluar fullscreen
+        }
+      }
+      isFallbackFullscreen = false;
+      syncFullscreenUi();
+      return;
+    }
+
+    const targetEl =
+      (typeof document !== 'undefined' && (document.documentElement || document.body)) || null;
+    const reqFn =
+      targetEl &&
+      (targetEl.requestFullscreen ||
+        targetEl.webkitRequestFullscreen ||
+        targetEl.mozRequestFullScreen ||
+        targetEl.msRequestFullscreen);
+
+    if (typeof reqFn === 'function') {
+      try {
+        await reqFn.call(targetEl);
+        isFallbackFullscreen = false;
+        syncFullscreenUi();
+        return;
+      } catch (err) {
+        // Fallback aman jika diblokir browser policy / iframe
+      }
+    }
+
+    isFallbackFullscreen = true;
+    syncFullscreenUi();
+    showToast('Mode Layar Penuh fallback diaktifkan (F10 / Esc untuk keluar).', 'info');
+  }
+
   function closeMobileSidebar() {
     if (!isMobileSidebarOpen) return;
     isMobileSidebarOpen = false;
@@ -4890,6 +4987,11 @@
     document.getElementById('btnGlobalAddProduct').addEventListener('click', () => openProductModal());
     document.getElementById('btnAddProductTab').addEventListener('click', () => openProductModal());
     document.getElementById('btnBulkAddProducts').addEventListener('click', openBulkAddItemsModal);
+    document.getElementById('btnPosFullscreen')?.addEventListener('click', () => {
+      toggleAppFullscreen();
+    });
+    document.addEventListener('fullscreenchange', syncFullscreenUi);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
     document.getElementById('btnOpenRepackTop').addEventListener('click', openRepackModal);
     document.getElementById('btnPosOpenRepack').addEventListener('click', openRepackModal);
     document.getElementById('btnPosOpenBarcode').addEventListener('click', () => openBarcodeModal());
@@ -4908,7 +5010,18 @@
           closePosItemPickerAndRefocus();
           return;
         }
-        if (e.key === 'F1') {
+        if (e.key === 'Escape' && isFallbackFullscreen && !getNativeFullscreenElement() && !document.querySelector('.modal-backdrop:not([hidden])')) {
+        e.preventDefault();
+        isFallbackFullscreen = false;
+        syncFullscreenUi();
+        return;
+      }
+      if (e.key === 'F10') {
+        e.preventDefault();
+        toggleAppFullscreen();
+        return;
+      }
+      if (e.key === 'F1') {
           e.preventDefault();
           focusNoScroll(document.getElementById('posPickerSearchInput'));
           return;
@@ -4937,6 +5050,17 @@
         return;
       }
 
+      if (e.key === 'Escape' && isFallbackFullscreen && !getNativeFullscreenElement() && !document.querySelector('.modal-backdrop:not([hidden])')) {
+        e.preventDefault();
+        isFallbackFullscreen = false;
+        syncFullscreenUi();
+        return;
+      }
+      if (e.key === 'F10') {
+        e.preventDefault();
+        toggleAppFullscreen();
+        return;
+      }
       if (e.key === 'F1') {
         e.preventDefault();
         const searchVal = document.getElementById('posSearchInput')?.value || '';
@@ -7997,6 +8121,7 @@
     closeModal('posItemPickerModal');
     closeModal('posItemInfoModal');
     bindEvents();
+    syncFullscreenUi();
     renderActiveTab();
     renderCloudSyncStatus();
     initCloudSync();
