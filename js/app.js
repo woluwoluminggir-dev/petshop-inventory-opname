@@ -326,6 +326,8 @@
 
   function switchTab(tab) {
     activeTab = tab;
+    const appShell = document.getElementById('appShell');
+    if (appShell) appShell.classList.toggle('is-pos-active', tab === 'pos');
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tab);
     });
@@ -7560,6 +7562,8 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    const appShell = document.getElementById('appShell');
+    if (appShell) appShell.classList.toggle('is-pos-active', activeTab === 'pos');
     closeModal('posItemPickerModal');
     closeModal('posItemInfoModal');
     bindEvents();
