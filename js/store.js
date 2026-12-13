@@ -769,15 +769,17 @@
   }
 
   function createInitialState() {
-    const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
-    const units = normalizeMasterUnits(null, products);
-    const batches = createDemoBatches(products);
-    return {
-      settings: getDefaultSettings(),
-      suppliers: createDemoSuppliers(),
-      customers: createDemoCustomers(),
-      units,
-      products,
+      const migrations = { supplierSyncedFromPurchasesV1: true };
+      const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
+      const units = normalizeMasterUnits(null, products);
+      const batches = createDemoBatches(products);
+      return {
+        settings: getDefaultSettings(),
+        suppliers: createDemoSuppliers(),
+        customers: createDemoCustomers(),
+        migrations,
+        units,
+        products,
       productBatches: batches,
       repackRecords: [],
       transactions: [],
@@ -861,6 +863,44 @@
     };
   }
 
+  function syncSuppliersFromExistingPurchases(products, purchases, suppliers) {
+    if (!Array.isArray(products) || !Array.isArray(purchases) || !purchases.length) return 0;
+    let updatedCount = 0;
+    const sortedPurchases = purchases
+      .map((pur, idx) => ({ pur, idx }))
+      .sort((a, b) => String(a.pur?.purchaseDate || '').localeCompare(String(b.pur?.purchaseDate || '')) || a.idx - b.idx);
+
+    sortedPurchases.forEach(({ pur }) => {
+      const cleanName = String(pur?.supplierName || '').trim();
+      if (!cleanName || cleanName === 'Tanpa Supplier') return;
+      const matchedSup = (suppliers || []).find(
+        (s) =>
+          (pur.supplierId && s.id === pur.supplierId) ||
+          String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      const resolvedName = matchedSup ? matchedSup.name : cleanName;
+      const resolvedId = matchedSup?.id || pur.supplierId || '';
+
+      (pur.items || []).forEach((it) => {
+        if (!it) return;
+        const prod = products.find(
+          (p) =>
+            (it.productId && p.id === it.productId) ||
+            (it.sku && String(p.sku || '').trim().toLowerCase() === String(it.sku).trim().toLowerCase())
+        );
+        if (prod) {
+          if (prod.supplier !== resolvedName || prod.supplierId !== resolvedId) {
+            prod.supplier = resolvedName;
+            prod.supplierId = resolvedId;
+            if ('supplierName' in prod) prod.supplierName = resolvedName;
+            updatedCount += 1;
+          }
+        }
+      });
+    });
+    return updatedCount;
+  }
+
   function loadState() {
     try {
       const raw = global.localStorage.getItem(STORAGE_KEY);
@@ -890,18 +930,27 @@
         productBatches = createDemoBatches(products);
       }
       const units = normalizeMasterUnits(parsed.units, products);
+      const purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
+      const migrations = Object.assign({}, parsed.migrations || {});
+      let migratedNow = false;
+      if (!migrations.supplierSyncedFromPurchasesV1) {
+        syncSuppliersFromExistingPurchases(products, purchases, suppliers);
+        migrations.supplierSyncedFromPurchasesV1 = true;
+        migratedNow = true;
+      }
 
-      return {
+      const loadedState = {
         settings,
         suppliers,
         customers,
+        migrations,
         units,
         products,
         productBatches,
         repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
         transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
         heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
-        purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
+        purchases,
         supplierPrices: Array.isArray(parsed.supplierPrices)
           ? parsed.supplierPrices
           : createDemoSupplierPrices(),
@@ -915,6 +964,10 @@
         purchaseOrders: Array.isArray(parsed.purchaseOrders) ? parsed.purchaseOrders : [],
         movements: Array.isArray(parsed.movements) ? parsed.movements : [],
       };
+      if (migratedNow) {
+        saveState(loadedState);
+      }
+      return loadedState;
     } catch (err) {
       console.error('Gagal membaca localStorage, memuat data default:', err);
       return createInitialState();
@@ -1105,6 +1158,7 @@
     roundQty,
     DEFAULT_MASTER_UNITS,
     normalizeMasterUnits,
+    syncSuppliersFromExistingPurchases,
     getDefaultSettings,
     createDemoSuppliers,
     createDemoCustomers,

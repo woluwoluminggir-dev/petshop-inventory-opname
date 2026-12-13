@@ -415,6 +415,7 @@
     if (resolvedName && resolvedName !== 'Tanpa Supplier') {
       prod.supplier = resolvedName;
       prod.supplierId = matchedSup?.id || supplierId || prod.supplierId || '';
+      if ('supplierName' in prod) prod.supplierName = resolvedName;
     }
   }
 
@@ -2097,7 +2098,11 @@
       const baseCostPrice = Planner.roundCurrency(buyPrice / conv);
       const batchId = Store.uid('bat');
       const batchCode = it.batchCode || `${poNumber || 'BL'}-${purDate.slice(5).replace('-', '')}`;
-      const prod = state.products.find((p) => p.id === it.productId || (it.sku && p.sku === it.sku));
+      const prod = state.products.find(
+        (p) =>
+          (it.productId && p.id === it.productId) ||
+          (it.sku && String(p.sku || '').trim().toLowerCase() === String(it.sku).trim().toLowerCase())
+      );
       const prevStock = prod ? Store.roundQty(prod.stock) : 0;
       const prevHpp = prod ? Number(prod.costPrice) || 0 : 0;
       const method = prod?.hppMethod || 'FEFO';
@@ -5612,7 +5617,11 @@
             items,
           });
           items.forEach((it) => {
-            const prod = state.products.find((p) => p.id === it.productId || (it.sku && p.sku === it.sku));
+            const prod = state.products.find(
+              (p) =>
+                (it.productId && p.id === it.productId) ||
+                (it.sku && String(p.sku || '').trim().toLowerCase() === String(it.sku).trim().toLowerCase())
+            );
             updateProductSupplierFromPurchase(prod, supObj?.id || supId, resolvedSupName);
           });
           showToast('Metadata faktur pembelian diperbarui.');
@@ -5633,6 +5642,7 @@
       persist();
       closeModal('purchaseModal');
       renderActiveTab();
+      renderProducts(getEnrichedProducts());
     });
 
     document.getElementById('purchasesTableBody').addEventListener('click', (e) => {
@@ -6704,6 +6714,7 @@
             : `${po.poNumber} diterima sebagian → masuk ke Daftar Pembelian (${newPur.transactionNo}), item lain tersisa sebagai backorder.`
         );
         renderActiveTab();
+        renderProducts(getEnrichedProducts());
       });
     }
 
@@ -6771,6 +6782,11 @@
           if (!Array.isArray(parsed.products)) throw new Error('Format JSON tidak valid.');
           state = Object.assign(Store.createInitialState(), parsed);
           state.units = Store.normalizeMasterUnits(parsed.units, state.products);
+          state.migrations = Object.assign({}, parsed.migrations || {});
+          if (!state.migrations.supplierSyncedFromPurchasesV1 && typeof Store.syncSuppliersFromExistingPurchases === 'function') {
+            Store.syncSuppliersFromExistingPurchases(state.products, state.purchases, state.suppliers);
+            state.migrations.supplierSyncedFromPurchasesV1 = true;
+          }
           persist();
           plannerInitialized = false;
           renderActiveTab();
