@@ -2991,3 +2991,159 @@ div.unit-row-grid {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ==================== STOCK CARD HPP & MOVEMENT DETAILS ==================== */
+.sc-summary-header {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.85rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sc-stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.sc-stat-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sc-stat-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sc-hpp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  width: fit-content;
+}
+
+.sc-hpp-badge.is-fifo {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.sc-hpp-badge.is-lifo {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+
+.sc-hpp-badge.is-average {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.sc-hpp-badge.is-fefo {
+  background: #fff1f2;
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+}
+
+.sc-filter-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sc-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sc-filter-field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.sc-filter-field input,
+.sc-filter-field select {
+  padding: 0.34rem 0.5rem;
+  font-size: 12px;
+}
+
+.sc-move-table {
+  min-width: 920px;
+  font-size: 12px;
+}
+
+.sc-qty-in {
+  color: #047857;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-qty-out {
+  color: #b91c1c;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-calc-details {
+  font-size: 11.5px;
+}
+
+.sc-calc-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sc-calc-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-calc-box {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  line-height: 1.45;
+}
+
+.sc-layer-list {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+}
+
+.sc-avg-formula {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  background: var(--surface);
+  padding: 0.3rem 0.45rem;
+  border-radius: 4px;
+  border: 1px dashed var(--border);
+  margin-top: 0.25rem;
+  word-break: break-word;
+}

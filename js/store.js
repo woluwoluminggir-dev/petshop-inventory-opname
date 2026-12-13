@@ -947,6 +947,54 @@
   }
 
   /**
+   * Urutkan batch aktif sesuai metode HPP produk: FIFO, LIFO, AVERAGE (FIFO fisik), atau FEFO.
+   */
+  function getProductBatchesByMethod(state, product) {
+    const productId = typeof product === 'string' ? product : product?.id;
+    const method = (typeof product === 'object' ? product?.hppMethod : 'FEFO') || 'FEFO';
+    const active = (state.productBatches || [])
+      .map((b, idx) => ({ b, idx }))
+      .filter((entry) => entry.b.productId === productId && (Number(entry.b.remainingQty) || 0) > 0);
+
+    if (method === 'LIFO') {
+      return active
+        .sort((a, b) => (b.b.receivedAt || '').localeCompare(a.b.receivedAt || '') || b.idx - a.idx)
+        .map((entry) => entry.b);
+    }
+    if (method === 'FIFO' || method === 'AVERAGE') {
+      return active
+        .sort((a, b) => (a.b.receivedAt || '').localeCompare(b.b.receivedAt || '') || a.idx - b.idx)
+        .map((entry) => entry.b);
+    }
+    return getProductBatchesFefo(state, productId);
+  }
+
+  /**
+   * Hitung HPP Rata-rata Tertimbang (Weighted Average) saat ada stok masuk.
+   */
+  function computeWeightedAverageCost(oldStock, oldCost, inQty, inBaseCost) {
+    const prevQty = Math.max(0, Number(oldStock) || 0);
+    const prevCost = Math.max(0, Number(oldCost) || 0);
+    const addQty = Math.max(0, Number(inQty) || 0);
+    const addCost = Math.max(0, Number(inBaseCost) || 0);
+    const totalQty = roundQty(prevQty + addQty);
+    const prevValue = Math.round(prevQty * prevCost * 100) / 100;
+    const inValue = Math.round(addQty * addCost * 100) / 100;
+    const newAvgCost =
+      totalQty > 0 ? Math.round(((prevValue + inValue) / totalQty) * 100) / 100 : Math.round(addCost * 100) / 100;
+    return {
+      prevQty,
+      prevCost,
+      prevValue,
+      inQty: addQty,
+      inBaseCost: addCost,
+      inValue,
+      totalQty,
+      newAvgCost,
+    };
+  }
+
+  /**
    * Sinkronkan total stok & tanggal expired terdekat produk dari batch aktifnya.
    */
   function syncProductFromBatches(state, productId) {
@@ -966,30 +1014,35 @@
   }
 
   /**
-   * Potong stok menggunakan metode FEFO (First Expired, First Out) dan hitung HPP aktual.
+   * Potong stok menggunakan metode aktif produk (FIFO, LIFO, FEFO, AVERAGE, LAST) dan hitung HPP aktual.
    */
   function deductStockFefo(state, product, qtyNeeded) {
     const qty = roundQty(qtyNeeded);
-    if (qty <= 0) return { ok: true, deductions: [], costSnapshot: product.costPrice || 0 };
+    const method = product?.hppMethod || 'FEFO';
+    if (qty <= 0) return { ok: true, deductions: [], costSnapshot: product.costPrice || 0, method };
     if (roundQty(product.stock) + 1e-6 < qty) {
       return { ok: false, error: `Stok ${product.name} tidak mencukupi (tersisa ${product.stock} ${product.unit})` };
     }
 
-    const batches = getProductBatchesFefo(state, product.id);
+    const batches = getProductBatchesByMethod(state, product);
     if (!batches.length) {
       product.stock = roundQty(Math.max(0, product.stock - qty));
+      const snap = Number(product.costPrice) || 0;
       return {
         ok: true,
+        method,
         deductions: [
           {
             batchId: '',
             batchCode: '-',
             expiryDate: product.expiryDate || '',
+            receivedAt: '',
             qty,
-            buyPrice: product.costPrice || 0,
+            buyPrice: snap,
+            afterRemaining: product.stock,
           },
         ],
-        costSnapshot: Number(product.costPrice) || 0,
+        costSnapshot: snap,
       };
     }
 
@@ -1009,8 +1062,10 @@
         batchId: batch.id,
         batchCode: batch.batchCode,
         expiryDate: batch.expiryDate || '',
+        receivedAt: batch.receivedAt || '',
         qty: take,
         buyPrice: bCost,
+        afterRemaining: batch.remainingQty,
       });
     }
 
@@ -1021,20 +1076,26 @@
         batchId: '',
         batchCode: 'STOK-AWAL',
         expiryDate: product.expiryDate || '',
+        receivedAt: '',
         qty: remainingToTake,
         buyPrice: Number(product.costPrice) || 0,
+        afterRemaining: 0,
       });
     }
 
-    let costSnapshot = totalCost / qty;
-    if (product.hppMethod === 'AVERAGE') {
-      costSnapshot = Number(product.costPrice) || costSnapshot;
-    } else if (product.hppMethod === 'LAST') {
+    let costSnapshot = Math.round((totalCost / qty) * 100) / 100;
+    if (method === 'AVERAGE' || method === 'LAST') {
       costSnapshot = Number(product.costPrice) || costSnapshot;
     }
 
     syncProductFromBatches(state, product.id);
-    return { ok: true, deductions, costSnapshot: Math.round(costSnapshot * 100) / 100 };
+    if (method === 'FIFO' || method === 'LIFO') {
+      const nextLayer = getProductBatchesByMethod(state, product)[0];
+      if (nextLayer && Number(nextLayer.buyPrice) >= 0) {
+        product.costPrice = Number(nextLayer.buyPrice);
+      }
+    }
+    return { ok: true, method, deductions, costSnapshot: Math.round(costSnapshot * 100) / 100 };
   }
 
   PetStock.Store = {
@@ -1052,6 +1113,8 @@
     loadState,
     saveState,
     getProductBatchesFefo,
+    getProductBatchesByMethod,
+    computeWeightedAverageCost,
     syncProductFromBatches,
     deductStockFefo,
   };

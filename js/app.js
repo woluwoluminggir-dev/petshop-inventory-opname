@@ -451,13 +451,25 @@
   function logMovement(type, product, delta, note, extra = {}) {
     state.movements.push({
       id: Store.uid('mv'),
-      timestamp: new Date().toISOString(),
+      timestamp: extra.timestamp || new Date().toISOString(),
       type,
       refNo: extra.refNo || '',
       productId: product.id,
       productName: product.name,
       batchId: extra.batchId || '',
       batchCode: extra.batchCode || '-',
+      unitName: extra.unitName || product.unit || 'Pcs',
+      txQty: extra.txQty !== undefined ? Store.roundQty(extra.txQty) : Store.roundQty(Math.abs(delta)),
+      conversionQty: Math.max(0.001, Number(extra.conversionQty) || 1),
+      supplierName: extra.supplierName || '',
+      customerName: extra.customerName || '',
+      txPrice: extra.txPrice !== undefined ? Number(extra.txPrice) : null,
+      txBasePrice: extra.txBasePrice !== undefined ? Number(extra.txBasePrice) : null,
+      hppMethod: extra.hppMethod || product.hppMethod || 'FEFO',
+      prevStock: extra.prevStock !== undefined ? Store.roundQty(extra.prevStock) : null,
+      prevHpp: extra.prevHpp !== undefined ? Number(extra.prevHpp) : null,
+      afterHpp: extra.afterHpp !== undefined ? Number(extra.afterHpp) : Number(product.costPrice) || 0,
+      hppCalc: extra.hppCalc || null,
       qtyIn: delta > 0 ? Store.roundQty(delta) : 0,
       qtyOut: delta < 0 ? Store.roundQty(Math.abs(delta)) : 0,
       delta: Store.roundQty(delta),
@@ -759,12 +771,15 @@
     const txItems = [];
 
     for (const line of evalRes.lines) {
+      const prevStock = Store.roundQty(line.product.stock);
+      const prevHpp = Number(line.product.costPrice) || 0;
       const res = Store.deductStockFefo(state, line.product, line.baseQty);
       if (!res.ok) {
         showToast(res.error, 'error');
         return;
       }
       const primaryBatch = res.deductions[0] || {};
+      const method = line.product.hppMethod || 'FEFO';
       txItems.push({
         productId: line.productId,
         sku: line.sku,
@@ -782,10 +797,28 @@
         subtotal: line.subtotal,
       });
 
+      const txBasePrice = Planner.roundCurrency(line.appliedUnitPrice / Math.max(0.001, line.conversionQty));
       logMovement('SALE', line.product, -line.baseQty, `Penjualan Kasir ${invoiceNo} (${customer?.name || 'Umum'})`, {
         refNo: invoiceNo,
         batchId: primaryBatch.batchId || '',
         batchCode: primaryBatch.batchCode || '-',
+        unitName: line.unitName,
+        txQty: line.qty,
+        conversionQty: line.conversionQty,
+        customerName: customer?.shopName || customer?.name || 'Umum',
+        txPrice: line.appliedUnitPrice,
+        txBasePrice,
+        hppMethod: method,
+        prevStock,
+        prevHpp,
+        afterHpp: Number(line.product.costPrice) || 0,
+        hppCalc: {
+          kind: method === 'AVERAGE' ? 'AVERAGE_OUT' : `${method}_OUT`,
+          costSnapshot: res.costSnapshot,
+          totalCost: Planner.roundCurrency(res.costSnapshot * line.baseQty),
+          qtyOut: line.baseQty,
+          layers: res.deductions,
+        },
         createdBy: cashier,
       });
     }
@@ -2045,6 +2078,10 @@
       const baseCostPrice = Planner.roundCurrency(buyPrice / conv);
       const batchId = Store.uid('bat');
       const batchCode = it.batchCode || `${poNumber || 'BL'}-${purDate.slice(5).replace('-', '')}`;
+      const prod = state.products.find((p) => p.id === it.productId);
+      const prevStock = prod ? Store.roundQty(prod.stock) : 0;
+      const prevHpp = prod ? Number(prod.costPrice) || 0 : 0;
+      const method = prod?.hppMethod || 'FEFO';
 
       state.productBatches.push({
         id: batchId,
@@ -2071,13 +2108,34 @@
         })
       );
 
-      const prod = state.products.find((p) => p.id === it.productId);
       if (prod) {
-        prod.costPrice = baseCostPrice;
+        let nextHpp = baseCostPrice;
+        let hppCalc = null;
+
+        if (method === 'AVERAGE' && typeof Store.computeWeightedAverageCost === 'function') {
+          const avgRes = Store.computeWeightedAverageCost(prevStock, prevHpp, baseQty, baseCostPrice);
+          nextHpp = avgRes.newAvgCost;
+          hppCalc = { kind: 'AVERAGE_IN', avgFormula: avgRes };
+        } else if (method === 'FIFO' && prevStock > 0 && typeof Store.getProductBatchesByMethod === 'function') {
+          const firstFifo = Store.getProductBatchesByMethod(state, prod)[0];
+          nextHpp = firstFifo ? Number(firstFifo.buyPrice) || baseCostPrice : baseCostPrice;
+          hppCalc = {
+            kind: 'FIFO_IN',
+            layers: [{ batchCode, receivedAt: purDate, expiryDate: it.expiryDate || '', qty: baseQty, buyPrice: baseCostPrice, afterRemaining: baseQty }],
+          };
+        } else {
+          nextHpp = baseCostPrice;
+          hppCalc = {
+            kind: `${method}_IN`,
+            layers: [{ batchCode, receivedAt: purDate, expiryDate: it.expiryDate || '', qty: baseQty, buyPrice: baseCostPrice, afterRemaining: baseQty }],
+          };
+        }
+
+        prod.costPrice = nextHpp;
         if (Array.isArray(prod.units)) {
           prod.units.forEach((u) => {
             const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
-            u.unitCostPrice = Planner.roundCurrency(baseCostPrice * uConv);
+            u.unitCostPrice = Planner.roundCurrency(nextHpp * uConv);
           });
         }
         Store.syncProductFromBatches(state, prod.id);
@@ -2089,6 +2147,17 @@
           refNo: poNumber || txNo,
           batchId,
           batchCode,
+          unitName: it.unitName || prod.unit,
+          txQty: qty,
+          conversionQty: conv,
+          supplierName: supplierName || 'Tanpa Supplier',
+          txPrice: buyPrice,
+          txBasePrice: baseCostPrice,
+          hppMethod: method,
+          prevStock,
+          prevHpp,
+          afterHpp: nextHpp,
+          hppCalc,
           createdBy: user,
         });
       }
@@ -3203,15 +3272,300 @@
     openModal('productModal');
   }
 
-  function openStockCardModal(productId) {
-    const p = state.products.find((x) => x.id === productId);
-    if (!p) return;
-    document.getElementById('stockCardTitle').textContent = `Kartu Stok & Batch FEFO — ${p.name}`;
+  function getStockCardMethodBadgeClass(method) {
+    const m = String(method || 'FEFO').toUpperCase();
+    if (m === 'FIFO') return 'is-fifo';
+    if (m === 'LIFO') return 'is-lifo';
+    if (m === 'AVERAGE') return 'is-average';
+    return 'is-fefo';
+  }
 
-    const batches = (state.productBatches || []).filter((b) => b.productId === productId);
-    const batchRows = batches.length
-      ? batches
-          .map((b) => {
+  function getStockCardTypeLabel(type) {
+    const map = {
+      PURCHASE: 'Pembelian',
+      PO_RECEIVE: 'Terima PO',
+      INITIAL_BATCH: 'Stok Awal Batch',
+      SALE: 'Penjualan POS',
+      REPACK_IN: 'Repack Masuk',
+      REPACK_OUT: 'Repack Keluar',
+      OPNAME: 'Stok Opname',
+      DAMAGED: 'Rusak / Bocor',
+      EXPIRED: 'Kedaluwarsa',
+      INTERNAL: 'Pemakaian Internal',
+    };
+    return map[type] || type || 'Mutasi';
+  }
+
+  function getStockCardTypeCategory(type) {
+    if (type === 'PURCHASE' || type === 'PO_RECEIVE' || type === 'INITIAL_BATCH') return 'IN';
+    if (type === 'SALE' || type === 'DAMAGED' || type === 'EXPIRED' || type === 'INTERNAL') return 'OUT';
+    if (type === 'REPACK_IN' || type === 'REPACK_OUT') return 'REPACK';
+    if (type === 'OPNAME') return 'OPNAME';
+    return 'OTHER';
+  }
+
+  function buildStockCardTimeline(product) {
+    const method = (product.hppMethod || 'FEFO').toUpperCase();
+    const baseUnit = product.unit || 'Pcs';
+    const logged = (state.movements || [])
+      .filter((m) => m.productId === product.id && m.type !== 'PO_CREATE')
+      .map((m) => Object.assign({}, m));
+
+    const knownBatchKeys = new Set();
+    logged.forEach((m) => {
+      if (m.batchId) knownBatchKeys.add(m.batchId);
+      if (m.batchCode && m.batchCode !== '-' && m.qtyIn > 0) knownBatchKeys.add(`code:${m.batchCode}`);
+    });
+
+    // Sertakan batch awal / pembelian yang belum memiliki log movement agar riwayat kartu stok utuh
+    const synthesized = [];
+    (state.productBatches || [])
+      .filter((b) => b.productId === product.id)
+      .forEach((b) => {
+        if (knownBatchKeys.has(b.id) || (b.batchCode && knownBatchKeys.has(`code:${b.batchCode}`))) return;
+        const qtyIn = Store.roundQty(Number(b.initialQty ?? b.remainingQty) || 0);
+        if (qtyIn <= 0) return;
+        let purMatch = null;
+        let purItem = null;
+        if (b.purchaseId) {
+          purMatch = (state.purchases || []).find((pur) => pur.id === b.purchaseId);
+          purItem = purMatch?.items?.find((it) => it.productId === product.id && (it.batchId === b.id || it.batchCode === b.batchCode));
+        }
+        const dt = (purMatch?.purchaseDate || b.receivedAt || Store.todayIso()) + 'T08:00:00.000Z';
+        const txUnit = purItem?.unitName || baseUnit;
+        const conv = Math.max(0.001, Number(purItem?.conversionQty) || 1);
+        const txQty = purItem?.qty !== undefined ? purItem.qty : Store.roundQty(qtyIn / conv);
+        const baseCost = Number(b.buyPrice) || Number(product.costPrice) || 0;
+        const txPrice = purItem?.buyPrice !== undefined ? Number(purItem.buyPrice) : Planner.roundCurrency(baseCost * conv);
+        synthesized.push({
+          id: `syn_${b.id}`,
+          timestamp: dt,
+          type: purMatch ? (purMatch.poNumber ? 'PO_RECEIVE' : 'PURCHASE') : 'INITIAL_BATCH',
+          refNo: purMatch?.poNumber || purMatch?.transactionNo || b.batchCode,
+          productId: product.id,
+          batchId: b.id,
+          batchCode: b.batchCode,
+          expiryDate: b.expiryDate || '',
+          unitName: txUnit,
+          txQty,
+          conversionQty: conv,
+          supplierName: purMatch?.supplierName || product.supplier || '',
+          txPrice,
+          txBasePrice: baseCost,
+          hppMethod: method,
+          qtyIn,
+          qtyOut: 0,
+          delta: qtyIn,
+          createdBy: purMatch?.createdBy || 'Sistem',
+          note: purMatch ? `Pembelian ${purMatch.transactionNo}` : `Batch Awal (${b.batchCode})`,
+          _synthesized: true,
+        });
+      });
+
+    const combined = [...synthesized, ...logged].sort((a, b) =>
+      String(a.timestamp || '').localeCompare(String(b.timestamp || ''))
+    );
+
+    // Simulasi HPP & layer virtual untuk baris lama yang belum memiliki hppCalc / afterHpp
+    let vStock = 0;
+    let vAvgHpp = Number(product.costPrice) || 0;
+    const vLayers = [];
+
+    return combined.map((row) => {
+      const r = Object.assign({}, row);
+      const delta = Number(r.delta) || 0;
+      const prevStock = r.prevStock !== null && r.prevStock !== undefined ? r.prevStock : vStock;
+      const prevHpp = r.prevHpp !== null && r.prevHpp !== undefined ? r.prevHpp : vAvgHpp;
+      const afterStock = r.afterStock !== undefined && r.afterStock !== null ? r.afterStock : Store.roundQty(Math.max(0, prevStock + delta));
+
+      if (delta > 0) {
+        const inBase = r.txBasePrice !== null && r.txBasePrice !== undefined ? Number(r.txBasePrice) : prevHpp;
+        const bInfo = {
+          batchCode: r.batchCode || '-',
+          receivedAt: String(r.timestamp || '').slice(0, 10),
+          expiryDate: r.expiryDate || '',
+          qty: delta,
+          buyPrice: inBase,
+          remaining: delta,
+        };
+        vLayers.push(bInfo);
+
+        if (!r.hppCalc) {
+          if (method === 'AVERAGE') {
+            const avgRes = Store.computeWeightedAverageCost(prevStock, prevHpp, delta, inBase);
+            r.hppCalc = { kind: 'AVERAGE_IN', avgFormula: avgRes };
+            if (r.afterHpp === null || r.afterHpp === undefined) r.afterHpp = avgRes.newAvgCost;
+          } else {
+            r.hppCalc = { kind: `${method}_IN`, layers: [bInfo] };
+            if (r.afterHpp === null || r.afterHpp === undefined) {
+              r.afterHpp = method === 'FIFO' && vLayers.length > 1 ? vLayers[0].buyPrice : inBase;
+            }
+          }
+        }
+      } else if (delta < 0) {
+        const qtyOut = Math.abs(delta);
+        if (!r.hppCalc) {
+          if (method === 'AVERAGE') {
+            r.hppCalc = {
+              kind: 'AVERAGE_OUT',
+              costSnapshot: prevHpp,
+              qtyOut,
+              totalCost: Planner.roundCurrency(qtyOut * prevHpp),
+            };
+            if (r.afterHpp === null || r.afterHpp === undefined) r.afterHpp = prevHpp;
+          } else {
+            const ordered = vLayers
+              .filter((l) => l.remaining > 0)
+              .sort((a, b) => {
+                if (method === 'LIFO') return String(b.receivedAt).localeCompare(String(a.receivedAt));
+                if (method === 'FEFO' && a.expiryDate && b.expiryDate) return a.expiryDate.localeCompare(b.expiryDate);
+                return String(a.receivedAt).localeCompare(String(b.receivedAt));
+              });
+            let rem = qtyOut;
+            let tot = 0;
+            const taken = [];
+            for (const lay of ordered) {
+              if (rem <= 1e-6) break;
+              const tk = Store.roundQty(Math.min(lay.remaining, rem));
+              lay.remaining = Store.roundQty(lay.remaining - tk);
+              rem = Store.roundQty(rem - tk);
+              tot += tk * lay.buyPrice;
+              taken.push({
+                batchCode: lay.batchCode,
+                receivedAt: lay.receivedAt,
+                expiryDate: lay.expiryDate,
+                qty: tk,
+                buyPrice: lay.buyPrice,
+                afterRemaining: lay.remaining,
+              });
+            }
+            const snap = qtyOut > 0 ? Math.round((tot / qtyOut) * 100) / 100 : prevHpp;
+            r.hppCalc = { kind: `${method}_OUT`, costSnapshot: snap, totalCost: Planner.roundCurrency(tot), qtyOut, layers: taken };
+            if (r.afterHpp === null || r.afterHpp === undefined) {
+              const nextTop = ordered.find((l) => l.remaining > 0);
+              r.afterHpp = nextTop ? nextTop.buyPrice : snap;
+            }
+          }
+        }
+      }
+
+      if (r.afterHpp === null || r.afterHpp === undefined) {
+        r.afterHpp = prevHpp;
+      }
+      r.prevStock = prevStock;
+      r.prevHpp = prevHpp;
+      r.afterStock = afterStock;
+      vStock = afterStock;
+      vAvgHpp = r.afterHpp;
+      return r;
+    });
+  }
+
+  function renderHppCalculationDetail(row, baseUnit, productMethod) {
+    const method = String(row.hppMethod || productMethod || 'FEFO').toUpperCase();
+    const calc = row.hppCalc;
+    const baseU = String(baseUnit || 'Pcs').toUpperCase();
+    if (!calc) {
+      return `<div class="muted">HPP aktif: <strong>${formatRupiah(row.afterHpp)}/${escapeHtml(baseU)}</strong></div>`;
+    }
+
+    if (calc.avgFormula) {
+      const f = calc.avgFormula;
+      const summaryTxt = `HPP Rata-rata: ${formatRupiah(f.prevCost)} → <strong>${formatRupiah(f.newAvgCost)}/${escapeHtml(baseU)}</strong>`;
+      return `
+        <details class="sc-calc-details">
+          <summary>🧮 ${summaryTxt}</summary>
+          <div class="sc-calc-box">
+            <div><strong>Rumus AVERAGE Tertimbang:</strong></div>
+            <div>((Stok Lama × HPP Lama) + (Qty Masuk × Harga Beli Baru)) ÷ Total Qty</div>
+            <div class="sc-avg-formula">((${formatQty(f.prevQty)} × ${formatRupiah(f.prevCost)}) + (${formatQty(f.inQty)} × ${formatRupiah(f.inBaseCost)})) ÷ ${formatQty(f.totalQty)} = <strong>${formatRupiah(f.newAvgCost)}</strong> / ${escapeHtml(baseU)}</div>
+          </div>
+        </details>`;
+    }
+
+    if (calc.kind === 'AVERAGE_OUT') {
+      return `
+        <details class="sc-calc-details">
+          <summary>🧮 Keluar @ HPP Rata-rata <strong>${formatRupiah(calc.costSnapshot)}/${escapeHtml(baseU)}</strong></summary>
+          <div class="sc-calc-box">
+            <div>Metode <strong>AVERAGE</strong> menggunakan HPP berjalan saat transaksi:</div>
+            <div class="sc-avg-formula">${formatQty(calc.qtyOut)} ${escapeHtml(baseU)} × ${formatRupiah(calc.costSnapshot)} = Total HPP <strong>${formatRupiah(calc.totalCost)}</strong></div>
+          </div>
+        </details>`;
+    }
+
+    const layers = Array.isArray(calc.layers) ? calc.layers : [];
+    const isOut = (Number(row.delta) || 0) < 0;
+    const orderDesc =
+      method === 'LIFO'
+        ? 'Urutan LIFO (Batch terbaru terpakai lebih dulu)'
+        : method === 'FIFO'
+          ? 'Urutan FIFO (Batch terawal terpakai lebih dulu)'
+          : method === 'FEFO'
+            ? 'Urutan FEFO (Expired terdekat terpakai lebih dulu)'
+            : `Metode ${method}`;
+
+    if (isOut && layers.length) {
+      const summaryTxt = `${method}: ${layers.length} batch • HPP ${formatRupiah(calc.costSnapshot)}/${escapeHtml(baseU)}`;
+      const itemsHtml = layers
+        .map((l) => {
+          const dtTag = l.receivedAt ? `masuk ${escapeHtml(l.receivedAt)}` : l.expiryDate ? `exp ${escapeHtml(l.expiryDate)}` : '';
+          return `<li>Batch <strong>${escapeHtml(l.batchCode || '-')}</strong>${dtTag ? ` (${dtTag})` : ''} @ ${formatRupiah(l.buyPrice)}: terpakai <strong>${formatQty(l.qty)} ${escapeHtml(baseU)}</strong>${l.afterRemaining !== undefined ? `, sisa batch <strong>${formatQty(l.afterRemaining)} ${escapeHtml(baseU)}</strong>` : ''}</li>`;
+        })
+        .join('');
+      return `
+        <details class="sc-calc-details">
+          <summary>📦 ${summaryTxt}</summary>
+          <div class="sc-calc-box">
+            <div><strong>${escapeHtml(orderDesc)}:</strong></div>
+            <ul class="sc-layer-list">${itemsHtml}</ul>
+            <div style="margin-top:0.25rem;">HPP Keluar Rata-rata: <strong>${formatRupiah(calc.costSnapshot)}/${escapeHtml(baseU)}</strong> (Total HPP: <strong>${formatRupiah(calc.totalCost)}</strong>)</div>
+          </div>
+        </details>`;
+    }
+
+    if (!isOut && layers.length) {
+      const l = layers[0];
+      const summaryTxt = `Masuk Batch ${escapeHtml(l.batchCode || '-')} @ ${formatRupiah(l.buyPrice)}/${escapeHtml(baseU)}`;
+      return `
+        <details class="sc-calc-details">
+          <summary>📥 ${summaryTxt}</summary>
+          <div class="sc-calc-box">
+            <div><strong>Layer Stok Masuk (${escapeHtml(method)}):</strong></div>
+            <div>Batch <strong>${escapeHtml(l.batchCode || '-')}</strong>${l.receivedAt ? ` (masuk ${escapeHtml(l.receivedAt)})` : ''}${l.expiryDate ? ` &bull; Exp ${escapeHtml(l.expiryDate)}` : ''} sebanyak <strong>+${formatQty(l.qty)} ${escapeHtml(baseU)}</strong> @ <strong>${formatRupiah(l.buyPrice)}/${escapeHtml(baseU)}</strong>.</div>
+          </div>
+        </details>`;
+    }
+
+    return `<div class="muted">${escapeHtml(orderDesc)} &bull; HPP ${formatRupiah(row.afterHpp)}/${escapeHtml(baseU)}</div>`;
+  }
+
+  let currentStockCardProductId = null;
+
+  function renderStockCardBody() {
+    const p = state.products.find((x) => x.id === currentStockCardProductId);
+    const bodyEl = document.getElementById('stockCardBody');
+    if (!p || !bodyEl) return;
+
+    const method = (p.hppMethod || 'FEFO').toUpperCase();
+    const baseUnit = p.unit || 'Pcs';
+    const baseUpper = baseUnit.toUpperCase();
+
+    const dateFrom = document.getElementById('scDateFrom')?.value || '';
+    const dateTo = document.getElementById('scDateTo')?.value || '';
+    const typeFilter = document.getElementById('scTypeFilter')?.value || 'ALL';
+
+    const orderedBatches =
+      typeof Store.getProductBatchesByMethod === 'function'
+        ? Store.getProductBatchesByMethod(state, p)
+        : Store.getProductBatchesFefo(state, p.id);
+    const allProductBatches = orderedBatches.length
+      ? orderedBatches
+      : (state.productBatches || []).filter((b) => b.productId === p.id);
+
+    const batchRows = allProductBatches.length
+      ? allProductBatches
+          .map((b, idx) => {
             const d = Planner.daysBetweenToday(b.expiryDate);
             const expTag =
               d === null
@@ -3223,51 +3577,208 @@
                     : d <= 60
                       ? `<span class="tag-exp warning">${d} hari</span>`
                       : `${d} hari`;
-            return `<tr><td><strong>${escapeHtml(b.batchCode)}</strong></td><td>${escapeHtml(b.expiryDate || '-')} ${expTag}</td><td class="num"><strong>${formatQty(b.remainingQty)}</strong> ${escapeHtml(p.unit)}</td><td class="num">${formatRupiah(b.buyPrice)}</td><td>${escapeHtml(b.receivedAt || '-')}</td></tr>`;
+            const priorityTag =
+              idx === 0 && Number(b.remainingQty) > 0
+                ? `<span class="badge badge-compact badge-optimal">Prioritas #1 (${escapeHtml(method)})</span>`
+                : '';
+            return `
+              <tr>
+                <td><strong>${escapeHtml(b.batchCode)}</strong> ${priorityTag}</td>
+                <td>${escapeHtml(b.receivedAt || '-')}</td>
+                <td>${escapeHtml(b.expiryDate || '-')} ${expTag}</td>
+                <td class="num">${b.initialQty !== undefined ? formatQty(b.initialQty) : '-'} ${escapeHtml(baseUnit)}</td>
+                <td class="num"><strong>${formatQty(b.remainingQty)}</strong> ${escapeHtml(baseUnit)}</td>
+                <td class="num">${formatRupiah(b.buyPrice)}</td>
+              </tr>`;
           })
           .join('')
-      : '<tr><td colspan="5" class="empty-state">Belum ada catatan batch khusus (menggunakan stok master).</td></tr>';
+      : '<tr><td colspan="6" class="empty-state">Belum ada catatan batch khusus (menggunakan stok master).</td></tr>';
 
-    const moves = (state.movements || []).filter((m) => m.productId === productId).slice().reverse().slice(0, 25);
-    const moveRows = moves.length
-      ? moves
-          .map(
-            (m) => `
-          <tr>
-            <td>${escapeHtml(new Date(m.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
-            <td>${escapeHtml(m.type)} (${escapeHtml(m.refNo || '-')})</td>
-            <td>${escapeHtml(m.batchCode || '-')}</td>
-            <td class="num">${m.qtyIn ? '+' + formatQty(m.qtyIn) : '-'}</td>
-            <td class="num">${m.qtyOut ? '-' + formatQty(m.qtyOut) : '-'}</td>
-            <td class="num"><strong>${formatQty(m.afterStock)}</strong></td>
-            <td>${escapeHtml(m.createdBy || '-')} &bull; ${escapeHtml(m.note || '')}</td>
-          </tr>`
-          )
+    const timelineAsc = buildStockCardTimeline(p);
+    const timelineFiltered = timelineAsc
+      .slice()
+      .reverse()
+      .filter((m) => {
+        const dt = String(m.timestamp || '').slice(0, 10);
+        if (dateFrom && dt && dt < dateFrom) return false;
+        if (dateTo && dt && dt > dateTo) return false;
+        if (typeFilter !== 'ALL' && getStockCardTypeCategory(m.type) !== typeFilter) return false;
+        return true;
+      });
+
+    const moveRows = timelineFiltered.length
+      ? timelineFiltered
+          .map((m) => {
+            const isOut = (Number(m.delta) || 0) < 0;
+            const isIn = (Number(m.delta) || 0) > 0;
+            const conv = Math.max(0.001, Number(m.conversionQty) || 1);
+            const txUnit = m.unitName || baseUnit;
+            const txQty = m.txQty !== undefined ? m.txQty : Math.abs(m.delta || 0);
+            const sign = isIn ? '+' : isOut ? '-' : '';
+            const baseQtyDisplay = `${sign}${formatQty(Math.abs(m.delta || 0))} ${escapeHtml(baseUpper)}`;
+            const qtyCellHtml =
+              txUnit.toLowerCase() !== baseUnit.toLowerCase() || Math.abs(conv - 1) > 0.001
+                ? `<div class="${isIn ? 'sc-qty-in' : isOut ? 'sc-qty-out' : ''}">${sign}${formatQty(txQty)} ${escapeHtml(txUnit.toUpperCase())}</div>
+                   <div class="prod-sub">(= ${baseQtyDisplay})</div>`
+                : `<div class="${isIn ? 'sc-qty-in' : isOut ? 'sc-qty-out' : ''}">${baseQtyDisplay}</div>`;
+
+            const partyInfo = m.supplierName
+              ? `Supplier: ${escapeHtml(m.supplierName)}`
+              : m.customerName
+                ? `Pelanggan: ${escapeHtml(m.customerName)}`
+                : '';
+            const txPriceHtml =
+              m.txPrice !== null && m.txPrice !== undefined
+                ? `<div>${isIn ? 'Beli' : 'Trans'}: <strong>${formatRupiah(m.txPrice)}</strong>/${escapeHtml(txUnit.toUpperCase())}</div>`
+                : '';
+            const hppTransitionHtml =
+              m.prevHpp !== null && m.prevHpp !== undefined && Math.abs(m.prevHpp - m.afterHpp) > 0.01
+                ? `<div class="prod-sub">HPP: ${formatRupiah(m.prevHpp)} &rarr; <strong>${formatRupiah(m.afterHpp)}</strong>/${escapeHtml(baseUpper)}</div>`
+                : `<div class="prod-sub">HPP: <strong>${formatRupiah(m.afterHpp)}</strong>/${escapeHtml(baseUpper)}</div>`;
+
+            return `
+              <tr>
+                <td>
+                  <div><strong>${escapeHtml(new Date(m.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</strong></div>
+                  <div class="prod-sub">
+                    <span class="badge badge-compact ${isIn ? 'badge-optimal' : isOut ? 'badge-critical' : 'badge-neutral'}">${escapeHtml(getStockCardTypeLabel(m.type))}</span>
+                    ${m.refNo ? ` <strong>${escapeHtml(m.refNo)}</strong>` : ''}
+                  </div>
+                  ${partyInfo ? `<div class="prod-sub">${partyInfo}</div>` : ''}
+                  <div class="prod-sub">${escapeHtml(m.createdBy || '-')} &bull; ${escapeHtml(m.note || '-')}</div>
+                </td>
+                <td class="num">${qtyCellHtml}</td>
+                <td class="num"><strong>${formatQty(m.afterStock)}</strong> ${escapeHtml(baseUpper)}</td>
+                <td class="num">${txPriceHtml}${hppTransitionHtml}</td>
+                <td>${renderHppCalculationDetail(m, baseUnit, method)}</td>
+              </tr>`;
+          })
           .join('')
-      : '<tr><td colspan="7" class="empty-state">Belum ada riwayat mutasi untuk item ini.</td></tr>';
+      : '<tr><td colspan="5" class="empty-state">Tidak ada riwayat mutasi stok yang cocok dengan filter ini.</td></tr>';
 
-    document.getElementById('stockCardBody').innerHTML = `
-      <div style="display:flex;gap:1.25rem;flex-wrap:wrap;margin-bottom:0.9rem;">
-        <div><span class="muted">Kode:</span> <strong>${escapeHtml(p.sku)}</strong></div>
-        <div><span class="muted">Barcode:</span> <strong>${escapeHtml(p.barcode || '-')}</strong></div>
-        <div><span class="muted">Stok Total:</span> <strong>${formatQty(p.stock)} ${escapeHtml(p.unit)}</strong></div>
-        <div><span class="muted">Sistem HPP:</span> <strong>${escapeHtml(p.hppMethod || 'FEFO')}</strong></div>
+    const convInfo =
+      (p.units || []).length > 1
+        ? p.units
+            .slice(1)
+            .map((u) => formatUnitConversionFormula(u.unitName, u.conversionQty, baseUnit))
+            .join(' • ')
+        : 'Satuan tunggal';
+
+    const tbodyMovesEl = document.getElementById('scMovementsBody');
+    const countInfoEl = document.getElementById('scMoveCountInfo');
+    if (tbodyMovesEl && bodyEl.querySelector('#scMovementsBody')) {
+      tbodyMovesEl.innerHTML = moveRows;
+      if (countInfoEl) countInfoEl.textContent = `Menampilkan ${timelineFiltered.length} dari ${timelineAsc.length} mutasi`;
+      return;
+    }
+
+    const totalVal = Planner.roundCurrency((Number(p.stock) || 0) * (Number(p.costPrice) || 0));
+    bodyEl.innerHTML = `
+      <div class="sc-summary-header">
+        <div class="sc-stat-box">
+          <span class="sc-stat-label">Kode SKU / Barcode</span>
+          <span class="sc-stat-val">${escapeHtml(p.sku)} <span class="muted" style="font-size:12px;">(${escapeHtml(p.barcode || '-')})</span></span>
+        </div>
+        <div class="sc-stat-box">
+          <span class="sc-stat-label">Metode HPP Aktif</span>
+          <span class="sc-hpp-badge ${getStockCardMethodBadgeClass(method)}">${escapeHtml(method)}</span>
+        </div>
+        <div class="sc-stat-box">
+          <span class="sc-stat-label">Satuan Dasar &amp; Konversi</span>
+          <span class="sc-stat-val">${escapeHtml(baseUpper)}</span>
+          <span class="prod-sub">${escapeHtml(convInfo)}</span>
+        </div>
+        <div class="sc-stat-box">
+          <span class="sc-stat-label">Total Sisa Stok Saat Ini</span>
+          <span class="sc-stat-val">${formatQty(p.stock)} ${escapeHtml(baseUpper)}</span>
+        </div>
+        <div class="sc-stat-box">
+          <span class="sc-stat-label">HPP Aktif / Berjalan</span>
+          <span class="sc-stat-val" style="color:var(--primary);">${formatRupiah(p.costPrice)} / ${escapeHtml(baseUpper)}</span>
+          <span class="prod-sub">Nilai Stok: <strong>${formatRupiah(totalVal)}</strong></span>
+        </div>
       </div>
-      <h4 style="margin-bottom:0.4rem;">Daftar Batch Kedaluwarsa (FEFO)</h4>
+
+      <div class="sc-filter-bar">
+        <div class="sc-filter-field">
+          <label for="scDateFrom">Dari Tanggal</label>
+          <input type="date" id="scDateFrom" value="${escapeHtml(dateFrom)}" />
+        </div>
+        <div class="sc-filter-field">
+          <label for="scDateTo">Sampai Tanggal</label>
+          <input type="date" id="scDateTo" value="${escapeHtml(dateTo)}" />
+        </div>
+        <div class="sc-filter-field">
+          <label for="scTypeFilter">Jenis Mutasi</label>
+          <select id="scTypeFilter">
+            <option value="ALL" ${typeFilter === 'ALL' ? 'selected' : ''}>Semua Mutasi</option>
+            <option value="IN" ${typeFilter === 'IN' ? 'selected' : ''}>Masuk / Pembelian</option>
+            <option value="OUT" ${typeFilter === 'OUT' ? 'selected' : ''}>Keluar / Penjualan</option>
+            <option value="REPACK" ${typeFilter === 'REPACK' ? 'selected' : ''}>Repack / Buka Karung</option>
+            <option value="OPNAME" ${typeFilter === 'OPNAME' ? 'selected' : ''}>Stok Opname / Penyesuaian</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" id="btnScResetFilter">Reset Filter</button>
+        <span class="muted" id="scMoveCountInfo" style="margin-left:auto;font-size:12px;">Menampilkan ${timelineFiltered.length} dari ${timelineAsc.length} mutasi</span>
+      </div>
+
+      <h4 style="margin-bottom:0.4rem;">Riwayat Pergerakan Stok &amp; Perubahan HPP (${escapeHtml(method)})</h4>
       <div class="table-responsive" style="margin-bottom:1rem;">
+        <table class="data-table compact sc-move-table">
+          <thead>
+            <tr>
+              <th style="min-width:210px;">Tanggal &amp; Referensi / Keterangan</th>
+              <th class="num" style="min-width:110px;">Pergerakan Qty</th>
+              <th class="num" style="min-width:95px;">Saldo Stok</th>
+              <th class="num" style="min-width:165px;">Harga Mutasi &amp; HPP Berjalan</th>
+              <th style="min-width:255px;">Rincian Batch / Perhitungan (${escapeHtml(method)})</th>
+            </tr>
+          </thead>
+          <tbody id="scMovementsBody">${moveRows}</tbody>
+        </table>
+      </div>
+
+      <h4 style="margin-bottom:0.4rem;">Daftar Layer / Batch Aktif (${escapeHtml(method)})</h4>
+      <div class="table-responsive">
         <table class="data-table compact">
-          <thead><tr><th>Kode Batch</th><th>Expired</th><th class="num">Sisa Qty</th><th class="num">Harga Beli Batch</th><th>Tanggal Masuk</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Kode Batch</th>
+              <th>Tanggal Masuk</th>
+              <th>Expired</th>
+              <th class="num">Qty Awal</th>
+              <th class="num">Sisa Qty</th>
+              <th class="num">HPP Batch / Unit</th>
+            </tr>
+          </thead>
           <tbody>${batchRows}</tbody>
         </table>
       </div>
-      <h4 style="margin-bottom:0.4rem;">Riwayat Kartu Stok (25 Terakhir)</h4>
-      <div class="table-responsive">
-        <table class="data-table compact">
-          <thead><tr><th>Waktu</th><th>Transaksi / Ref</th><th>Batch</th><th class="num">Masuk</th><th class="num">Keluar</th><th class="num">Saldo</th><th>Petugas &amp; Catatan</th></tr></thead>
-          <tbody>${moveRows}</tbody>
-        </table>
-      </div>
     `;
+
+    ['scDateFrom', 'scDateTo', 'scTypeFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', renderStockCardBody);
+    });
+    const resetBtn = document.getElementById('btnScResetFilter');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (document.getElementById('scDateFrom')) document.getElementById('scDateFrom').value = '';
+        if (document.getElementById('scDateTo')) document.getElementById('scDateTo').value = '';
+        if (document.getElementById('scTypeFilter')) document.getElementById('scTypeFilter').value = 'ALL';
+        renderStockCardBody();
+      });
+    }
+  }
+
+  function openStockCardModal(productId) {
+    const p = state.products.find((x) => x.id === productId);
+    if (!p) return;
+    currentStockCardProductId = productId;
+    const method = (p.hppMethod || 'FEFO').toUpperCase();
+    document.getElementById('stockCardTitle').textContent = `Kartu Stok & Rincian HPP (${method}) — ${p.name}`;
+    document.getElementById('stockCardBody').innerHTML = '';
+    renderStockCardBody();
     openModal('stockCardModal');
   }
 
@@ -4021,6 +4532,8 @@
       let sourceBatch = (state.productBatches || []).find((b) => b.id === batchId);
       let inheritedExp = sourceBatch?.expiryDate || srcProd.expiryDate || '';
       let srcBuyPrice = sourceBatch ? Number(sourceBatch.buyPrice) || srcProd.costPrice : srcProd.costPrice;
+      const srcPrevStock = Store.roundQty(srcProd.stock);
+      const srcPrevHpp = Number(srcProd.costPrice) || 0;
 
       if (sourceBatch) {
         if (qtySrc > Number(sourceBatch.remainingQty) + 1e-6) {
@@ -4050,7 +4563,7 @@
           leadTimeDays: 1,
           costPrice: unitHpp,
           sellPrice: Math.ceil((unitHpp * 1.2) / 500) * 500,
-          hppMethod: 'FEFO',
+          hppMethod: srcProd.hppMethod || 'FEFO',
           pricingMode: 'SINGLE',
           isRepack: true,
           parentId: srcProd.id,
@@ -4061,18 +4574,33 @@
         state.products.push(tgtProd);
       }
 
+      const tgtPrevStock = Store.roundQty(tgtProd.stock);
+      const tgtPrevHpp = Number(tgtProd.costPrice) || 0;
       const newBatch = {
         id: Store.uid('bat'),
         productId: tgtProd.id,
         batchCode: `RPK-${Store.todayIso().replace(/-/g, '').slice(2)}`,
         expiryDate: inheritedExp,
+        initialQty: qtyTgt,
         remainingQty: qtyTgt,
         buyPrice: unitHpp,
         receivedAt: Store.todayIso(),
       };
       state.productBatches = state.productBatches || [];
       state.productBatches.push(newBatch);
-      tgtProd.costPrice = unitHpp;
+
+      const tgtMethod = tgtProd.hppMethod || 'FEFO';
+      let tgtHppCalc = {
+        kind: `${tgtMethod}_IN`,
+        layers: [{ batchCode: newBatch.batchCode, receivedAt: newBatch.receivedAt, expiryDate: inheritedExp, qty: qtyTgt, buyPrice: unitHpp, afterRemaining: qtyTgt }],
+      };
+      if (tgtMethod === 'AVERAGE' && typeof Store.computeWeightedAverageCost === 'function') {
+        const avgRes = Store.computeWeightedAverageCost(tgtPrevStock, tgtPrevHpp, qtyTgt, unitHpp);
+        tgtProd.costPrice = avgRes.newAvgCost;
+        tgtHppCalc = { kind: 'AVERAGE_IN', avgFormula: avgRes };
+      } else {
+        tgtProd.costPrice = unitHpp;
+      }
       Store.syncProductFromBatches(state, tgtProd.id);
 
       const refNo = `RPK-${Store.todayIso().replace(/-/g, '')}-${String((state.repackRecords || []).length + 1).padStart(2, '0')}`;
@@ -4092,8 +4620,49 @@
         createdBy: state.settings.cashierName || 'Kasir',
       });
 
-      logMovement('REPACK_OUT', srcProd, -qtySrc, `Buka karung menjadi ${qtyTgt} ${tgtProd.unit} ${tgtProd.name}`, { refNo, batchCode: sourceBatch?.batchCode || '-' });
-      logMovement('REPACK_IN', tgtProd, qtyTgt, `Hasil repack (HPP ${formatRupiah(unitHpp)}, Exp ${inheritedExp || '-'})`, { refNo, batchId: newBatch.id, batchCode: newBatch.batchCode });
+      logMovement('REPACK_OUT', srcProd, -qtySrc, `Buka karung menjadi ${qtyTgt} ${tgtProd.unit} ${tgtProd.name}`, {
+        refNo,
+        batchId: sourceBatch?.id || '',
+        batchCode: sourceBatch?.batchCode || '-',
+        unitName: srcProd.unit,
+        txQty: qtySrc,
+        conversionQty: 1,
+        txPrice: srcBuyPrice,
+        txBasePrice: srcBuyPrice,
+        hppMethod: srcProd.hppMethod || 'FEFO',
+        prevStock: srcPrevStock,
+        prevHpp: srcPrevHpp,
+        afterHpp: Number(srcProd.costPrice) || srcPrevHpp,
+        hppCalc: {
+          kind: `${srcProd.hppMethod || 'FEFO'}_OUT`,
+          costSnapshot: srcBuyPrice,
+          totalCost: Planner.roundCurrency(srcBuyPrice * qtySrc),
+          qtyOut: qtySrc,
+          layers: [{
+            batchCode: sourceBatch?.batchCode || '-',
+            receivedAt: sourceBatch?.receivedAt || '',
+            expiryDate: inheritedExp,
+            qty: qtySrc,
+            buyPrice: srcBuyPrice,
+            afterRemaining: sourceBatch ? sourceBatch.remainingQty : srcProd.stock,
+          }],
+        },
+      });
+      logMovement('REPACK_IN', tgtProd, qtyTgt, `Hasil repack dari ${srcProd.name} (HPP ${formatRupiah(unitHpp)}, Exp ${inheritedExp || '-'})`, {
+        refNo,
+        batchId: newBatch.id,
+        batchCode: newBatch.batchCode,
+        unitName: tgtProd.unit,
+        txQty: qtyTgt,
+        conversionQty: 1,
+        txPrice: unitHpp,
+        txBasePrice: unitHpp,
+        hppMethod: tgtMethod,
+        prevStock: tgtPrevStock,
+        prevHpp: tgtPrevHpp,
+        afterHpp: Number(tgtProd.costPrice) || unitHpp,
+        hppCalc: tgtHppCalc,
+      });
 
       persist();
       closeModal('repackModal');
@@ -4667,7 +5236,17 @@
                 receivedAt: Store.todayIso(),
               });
             }
-            logMovement('OPNAME', state.products[idx], delta, 'Penyesuaian stok via Edit Item');
+            logMovement('OPNAME', state.products[idx], delta, 'Penyesuaian stok via Edit Item', {
+              unitName: payload.unit,
+              txQty: Math.abs(delta),
+              conversionQty: 1,
+              txPrice: costPrice,
+              txBasePrice: costPrice,
+              hppMethod: payload.hppMethod,
+              prevStock: oldStock,
+              prevHpp: oldCost,
+              afterHpp: costPrice,
+            });
           }
           showToast(`Item "${payload.name}" berhasil diperbarui.`);
         }
@@ -4843,15 +5422,37 @@
       const note = document.getElementById('qsNote').value.trim();
       const prod = state.products.find((p) => p.id === pid);
       if (!prod) return;
+      const prevStock = Store.roundQty(prod.stock);
+      const prevHpp = Number(prod.costPrice) || 0;
       const res = Store.deductStockFefo(state, prod, qty);
       if (!res.ok) {
         showToast(res.error, 'error');
         return;
       }
-      logMovement(type, prod, -qty, note || 'Barang keluar manual', { batchCode: res.deductions[0]?.batchCode || '-' });
+      const method = prod.hppMethod || 'FEFO';
+      logMovement(type, prod, -qty, note || 'Barang keluar manual', {
+        batchId: res.deductions[0]?.batchId || '',
+        batchCode: res.deductions[0]?.batchCode || '-',
+        unitName: prod.unit,
+        txQty: qty,
+        conversionQty: 1,
+        txPrice: res.costSnapshot,
+        txBasePrice: res.costSnapshot,
+        hppMethod: method,
+        prevStock,
+        prevHpp,
+        afterHpp: Number(prod.costPrice) || prevHpp,
+        hppCalc: {
+          kind: method === 'AVERAGE' ? 'AVERAGE_OUT' : `${method}_OUT`,
+          costSnapshot: res.costSnapshot,
+          totalCost: Planner.roundCurrency(res.costSnapshot * qty),
+          qtyOut: qty,
+          layers: res.deductions,
+        },
+      });
       persist();
       closeModal('quickSaleModal');
-      showToast(`${formatQty(qty)} ${prod.unit} ${prod.name} dicatat keluar (FEFO).`);
+      showToast(`${formatQty(qty)} ${prod.unit} ${prod.name} dicatat keluar (${method}).`);
       renderActiveTab();
     });
 
@@ -5361,9 +5962,21 @@
         countedRows.forEach((r) => {
           const prod = state.products.find((p) => p.id === r.productId);
           if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
+            const prevStock = Store.roundQty(prod.stock);
+            const prevHpp = Number(prod.costPrice) || 0;
             const delta = Store.roundQty(r.physicalQty - prod.stock);
             prod.stock = r.physicalQty;
-            logMovement('OPNAME', prod, delta, r.reason || `Penyesuaian Opname ${state.opnameDraft.date}`);
+            logMovement('OPNAME', prod, delta, r.reason || `Penyesuaian Opname ${state.opnameDraft.date}`, {
+              unitName: prod.unit,
+              txQty: Math.abs(delta),
+              conversionQty: 1,
+              txPrice: prevHpp,
+              txBasePrice: prevHpp,
+              hppMethod: prod.hppMethod || 'FEFO',
+              prevStock,
+              prevHpp,
+              afterHpp: prevHpp,
+            });
           }
         });
       }

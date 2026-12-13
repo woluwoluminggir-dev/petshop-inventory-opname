@@ -1093,8 +1093,10 @@
                 <div class="form-group">
                   <label for="prodHppMethod">Sistem HPP</label>
                   <select id="prodHppMethod">
-                    <option value="FEFO">FEFO (Per Batch Expired)</option>
-                    <option value="AVERAGE">Average (Rata-rata)</option>
+                    <option value="FIFO">FIFO (Masuk Pertama, Keluar Pertama)</option>
+                    <option value="LIFO">LIFO (Masuk Terakhir, Keluar Pertama)</option>
+                    <option value="AVERAGE">AVERAGE (Rata-Rata Tertimbang)</option>
+                    <option value="FEFO">FEFO (Expired Terdekat, Keluar Pertama)</option>
                     <option value="LAST">Harga Beli Terakhir</option>
                   </select>
                 </div>
