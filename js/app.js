@@ -250,8 +250,343 @@
     },
   };
 
-  function persist() {
+  const CLOUD_API_URL = '/api/state';
+  const cloudSync = {
+    supported:
+      typeof fetch === 'function' &&
+      typeof window !== 'undefined' &&
+      Boolean(window.location) &&
+      /^https?:$/i.test(String(window.location.protocol || '')),
+    status: 'local', // 'local' | 'syncing' | 'synced' | 'offline' | 'conflict'
+    revision: 0,
+    updatedAt: null,
+    updatedBy: '',
+    pendingPush: false,
+    forceNextPush: false,
+    persistSeq: 0,
+    pushTimer: null,
+    pollTimer: null,
+    inFlight: false,
+  };
+
+  function formatSyncTimestamp(iso) {
+    if (!iso) return '-';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return String(iso);
+    return dt.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function renderCloudSyncStatus() {
+    const pill = document.getElementById('cloudSyncPill');
+    const badge = document.getElementById('cloudSyncDetailBadge');
+    const metaEl = document.getElementById('cloudSyncDetailMeta');
+
+    const statusMap = {
+      synced: {
+        pillCls: 'is-synced',
+        pillText: `☁️ Tersinkron (Rev #${cloudSync.revision || 1})`,
+        badgeCls: 'badge-optimal',
+        badgeText: 'Tersinkron ke Cloud D1',
+      },
+      syncing: {
+        pillCls: 'is-syncing',
+        pillText: '☁️ Menyinkronkan...',
+        badgeCls: 'badge-info',
+        badgeText: 'Sedang Sinkronisasi...',
+      },
+      offline: {
+        pillCls: 'is-offline',
+        pillText: cloudSync.pendingPush ? '⚠️ Offline (Menunggu Sync)' : '⚠️ Mode Offline / Lokal',
+        badgeCls: 'badge-reorder',
+        badgeText: 'Offline (Tersimpan Lokal)',
+      },
+      conflict: {
+        pillCls: 'is-conflict',
+        pillText: '⚠️ Konflik Data Cloud',
+        badgeCls: 'badge-critical',
+        badgeText: 'Perlu Pilih Data Terbaru',
+      },
+      local: {
+        pillCls: 'is-offline',
+        pillText: '💾 Penyimpanan Lokal',
+        badgeCls: 'badge-neutral',
+        badgeText: 'Lokal Browser',
+      },
+    };
+    const cfg = statusMap[cloudSync.status] || statusMap.local;
+
+    if (pill) {
+      pill.className = `status-pill cloud-sync-pill ${cfg.pillCls}`;
+      pill.textContent = cfg.pillText;
+    }
+    if (badge) {
+      badge.className = `badge ${cfg.badgeCls}`;
+      badge.textContent = cfg.badgeText;
+    }
+    if (metaEl) {
+      if (cloudSync.status === 'synced') {
+        metaEl.textContent = `Revisi aktif: #${cloudSync.revision || 1} • Pembaruan terakhir: ${formatSyncTimestamp(cloudSync.updatedAt)} oleh ${cloudSync.updatedBy || 'Kasir'} • Total SKU tersimpan: ${(state.products || []).length} item.`;
+      } else if (cloudSync.status === 'conflict') {
+        metaEl.textContent = 'Ada perubahan di perangkat lain yang lebih baru dari sesi ini. Klik "Tarik Data dari Cloud" untuk memakai data server, atau "Sinkronkan / Timpa Cloud" untuk mengirim data lokal Anda.';
+      } else if (cloudSync.status === 'offline') {
+        metaEl.textContent = 'Koneksi ke server Cloud terputus sementara. Perubahan tetap aman di browser ini dan akan dikirim ulang saat online.';
+      } else if (cloudSync.status === 'syncing') {
+        metaEl.textContent = 'Menghubungkan & menyinkronkan data toko dengan database Cloudflare D1...';
+      } else {
+        metaEl.textContent = 'Berjalan dalam mode penyimpanan lokal browser (endpoint Cloud /api/state tidak aktif di lingkungan ini). Gunakan Export/Import JSON di bawah untuk memindahkan data.';
+      }
+    }
+  }
+
+  function applyCloudSnapshotToLocal(rawState, meta = {}) {
+    state = Store.normalizeLoadedState(rawState);
     Store.saveState(state);
+    cloudSync.revision = Number(meta.revision) || 1;
+    cloudSync.updatedAt = meta.updatedAt || null;
+    cloudSync.updatedBy = meta.updatedBy || '';
+    cloudSync.pendingPush = false;
+    cloudSync.forceNextPush = false;
+    cloudSync.status = 'synced';
+    plannerInitialized = false;
+    selectedProductIds.clear();
+    selectedSupplierIds.clear();
+    renderActiveTab();
+    renderCloudSyncStatus();
+  }
+
+  async function pushStateToCloud() {
+    if (!cloudSync.supported || cloudSync.inFlight) return false;
+    cloudSync.inFlight = true;
+    const sentSeq = cloudSync.persistSeq;
+    const useForce = Boolean(cloudSync.forceNextPush);
+    cloudSync.status = 'syncing';
+    renderCloudSyncStatus();
+
+    try {
+      const res = await fetch(CLOUD_API_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          state,
+          baseRevision: cloudSync.revision,
+          force: useForce,
+          updatedBy: state.settings?.cashierName || state.settings?.defaultOfficer || 'Kasir',
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data?.conflict) {
+        cloudSync.status = 'conflict';
+        cloudSync.pendingPush = false;
+        renderCloudSyncStatus();
+        showToast('Perubahan lain terdeteksi di Cloud! Klik status Cloud untuk sinkronisasi.', 'warning');
+        return false;
+      }
+
+      if (!res.ok || !data?.ok) {
+        if (res.status === 404 || res.status === 503) {
+          cloudSync.status = 'local';
+          cloudSync.pendingPush = false;
+          renderCloudSyncStatus();
+          return false;
+        }
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+
+      cloudSync.revision = Number(data.revision) || cloudSync.revision + 1;
+      cloudSync.updatedAt = data.updatedAt || new Date().toISOString();
+      cloudSync.updatedBy = data.updatedBy || '';
+      cloudSync.forceNextPush = false;
+      cloudSync.status = 'synced';
+      if (cloudSync.persistSeq === sentSeq) {
+        cloudSync.pendingPush = false;
+      } else {
+        cloudSync.pendingPush = true;
+      }
+      renderCloudSyncStatus();
+      return true;
+    } catch (err) {
+      cloudSync.status = 'offline';
+      renderCloudSyncStatus();
+      return false;
+    } finally {
+      cloudSync.inFlight = false;
+      if (cloudSync.pendingPush && cloudSync.status === 'synced') {
+        scheduleCloudPush(120);
+      }
+    }
+  }
+
+  function scheduleCloudPush(delayMs = 300) {
+    if (!cloudSync.supported) return;
+    if (cloudSync.pushTimer) clearTimeout(cloudSync.pushTimer);
+    cloudSync.pushTimer = setTimeout(() => {
+      cloudSync.pushTimer = null;
+      pushStateToCloud();
+    }, delayMs);
+  }
+
+  async function pullStateFromCloud({ silent = false, checkMetaFirst = false } = {}) {
+    if (!cloudSync.supported || cloudSync.inFlight) return false;
+    if (checkMetaFirst && cloudSync.pendingPush) return false;
+
+    try {
+      if (checkMetaFirst) {
+        const metaRes = await fetch(`${CLOUD_API_URL}?metaOnly=1`, { cache: 'no-store' });
+        if (!metaRes.ok) {
+          if (metaRes.status === 404 || metaRes.status === 503) {
+            cloudSync.status = 'local';
+            renderCloudSyncStatus();
+          }
+          return false;
+        }
+        const meta = await metaRes.json().catch(() => ({}));
+        if (!meta?.exists || Number(meta.revision) <= Number(cloudSync.revision)) {
+          if (meta?.exists && cloudSync.status !== 'synced' && cloudSync.status !== 'conflict') {
+            cloudSync.status = 'synced';
+            renderCloudSyncStatus();
+          }
+          return false;
+        }
+      }
+
+      if (!silent) {
+        cloudSync.status = 'syncing';
+        renderCloudSyncStatus();
+      }
+      const res = await fetch(CLOUD_API_URL, { cache: 'no-store' });
+      if (!res.ok) {
+        if (res.status === 404 || res.status === 503) {
+          cloudSync.status = 'local';
+          renderCloudSyncStatus();
+          return false;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data?.exists && data?.state) {
+        const changed = Number(data.revision) !== Number(cloudSync.revision);
+        applyCloudSnapshotToLocal(data.state, data);
+        if (!silent || changed) {
+          showToast(
+            silent
+              ? `Data toko diperbarui dari sinkronisasi Cloud (Rev #${data.revision}).`
+              : `Data berhasil ditarik dari Cloud (Rev #${data.revision}).`
+          );
+        }
+        return true;
+      }
+      if (!silent) {
+        showToast('Database Cloud masih kosong.', 'info');
+      }
+      cloudSync.status = 'synced';
+      renderCloudSyncStatus();
+      return false;
+    } catch (err) {
+      cloudSync.status = 'offline';
+      renderCloudSyncStatus();
+      if (!silent) {
+        showToast('Gagal menarik data Cloud: ' + err.message, 'error');
+      }
+      return false;
+    }
+  }
+
+  async function initCloudSync() {
+    if (!cloudSync.supported) {
+      cloudSync.status = 'local';
+      renderCloudSyncStatus();
+      return;
+    }
+    cloudSync.status = 'syncing';
+    renderCloudSyncStatus();
+
+    try {
+      const res = await fetch(CLOUD_API_URL, { cache: 'no-store' });
+      if (!res.ok) {
+        cloudSync.status = res.status === 404 || res.status === 503 ? 'local' : 'offline';
+        renderCloudSyncStatus();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data?.exists && data?.state) {
+        // Cloud sudah memiliki data: selalu pakai data Cloud agar desktop baru/lain tidak pernah menimpa Cloud dengan seed awal
+        applyCloudSnapshotToLocal(data.state, data);
+      } else {
+        // Database Cloud benar-benar kosong: inisialisasi sekali dari state lokal saat ini (dengan baseRevision: 0 agar aman dari race condition)
+        cloudSync.revision = 0;
+        const initRes = await fetch(CLOUD_API_URL, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({
+            state,
+            baseRevision: 0,
+            force: false,
+            updatedBy: state.settings?.cashierName || state.settings?.defaultOfficer || 'Admin',
+          }),
+        });
+        const initData = await initRes.json().catch(() => ({}));
+        if (initRes.status === 409 && initData?.state) {
+          applyCloudSnapshotToLocal(initData.state, initData);
+        } else if (initRes.ok && initData?.ok) {
+          cloudSync.revision = Number(initData.revision) || 1;
+          cloudSync.updatedAt = initData.updatedAt || new Date().toISOString();
+          cloudSync.updatedBy = initData.updatedBy || '';
+          cloudSync.status = 'synced';
+          renderCloudSyncStatus();
+        } else {
+          cloudSync.status = 'offline';
+          renderCloudSyncStatus();
+        }
+      }
+
+      if (cloudSync.pollTimer) clearInterval(cloudSync.pollTimer);
+      cloudSync.pollTimer = setInterval(() => {
+        const hasOpenModal = Boolean(document.querySelector('.modal-backdrop:not([hidden])'));
+        if (!hasOpenModal && !cloudSync.pendingPush && cloudSync.status !== 'conflict') {
+          pullStateFromCloud({ silent: true, checkMetaFirst: true });
+        }
+      }, 20000);
+
+      if (typeof window.addEventListener === 'function') {
+        window.addEventListener('online', () => {
+          if (cloudSync.pendingPush) {
+            pushStateToCloud();
+          } else {
+            pullStateFromCloud({ silent: true, checkMetaFirst: true });
+          }
+        });
+      }
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            const hasOpenModal = Boolean(document.querySelector('.modal-backdrop:not([hidden])'));
+            if (!hasOpenModal && !cloudSync.pendingPush && cloudSync.status !== 'conflict') {
+              pullStateFromCloud({ silent: true, checkMetaFirst: true });
+            }
+          }
+        });
+      }
+    } catch (err) {
+      cloudSync.status = 'offline';
+      renderCloudSyncStatus();
+    }
+  }
+
+  function persist(opts = {}) {
+    Store.saveState(state);
+    cloudSync.persistSeq += 1;
+    if (cloudSync.supported && !opts.skipCloud) {
+      cloudSync.pendingPush = true;
+      if (opts.forceCloud) {
+        cloudSync.forceNextPush = true;
+      }
+      if (cloudSync.status !== 'conflict' || opts.forceCloud) {
+        scheduleCloudPush(opts.immediate ? 20 : 300);
+      }
+    }
   }
 
   function showToast(message, type = 'success') {
@@ -2772,6 +3107,7 @@
     document.getElementById('setGeminiApiKey').value = s.geminiApiKey || '';
     document.getElementById('setGeminiModel').value = s.geminiModel || 'gemini-2.5-flash';
     renderMasterUnits();
+    renderCloudSyncStatus();
   }
 
   // ==================== MODALS & HELPERS ====================
@@ -6036,10 +6372,52 @@
     );
     document.getElementById('btnExportProductsCsv').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
-      const headers = ['Kode Item', 'Barcode', 'Nama Item', 'Jenis', 'Merk', 'Rak', 'Supplier', 'Satuan', 'Stok', 'Harga Pokok', 'Harga Jual', 'Sistem HPP', 'Mode Harga', 'Expired'];
-      const rows = enriched.map((p) => [p.sku, p.barcode, p.name, p.category, p.brand, p.rack, p.supplier, p.unit, p.stock, p.costPrice, p.sellPrice, p.hppMethod, p.pricingMode, p.expiryDate]);
+      const headers = [
+        'Kode Item',
+        'Barcode',
+        'Nama Item',
+        'Jenis',
+        'Merk',
+        'Rak',
+        'Supplier',
+        'Satuan Dasar',
+        'Stok',
+        'Harga Pokok',
+        'Harga Jual',
+        'Sistem HPP',
+        'Mode Harga',
+        'Konversi Multi-Satuan',
+        'Aturan Grosir Bertingkat',
+        'Expired',
+      ];
+      const rows = enriched.map((p) => {
+        const unitsSummary = (p.units || [])
+          .map((u) => `${u.unitName} (x${u.conversionQty}, BC:${u.unitBarcode || '-'}, HPP:${u.unitCostPrice || 0}, Jual:${u.unitSellingPrice || 0})`)
+          .join(' | ');
+        const tierSummary = (p.qtyTiers || [])
+          .map((t) => `${t.unitName || p.unit} >=${t.minQty}: ${t.price}`)
+          .join(' | ');
+        return [
+          p.sku,
+          p.barcode,
+          p.name,
+          p.category,
+          p.brand,
+          p.rack,
+          p.supplier,
+          p.unit,
+          p.stock,
+          p.costPrice,
+          p.sellPrice,
+          p.hppMethod,
+          p.pricingMode || p.priceMode,
+          unitsSummary,
+          tierSummary,
+          p.expiryDate,
+        ];
+      });
       Export.exportCsv(`master-item-${Store.todayIso()}.csv`, headers, rows);
-      showToast('Master item diekspor ke CSV.');
+      showToast('Master item lengkap (multi-satuan & grosir) diekspor ke CSV.');
     });
 
     // Bulk Add Items
@@ -7399,9 +7777,54 @@
       showToast('Pengaturan WOLU WOLU POS berhasil disimpan.');
     });
 
+    document.getElementById('cloudSyncPill')?.addEventListener('click', () => {
+      if (cloudSync.status === 'conflict') {
+        switchTab('settings');
+      } else if (cloudSync.pendingPush) {
+        pushStateToCloud();
+      } else if (cloudSync.supported) {
+        pullStateFromCloud({ silent: false, checkMetaFirst: false });
+      } else {
+        switchTab('settings');
+      }
+    });
+    document.getElementById('btnCloudPullNow')?.addEventListener('click', async () => {
+      if (cloudSync.pendingPush || cloudSync.status === 'conflict') {
+        if (!confirm('Tarik data terbaru dari Cloud D1? Perubahan lokal yang belum tersinkron pada sesi ini akan digantikan oleh data Cloud.')) {
+          return;
+        }
+      }
+      cloudSync.pendingPush = false;
+      cloudSync.forceNextPush = false;
+      await pullStateFromCloud({ silent: false, checkMetaFirst: false });
+    });
+    document.getElementById('btnCloudPushForce')?.addEventListener('click', async () => {
+      if (!cloudSync.supported) {
+        showToast('Sinkronisasi Cloud tidak aktif di lingkungan lokal file://.', 'warning');
+        return;
+      }
+      if (!confirm('Simpan & timpa database Cloud D1 dengan seluruh data di perangkat ini sekarang?')) {
+        return;
+      }
+      cloudSync.forceNextPush = true;
+      cloudSync.pendingPush = true;
+      const ok = await pushStateToCloud();
+      if (ok) {
+        showToast(`Seluruh data lokal tersinkron ke Cloud D1 (Rev #${cloudSync.revision}).`);
+      }
+    });
+
     document.getElementById('btnBackupJson').addEventListener('click', () => {
-      Export.exportJson(`backup-wolu-pos-${Store.todayIso()}.json`, state);
-      showToast('File backup JSON diunduh.');
+      const payload = Object.assign(
+        {
+          backupFormat: 'wolu-pos-v2',
+          exportedAt: new Date().toISOString(),
+          storeName: state.settings?.storeName || 'WOLU WOLU PET STORE',
+        },
+        state
+      );
+      Export.exportJson(`backup-wolu-pos-${Store.todayIso()}.json`, payload);
+      showToast('File backup lengkap (.json) diunduh.');
     });
     document.getElementById('inputRestoreJson').addEventListener('change', (e) => {
       const file = e.target.files?.[0];
@@ -7409,19 +7832,26 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(reader.result);
-          if (!Array.isArray(parsed.products)) throw new Error('Format JSON tidak valid.');
-          state = Object.assign(Store.createInitialState(), parsed);
-          state.units = Store.normalizeMasterUnits(parsed.units, state.products);
-          state.migrations = Object.assign({}, parsed.migrations || {});
-          if (!state.migrations.supplierSyncedFromPurchasesV1 && typeof Store.syncSuppliersFromExistingPurchases === 'function') {
-            Store.syncSuppliersFromExistingPurchases(state.products, state.purchases, state.suppliers);
-            state.migrations.supplierSyncedFromPurchasesV1 = true;
+          const parsedRaw = JSON.parse(reader.result);
+          const candidate = parsedRaw && typeof parsedRaw === 'object' && parsedRaw.state && Array.isArray(parsedRaw.state.products)
+            ? parsedRaw.state
+            : parsedRaw;
+          if (!candidate || !Array.isArray(candidate.products)) {
+            throw new Error('Format JSON tidak valid (daftar produk tidak ditemukan).');
           }
-          persist();
+          if (!confirm(`Pulihkan ${candidate.products.length} item dan seluruh data dari "${file.name}"? Data saat ini (termasuk di Cloud D1 bila aktif) akan diperbarui.`)) {
+            return;
+          }
+          state = Store.normalizeLoadedState(candidate);
+          delete state._migratedNow;
+          posCart = [];
+          activeProductId = null;
+          selectedProductIds.clear();
+          selectedSupplierIds.clear();
+          persist({ forceCloud: true, immediate: true });
           plannerInitialized = false;
           renderActiveTab();
-          showToast('Data berhasil dipulihkan dari backup!');
+          showToast(`Data berhasil dipulihkan (${state.products.length} item) & disinkronkan!`);
         } catch (err) {
           showToast('Gagal membaca file backup: ' + err.message, 'error');
         }
@@ -7436,7 +7866,7 @@
         activeProductId = null;
         selectedProductIds.clear();
         selectedSupplierIds.clear();
-        persist();
+        persist({ forceCloud: true, immediate: true });
         plannerInitialized = false;
         renderActiveTab();
         showToast('Data contoh WOLU WOLU POS berhasil dimuat.');
@@ -7465,7 +7895,7 @@
         activeProductId = null;
         selectedProductIds.clear();
         selectedSupplierIds.clear();
-        persist();
+        persist({ forceCloud: true, immediate: true });
         plannerInitialized = false;
         renderActiveTab();
         showToast('Semua data operasional dikosongkan.');
@@ -7568,6 +7998,8 @@
     closeModal('posItemInfoModal');
     bindEvents();
     renderActiveTab();
+    renderCloudSyncStatus();
+    initCloudSync();
     if (activeTab === 'pos' && !isPosPaymentOrProtectedFocus()) {
       focusNoScroll(document.getElementById('posSearchInput'));
     }

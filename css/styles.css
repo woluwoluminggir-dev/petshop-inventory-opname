@@ -3431,3 +3431,55 @@ div.unit-row-grid {
   margin-top: 0.25rem;
   word-break: break-word;
 }
+
+/* ==================== CLOUD SYNC PILL & SETTINGS ==================== */
+.cloud-sync-pill {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cloud-sync-pill:hover {
+  filter: brightness(0.97);
+}
+
+.cloud-sync-pill.is-synced {
+  background: var(--success-soft);
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.cloud-sync-pill.is-syncing {
+  background: var(--info-soft);
+  border-color: #7dd3fc;
+  color: #075985;
+}
+
+.cloud-sync-pill.is-offline {
+  background: var(--warning-soft);
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.cloud-sync-pill.is-conflict {
+  background: var(--danger-soft);
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.cloud-sync-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cloud-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

@@ -918,100 +918,123 @@
     return updatedCount;
   }
 
+  function normalizeLoadedState(parsed) {
+    if (!parsed || typeof parsed !== 'object') {
+      return createInitialState();
+    }
+    const settings = Object.assign(getDefaultSettings(), parsed.settings || {});
+    if (settings.storeName === 'Paw & Care Petshop') {
+      settings.storeName = 'WOLU WOLU PET STORE';
+    }
+
+    const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
+    const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));
+    const suppliers = Array.isArray(parsed.suppliers)
+      ? parsed.suppliers
+      : deriveSuppliersFromProducts(products);
+    const customers =
+      Array.isArray(parsed.customers) && parsed.customers.length
+        ? parsed.customers
+        : createDemoCustomers();
+
+    let productBatches = Array.isArray(parsed.productBatches) ? parsed.productBatches : null;
+    if (!productBatches) {
+      productBatches = createDemoBatches(products);
+    }
+    const units = normalizeMasterUnits(parsed.units, products);
+    const purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
+    const migrations = Object.assign({}, parsed.migrations || {});
+    let migratedNow = false;
+    if (!migrations.supplierSyncedFromPurchasesV1) {
+      syncSuppliersFromExistingPurchases(products, purchases, suppliers);
+      migrations.supplierSyncedFromPurchasesV1 = true;
+      migratedNow = true;
+    }
+
+    // Lengkapi metadata batch (supplierName, supplierId, unitCost, initialQty, createdAt) bila berasal dari versi lama
+    productBatches = productBatches.map((b) => {
+      const prod = products.find((p) => p.id === b.productId);
+      const pur = b.purchaseId ? purchases.find((x) => x.id === b.purchaseId) : null;
+      const unitCost =
+        b.unitCost !== undefined && b.unitCost !== null
+          ? Number(b.unitCost) || 0
+          : Number(b.buyPrice) || Number(prod?.costPrice) || 0;
+      const supplierName = String(b.supplierName || pur?.supplierName || prod?.supplier || '').trim();
+      const supplierId = b.supplierId || pur?.supplierId || prod?.supplierId || '';
+      const initialQty =
+        b.initialQty !== undefined && b.initialQty !== null
+          ? Number(b.initialQty) || 0
+          : Number(b.remainingQty) || 0;
+      const createdAt =
+        b.createdAt || (b.receivedAt ? `${b.receivedAt}T08:00:00.000Z` : '1970-01-01T00:00:00.000Z');
+      return Object.assign({}, b, {
+        unitCost,
+        buyPrice: Number(b.buyPrice) || unitCost,
+        initialQty,
+        supplierName,
+        supplierId,
+        createdAt,
+      });
+    });
+
+    const loadedState = {
+      settings,
+      suppliers,
+      customers,
+      migrations,
+      units,
+      products,
+      productBatches,
+      repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
+      purchases,
+      supplierPrices: Array.isArray(parsed.supplierPrices)
+        ? parsed.supplierPrices
+        : createDemoSupplierPrices(),
+      opnameDraft: parsed.opnameDraft || {
+        date: todayIso(),
+        officer: settings.defaultOfficer || '',
+        note: '',
+        items: {},
+      },
+      opnameHistory: Array.isArray(parsed.opnameHistory) ? parsed.opnameHistory : [],
+      purchaseOrders: Array.isArray(parsed.purchaseOrders) ? parsed.purchaseOrders : [],
+      movements: Array.isArray(parsed.movements) ? parsed.movements : [],
+    };
+    if (migratedNow) {
+      loadedState._migratedNow = true;
+    }
+    return loadedState;
+  }
+
+  let _lastLoadFromSeed = false;
+
+  function hasSavedLocalState() {
+    return !_lastLoadFromSeed;
+  }
+
   function loadState() {
     try {
       const raw = global.localStorage.getItem(STORAGE_KEY);
       if (!raw) {
+        _lastLoadFromSeed = true;
         const init = createInitialState();
         saveState(init);
         return init;
       }
+      _lastLoadFromSeed = false;
       const parsed = JSON.parse(raw);
-      const settings = Object.assign(getDefaultSettings(), parsed.settings || {});
-      if (settings.storeName === 'Paw & Care Petshop') {
-        settings.storeName = 'WOLU WOLU PET STORE';
-      }
-
-      const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
-      const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));
-      const suppliers = Array.isArray(parsed.suppliers)
-        ? parsed.suppliers
-        : deriveSuppliersFromProducts(products);
-      const customers =
-        Array.isArray(parsed.customers) && parsed.customers.length
-          ? parsed.customers
-          : createDemoCustomers();
-
-      let productBatches = Array.isArray(parsed.productBatches) ? parsed.productBatches : null;
-      if (!productBatches) {
-        productBatches = createDemoBatches(products);
-      }
-      const units = normalizeMasterUnits(parsed.units, products);
-      const purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
-      const migrations = Object.assign({}, parsed.migrations || {});
-      let migratedNow = false;
-      if (!migrations.supplierSyncedFromPurchasesV1) {
-        syncSuppliersFromExistingPurchases(products, purchases, suppliers);
-        migrations.supplierSyncedFromPurchasesV1 = true;
-        migratedNow = true;
-      }
-
-      // Lengkapi metadata batch (supplierName, supplierId, unitCost, initialQty, createdAt) bila berasal dari versi lama
-      productBatches = productBatches.map((b) => {
-        const prod = products.find((p) => p.id === b.productId);
-        const pur = b.purchaseId ? purchases.find((x) => x.id === b.purchaseId) : null;
-        const unitCost =
-          b.unitCost !== undefined && b.unitCost !== null
-            ? Number(b.unitCost) || 0
-            : Number(b.buyPrice) || Number(prod?.costPrice) || 0;
-        const supplierName = String(b.supplierName || pur?.supplierName || prod?.supplier || '').trim();
-        const supplierId = b.supplierId || pur?.supplierId || prod?.supplierId || '';
-        const initialQty =
-          b.initialQty !== undefined && b.initialQty !== null
-            ? Number(b.initialQty) || 0
-            : Number(b.remainingQty) || 0;
-        const createdAt =
-          b.createdAt || (b.receivedAt ? `${b.receivedAt}T08:00:00.000Z` : '1970-01-01T00:00:00.000Z');
-        return Object.assign({}, b, {
-          unitCost,
-          buyPrice: Number(b.buyPrice) || unitCost,
-          initialQty,
-          supplierName,
-          supplierId,
-          createdAt,
-        });
-      });
-
-      const loadedState = {
-        settings,
-        suppliers,
-        customers,
-        migrations,
-        units,
-        products,
-        productBatches,
-        repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
-        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-        heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
-        purchases,
-        supplierPrices: Array.isArray(parsed.supplierPrices)
-          ? parsed.supplierPrices
-          : createDemoSupplierPrices(),
-        opnameDraft: parsed.opnameDraft || {
-          date: todayIso(),
-          officer: settings.defaultOfficer || '',
-          note: '',
-          items: {},
-        },
-        opnameHistory: Array.isArray(parsed.opnameHistory) ? parsed.opnameHistory : [],
-        purchaseOrders: Array.isArray(parsed.purchaseOrders) ? parsed.purchaseOrders : [],
-        movements: Array.isArray(parsed.movements) ? parsed.movements : [],
-      };
-      if (migratedNow) {
+      const loadedState = normalizeLoadedState(parsed);
+      if (loadedState._migratedNow) {
+        delete loadedState._migratedNow;
         saveState(loadedState);
+      } else {
+        delete loadedState._migratedNow;
       }
       return loadedState;
     } catch (err) {
+      _lastLoadFromSeed = true;
       console.error('Gagal membaca localStorage, memuat data default:', err);
       return createInitialState();
     }
@@ -1243,6 +1266,8 @@
     createDemoCustomers,
     createInitialState,
     normalizeProduct,
+    normalizeLoadedState,
+    hasSavedLocalState,
     loadState,
     saveState,
     getProductBatchesFefo,

@@ -97,6 +97,7 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️ Sinkronisasi...</button>
           <span class="status-pill" id="onlineStatusPill">● Kasir: <strong id="topbarCashierName">Budi</strong></span>
           <button class="btn btn-outline" id="btnOpenRepackTop" title="Pecah karung 20kg menjadi kemasan eceran (F4)">
             <span>📦</span> Buka Karung
@@ -980,28 +981,45 @@
               </form>
             </div>
 
+            <div class="card" id="cloudSyncCard">
+              <div class="card-header">
+                <div>
+                  <h3>☁️ Sinkronisasi Cloud Terpusat (Multi-Desktop)</h3>
+                  <p class="muted">Perubahan item, multi-satuan, stok, HPP, supplier, PO, pembelian, &amp; transaksi tersimpan otomatis ke database Cloudflare D1 agar sama di seluruh desktop.</p>
+                </div>
+                <span class="badge badge-info" id="cloudSyncDetailBadge">Memeriksa...</span>
+              </div>
+              <div class="cloud-sync-box">
+                <div class="muted" id="cloudSyncDetailMeta" style="font-size:12.5px;">Menghubungkan ke server terpusat...</div>
+                <div class="cloud-sync-actions">
+                  <button type="button" class="btn btn-outline" id="btnCloudPullNow">🔄 Tarik Data dari Cloud</button>
+                  <button type="button" class="btn btn-primary" id="btnCloudPushForce">☁️ Sinkronkan / Timpa Cloud</button>
+                </div>
+              </div>
+            </div>
+
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h3>💾 Backup, Restore &amp; Data Awal</h3>
-                  <p class="muted">Semua data tersimpan otomatis di browser Anda (offline-ready). Lakukan backup berkala ke file JSON.</p>
+                  <h3>💾 Backup, Restore &amp; Export Data Lengkap (.json)</h3>
+                  <p class="muted">Selain tersinkron otomatis ke Cloud D1, Anda dapat mengunduh &amp; memulihkan file JSON lengkap kapan saja sebagai backup portabel antar-desktop.</p>
                 </div>
               </div>
               <div class="backup-actions">
                 <div class="backup-item">
                   <div>
-                    <strong>Unduh Backup Data Lengkap (.json)</strong>
-                    <p class="muted">Berisi master item, batch FEFO, transaksi kasir, pembelian, pelanggan, supplier, PO &amp; pengaturan.</p>
+                    <strong>Export / Backup Data Lengkap (.json)</strong>
+                    <p class="muted">Berisi seluruh master item, konversi multi-satuan, batch HPP, supplier, pelanggan, transaksi kasir, pembelian, PO, opname &amp; pengaturan.</p>
                   </div>
-                  <button class="btn btn-outline" id="btnBackupJson">📥 Download Backup</button>
+                  <button class="btn btn-outline" id="btnBackupJson">📥 Export Backup (.json)</button>
                 </div>
                 <div class="backup-item">
                   <div>
-                    <strong>Restore Data dari Backup (.json)</strong>
-                    <p class="muted">Pulihkan seluruh database toko dari file backup JSON.</p>
+                    <strong>Import / Restore Data dari Backup (.json)</strong>
+                    <p class="muted">Pulihkan seluruh database toko dari file JSON dan langsung sinkronkan ke Cloud D1 untuk semua perangkat.</p>
                   </div>
                   <label class="btn btn-outline file-upload-btn">
-                    📤 Pilih File JSON
+                    📤 Import File JSON
                     <input type="file" id="inputRestoreJson" accept=".json" hidden />
                   </label>
                 </div>
