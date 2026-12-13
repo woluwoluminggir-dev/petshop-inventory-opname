@@ -466,28 +466,45 @@
           productId: 'p_03r',
           batchCode: 'BATCH-A1',
           expiryDate: isoDateOffset(95),
+          initialQty: 10,
           remainingQty: 10,
           buyPrice: 18200,
+          unitCost: 18200,
+          supplierName: p.supplier || 'Tanpa Supplier',
+          supplierId: p.supplierId || '',
           receivedAt: isoDateOffset(-20),
+          createdAt: isoDateOffset(-20) + 'T08:00:00.000Z',
         });
         batches.push({
           id: 'bat_p03r_b',
           productId: 'p_03r',
           batchCode: 'BATCH-B2',
           expiryDate: isoDateOffset(160),
+          initialQty: 8,
           remainingQty: 8,
           buyPrice: 18750,
+          unitCost: 18750,
+          supplierName: p.supplier || 'Tanpa Supplier',
+          supplierId: p.supplierId || '',
           receivedAt: isoDateOffset(-5),
+          createdAt: isoDateOffset(-5) + 'T08:00:00.000Z',
         });
       } else if ((Number(p.stock) || 0) > 0) {
+        const initQty = Number(p.stock) || 0;
+        const unitCost = Number(p.costPrice) || 0;
         batches.push({
           id: `bat_${p.id}_1`,
           productId: p.id,
           batchCode: `B-${String(idx + 1).padStart(2, '0')}A`,
           expiryDate: p.expiryDate || '',
-          remainingQty: Number(p.stock) || 0,
-          buyPrice: Number(p.costPrice) || 0,
+          initialQty: initQty,
+          remainingQty: initQty,
+          buyPrice: unitCost,
+          unitCost,
+          supplierName: p.supplier || 'Tanpa Supplier',
+          supplierId: p.supplierId || '',
           receivedAt: isoDateOffset(-10),
+          createdAt: isoDateOffset(-10) + 'T08:00:00.000Z',
         });
       }
     });
@@ -939,6 +956,32 @@
         migratedNow = true;
       }
 
+      // Lengkapi metadata batch (supplierName, supplierId, unitCost, initialQty, createdAt) bila berasal dari versi lama
+      productBatches = productBatches.map((b) => {
+        const prod = products.find((p) => p.id === b.productId);
+        const pur = b.purchaseId ? purchases.find((x) => x.id === b.purchaseId) : null;
+        const unitCost =
+          b.unitCost !== undefined && b.unitCost !== null
+            ? Number(b.unitCost) || 0
+            : Number(b.buyPrice) || Number(prod?.costPrice) || 0;
+        const supplierName = String(b.supplierName || pur?.supplierName || prod?.supplier || '').trim();
+        const supplierId = b.supplierId || pur?.supplierId || prod?.supplierId || '';
+        const initialQty =
+          b.initialQty !== undefined && b.initialQty !== null
+            ? Number(b.initialQty) || 0
+            : Number(b.remainingQty) || 0;
+        const createdAt =
+          b.createdAt || (b.receivedAt ? `${b.receivedAt}T08:00:00.000Z` : '1970-01-01T00:00:00.000Z');
+        return Object.assign({}, b, {
+          unitCost,
+          buyPrice: Number(b.buyPrice) || unitCost,
+          initialQty,
+          supplierName,
+          supplierId,
+          createdAt,
+        });
+      });
+
       const loadedState = {
         settings,
         suppliers,
@@ -1011,12 +1054,22 @@
 
     if (method === 'LIFO') {
       return active
-        .sort((a, b) => (b.b.receivedAt || '').localeCompare(a.b.receivedAt || '') || b.idx - a.idx)
+        .sort(
+          (a, b) =>
+            (b.b.receivedAt || '').localeCompare(a.b.receivedAt || '') ||
+            (b.b.createdAt || '').localeCompare(a.b.createdAt || '') ||
+            b.idx - a.idx
+        )
         .map((entry) => entry.b);
     }
     if (method === 'FIFO' || method === 'AVERAGE') {
       return active
-        .sort((a, b) => (a.b.receivedAt || '').localeCompare(b.b.receivedAt || '') || a.idx - b.idx)
+        .sort(
+          (a, b) =>
+            (a.b.receivedAt || '').localeCompare(b.b.receivedAt || '') ||
+            (a.b.createdAt || '').localeCompare(b.b.createdAt || '') ||
+            a.idx - b.idx
+        )
         .map((entry) => entry.b);
     }
     return getProductBatchesFefo(state, productId);
@@ -1109,13 +1162,15 @@
       const take = roundQty(Math.min(avail, remainingToTake));
       batch.remainingQty = roundQty(avail - take);
       remainingToTake = roundQty(remainingToTake - take);
-      const bCost = Number(batch.buyPrice) || Number(product.costPrice) || 0;
+      const bCost = Number(batch.unitCost ?? batch.buyPrice) || Number(product.costPrice) || 0;
       totalCost += take * bCost;
       deductions.push({
         batchId: batch.id,
         batchCode: batch.batchCode,
         expiryDate: batch.expiryDate || '',
         receivedAt: batch.receivedAt || '',
+        supplierName: batch.supplierName || product.supplier || '',
+        supplierId: batch.supplierId || product.supplierId || '',
         qty: take,
         buyPrice: bCost,
         afterRemaining: batch.remainingQty,
@@ -1130,6 +1185,8 @@
         batchCode: 'STOK-AWAL',
         expiryDate: product.expiryDate || '',
         receivedAt: '',
+        supplierName: product.supplier || '',
+        supplierId: product.supplierId || '',
         qty: remainingToTake,
         buyPrice: Number(product.costPrice) || 0,
         afterRemaining: 0,
@@ -1137,18 +1194,40 @@
     }
 
     let costSnapshot = Math.round((totalCost / qty) * 100) / 100;
+    let totalCostOut = Math.round(totalCost * 100) / 100;
     if (method === 'AVERAGE' || method === 'LAST') {
       costSnapshot = Number(product.costPrice) || costSnapshot;
+      totalCostOut = Math.round(costSnapshot * qty * 100) / 100;
     }
 
     syncProductFromBatches(state, product.id);
-    if (method === 'FIFO' || method === 'LIFO') {
+    if (method === 'FIFO' || method === 'LIFO' || method === 'FEFO') {
       const nextLayer = getProductBatchesByMethod(state, product)[0];
-      if (nextLayer && Number(nextLayer.buyPrice) >= 0) {
-        product.costPrice = Number(nextLayer.buyPrice);
+      if (nextLayer) {
+        const nextCost = Number(nextLayer.unitCost ?? nextLayer.buyPrice);
+        if (Number.isFinite(nextCost) && nextCost >= 0) {
+          product.costPrice = nextCost;
+          if (Array.isArray(product.units)) {
+            product.units.forEach((u) => {
+              const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
+              u.unitCostPrice = Math.round(nextCost * uConv * 100) / 100;
+            });
+          }
+        }
+        if (nextLayer.supplierName && nextLayer.supplierName !== 'Tanpa Supplier') {
+          product.supplier = nextLayer.supplierName;
+          product.supplierId = nextLayer.supplierId || product.supplierId || '';
+          if ('supplierName' in product) product.supplierName = nextLayer.supplierName;
+        }
       }
     }
-    return { ok: true, method, deductions, costSnapshot: Math.round(costSnapshot * 100) / 100 };
+    return {
+      ok: true,
+      method,
+      deductions,
+      totalCost: totalCostOut,
+      costSnapshot: Math.round(costSnapshot * 100) / 100,
+    };
   }
 
   PetStock.Store = {
