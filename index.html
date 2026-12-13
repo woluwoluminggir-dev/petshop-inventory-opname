@@ -114,61 +114,50 @@
         <!-- ==================== TAB 0: KASIR (POS) ==================== -->
         <section class="tab-panel active" id="tab-pos">
           <div class="pos-workspace">
-            <!-- Top Transaction Header + Large Total Display -->
+            <!-- Top Transaction Header & Fast Entry -->
             <div class="card pos-top-header">
-              <div class="pos-top-left">
-                <div class="pos-meta-strip">
-                  <div class="pos-meta-field pos-meta-inv">
-                    <span class="pos-meta-label">No Transaksi</span>
-                    <strong class="pos-meta-value" id="posInvoiceTitle">#INV-001</strong>
-                  </div>
-                  <div class="pos-meta-field pos-meta-date">
-                    <span class="pos-meta-label">Tanggal</span>
-                    <strong class="pos-meta-value" id="posTxDateVal">-</strong>
-                  </div>
-                  <div class="pos-meta-field pos-meta-customer">
-                    <label for="posCustomerSelect" class="pos-meta-label">Pelanggan (F2)</label>
-                    <div class="pos-customer-select-wrap">
-                      <select id="posCustomerSelect"></select>
-                      <button type="button" class="btn btn-sm btn-outline" id="btnPosAddCustomer" title="Daftar pelanggan baru">+ Baru</button>
-                    </div>
-                  </div>
-                  <div class="pos-top-quick-tools">
-                    <button type="button" class="btn btn-sm btn-ai" id="btnOpenAiChatCart" title="Parse order WhatsApp via AI (F3)">✨ F3: AI WA</button>
-                    <button type="button" class="btn btn-sm btn-outline" id="btnPosOpenRepack" title="Buka karung / repack stok (F4)">📦 F4: Buka Karung</button>
-                    <button type="button" class="btn btn-sm btn-outline" id="btnPosOpenBarcode" title="Cetak stiker barcode (F5)">🏷️ F5: Label</button>
-                    <button type="button" class="btn btn-sm btn-outline" id="btnPosViewHeld" title="Lihat keranjang ditahan">⏸️ Hold (<span id="posHeldCount">0</span>)</button>
+              <div class="pos-meta-strip">
+                <div class="pos-meta-field pos-meta-inv">
+                  <span class="pos-meta-label">No Transaksi</span>
+                  <strong class="pos-meta-value" id="posInvoiceTitle">#INV-001</strong>
+                </div>
+                <div class="pos-meta-field pos-meta-date">
+                  <span class="pos-meta-label">Tanggal</span>
+                  <strong class="pos-meta-value" id="posTxDateVal">-</strong>
+                </div>
+                <div class="pos-meta-field pos-meta-customer">
+                  <label for="posCustomerSelect" class="pos-meta-label">Pelanggan (F2)</label>
+                  <div class="pos-customer-select-wrap">
+                    <select id="posCustomerSelect"></select>
+                    <button type="button" class="btn btn-sm btn-outline" id="btnPosAddCustomer" title="Daftar pelanggan baru">+ Baru</button>
                   </div>
                 </div>
-
-                <div id="posTengkulakStatus" class="tengkulak-banner neutral"></div>
-
-                <!-- Fast Item Entry Row -->
-                <div class="pos-entry-bar">
-                  <div class="pos-entry-qty">
-                    <label for="posQuickQtyInput">Jumlah</label>
-                    <input type="number" id="posQuickQtyInput" min="0.01" step="any" value="1" title="Jumlah item yang akan ditambahkan saat scan/pilih item" />
-                  </div>
-                  <div class="pos-entry-search">
-                    <label for="posSearchInput">Kode Item / Scan Barcode / Pencarian (F1)</label>
-                    <div class="pos-entry-search-wrap">
-                      <div class="search-box" style="flex:1;">
-                        <span class="search-icon">🔍</span>
-                        <input type="text" id="posSearchInput" placeholder="Scan Barcode atau ketik Kode / Nama Item untuk membuka Daftar Item... (F1)" autocomplete="off" />
-                      </div>
-                      <button type="button" class="btn btn-primary" id="btnPosOpenItemPicker" title="Buka Pop-Up Daftar Item (F1)">📋 Daftar Item (F1)</button>
-                    </div>
-                  </div>
+                <div class="pos-top-quick-tools">
+                  <button type="button" class="btn btn-sm btn-ai" id="btnOpenAiChatCart" title="Parse order WhatsApp via AI (F3)">✨ F3: AI WA</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosOpenRepack" title="Buka karung / repack stok (F4)">📦 F4: Buka Karung</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosOpenBarcode" title="Cetak stiker barcode (F5)">🏷️ F5: Label</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosViewHeld" title="Lihat keranjang ditahan">⏸️ Hold (<span id="posHeldCount">0</span>)</button>
                 </div>
               </div>
 
-              <!-- Huge Top-Right Grand Total Display -->
-              <div class="pos-hero-total-box" aria-live="polite">
-                <div class="pos-hero-total-head">
-                  <span>TOTAL TAGIHAN</span>
-                  <span class="pos-hero-meta" id="posCartMeta">0 jenis item</span>
+              <div id="posTengkulakStatus" class="tengkulak-banner neutral"></div>
+
+              <!-- Fast Item Entry Row -->
+              <div class="pos-entry-bar">
+                <div class="pos-entry-qty">
+                  <label for="posQuickQtyInput">Jumlah</label>
+                  <input type="number" id="posQuickQtyInput" min="0.01" step="any" value="1" title="Jumlah item yang akan ditambahkan saat scan/pilih item" />
                 </div>
-                <div class="pos-hero-total-val" id="posGrandTotalTopVal">Rp 0</div>
+                <div class="pos-entry-search">
+                  <label for="posSearchInput">Kode Item / Scan Barcode / Pencarian (F1)</label>
+                  <div class="pos-entry-search-wrap">
+                    <div class="search-box" style="flex:1;">
+                      <span class="search-icon">🔍</span>
+                      <input type="text" id="posSearchInput" placeholder="Scan Barcode atau ketik Kode / Nama Item untuk membuka Daftar Item... (F1)" autocomplete="off" />
+                    </div>
+                    <button type="button" class="btn btn-primary" id="btnPosOpenItemPicker" title="Buka Pop-Up Daftar Item (F1)">📋 Daftar Item (F1)</button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -230,9 +219,12 @@
                   <label for="posTaxFeeInput">Pajak / Biaya (Rp)</label>
                   <input type="text" inputmode="decimal" id="posTaxFeeInput" class="rupiah-input rupiah-live" placeholder="Rp 0" autocomplete="off" />
                 </div>
-                <div class="pos-summary-row grand">
-                  <strong>TOTAL TAGIHAN</strong>
-                  <strong id="posGrandTotalVal">Rp 0</strong>
+                <div class="pos-hero-total-box pos-bottom-grand-box" aria-live="polite">
+                  <div class="pos-hero-total-head">
+                    <span>TOTAL TAGIHAN</span>
+                    <span class="pos-hero-meta" id="posCartMeta">0 jenis item</span>
+                  </div>
+                  <strong class="pos-hero-total-val" id="posGrandTotalVal">Rp 0</strong>
                 </div>
               </div>
 

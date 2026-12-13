@@ -922,7 +922,11 @@
         year: 'numeric',
       });
     }
-    document.getElementById('posCartMeta').textContent = `${evalRes.distinctCount} jenis item`;
+    const totalQtyCount = Store.roundQty(evalRes.lines.reduce((sum, l) => sum + (Number(l.qty) || 0), 0));
+    document.getElementById('posCartMeta').textContent =
+      evalRes.distinctCount > 0
+        ? `${evalRes.distinctCount} jenis item • ${formatQty(totalQtyCount)} qty`
+        : '0 jenis item';
 
     if (activePosCartLineId && !evalRes.lines.some((l) => l.cartLineId === activePosCartLineId)) {
       activePosCartLineId = evalRes.lines.length ? evalRes.lines[evalRes.lines.length - 1].cartLineId : null;
@@ -1038,8 +1042,6 @@
     discRow.hidden = evalRes.resellerSavings <= 0;
     document.getElementById('posDiscountVal').textContent = '-' + formatRupiah(evalRes.resellerSavings);
     document.getElementById('posGrandTotalVal').textContent = formatRupiah(evalRes.grandTotal);
-    const topGrandEl = document.getElementById('posGrandTotalTopVal');
-    if (topGrandEl) topGrandEl.textContent = formatRupiah(evalRes.grandTotal);
 
     const orderDiscEl = document.getElementById('posOrderDiscountInput');
     if (orderDiscEl && document.activeElement !== orderDiscEl) {
@@ -4980,8 +4982,6 @@
       discRow.hidden = evalRes.resellerSavings <= 0;
       document.getElementById('posDiscountVal').textContent = '-' + formatRupiah(evalRes.resellerSavings);
       document.getElementById('posGrandTotalVal').textContent = formatRupiah(evalRes.grandTotal);
-      const topGrandEl = document.getElementById('posGrandTotalTopVal');
-      if (topGrandEl) topGrandEl.textContent = formatRupiah(evalRes.grandTotal);
       updatePosChangeDisplay(evalRes.grandTotal);
       return evalRes;
     }
