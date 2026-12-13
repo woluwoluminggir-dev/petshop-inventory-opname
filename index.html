@@ -1460,10 +1460,14 @@
       <form id="poReceiveForm" novalidate>
         <input type="hidden" id="poRecId" />
         <div class="modal-body">
-          <div class="form-row-3" style="margin-bottom:0.85rem;">
+          <div class="form-row-4" style="margin-bottom:0.85rem;">
             <div class="form-group">
               <label for="poRecDate">Tanggal Terima / Faktur *</label>
               <input type="date" id="poRecDate" required />
+            </div>
+            <div class="form-group">
+              <label for="poRecSupplier">Supplier / Distributor *</label>
+              <select id="poRecSupplier"></select>
             </div>
             <div class="form-group">
               <label for="poRecInvoiceNo">No. Nota / Faktur Distributor</label>

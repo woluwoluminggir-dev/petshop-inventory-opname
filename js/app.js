@@ -388,15 +388,34 @@
     if (!selectEl) return;
     const masterList = (state.suppliers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
     const names = masterList.map((s) => s.name);
+    const cleanSel = String(selectedValue || '').trim();
+    const matchedName = cleanSel
+      ? names.find((n) => n.toLowerCase() === cleanSel.toLowerCase()) || cleanSel
+      : '';
     const options = ['<option value="Tanpa Supplier">Tanpa Supplier</option>'];
     masterList.forEach((s) => {
       options.push(`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`);
     });
-    if (selectedValue && selectedValue !== 'Tanpa Supplier' && !names.includes(selectedValue)) {
-      options.push(`<option value="${escapeHtml(selectedValue)}">${escapeHtml(selectedValue)}</option>`);
+    if (matchedName && matchedName !== 'Tanpa Supplier' && !names.some((n) => n.toLowerCase() === matchedName.toLowerCase())) {
+      options.push(`<option value="${escapeHtml(matchedName)}">${escapeHtml(matchedName)}</option>`);
     }
     selectEl.innerHTML = options.join('');
-    selectEl.value = selectedValue || (masterList.length ? masterList[0].name : 'Tanpa Supplier');
+    selectEl.value = matchedName || (masterList.length ? masterList[0].name : 'Tanpa Supplier');
+  }
+
+  function updateProductSupplierFromPurchase(prod, supplierId = '', supplierName = '') {
+    if (!prod) return;
+    const cleanName = String(supplierName || '').trim();
+    const matchedSup = (state.suppliers || []).find(
+      (s) =>
+        (supplierId && s.id === supplierId) ||
+        (cleanName && String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase())
+    );
+    const resolvedName = matchedSup ? matchedSup.name : cleanName;
+    if (resolvedName && resolvedName !== 'Tanpa Supplier') {
+      prod.supplier = resolvedName;
+      prod.supplierId = matchedSup?.id || supplierId || prod.supplierId || '';
+    }
   }
 
   function populateFilterDropdowns(enriched) {
@@ -2078,7 +2097,7 @@
       const baseCostPrice = Planner.roundCurrency(buyPrice / conv);
       const batchId = Store.uid('bat');
       const batchCode = it.batchCode || `${poNumber || 'BL'}-${purDate.slice(5).replace('-', '')}`;
-      const prod = state.products.find((p) => p.id === it.productId);
+      const prod = state.products.find((p) => p.id === it.productId || (it.sku && p.sku === it.sku));
       const prevStock = prod ? Store.roundQty(prod.stock) : 0;
       const prevHpp = prod ? Number(prod.costPrice) || 0 : 0;
       const method = prod?.hppMethod || 'FEFO';
@@ -2132,6 +2151,7 @@
         }
 
         prod.costPrice = nextHpp;
+        updateProductSupplierFromPurchase(prod, supplierId, supplierName);
         if (Array.isArray(prod.units)) {
           prod.units.forEach((u) => {
             const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
@@ -2222,6 +2242,7 @@
     document.getElementById('poRecId').value = po.id;
     document.getElementById('poReceiveSubInfo').textContent = `${po.poNumber} • Supplier: ${po.supplier} • Tgl PO: ${po.createdAt}`;
     document.getElementById('poRecDate').value = Store.todayIso();
+    populateSupplierSelect(document.getElementById('poRecSupplier'), po.supplier || '');
     document.getElementById('poRecInvoiceNo').value = '';
     document.getElementById('poRecNotes').value = `Penerimaan barang dari ${po.poNumber}`;
 
@@ -2229,7 +2250,7 @@
       .map((it, idx) => {
         const remQty = Math.max(0, Store.roundQty((Number(it.qty) || 0) - (Number(it.receivedQty) || 0)));
         if (remQty <= 0.001) return '';
-        const prod = state.products.find((p) => p.id === it.productId);
+        const prod = state.products.find((p) => p.id === it.productId || (it.sku && p.sku === it.sku));
         const unitOpts = buildProductAndMasterUnitOptionsHtml(prod, it.unit || prod?.unit || 'Pcs', {
           fallbackConv: it.conversionQty || 1,
         });
@@ -4041,7 +4062,22 @@
       document.getElementById('purchaseModalTitle').textContent = `Edit Pembelian ${pur.transactionNo}`;
       document.getElementById('purId').value = pur.id;
       document.getElementById('purDate').value = pur.purchaseDate;
-      supSel.value = pur.supplierId || '';
+      const matchedPurSup = (state.suppliers || []).find(
+        (s) =>
+          (pur.supplierId && s.id === pur.supplierId) ||
+          (pur.supplierName && String(s.name || '').trim().toLowerCase() === String(pur.supplierName).trim().toLowerCase())
+      );
+      if (matchedPurSup) {
+        supSel.value = matchedPurSup.id;
+      } else if (pur.supplierName) {
+        const extraOpt = document.createElement('option');
+        extraOpt.value = pur.supplierName;
+        extraOpt.textContent = pur.supplierName;
+        if (typeof supSel.appendChild === 'function') supSel.appendChild(extraOpt);
+        supSel.value = pur.supplierName;
+      } else {
+        supSel.value = '';
+      }
       document.getElementById('purInvoiceNote').value = pur.invoiceNoteNo || '';
       document.getElementById('purNotes').value = pur.notes || '';
       tbody.innerHTML = (pur.items || []).map(createPurchaseRowHtml).join('');
@@ -5519,7 +5555,10 @@
       e.preventDefault();
       const purId = document.getElementById('purId').value;
       const supId = document.getElementById('purSupplier').value;
-      const supObj = (state.suppliers || []).find((s) => s.id === supId);
+      const supObj = (state.suppliers || []).find(
+        (s) => s.id === supId || (supId && String(s.name || '').trim().toLowerCase() === String(supId).trim().toLowerCase())
+      );
+      const fallbackSupName = supId && supId !== 'Tanpa Supplier' ? supId : 'Tanpa Supplier';
       const user = state.settings.cashierName || state.settings.defaultOfficer || 'Admin';
       const rows = [...document.querySelectorAll('#purchaseItemsBody tr')];
       const items = [];
@@ -5561,22 +5600,28 @@
       if (purId) {
         const idx = (state.purchases || []).findIndex((x) => x.id === purId);
         if (idx !== -1) {
+          const resolvedSupName = supObj?.name || fallbackSupName;
           state.purchases[idx] = Object.assign({}, state.purchases[idx], {
             purchaseDate: purDate,
-            supplierId: supId,
-            supplierName: supObj?.name || 'Tanpa Supplier',
+            supplierId: supObj?.id || supId,
+            supplierName: resolvedSupName,
             invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
             notes: document.getElementById('purNotes').value.trim(),
             grandTotal,
             updatedBy: user,
             items,
           });
+          items.forEach((it) => {
+            const prod = state.products.find((p) => p.id === it.productId || (it.sku && p.sku === it.sku));
+            updateProductSupplierFromPurchase(prod, supObj?.id || supId, resolvedSupName);
+          });
           showToast('Metadata faktur pembelian diperbarui.');
         }
       } else {
+        const resolvedSupName = supObj?.name || fallbackSupName;
         const newPur = recordNewPurchaseTransaction({
-          supplierId: supId,
-          supplierName: supObj?.name || 'Tanpa Supplier',
+          supplierId: supObj?.id || supId,
+          supplierName: resolvedSupName,
           purchaseDate: purDate,
           invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
           notes: document.getElementById('purNotes').value.trim(),
@@ -6609,13 +6654,21 @@
         }
 
         const recDate = document.getElementById('poRecDate').value || Store.todayIso();
+        const recSupInput = (document.getElementById('poRecSupplier')?.value || '').trim();
+        const resolvedSupplierName =
+          recSupInput && recSupInput !== 'Tanpa Supplier' ? recSupInput : po.supplier || 'Tanpa Supplier';
         const invoiceNoteNo = document.getElementById('poRecInvoiceNo').value.trim() || po.poNumber;
         const notes = document.getElementById('poRecNotes').value.trim() || `Penerimaan ${po.poNumber}`;
-        const supObj = (state.suppliers || []).find((s) => s.name === po.supplier);
+        const supObj = (state.suppliers || []).find(
+          (s) => String(s.name || '').trim().toLowerCase() === resolvedSupplierName.toLowerCase()
+        );
+        if (resolvedSupplierName && resolvedSupplierName !== 'Tanpa Supplier') {
+          po.supplier = supObj?.name || resolvedSupplierName;
+        }
 
         const newPur = recordNewPurchaseTransaction({
           supplierId: supObj?.id || '',
-          supplierName: po.supplier,
+          supplierName: supObj?.name || resolvedSupplierName,
           purchaseDate: recDate,
           invoiceNoteNo,
           notes,
