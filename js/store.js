@@ -38,6 +38,15 @@
       resellerDiscountPerPcs: 500,
       geminiApiKey: '',
       geminiModel: 'gemini-2.5-flash',
+      printerPaperSize: '58mm',
+      printerMethod: 'browser',
+      printerAutoPrint: true,
+      printerCopies: 1,
+      printerFooterText: 'Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar.',
+      printerShowLogo: true,
+      printerShowCashier: true,
+      printerShowDiscountDetail: true,
+      printerAutoCutFeed: true,
     };
   }
 
@@ -926,6 +935,21 @@
     if (settings.storeName === 'Paw & Care Petshop') {
       settings.storeName = 'WOLU WOLU PET STORE';
     }
+    if (!['58mm', '80mm', 'a4'].includes(settings.printerPaperSize)) {
+      settings.printerPaperSize = '58mm';
+    }
+    if (!['browser', 'escpos'].includes(settings.printerMethod)) {
+      settings.printerMethod = 'browser';
+    }
+    settings.printerAutoPrint = settings.printerAutoPrint !== false;
+    settings.printerCopies = Math.max(1, Math.min(3, parseInt(settings.printerCopies, 10) || 1));
+    if (typeof settings.printerFooterText !== 'string') {
+      settings.printerFooterText = getDefaultSettings().printerFooterText;
+    }
+    settings.printerShowLogo = settings.printerShowLogo !== false;
+    settings.printerShowCashier = settings.printerShowCashier !== false;
+    settings.printerShowDiscountDetail = settings.printerShowDiscountDetail !== false;
+    settings.printerAutoCutFeed = settings.printerAutoCutFeed !== false;
 
     const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
     const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));

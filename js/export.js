@@ -40,7 +40,305 @@
     return PetStock.Charts.escapeHtml(str);
   }
 
+  function clearReceiptPrintMode() {
+    if (typeof document === 'undefined') return;
+    if (document.body && document.body.classList) {
+      document.body.classList.remove(
+        'is-printing-receipt',
+        'print-paper-58mm',
+        'print-paper-80mm',
+        'print-paper-a4'
+      );
+    }
+    const styleEl = typeof document.getElementById === 'function'
+      ? document.getElementById('dynamicPrintPageStyle')
+      : null;
+    if (styleEl) styleEl.textContent = '';
+  }
+
+  function applyReceiptPrintPageStyle(paperSize) {
+    if (typeof document === 'undefined' || !document.head || typeof document.createElement !== 'function') return;
+    let styleEl = typeof document.getElementById === 'function'
+      ? document.getElementById('dynamicPrintPageStyle')
+      : null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'dynamicPrintPageStyle';
+      document.head.appendChild(styleEl);
+    }
+    if (paperSize === '58mm') {
+      styleEl.textContent = '@media print { @page { size: 58mm auto; margin: 0mm; } }';
+    } else if (paperSize === '80mm') {
+      styleEl.textContent = '@media print { @page { size: 80mm auto; margin: 2mm; } }';
+    } else {
+      styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 10mm; } }';
+    }
+  }
+
+  const thermalConn = {
+    mode: null, // 'webusb' | 'webserial'
+    usbDevice: null,
+    usbInterfaceNumber: 0,
+    usbEndpointOut: 1,
+    serialPort: null,
+    deviceLabel: '',
+  };
+
+  function getThermalPrinterStatus() {
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    const usbOpen = Boolean(thermalConn.usbDevice && thermalConn.usbDevice.opened);
+    const serialOpen = Boolean(thermalConn.serialPort && (thermalConn.serialPort.writable || thermalConn.mode === 'webserial'));
+    return {
+      connected: usbOpen || serialOpen,
+      mode: thermalConn.mode,
+      deviceLabel: thermalConn.deviceLabel || '',
+      webUsbSupported: Boolean(nav.usb && typeof nav.usb.requestDevice === 'function'),
+      webSerialSupported: Boolean(nav.serial && typeof nav.serial.requestPort === 'function'),
+    };
+  }
+
+  function sanitizeEscPosText(str) {
+    return String(str ?? '')
+      .replace(/×/g, 'x')
+      .replace(/[•·]/g, '-')
+      .replace(/[✓✔]/g, 'OK')
+      .replace(/[^\x20-\x7E\n]/g, ' ');
+  }
+
+  function padLineTwoCol(left, right, width) {
+    const l = sanitizeEscPosText(left);
+    const r = sanitizeEscPosText(right);
+    if (l.length + r.length + 1 <= width) {
+      return l + ' '.repeat(width - l.length - r.length) + r;
+    }
+    const maxL = Math.max(4, width - r.length - 1);
+    return l.slice(0, maxL) + ' ' + r;
+  }
+
+  function wrapEscPosLines(text, width) {
+    const clean = sanitizeEscPosText(text).trim();
+    if (!clean) return [];
+    const lines = [];
+    clean.split(/\r?\n/).forEach((rawLine) => {
+      let cur = rawLine.trim();
+      while (cur.length > width) {
+        let cut = cur.lastIndexOf(' ', width);
+        if (cut <= 0) cut = width;
+        lines.push(cur.slice(0, cut).trim());
+        cur = cur.slice(cut).trim();
+      }
+      if (cur) lines.push(cur);
+    });
+    return lines;
+  }
+
+  function buildEscPosReceiptBytes(tx, settings) {
+    const { formatRupiah, formatNumber } = PetStock.Planner;
+    const s = settings || {};
+    const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
+    const cols = paperSize === '80mm' ? 48 : 32;
+    const copies = Math.max(1, Math.min(3, parseInt(s.printerCopies, 10) || 1));
+    const showCashier = s.printerShowCashier !== false;
+    const showDiscount = s.printerShowDiscountDetail !== false;
+    const autoCutFeed = s.printerAutoCutFeed !== false;
+    const footerText = (s.printerFooterText || 'Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar.').trim();
+
+    const chunks = [];
+    const pushBytes = (arr) => chunks.push.apply(chunks, arr);
+    const pushText = (str) => {
+      const clean = sanitizeEscPosText(str);
+      for (let i = 0; i < clean.length; i++) {
+        chunks.push(clean.charCodeAt(i) & 0xff);
+      }
+    };
+    const pushLine = (str = '') => {
+      if (str) pushText(str);
+      chunks.push(0x0a);
+    };
+
+    const dt = new Date(tx.timestamp);
+    const timeStr = isNaN(dt.getTime())
+      ? String(tx.timestamp || '')
+      : dt.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+    const divider = '-'.repeat(cols);
+
+    for (let copyIdx = 0; copyIdx < copies; copyIdx++) {
+      pushBytes([0x1b, 0x40]); // ESC @ initialize
+      pushBytes([0x1b, 0x61, 0x01]); // Center
+      pushBytes([0x1b, 0x45, 0x01]); // Bold on
+      wrapEscPosLines(s.storeName || 'WOLU WOLU PET STORE', cols).forEach(pushLine);
+      pushBytes([0x1b, 0x45, 0x00]); // Bold off
+      wrapEscPosLines(s.storeAddress || '', cols).forEach(pushLine);
+      pushLine(divider);
+
+      pushBytes([0x1b, 0x61, 0x00]); // Left
+      pushLine(padLineTwoCol(`No:${tx.invoiceNo || '-'}`, timeStr, cols));
+      if (showCashier) {
+        pushLine(padLineTwoCol(`Kasir: ${tx.cashier || 'Kasir'}`, tx.paymentMethod || 'TUNAI', cols));
+      } else {
+        pushLine(padLineTwoCol('Metode Bayar', tx.paymentMethod || 'TUNAI', cols));
+      }
+      pushLine(padLineTwoCol(`Plg: ${tx.customerName || 'Umum'}`, tx.customerType || 'UMUM', cols));
+      if (showDiscount && tx.isResellerApplied) {
+        pushLine(padLineTwoCol('TENGKULAK AKTIF', `-${formatRupiah(tx.resellerDiscountTotal)}`, cols));
+      }
+      pushLine(divider);
+
+      (tx.items || []).forEach((it) => {
+        const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : formatNumber(it.qty, 2);
+        wrapEscPosLines(it.name || '', cols).forEach(pushLine);
+        const leftMeta = `${qtyStr} ${it.unitName || ''} x ${formatRupiah(it.finalUnitPrice)}`;
+        pushLine(padLineTwoCol(leftMeta, formatRupiah(it.subtotal), cols));
+      });
+      pushLine(divider);
+
+      pushLine(padLineTwoCol('Subtotal', formatRupiah(tx.subtotal), cols));
+      if (showDiscount) {
+        if ((Number(tx.resellerDiscountTotal) || 0) > 0) {
+          pushLine(padLineTwoCol('Pot. Tengkulak', `-${formatRupiah(tx.resellerDiscountTotal)}`, cols));
+        }
+        const manualDisc = (Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0);
+        if (manualDisc > 0) {
+          pushLine(padLineTwoCol('Diskon/Potongan', `-${formatRupiah(manualDisc)}`, cols));
+        }
+      }
+      if ((Number(tx.taxFee) || 0) > 0) {
+        pushLine(padLineTwoCol('Pajak/Biaya', formatRupiah(tx.taxFee), cols));
+      }
+
+      pushBytes([0x1b, 0x45, 0x01]);
+      pushLine(padLineTwoCol('TOTAL', formatRupiah(tx.grandTotal), cols));
+      pushBytes([0x1b, 0x45, 0x00]);
+      pushLine(padLineTwoCol('Bayar', formatRupiah(tx.paidAmount), cols));
+      pushLine(padLineTwoCol('Kembalian', formatRupiah(tx.changeAmount), cols));
+      if (tx.note) {
+        wrapEscPosLines(`Catatan: ${tx.note}`, cols).forEach(pushLine);
+      }
+
+      pushLine(divider);
+      pushBytes([0x1b, 0x61, 0x01]);
+      wrapEscPosLines(footerText, cols).forEach(pushLine);
+      if (copies > 1) {
+        pushLine(`[Salinan ${copyIdx + 1}/${copies}]`);
+      }
+      if (autoCutFeed) {
+        pushLine();
+        pushLine();
+        pushLine();
+        pushLine();
+        pushBytes([0x1d, 0x56, 0x42, 0x00]); // GS V 66 0 feed + partial cut
+      } else {
+        pushLine();
+      }
+    }
+
+    return new Uint8Array(chunks);
+  }
+
+  async function sendEscPosBytes(bytes) {
+    if (thermalConn.usbDevice && thermalConn.usbDevice.opened) {
+      await thermalConn.usbDevice.transferOut(thermalConn.usbEndpointOut || 1, bytes);
+      return true;
+    }
+    if (thermalConn.serialPort && thermalConn.serialPort.writable) {
+      const writer = thermalConn.serialPort.writable.getWriter();
+      try {
+        await writer.write(bytes);
+      } finally {
+        writer.releaseLock();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  async function connectThermalPrinter() {
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    if (nav.usb && typeof nav.usb.requestDevice === 'function') {
+      try {
+        let device = null;
+        try {
+          device = await nav.usb.requestDevice({
+            filters: [
+              { classCode: 7 },
+              { vendorId: 0x04b8 },
+              { vendorId: 0x0416 },
+              { vendorId: 0x0483 },
+              { vendorId: 0x1fc9 },
+              { vendorId: 0x0fe6 },
+              { vendorId: 0x1a86 },
+              { vendorId: 0x6868 },
+              { vendorId: 0x0525 },
+              { vendorId: 0x20d1 },
+            ],
+          });
+        } catch (filterErr) {
+          if (filterErr && filterErr.name === 'NotFoundError' && nav.serial) {
+            throw filterErr;
+          }
+          device = await nav.usb.requestDevice({ filters: [] });
+        }
+        await device.open();
+        if (!device.configuration) {
+          await device.selectConfiguration(1);
+        }
+        let targetIface = 0;
+        let targetEp = 1;
+        let found = false;
+        const ifaces = device.configuration?.interfaces || [];
+        for (const iface of ifaces) {
+          for (const alt of iface.alternates || []) {
+            const outEp = (alt.endpoints || []).find((ep) => ep.direction === 'out');
+            if (outEp) {
+              targetIface = iface.interfaceNumber;
+              targetEp = outEp.endpointNumber;
+              found = true;
+              break;
+            }
+          }
+          if (found) break;
+        }
+        await device.claimInterface(targetIface);
+        await device.transferOut(targetEp, new Uint8Array([0x1b, 0x40]));
+        thermalConn.mode = 'webusb';
+        thermalConn.usbDevice = device;
+        thermalConn.usbInterfaceNumber = targetIface;
+        thermalConn.usbEndpointOut = targetEp;
+        thermalConn.serialPort = null;
+        thermalConn.deviceLabel = [device.manufacturerName, device.productName].filter(Boolean).join(' ') || `USB Printer (${device.vendorId})`;
+        return { ok: true, mode: 'webusb', deviceLabel: thermalConn.deviceLabel };
+      } catch (err) {
+        if (!nav.serial || typeof nav.serial.requestPort !== 'function') {
+          return { ok: false, error: err?.message || 'Gagal menghubungkan printer WebUSB.' };
+        }
+      }
+    }
+
+    if (nav.serial && typeof nav.serial.requestPort === 'function') {
+      try {
+        const port = await nav.serial.requestPort();
+        if (!port.readable && !port.writable) {
+          await port.open({ baudRate: 9600 });
+        }
+        thermalConn.mode = 'webserial';
+        thermalConn.serialPort = port;
+        thermalConn.usbDevice = null;
+        thermalConn.deviceLabel = 'Printer Thermal Serial/USB-COM (9600 baud)';
+        await sendEscPosBytes(new Uint8Array([0x1b, 0x40]));
+        return { ok: true, mode: 'webserial', deviceLabel: thermalConn.deviceLabel };
+      } catch (err) {
+        return { ok: false, error: err?.message || 'Koneksi Web Serial dibatalkan atau gagal.' };
+      }
+    }
+
+    return {
+      ok: false,
+      error: 'Browser/lingkungan ini tidak mendukung WebUSB maupun Web Serial. Gunakan Chrome/Edge HTTPS atau pilih Metode Cetak Dialog Browser.',
+    };
+  }
+
   function printOpnameReport({ settings, date, officer, note, rows, summary }) {
+    clearReceiptPrintMode();
     const { formatRupiah } = PetStock.Planner;
     const printArea = document.getElementById('printReportArea');
 
@@ -120,6 +418,7 @@
   }
 
   function printRestockPlan({ settings, items, totalBudget }) {
+    clearReceiptPrintMode();
     const { formatRupiah } = PetStock.Planner;
     const printArea = document.getElementById('printReportArea');
     const today = new Date().toLocaleDateString('id-ID', {
@@ -189,10 +488,30 @@
   }
 
   /**
-   * Cetak Struk Kasir Thermal 80mm.
+   * Cetak Struk Kasir Thermal 58mm / 80mm / A4 atau Direct ESC/POS.
    */
   function printPosReceipt(tx, settings) {
     const { formatRupiah, formatNumber } = PetStock.Planner;
+    const s = settings || {};
+    const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
+    const copies = Math.max(1, Math.min(3, parseInt(s.printerCopies, 10) || 1));
+    const showLogo = s.printerShowLogo !== false;
+    const showCashier = s.printerShowCashier !== false;
+    const showDiscount = s.printerShowDiscountDetail !== false;
+    const autoCutFeed = s.printerAutoCutFeed !== false;
+    const footerText = String(
+      s.printerFooterText ?? 'Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar.'
+    ).trim();
+
+    if (s.printerMethod === 'escpos') {
+      const status = getThermalPrinterStatus();
+      if (status.connected) {
+        const bytes = buildEscPosReceiptBytes(tx, s);
+        sendEscPosBytes(bytes).catch(() => {});
+        return { printed: true, method: 'escpos', paperSize, copies };
+      }
+    }
+
     const printArea = document.getElementById('printReportArea');
     const dt = new Date(tx.timestamp);
     const timeStr = isNaN(dt.getTime())
@@ -202,59 +521,86 @@
     const itemsHtml = (tx.items || [])
       .map((it) => {
         const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : formatNumber(it.qty, 2);
+        const batchBadge = paperSize !== '58mm' && it.batchCode && it.batchCode !== '-' ? ` [${esc(it.batchCode)}]` : '';
         return `
           <div class="receipt-item">
             <div class="receipt-item-name">${esc(it.name)}</div>
             <div class="receipt-item-meta">
-              <span>${qtyStr} ${esc(it.unitName)} × ${formatRupiah(it.finalUnitPrice)}${it.batchCode && it.batchCode !== '-' ? ` [${esc(it.batchCode)}]` : ''}</span>
-              <strong>${formatRupiah(it.subtotal)}</strong>
+              <span class="receipt-item-calc">${qtyStr} ${esc(it.unitName)} × ${formatRupiah(it.finalUnitPrice)}${batchBadge}</span>
+              <strong class="receipt-item-sub">${formatRupiah(it.subtotal)}</strong>
             </div>
           </div>
         `;
       })
       .join('');
 
-    printArea.innerHTML = `
-      <div class="thermal-receipt-80">
+    const totalDiscount = (Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0);
+    const footerHtml = esc(footerText).replace(/\r?\n/g, '<br>');
+
+    const singleReceiptHtml = `
+      <div class="thermal-receipt receipt-${paperSize}">
         <div class="receipt-center">
-          <strong>${esc(settings.storeName || 'WOLU WOLU PET STORE')}</strong>
-          <div>${esc(settings.storeAddress || '')}</div>
+          ${showLogo ? '<img src="assets/wolu-wolu-logo.png" alt="Logo Toko" class="receipt-logo-bw" />' : ''}
+          <strong>${esc(s.storeName || 'WOLU WOLU PET STORE')}</strong>
+          ${s.storeAddress ? `<div>${esc(s.storeAddress)}</div>` : ''}
         </div>
         <div class="receipt-divider"></div>
         <div class="receipt-meta-row"><span>No: ${esc(tx.invoiceNo)}</span><span>${esc(timeStr)}</span></div>
-        <div class="receipt-meta-row"><span>Kasir: ${esc(tx.cashier || 'Kasir')}</span><span>Bayar: ${esc(tx.paymentMethod || 'TUNAI')}</span></div>
+        <div class="receipt-meta-row">
+          ${showCashier ? `<span>Kasir: ${esc(tx.cashier || 'Kasir')}</span>` : '<span>Metode Bayar</span>'}
+          <span>${esc(tx.paymentMethod || 'TUNAI')}</span>
+        </div>
         <div class="receipt-meta-row">
           <span>Pelanggan: ${esc(tx.customerName || 'Umum')}</span>
           <span>${esc(tx.customerType || 'UMUM')}</span>
         </div>
-        ${tx.isResellerApplied ? `<div class="receipt-badge">✓ HARGA TENGKULAK AKTIF (Hemat ${formatRupiah(tx.resellerDiscountTotal)})</div>` : ''}
+        ${showDiscount && tx.isResellerApplied ? `<div class="receipt-badge">✓ HARGA TENGKULAK AKTIF (Hemat ${formatRupiah(tx.resellerDiscountTotal)})</div>` : ''}
         <div class="receipt-divider"></div>
         ${itemsHtml}
         <div class="receipt-divider"></div>
         <div class="receipt-total-row"><span>Subtotal</span><span>${formatRupiah(tx.subtotal)}</span></div>
-        ${tx.resellerDiscountTotal > 0 ? `<div class="receipt-total-row"><span>Potongan Tengkulak</span><span>-${formatRupiah(tx.resellerDiscountTotal)}</span></div>` : ''}
-        ${(Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0) > 0 ? `<div class="receipt-total-row"><span>Diskon / Potongan</span><span>-${formatRupiah((Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0))}</span></div>` : ''}
+        ${showDiscount && (Number(tx.resellerDiscountTotal) || 0) > 0 ? `<div class="receipt-total-row"><span>Pot. Tengkulak</span><span>-${formatRupiah(tx.resellerDiscountTotal)}</span></div>` : ''}
+        ${showDiscount && totalDiscount > 0 ? `<div class="receipt-total-row"><span>Diskon / Potongan</span><span>-${formatRupiah(totalDiscount)}</span></div>` : ''}
         ${(Number(tx.taxFee) || 0) > 0 ? `<div class="receipt-total-row"><span>Pajak / Biaya</span><span>${formatRupiah(tx.taxFee)}</span></div>` : ''}
         <div class="receipt-total-row grand"><strong>TOTAL</strong><strong>${formatRupiah(tx.grandTotal)}</strong></div>
         <div class="receipt-total-row"><span>Tunai / Bayar</span><span>${formatRupiah(tx.paidAmount)}</span></div>
         <div class="receipt-total-row"><span>Kembalian</span><span>${formatRupiah(tx.changeAmount)}</span></div>
-        ${tx.note ? `<div style="margin-top:4px;font-size:10px;">Catatan: ${esc(tx.note)}</div>` : ''}
+        ${tx.note ? `<div style="margin-top:3px;font-size:9.5px;">Catatan: ${esc(tx.note)}</div>` : ''}
         <div class="receipt-divider"></div>
         <div class="receipt-center">
-          <div>Terima kasih telah berbelanja di</div>
-          <strong>${esc(settings.storeName || 'WOLU WOLU PET STORE')}</strong>
-          <div style="margin-top:4px;font-size:10px;">Barang yang sudah dibeli tidak dapat ditukar kecuali cacat kemasan.</div>
+          <div class="receipt-footer-text">${footerHtml}</div>
         </div>
+        ${autoCutFeed ? '<div class="receipt-feed-tail" aria-hidden="true"><span>- - - - - - - - - - - - - - - -</span></div>' : ''}
       </div>
     `;
 
+    const copyBlocks = [];
+    for (let i = 0; i < copies; i++) {
+      copyBlocks.push(`<div class="receipt-copy-page ${i < copies - 1 ? 'has-next-copy' : ''}">${singleReceiptHtml}</div>`);
+    }
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      clearReceiptPrintMode();
+      document.body.classList.add('is-printing-receipt', `print-paper-${paperSize}`);
+    }
+    applyReceiptPrintPageStyle(paperSize);
+    printArea.innerHTML = copyBlocks.join('');
+
     global.print();
+    return {
+      printed: true,
+      method: 'browser',
+      escposDisconnected: s.printerMethod === 'escpos',
+      paperSize,
+      copies,
+    };
   }
 
   /**
    * Cetak Stiker Label Barcode Direct Thermal (Open Label Style).
    */
   function printBarcodeLabels(labels, settings) {
+    clearReceiptPrintMode();
     const { formatRupiah } = PetStock.Planner;
     const { renderCode128Svg } = PetStock.AI;
     const printArea = document.getElementById('printReportArea');
@@ -281,6 +627,10 @@
     global.print();
   }
 
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('afterprint', clearReceiptPrintMode);
+  }
+
   PetStock.Export = {
     exportCsv,
     exportJson,
@@ -288,5 +638,9 @@
     printRestockPlan,
     printPosReceipt,
     printBarcodeLabels,
+    connectThermalPrinter,
+    getThermalPrinterStatus,
+    buildEscPosReceiptBytes,
+    clearReceiptPrintMode,
   };
 })(window);

@@ -1800,8 +1800,93 @@ body.modal-open {
   flex-shrink: 0;
 }
 
+.settings-store-card,
+.settings-printer-card,
 .settings-master-units-card {
   grid-column: 1 / -1;
+}
+
+.printer-connection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.72rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: #fff8ed;
+  border: 1px dashed #f59e0b;
+}
+
+.printer-conn-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 12.5px;
+}
+
+.printer-options-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.72rem 0.9rem;
+  background: var(--surface-alt);
+}
+
+.printer-options-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+}
+
+.printer-toggles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.printer-check-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.printer-check-card input[type="checkbox"] {
+  width: auto;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.printer-check-card.is-highlight {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.printer-form-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.printer-actions-left {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .printer-toggles-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .repack-auto-box {
@@ -2963,21 +3048,92 @@ div.unit-row-grid {
 }
 
 @media print {
+  body.is-printing-receipt {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  body.is-printing-receipt .app-shell,
+  body.is-printing-receipt .modal-backdrop,
+  body.is-printing-receipt .toast-container,
+  body.is-printing-receipt > :not(#printReportArea) {
+    display: none !important;
+  }
+
+  body.is-printing-receipt #printReportArea {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  .receipt-copy-page.has-next-copy {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .thermal-receipt,
   .thermal-receipt-80 {
-    width: 76mm;
+    width: 72mm;
+    max-width: 80mm;
     margin: 0 auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    padding: 2mm;
+    box-sizing: border-box;
+    font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11px;
+    line-height: 1.32;
     color: #000;
+    background: #fff;
+  }
+
+  .thermal-receipt.receipt-58mm {
+    width: 48mm;
+    max-width: 58mm;
+    margin: 0;
+    padding: 1.5mm 1mm;
+    font-size: 10.5px;
+    line-height: 1.28;
+  }
+
+  .thermal-receipt.receipt-80mm {
+    width: 72mm;
+    max-width: 80mm;
+    margin: 0 auto;
+    padding: 2mm;
+    font-size: 11px;
+    line-height: 1.32;
+  }
+
+  .thermal-receipt.receipt-a4 {
+    width: 100%;
+    max-width: 185mm;
+    margin: 6mm auto;
+    padding: 8mm;
+    border: 1px solid #000;
+    font-size: 12px;
+    line-height: 1.45;
   }
 
   .receipt-center {
     text-align: center;
   }
 
+  .receipt-logo-bw {
+    display: block;
+    max-width: 26mm;
+    max-height: 13mm;
+    width: auto;
+    height: auto;
+    margin: 0 auto 3px;
+    object-fit: contain;
+    filter: grayscale(100%) contrast(220%) brightness(95%);
+  }
+
   .receipt-divider {
     border-top: 1px dashed #000;
-    margin: 6px 0;
+    margin: 4px 0;
   }
 
   .receipt-meta-row,
@@ -2985,7 +3141,8 @@ div.unit-row-grid {
   .receipt-item-meta {
     display: flex;
     justify-content: space-between;
-    gap: 6px;
+    align-items: baseline;
+    gap: 4px;
   }
 
   .receipt-item {
@@ -2994,11 +3151,31 @@ div.unit-row-grid {
 
   .receipt-item-name {
     font-weight: 700;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .receipt-item-calc {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .receipt-item-sub {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
   }
 
   .receipt-total-row.grand {
-    font-size: 13px;
-    margin: 4px 0;
+    font-size: 12.5px;
+    margin: 3px 0;
+    border-top: 1px solid #000;
+    border-bottom: 1px solid #000;
+    padding: 2px 0;
+  }
+
+  .thermal-receipt.receipt-58mm .receipt-total-row.grand {
+    font-size: 11.5px;
   }
 
   .receipt-badge {
@@ -3008,6 +3185,22 @@ div.unit-row-grid {
     text-align: center;
     font-weight: 700;
     font-size: 10px;
+  }
+
+  .receipt-footer-text {
+    margin-top: 3px;
+    font-size: 9.5px;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .receipt-feed-tail {
+    height: 9mm;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    font-size: 8px;
+    color: #555;
   }
 
   .barcode-sheet {

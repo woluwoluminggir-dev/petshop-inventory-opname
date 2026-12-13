@@ -1657,8 +1657,11 @@
     renderActiveTab();
     showToast(`Transaksi ${invoiceNo} selesai (${formatRupiah(tx.grandTotal)})!`);
 
-    if (confirm(`Transaksi ${invoiceNo} berhasil!\nTotal: ${formatRupiah(tx.grandTotal)} • Kembalian: ${formatRupiah(tx.changeAmount)}\n\nCetak Struk Thermal 80mm sekarang?`)) {
-      Export.printPosReceipt(tx, state.settings);
+    if (state.settings?.printerAutoPrint !== false) {
+      const printRes = Export.printPosReceipt(tx, state.settings);
+      if (printRes?.escposDisconnected) {
+        showToast('Printer Direct ESC/POS belum terhubung — memakai Dialog Browser sebagai cadangan.', 'warning');
+      }
     }
     if (activeTab === 'pos' && !isPosPaymentOrProtectedFocus()) {
       focusNoScroll(document.getElementById('posSearchInput'));
@@ -3211,7 +3214,7 @@
             <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
             <td>${escapeHtml(userBuat)}</td>
             <td><strong>${escapeHtml(userUbah)}</strong>${updatedTimeStr}</td>
-            <td class="col-center"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk 80mm</button></td>
+            <td class="col-center"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk ${state.settings?.printerPaperSize === '80mm' ? '80mm' : state.settings?.printerPaperSize === 'a4' ? 'A4' : '58mm'}</button></td>
           </tr>`;
       })
       .join('');
@@ -3735,6 +3738,66 @@
     }
   }
 
+  function syncPrinterSettingsUiState() {
+    const paperEl = document.getElementById('setPrinterPaperSize');
+    const methodEl = document.getElementById('setPrinterMethod');
+    const escposBar = document.getElementById('printerEscposBar');
+    const badgeEl = document.getElementById('printerPaperBadge');
+    const testBtn = document.getElementById('btnPrinterTestPrint');
+    const statusText = document.getElementById('printerUsbStatusText');
+
+    const paperSize = paperEl?.value || state.settings?.printerPaperSize || '58mm';
+    const method = methodEl?.value || state.settings?.printerMethod || 'browser';
+    if (escposBar) {
+      escposBar.hidden = method !== 'escpos';
+    }
+    const labelMap = { '58mm': 'Thermal 58mm', '80mm': 'Thermal 80mm', a4: 'A4 / Standar' };
+    if (badgeEl) {
+      badgeEl.textContent = labelMap[paperSize] || 'Thermal 58mm';
+    }
+    if (testBtn) {
+      const btnSuffix = paperSize === '80mm' ? '80mm' : paperSize === 'a4' ? 'A4' : '58mm';
+      testBtn.textContent = `🧾 Test Print Struk ${btnSuffix}`;
+    }
+    if (statusText && typeof Export?.getThermalPrinterStatus === 'function') {
+      const st = Export.getThermalPrinterStatus();
+      if (st.connected) {
+        statusText.textContent = `Terhubung (${st.mode === 'webserial' ? 'Web Serial' : 'WebUSB'}): ${st.deviceLabel}`;
+      } else if (!st.webUsbSupported && !st.webSerialSupported) {
+        statusText.textContent = 'Browser saat ini tidak mendukung WebUSB/Web Serial (gunakan Chrome/Edge HTTPS atau pilih Dialog Browser).';
+      } else {
+        statusText.textContent = 'Belum terhubung. Klik tombol di samping untuk memilih printer thermal USB atau Serial/COM.';
+      }
+    }
+  }
+
+  function readPrinterSettingsFromForm() {
+    const defaults = Store.getDefaultSettings();
+    const paperEl = document.getElementById('setPrinterPaperSize');
+    const methodEl = document.getElementById('setPrinterMethod');
+    const autoPrintEl = document.getElementById('setPrinterAutoPrint');
+    const copiesEl = document.getElementById('setPrinterCopies');
+    const footerEl = document.getElementById('setPrinterFooterText');
+    const logoEl = document.getElementById('setPrinterShowLogo');
+    const cashierEl = document.getElementById('setPrinterShowCashier');
+    const discEl = document.getElementById('setPrinterShowDiscount');
+    const cutEl = document.getElementById('setPrinterAutoCutFeed');
+
+    const paperVal = paperEl?.value || state.settings?.printerPaperSize || defaults.printerPaperSize;
+    const methodVal = methodEl?.value || state.settings?.printerMethod || defaults.printerMethod;
+    return {
+      printerPaperSize: ['58mm', '80mm', 'a4'].includes(paperVal) ? paperVal : '58mm',
+      printerMethod: ['browser', 'escpos'].includes(methodVal) ? methodVal : 'browser',
+      printerAutoPrint: autoPrintEl ? Boolean(autoPrintEl.checked) : state.settings?.printerAutoPrint !== false,
+      printerCopies: Math.max(1, Math.min(3, parseInt(copiesEl?.value, 10) || Number(state.settings?.printerCopies) || 1)),
+      printerFooterText: footerEl ? footerEl.value : (state.settings?.printerFooterText ?? defaults.printerFooterText),
+      printerShowLogo: logoEl ? Boolean(logoEl.checked) : state.settings?.printerShowLogo !== false,
+      printerShowCashier: cashierEl ? Boolean(cashierEl.checked) : state.settings?.printerShowCashier !== false,
+      printerShowDiscountDetail: discEl ? Boolean(discEl.checked) : state.settings?.printerShowDiscountDetail !== false,
+      printerAutoCutFeed: cutEl ? Boolean(cutEl.checked) : state.settings?.printerAutoCutFeed !== false,
+    };
+  }
+
   // ==================== SETTINGS ====================
   function renderSettings() {
     const s = state.settings;
@@ -3752,6 +3815,27 @@
     document.getElementById('setResellerDiscount').value = s.resellerDiscountPerPcs ?? 500;
     document.getElementById('setGeminiApiKey').value = s.geminiApiKey || '';
     document.getElementById('setGeminiModel').value = s.geminiModel || 'gemini-2.5-flash';
+
+    const defaults = Store.getDefaultSettings();
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v;
+    };
+    const setChk = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(v);
+    };
+    setVal('setPrinterPaperSize', s.printerPaperSize || defaults.printerPaperSize);
+    setVal('setPrinterMethod', s.printerMethod || defaults.printerMethod);
+    setChk('setPrinterAutoPrint', s.printerAutoPrint !== false);
+    setVal('setPrinterCopies', String(s.printerCopies || defaults.printerCopies || 1));
+    setVal('setPrinterFooterText', s.printerFooterText ?? defaults.printerFooterText);
+    setChk('setPrinterShowLogo', s.printerShowLogo !== false);
+    setChk('setPrinterShowCashier', s.printerShowCashier !== false);
+    setChk('setPrinterShowDiscount', s.printerShowDiscountDetail !== false);
+    setChk('setPrinterAutoCutFeed', s.printerAutoCutFeed !== false);
+    syncPrinterSettingsUiState();
+
     renderMasterUnits();
     renderCloudSyncStatus();
   }
@@ -8702,7 +8786,7 @@
     // Settings Events
     document.getElementById('settingsForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      state.settings = {
+      state.settings = Object.assign({}, state.settings, readPrinterSettingsFromForm(), {
         storeName: document.getElementById('setStoreName').value.trim() || 'WOLU WOLU POS',
         cashierName: document.getElementById('setCashierName').value.trim() || 'Budi',
         storeAddress: document.getElementById('setStoreAddress').value.trim(),
@@ -8717,10 +8801,81 @@
         resellerDiscountPerPcs: Math.max(0, Number(document.getElementById('setResellerDiscount').value) || 500),
         geminiApiKey: document.getElementById('setGeminiApiKey').value.trim(),
         geminiModel: document.getElementById('setGeminiModel').value || 'gemini-2.5-flash',
-      };
+      });
       persist();
       renderActiveTab();
       showToast('Pengaturan WOLU WOLU POS berhasil disimpan.');
+    });
+
+    // Thermal & Receipt Printer Settings Events
+    document.getElementById('setPrinterPaperSize')?.addEventListener('change', syncPrinterSettingsUiState);
+    document.getElementById('setPrinterMethod')?.addEventListener('change', syncPrinterSettingsUiState);
+
+    document.getElementById('printerSettingsForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.settings = Object.assign({}, state.settings, readPrinterSettingsFromForm());
+      persist();
+      renderSettings();
+      showToast('Pengaturan Printer Struk & Termal disimpan & disinkronkan.');
+    });
+
+    document.getElementById('btnPrinterConnectUsb')?.addEventListener('click', async () => {
+      if (typeof Export.connectThermalPrinter !== 'function') return;
+      const res = await Export.connectThermalPrinter();
+      syncPrinterSettingsUiState();
+      if (res.ok) {
+        showToast(`Printer termal terhubung (${res.mode === 'webserial' ? 'Web Serial' : 'WebUSB'}): ${res.deviceLabel}`);
+      } else {
+        showToast(res.error || 'Gagal menghubungkan printer USB.', 'warning');
+      }
+    });
+
+    document.getElementById('btnPrinterTestPrint')?.addEventListener('click', () => {
+      const livePrinterSettings = Object.assign({}, state.settings, readPrinterSettingsFromForm());
+      const paperLabel = livePrinterSettings.printerPaperSize === '80mm'
+        ? '80MM'
+        : livePrinterSettings.printerPaperSize === 'a4'
+          ? 'A4'
+          : '58MM';
+      const testTx = {
+        id: 'tx_test_print',
+        invoiceNo: `TEST-${paperLabel}-001`,
+        timestamp: new Date().toISOString(),
+        cashier: document.getElementById('setCashierName')?.value.trim() || livePrinterSettings.cashierName || 'Budi',
+        customerName: 'Pelanggan Umum',
+        customerType: 'UMUM',
+        isResellerApplied: false,
+        resellerDiscountTotal: 0,
+        lineManualDiscountTotal: 1000,
+        orderDiscount: 0,
+        taxFee: 0,
+        note: 'Test print konfigurasi printer struk termal.',
+        subtotal: 38000,
+        grandTotal: 37000,
+        paymentMethod: 'TUNAI',
+        paidAmount: 50000,
+        changeAmount: 13000,
+        items: [
+          {
+            name: 'Bolt Cat Tuna Donat 500gr (Repack)',
+            qty: 2,
+            unitName: 'Pcs',
+            finalUnitPrice: 19000,
+            subtotal: 38000,
+            batchCode: '-',
+          },
+        ],
+      };
+      const storeOverride = {
+        storeName: document.getElementById('setStoreName')?.value.trim() || livePrinterSettings.storeName,
+        storeAddress: document.getElementById('setStoreAddress')?.value.trim() || livePrinterSettings.storeAddress,
+      };
+      const printRes = Export.printPosReceipt(testTx, Object.assign({}, livePrinterSettings, storeOverride));
+      if (printRes?.method === 'escpos') {
+        showToast(`Test Print Struk ${paperLabel} dikirim langsung via ESC/POS!`);
+      } else if (printRes?.escposDisconnected) {
+        showToast('Printer Direct ESC/POS belum terhubung — memakai Dialog Browser untuk Test Print.', 'warning');
+      }
     });
 
     document.getElementById('cloudSyncPill')?.addEventListener('click', () => {

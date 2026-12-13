@@ -870,7 +870,7 @@
         <!-- ==================== TAB 9: PENGATURAN & AI ==================== -->
         <section class="tab-panel" id="tab-settings">
           <div class="settings-grid">
-            <div class="card">
+            <div class="card settings-store-card" id="storeSettingsCard">
               <div class="card-header">
                 <div>
                   <h3>🏪 Identitas Toko, Kasir &amp; Asisten AI</h3>
@@ -958,6 +958,98 @@
 
                 <div class="form-actions">
                   <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card settings-printer-card" id="printerSettingsCard">
+              <div class="card-header">
+                <div>
+                  <h3>🖨️ Pengaturan Printer Struk &amp; Termal</h3>
+                  <p class="muted">Konfigurasi ukuran kertas thermal 58mm/80mm/A4, cetak otomatis kasir, tata letak struk, dan koneksi Direct ESC/POS (WebUSB / Web Serial).</p>
+                </div>
+                <span class="badge badge-info" id="printerPaperBadge">Thermal 58mm</span>
+              </div>
+              <form id="printerSettingsForm" class="settings-form">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="setPrinterPaperSize">Ukuran Kertas Struk</label>
+                    <select id="setPrinterPaperSize">
+                      <option value="58mm">Thermal 58mm (Area Cetak 48mm / 32 Karakter)</option>
+                      <option value="80mm">Thermal 80mm</option>
+                      <option value="a4">A4 / Standar</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="setPrinterMethod">Metode Cetak</label>
+                    <select id="setPrinterMethod">
+                      <option value="browser">Dialog Browser Standar (Driver OS)</option>
+                      <option value="escpos">Direct ESC/POS (WebUSB / Web Serial - Tanpa Pop-up)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="printer-connection-bar" id="printerEscposBar" hidden>
+                  <div class="printer-conn-info">
+                    <strong>🔌 Koneksi Direct ESC/POS (WebUSB / Web Serial)</strong>
+                    <span class="muted" id="printerUsbStatusText">Belum terhubung. Klik tombol untuk memilih printer thermal USB atau Serial/COM.</span>
+                  </div>
+                  <button type="button" class="btn btn-outline" id="btnPrinterConnectUsb">🔌 Hubungkan / Uji Koneksi USB</button>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label class="printer-check-card is-highlight" for="setPrinterAutoPrint">
+                      <input type="checkbox" id="setPrinterAutoPrint" />
+                      <div>
+                        <strong>Cetak Struk Otomatis Setelah Pembayaran Selesai</strong>
+                        <small class="hint" style="display:block;margin-top:2px;">Langsung mencetak struk begitu pembayaran F12 berhasil disimpan.</small>
+                      </div>
+                    </label>
+                  </div>
+                  <div class="form-group">
+                    <label for="setPrinterCopies">Jumlah Salinan Struk</label>
+                    <select id="setPrinterCopies">
+                      <option value="1">1 Lembar (Default)</option>
+                      <option value="2">2 Lembar</option>
+                      <option value="3">3 Lembar</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="setPrinterFooterText">Catatan Kaki / Footer Struk</label>
+                  <textarea id="setPrinterFooterText" rows="2" placeholder="Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar."></textarea>
+                </div>
+
+                <div class="printer-options-box">
+                  <div class="printer-options-title">Opsi Tampilan &amp; Feed Kertas Struk</div>
+                  <div class="printer-toggles-grid">
+                    <label class="printer-check-card" for="setPrinterShowLogo">
+                      <input type="checkbox" id="setPrinterShowLogo" />
+                      <span>Tampilkan Logo Toko (Hitam-Putih Kontras Tinggi)</span>
+                    </label>
+                    <label class="printer-check-card" for="setPrinterShowCashier">
+                      <input type="checkbox" id="setPrinterShowCashier" />
+                      <span>Tampilkan Nama Kasir</span>
+                    </label>
+                    <label class="printer-check-card" for="setPrinterShowDiscount">
+                      <input type="checkbox" id="setPrinterShowDiscount" />
+                      <span>Tampilkan Rincian Diskon / Tengkulak</span>
+                    </label>
+                    <label class="printer-check-card" for="setPrinterAutoCutFeed">
+                      <input type="checkbox" id="setPrinterAutoCutFeed" />
+                      <span>Auto-Cut / Feed Kertas (baris kosong di akhir struk)</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="form-actions printer-form-actions">
+                  <div class="printer-actions-left">
+                    <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan Printer</button>
+                    <button type="button" class="btn btn-outline" id="btnPrinterTestPrint">🧾 Test Print Struk 58mm</button>
+                  </div>
+                  <small class="hint">Tersimpan di browser &amp; tersinkron otomatis ke Cloud D1 + Backup JSON.</small>
                 </div>
               </form>
             </div>
@@ -2062,7 +2154,7 @@
       <div class="modal-header">
         <div>
           <h3 id="posHistoryModalTitle">🧾 Riwayat Transaksi Kasir (POS)</h3>
-          <p class="muted" style="font-size:12px;">Klik satu baris transaksi lalu tekan <strong>Edit</strong> untuk mengubah item/metode bayar, atau cetak ulang Struk Thermal 80mm.</p>
+          <p class="muted" style="font-size:12px;">Klik satu baris transaksi lalu tekan <strong>Edit</strong> untuk mengubah item/metode bayar, atau cetak ulang Struk Kasir.</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="posHistoryModal">✕</button>
       </div>
