@@ -186,6 +186,14 @@
 
             <!-- Bottom Actions, Summary & Payment Bar -->
             <div class="card pos-bottom-panel">
+              <div class="pos-hero-total-box pos-bottom-grand-box" aria-live="polite">
+                <div class="pos-hero-total-head">
+                  <span class="pos-hero-total-label">TOTAL TAGIHAN</span>
+                  <span class="pos-hero-meta" id="posCartMeta">0 jenis item</span>
+                </div>
+                <strong class="pos-hero-total-val" id="posGrandTotalVal">Rp 0</strong>
+              </div>
+
               <div class="pos-bottom-left">
                 <div class="pos-line-actions">
                   <button type="button" class="btn btn-sm btn-outline" id="btnPosRemoveSelected" title="Hapus baris transaksi terpilih" disabled>🗑️ Hapus Detail</button>
@@ -218,13 +226,6 @@
                 <div class="pos-summary-input-row">
                   <label for="posTaxFeeInput">Pajak / Biaya (Rp)</label>
                   <input type="text" inputmode="decimal" id="posTaxFeeInput" class="rupiah-input rupiah-live" placeholder="Rp 0" autocomplete="off" />
-                </div>
-                <div class="pos-hero-total-box pos-bottom-grand-box" aria-live="polite">
-                  <div class="pos-hero-total-head">
-                    <span>TOTAL TAGIHAN</span>
-                    <span class="pos-hero-meta" id="posCartMeta">0 jenis item</span>
-                  </div>
-                  <strong class="pos-hero-total-val" id="posGrandTotalVal">Rp 0</strong>
                 </div>
               </div>
 

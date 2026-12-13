@@ -2243,9 +2243,12 @@ body.modal-open {
 
 .pos-hero-total-box {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   justify-content: space-between;
-  padding: 0.72rem 0.9rem;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.85rem 1.15rem;
   border-radius: var(--radius-sm);
   background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%);
   color: #f8fafc;
@@ -2255,41 +2258,47 @@ body.modal-open {
 }
 
 .pos-bottom-grand-box {
-  margin-top: 0.35rem;
+  grid-column: 1 / -1;
+  margin-top: 0;
 }
 
 .pos-hero-total-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  font-size: 11.5px;
+  gap: 0.55rem;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: #cbd5e1;
 }
 
+.pos-hero-total-label {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
 .pos-hero-meta {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.14);
   color: #f1f5f9;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .pos-hero-total-val {
   display: block;
-  font-size: clamp(2rem, 2.8vw, 2.55rem);
+  margin-left: auto;
+  font-size: clamp(2.15rem, 3.2vw, 2.75rem);
   font-weight: 900;
-  line-height: 1.08;
+  line-height: 1.05;
   text-align: right;
   color: #4ade80;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  margin-top: 0.35rem;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .tengkulak-banner {
@@ -2430,8 +2439,8 @@ body.modal-open {
   margin-bottom: 0;
   padding: 0.8rem 0.95rem;
   display: grid;
-  grid-template-columns: minmax(230px, 0.95fr) minmax(290px, 1.18fr) minmax(290px, 1.12fr);
-  gap: 0.95rem;
+  grid-template-columns: minmax(240px, 1.05fr) minmax(245px, 0.95fr) minmax(290px, 1.1fr);
+  gap: 0.9rem 0.95rem;
   align-items: start;
 }
 
@@ -2801,6 +2810,12 @@ div.unit-row-grid {
 @media (max-width: 720px) {
   .pos-bottom-panel {
     grid-template-columns: 1fr;
+  }
+
+  .pos-hero-total-val {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 2rem;
   }
 
   .pos-pay-inputs {
