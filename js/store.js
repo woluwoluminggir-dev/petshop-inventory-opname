@@ -945,11 +945,6 @@
     const purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
     const migrations = Object.assign({}, parsed.migrations || {});
     let migratedNow = false;
-    if (!migrations.supplierSyncedFromPurchasesV1) {
-      syncSuppliersFromExistingPurchases(products, purchases, suppliers);
-      migrations.supplierSyncedFromPurchasesV1 = true;
-      migratedNow = true;
-    }
 
     // Lengkapi metadata batch (supplierName, supplierId, unitCost, initialQty, createdAt) bila berasal dari versi lama
     productBatches = productBatches.map((b) => {
@@ -977,6 +972,12 @@
       });
     });
 
+    if (!migrations.supplierSyncedFromPurchasesV1) {
+      syncSuppliersFromExistingPurchases(products, purchases, suppliers);
+      migrations.supplierSyncedFromPurchasesV1 = true;
+      migratedNow = true;
+    }
+
     const loadedState = {
       settings,
       suppliers,
@@ -1002,6 +1003,11 @@
       purchaseOrders: Array.isArray(parsed.purchaseOrders) ? parsed.purchaseOrders : [],
       movements: Array.isArray(parsed.movements) ? parsed.movements : [],
     };
+    products.forEach((p) => {
+      if ((Number(p.stock) || 0) > 0) {
+        syncActiveLayerFields(loadedState, p);
+      }
+    });
     if (migratedNow) {
       loadedState._migratedNow = true;
     }
@@ -1123,17 +1129,43 @@
     };
   }
 
+  function syncActiveLayerFields(state, prod) {
+    if (!prod) return;
+    const method = prod.hppMethod || 'FEFO';
+    if (method !== 'FIFO' && method !== 'LIFO' && method !== 'FEFO') return;
+    const activeLayer = getProductBatchesByMethod(state, prod)[0];
+    if (!activeLayer) return;
+    const nextCost = Number(activeLayer.unitCost ?? activeLayer.buyPrice);
+    if (Number.isFinite(nextCost) && nextCost >= 0) {
+      prod.costPrice = nextCost;
+      if (Array.isArray(prod.units)) {
+        prod.units.forEach((u) => {
+          const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
+          u.unitCostPrice = Math.round(nextCost * uConv * 100) / 100;
+        });
+      }
+    }
+    const layerSupName = String(activeLayer.supplierName || '').trim();
+    if (layerSupName && layerSupName !== 'Tanpa Supplier' && layerSupName !== 'Belum Ada Pembelian') {
+      prod.supplier = layerSupName;
+      prod.supplierId = activeLayer.supplierId || prod.supplierId || '';
+      if ('supplierName' in prod) prod.supplierName = layerSupName;
+    }
+  }
+
   /**
-   * Sinkronkan total stok & tanggal expired terdekat produk dari batch aktifnya.
+   * Sinkronkan total stok, expired terdekat, HPP aktif, dan supplier aktif produk dari antrean batch-nya.
    */
   function syncProductFromBatches(state, productId) {
     const prod = state.products.find((p) => p.id === productId);
     if (!prod) return;
-    const batches = getProductBatchesFefo(state, productId);
-    if (batches.length > 0) {
-      prod.stock = roundQty(batches.reduce((sum, b) => sum + (Number(b.remainingQty) || 0), 0));
-      const nearestExp = batches.find((b) => b.expiryDate);
+    const orderedBatches = getProductBatchesByMethod(state, prod);
+    if (orderedBatches.length > 0) {
+      prod.stock = roundQty(orderedBatches.reduce((sum, b) => sum + (Number(b.remainingQty) || 0), 0));
+      const fefoBatches = getProductBatchesFefo(state, productId);
+      const nearestExp = fefoBatches.find((b) => b.expiryDate);
       if (nearestExp) prod.expiryDate = nearestExp.expiryDate;
+      syncActiveLayerFields(state, prod);
     } else {
       const anyBatch = (state.productBatches || []).some((b) => b.productId === productId);
       if (anyBatch) {
@@ -1224,26 +1256,6 @@
     }
 
     syncProductFromBatches(state, product.id);
-    if (method === 'FIFO' || method === 'LIFO' || method === 'FEFO') {
-      const nextLayer = getProductBatchesByMethod(state, product)[0];
-      if (nextLayer) {
-        const nextCost = Number(nextLayer.unitCost ?? nextLayer.buyPrice);
-        if (Number.isFinite(nextCost) && nextCost >= 0) {
-          product.costPrice = nextCost;
-          if (Array.isArray(product.units)) {
-            product.units.forEach((u) => {
-              const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
-              u.unitCostPrice = Math.round(nextCost * uConv * 100) / 100;
-            });
-          }
-        }
-        if (nextLayer.supplierName && nextLayer.supplierName !== 'Tanpa Supplier') {
-          product.supplier = nextLayer.supplierName;
-          product.supplierId = nextLayer.supplierId || product.supplierId || '';
-          if ('supplierName' in product) product.supplierName = nextLayer.supplierName;
-        }
-      }
-    }
     return {
       ok: true,
       method,
@@ -1301,27 +1313,6 @@
       }
 
       syncProductFromBatches(state, prod.id);
-      const method = prod.hppMethod || 'FEFO';
-      if (method === 'FIFO' || method === 'LIFO' || method === 'FEFO') {
-        const nextLayer = getProductBatchesByMethod(state, prod)[0];
-        if (nextLayer) {
-          const nextCost = Number(nextLayer.unitCost ?? nextLayer.buyPrice);
-          if (Number.isFinite(nextCost) && nextCost >= 0) {
-            prod.costPrice = nextCost;
-            if (Array.isArray(prod.units)) {
-              prod.units.forEach((u) => {
-                const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
-                u.unitCostPrice = Math.round(nextCost * uConv * 100) / 100;
-              });
-            }
-          }
-          if (nextLayer.supplierName && nextLayer.supplierName !== 'Tanpa Supplier') {
-            prod.supplier = nextLayer.supplierName;
-            prod.supplierId = nextLayer.supplierId || prod.supplierId || '';
-            if ('supplierName' in prod) prod.supplierName = nextLayer.supplierName;
-          }
-        }
-      }
     });
   }
 

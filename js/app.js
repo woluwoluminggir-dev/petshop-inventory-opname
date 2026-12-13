@@ -2978,30 +2978,39 @@
           const avgRes = Store.computeWeightedAverageCost(prevStock, prevHpp, baseQty, baseCostPrice);
           nextHpp = avgRes.newAvgCost;
           hppCalc = { kind: 'AVERAGE_IN', avgFormula: avgRes };
-        } else if (method === 'FIFO' && prevStock > 0 && typeof Store.getProductBatchesByMethod === 'function') {
-          const firstFifo = Store.getProductBatchesByMethod(state, prod)[0];
-          nextHpp = firstFifo ? Number(firstFifo.buyPrice) || baseCostPrice : baseCostPrice;
+          prod.costPrice = nextHpp;
+          updateProductSupplierFromPurchase(prod, supplierId, supplierName);
+          if (Array.isArray(prod.units)) {
+            prod.units.forEach((u) => {
+              const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
+              u.unitCostPrice = Planner.roundCurrency(nextHpp * uConv);
+            });
+          }
+          Store.syncProductFromBatches(state, prod.id);
+        } else if (method === 'LAST') {
+          nextHpp = baseCostPrice;
           hppCalc = {
-            kind: 'FIFO_IN',
+            kind: 'LAST_IN',
             layers: [{ batchCode, receivedAt: purDate, expiryDate: it.expiryDate || '', qty: baseQty, buyPrice: baseCostPrice, afterRemaining: baseQty }],
           };
+          prod.costPrice = nextHpp;
+          updateProductSupplierFromPurchase(prod, supplierId, supplierName);
+          if (Array.isArray(prod.units)) {
+            prod.units.forEach((u) => {
+              const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
+              u.unitCostPrice = Planner.roundCurrency(nextHpp * uConv);
+            });
+          }
+          Store.syncProductFromBatches(state, prod.id);
         } else {
-          nextHpp = baseCostPrice;
+          // FIFO, LIFO, FEFO: sumber kebenaran HPP & Supplier aktif selalu mengikuti antrean batch via syncProductFromBatches
+          Store.syncProductFromBatches(state, prod.id);
+          nextHpp = Number(prod.costPrice) || baseCostPrice;
           hppCalc = {
             kind: `${method}_IN`,
             layers: [{ batchCode, receivedAt: purDate, expiryDate: it.expiryDate || '', qty: baseQty, buyPrice: baseCostPrice, afterRemaining: baseQty }],
           };
         }
-
-        prod.costPrice = nextHpp;
-        updateProductSupplierFromPurchase(prod, supplierId, supplierName);
-        if (Array.isArray(prod.units)) {
-          prod.units.forEach((u) => {
-            const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
-            u.unitCostPrice = Planner.roundCurrency(nextHpp * uConv);
-          });
-        }
-        Store.syncProductFromBatches(state, prod.id);
         const moveType = poNumber ? 'PO_RECEIVE' : 'PURCHASE';
         const moveNote = poNumber
           ? `Penerimaan ${poNumber} (${qty} ${it.unitName || prod.unit}) -> ${txNo}`
@@ -4534,7 +4543,7 @@
     form.reset();
     document.getElementById('prodId').value = '';
     setProductModalTab('general');
-    const supSelect = document.getElementById('prodSupplier');
+    const supDisplayEl = document.getElementById('prodActiveSupplierDisplay');
     const unitSelect = document.getElementById('prodUnit');
     const parentSelect = document.getElementById('prodParentId');
     parentSelect.innerHTML =
@@ -4560,7 +4569,12 @@
       document.getElementById('prodName').value = productId ? p.name : `${p.name} (Salinan)`;
       document.getElementById('prodCategory').value = p.category;
       document.getElementById('prodBrand').value = p.brand || '';
-      populateSupplierSelect(supSelect, p.supplier);
+      if (supDisplayEl) {
+        supDisplayEl.value =
+          p.supplier && p.supplier !== 'Tanpa Supplier'
+            ? p.supplier
+            : 'Belum ada transaksi pembelian';
+      }
       populateUnitSelect(unitSelect, p.unit || 'Pcs');
       document.getElementById('prodStock').value = productId ? p.stock : 0;
       document.getElementById('prodAvgDailySales').value = p.avgDailySales;
@@ -4604,11 +4618,12 @@
     } else {
       document.getElementById('productModalTitle').textContent = 'Tambah Item Baru';
       saveMoreBtn.hidden = false;
-      populateSupplierSelect(supSelect);
-      const selectedSup = (state.suppliers || []).find((s) => s.name === supSelect.value);
+      if (supDisplayEl) {
+        supDisplayEl.value = 'Otomatis dari Daftar Pembelian / Batch FIFO';
+      }
       document.getElementById('prodStock').value = 0;
       document.getElementById('prodAvgDailySales').value = 1;
-      document.getElementById('prodLeadTime').value = selectedSup ? selectedSup.leadTimeDays : 2;
+      document.getElementById('prodLeadTime').value = 2;
       populateUnitSelect(unitSelect, 'Pcs');
       setSelectedProductPricingMode('SINGLE');
       if (flexEl) flexEl.checked = false;
@@ -5553,7 +5568,7 @@
     document.getElementById('btnOpenBarcodeFromProducts').addEventListener('click', () => openBarcodeModal());
     document.getElementById('btnQuickSale').addEventListener('click', openQuickSaleModal);
     document.getElementById('btnAddSupplier').addEventListener('click', () => openSupplierModal(null, null));
-    document.getElementById('btnQuickAddSupplierFromProd').addEventListener('click', () => openSupplierModal(null, 'productModal'));
+    document.getElementById('btnQuickAddSupplierFromProd')?.addEventListener('click', () => openSupplierModal(null, 'productModal'));
 
     // Keyboard shortcuts for Kasir POS
     document.addEventListener('keydown', (e) => {
@@ -6235,7 +6250,11 @@
         sourceBatch.remainingQty = Store.roundQty(sourceBatch.remainingQty - qtySrc);
         Store.syncProductFromBatches(state, srcProd.id);
       } else {
-        srcProd.stock = Store.roundQty(srcProd.stock - qtySrc);
+        const dedRes = Store.deductStockFefo(state, srcProd, qtySrc);
+        if (!dedRes.ok) {
+          showToast(dedRes.error, 'error');
+          return;
+        }
       }
 
       const unitHpp = Math.round((srcBuyPrice * qtySrc + packCost) / qtyTgt);
@@ -6752,7 +6771,7 @@
       }
     });
 
-    document.getElementById('prodSupplier').addEventListener('change', (e) => {
+    document.getElementById('prodSupplier')?.addEventListener('change', (e) => {
       if (document.getElementById('prodId').value) return;
       const sup = (state.suppliers || []).find((s) => s.name === e.target.value);
       if (sup) {
@@ -6865,7 +6884,8 @@
         name: document.getElementById('prodName').value.trim(),
         category: document.getElementById('prodCategory').value.trim(),
         brand: document.getElementById('prodBrand').value.trim() || 'Umum',
-        supplier: document.getElementById('prodSupplier').value.trim() || 'Tanpa Supplier',
+        supplier: existingProd ? (existingProd.supplier || 'Belum Ada Pembelian') : 'Belum Ada Pembelian',
+        supplierId: existingProd ? (existingProd.supplierId || '') : '',
         unit: baseUnit,
         stock: stockVal,
         avgDailySales: Math.max(0, Number(document.getElementById('prodAvgDailySales').value) || 0),
@@ -6951,6 +6971,7 @@
               afterHpp: costPrice,
             });
           }
+          Store.syncProductFromBatches(state, id);
           showToast(`Item "${payload.name}" berhasil diperbarui.`);
         }
       } else {
@@ -7315,9 +7336,64 @@
         const idx = (state.purchases || []).findIndex((x) => x.id === purId);
         if (idx !== -1) {
           const resolvedSupName = supObj?.name || fallbackSupName;
+          const resolvedSupId = supObj?.id || supId || '';
+          const linkedBatches = (state.productBatches || []).filter((b) => b.purchaseId === purId);
+          const affectedProds = new Set(linkedBatches.map((b) => b.productId));
+          const usedBatchIds = new Set();
+
+          items.forEach((it) => {
+            const prod = state.products.find(
+              (p) =>
+                (it.productId && p.id === it.productId) ||
+                (it.sku && String(p.sku || '').trim().toLowerCase() === String(it.sku).trim().toLowerCase())
+            );
+            if (!prod) return;
+            affectedProds.add(prod.id);
+            const baseCostPrice = Planner.roundCurrency(it.buyPrice / Math.max(0.001, it.conversionQty || 1));
+            const matchingBatch = linkedBatches.find((b) => b.productId === prod.id && !usedBatchIds.has(b.id));
+            if (matchingBatch) {
+              usedBatchIds.add(matchingBatch.id);
+              const soldQty = Math.max(0, Store.roundQty((Number(matchingBatch.initialQty) || 0) - (Number(matchingBatch.remainingQty) || 0)));
+              matchingBatch.initialQty = it.baseQty;
+              matchingBatch.remainingQty = Store.roundQty(Math.max(0, it.baseQty - soldQty));
+              matchingBatch.unitCost = baseCostPrice;
+              matchingBatch.buyPrice = baseCostPrice;
+              matchingBatch.supplierName = resolvedSupName;
+              matchingBatch.supplierId = resolvedSupId;
+              matchingBatch.receivedAt = purDate;
+              matchingBatch.expiryDate = it.expiryDate || '';
+              matchingBatch.batchCode = it.batchCode || matchingBatch.batchCode;
+            } else {
+              const newBatchId = Store.uid('bat');
+              usedBatchIds.add(newBatchId);
+              state.productBatches.push({
+                id: newBatchId,
+                productId: prod.id,
+                batchCode: it.batchCode || `${purDate.slice(5).replace('-', '')}`,
+                expiryDate: it.expiryDate || '',
+                remainingQty: it.baseQty,
+                initialQty: it.baseQty,
+                buyPrice: baseCostPrice,
+                unitCost: baseCostPrice,
+                supplierName: resolvedSupName,
+                supplierId: resolvedSupId,
+                receivedAt: purDate,
+                createdAt: new Date().toISOString(),
+                purchaseId: purId,
+              });
+            }
+          });
+
+          // Hapus batch dari item yang dihapus saat edit faktur (hanya bila belum terjual)
+          state.productBatches = (state.productBatches || []).filter((b) => {
+            if (b.purchaseId !== purId || usedBatchIds.has(b.id)) return true;
+            const sold = Math.max(0, Store.roundQty((Number(b.initialQty) || 0) - (Number(b.remainingQty) || 0)));
+            return sold > 0;
+          });
+
           state.purchases[idx] = Object.assign({}, state.purchases[idx], {
             purchaseDate: purDate,
-            supplierId: supObj?.id || supId,
+            supplierId: resolvedSupId,
             supplierName: resolvedSupName,
             invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
             notes: document.getElementById('purNotes').value.trim(),
@@ -7325,15 +7401,27 @@
             updatedBy: user,
             items,
           });
-          items.forEach((it) => {
-            const prod = state.products.find(
-              (p) =>
-                (it.productId && p.id === it.productId) ||
-                (it.sku && String(p.sku || '').trim().toLowerCase() === String(it.sku).trim().toLowerCase())
-            );
-            updateProductSupplierFromPurchase(prod, supObj?.id || supId, resolvedSupName);
+
+          affectedProds.forEach((pid) => {
+            const prod = state.products.find((p) => p.id === pid);
+            if (!prod) return;
+            Store.syncProductFromBatches(state, pid);
+            const m = prod.hppMethod || 'FEFO';
+            if (m === 'AVERAGE' || m === 'LAST') {
+              const matchIt = items.find((x) => x.productId === pid || x.sku === prod.sku);
+              if (matchIt && m === 'LAST') {
+                const c = Planner.roundCurrency(matchIt.buyPrice / Math.max(0.001, matchIt.conversionQty || 1));
+                prod.costPrice = c;
+                if (Array.isArray(prod.units)) {
+                  prod.units.forEach((u) => {
+                    u.unitCostPrice = Planner.roundCurrency(c * Math.max(0.001, Number(u.conversionQty) || 1));
+                  });
+                }
+              }
+              updateProductSupplierFromPurchase(prod, resolvedSupId, resolvedSupName);
+            }
           });
-          showToast('Metadata faktur pembelian diperbarui.');
+          showToast('Faktur pembelian, batch FIFO & HPP berhasil diperbarui.');
         }
       } else {
         const resolvedSupName = supObj?.name || fallbackSupName;
@@ -7453,9 +7541,6 @@
       }
       persist();
       closeModal('supplierModal');
-      if (quickAddSupplierTarget === 'productModal') {
-        populateSupplierSelect(document.getElementById('prodSupplier'), name);
-      }
       quickAddSupplierTarget = null;
       renderActiveTab();
     });

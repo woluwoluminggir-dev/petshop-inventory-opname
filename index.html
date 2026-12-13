@@ -1129,10 +1129,9 @@
 
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="prodSupplier">Supplier / Distributor *</label>
+                  <label>Supplier Aktif (Otomatis dari Pembelian / FIFO)</label>
                   <div class="input-with-btn">
-                    <select id="prodSupplier" required></select>
-                    <button type="button" class="btn btn-outline btn-sm" id="btnQuickAddSupplierFromProd" title="Tambah supplier baru">+ Baru</button>
+                    <input type="text" id="prodActiveSupplierDisplay" readonly value="Otomatis dari Daftar Pembelian / Batch FIFO" title="Supplier &amp; HPP item otomatis mengikuti riwayat Daftar Pembelian dan antrean batch FIFO aktif." />
                   </div>
                   <datalist id="supplierSuggestions"></datalist>
                 </div>
