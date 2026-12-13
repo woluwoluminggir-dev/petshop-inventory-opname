@@ -1405,36 +1405,36 @@
 
           return `
             <tr class="pos-cart-line ${isSel ? 'is-selected' : ''}" data-line-id="${line.cartLineId}">
-              <td class="col-center">${idx + 1}</td>
-              <td>
-                <strong>${escapeHtml(line.sku)}</strong>
-                ${line.barcode ? `<div class="prod-sub mono">${escapeHtml(line.barcode)}</div>` : ''}
+              <td class="col-center pos-col-no">${idx + 1}</td>
+              <td class="pos-col-code">
+                <strong class="pos-code-sku" title="${escapeHtml(line.sku)}">${escapeHtml(line.sku)}</strong>
+                ${line.barcode ? `<div class="prod-sub mono pos-code-barcode" title="${escapeHtml(line.barcode)}">${escapeHtml(line.barcode)}</div>` : ''}
               </td>
-              <td>
-                <div class="pos-cart-item-title">${escapeHtml(line.name)}</div>
+              <td class="pos-col-name">
+                <div class="pos-cart-item-title" title="${escapeHtml(line.name)}">${escapeHtml(line.name)}</div>
                 <div class="pos-cart-item-sub">
-                  <span class="pos-fefo-pill">${batchInfo}</span>
+                  <span class="pos-fefo-pill" title="${batchInfo}">${batchInfo}</span>
                   ${line.isTengkulakPrice ? `<span class="badge badge-optimal">Tengkulak -${formatRupiah(v.discPerPcs)}/pcs</span>` : ''}
                 </div>
               </td>
-              <td>${escapeHtml(line.category || '-')}</td>
-              <td class="col-center">
+              <td class="pos-col-type"><span class="pos-col-type-text" title="${escapeHtml(line.category || '-')}">${escapeHtml(line.category || '-')}</span></td>
+              <td class="col-center pos-col-qty">
                 <div class="pos-qty-group">
                   <button type="button" class="btn btn-sm btn-outline pos-qty-dec" data-line-id="${line.cartLineId}" title="Kurangi">−</button>
                   <input type="number" min="0.01" step="any" class="pos-qty-input" data-line-id="${line.cartLineId}" value="${line.qty}" />
                   <button type="button" class="btn btn-sm btn-outline pos-qty-inc" data-line-id="${line.cartLineId}" title="Tambah">+</button>
                 </div>
               </td>
-              <td class="col-center">
+              <td class="col-center pos-col-unit">
                 ${unitOptions ? `<select class="pos-unit-select" data-line-id="${line.cartLineId}">${unitOptions}</select>` : `<span>${escapeHtml(line.unitName)}</span>`}
               </td>
-              <td class="num">${priceDisplayHtml}</td>
-              <td class="num">
+              <td class="num pos-col-price">${priceDisplayHtml}</td>
+              <td class="num pos-col-disc">
                 <input type="text" inputmode="decimal" class="pos-line-disc-input rupiah-input rupiah-live" data-line-id="${line.cartLineId}" value="${escapeHtml(discValueStr)}" placeholder="0" title="Potongan diskon baris (Rp)" />
                 ${line.tengkulakDiscount > 0 ? `<div class="prod-sub diff-zero">Tengkulak: -${formatRupiah(line.tengkulakDiscount)}</div>` : ''}
               </td>
-              <td class="num"><div class="pos-line-subtotal">${formatRupiah(line.subtotal)}</div></td>
-              <td class="col-center"><button type="button" class="btn-icon pos-remove-line" data-line-id="${line.cartLineId}" title="Hapus baris">✕</button></td>
+              <td class="num pos-col-total"><div class="pos-line-subtotal">${formatRupiah(line.subtotal)}</div></td>
+              <td class="col-center pos-col-aksi"><button type="button" class="btn-icon pos-remove-line" data-line-id="${line.cartLineId}" title="Hapus baris" aria-label="Hapus ${escapeHtml(line.name)}">✕</button></td>
             </tr>
           `;
         })
