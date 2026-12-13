@@ -233,9 +233,12 @@
         <div class="receipt-divider"></div>
         <div class="receipt-total-row"><span>Subtotal</span><span>${formatRupiah(tx.subtotal)}</span></div>
         ${tx.resellerDiscountTotal > 0 ? `<div class="receipt-total-row"><span>Potongan Tengkulak</span><span>-${formatRupiah(tx.resellerDiscountTotal)}</span></div>` : ''}
+        ${(Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0) > 0 ? `<div class="receipt-total-row"><span>Diskon / Potongan</span><span>-${formatRupiah((Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0))}</span></div>` : ''}
+        ${(Number(tx.taxFee) || 0) > 0 ? `<div class="receipt-total-row"><span>Pajak / Biaya</span><span>${formatRupiah(tx.taxFee)}</span></div>` : ''}
         <div class="receipt-total-row grand"><strong>TOTAL</strong><strong>${formatRupiah(tx.grandTotal)}</strong></div>
         <div class="receipt-total-row"><span>Tunai / Bayar</span><span>${formatRupiah(tx.paidAmount)}</span></div>
         <div class="receipt-total-row"><span>Kembalian</span><span>${formatRupiah(tx.changeAmount)}</span></div>
+        ${tx.note ? `<div style="margin-top:4px;font-size:10px;">Catatan: ${esc(tx.note)}</div>` : ''}
         <div class="receipt-divider"></div>
         <div class="receipt-center">
           <div>Terima kasih telah berbelanja di</div>

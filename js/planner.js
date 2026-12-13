@@ -706,7 +706,7 @@
    * 3. Harga Tengkulak = Harga Terendah per Pcs - Rp 500
    * 4. Total akhir setelah potongan >= Rp 250.000
    */
-  function evaluatePosCart(cartItems, products, customer, settings) {
+  function evaluatePosCart(cartItems, products, customer, settings, extraOptions = {}) {
     const minItems = Math.max(1, Number(settings?.resellerMinItems) || 4);
     const minTotal = Math.max(0, Number(settings?.resellerMinTotal) || 250000);
     const discPerPcs = Math.max(0, Number(settings?.resellerDiscountPerPcs) || 500);
@@ -739,12 +739,17 @@
         : resolveRegularUnitPrice(product, unitObj, qty, customer);
       const lowestPerPcs = getLowestPricePerBaseUnit(product);
       const tengkulakUnitPrice = roundCurrency(Math.max(0, lowestPerPcs - discPerPcs) * conv);
+      const grossSubtotal = roundCurrency(qty * regularUnitPrice);
+      const rawManualDiscount = Math.max(0, Number(item.manualDiscount) || 0);
+      const manualDiscount = roundCurrency(Math.min(grossSubtotal, rawManualDiscount));
 
       return {
         cartLineId: item.cartLineId,
         product,
         productId: product.id,
         sku: product.sku,
+        barcode: product.barcode || '',
+        category: product.category || '-',
         name: product.name,
         unitName: unitObj.unitName,
         conversionQty: conv,
@@ -754,11 +759,15 @@
         tengkulakUnitPrice: Math.min(regularUnitPrice, tengkulakUnitPrice),
         appliedUnitPrice: regularUnitPrice,
         isTengkulakPrice: false,
-        subtotal: roundCurrency(qty * regularUnitPrice),
+        grossSubtotal,
+        tengkulakDiscount: 0,
+        manualDiscount,
+        lineDiscount: manualDiscount,
+        subtotal: roundCurrency(Math.max(0, grossSubtotal - manualDiscount)),
       };
     }).filter(Boolean);
 
-    const regularSubtotal = roundCurrency(lines.reduce((sum, l) => sum + l.subtotal, 0));
+    const regularSubtotal = roundCurrency(lines.reduce((sum, l) => sum + l.grossSubtotal, 0));
     const tengkulakProjectedTotal = roundCurrency(
       lines.reduce((sum, l) => sum + roundCurrency(l.qty * l.tengkulakUnitPrice), 0)
     );
@@ -776,20 +785,34 @@
       lines.forEach((l) => {
         l.appliedUnitPrice = l.tengkulakUnitPrice;
         l.isTengkulakPrice = l.tengkulakUnitPrice < l.regularUnitPrice;
-        l.subtotal = roundCurrency(l.qty * l.appliedUnitPrice);
+        const appliedGross = roundCurrency(l.qty * l.appliedUnitPrice);
+        l.tengkulakDiscount = roundCurrency(Math.max(0, l.grossSubtotal - appliedGross));
+        l.manualDiscount = roundCurrency(Math.min(appliedGross, l.manualDiscount));
+        l.lineDiscount = roundCurrency(l.tengkulakDiscount + l.manualDiscount);
+        l.subtotal = roundCurrency(Math.max(0, appliedGross - l.manualDiscount));
       });
     }
 
-    const grandTotal = roundCurrency(lines.reduce((sum, l) => sum + l.subtotal, 0));
-    const resellerSavings = roundCurrency(Math.max(0, regularSubtotal - grandTotal));
+    const itemsNetSubtotal = roundCurrency(lines.reduce((sum, l) => sum + l.subtotal, 0));
+    const resellerSavings = roundCurrency(lines.reduce((sum, l) => sum + l.tengkulakDiscount, 0));
+    const lineManualDiscountTotal = roundCurrency(lines.reduce((sum, l) => sum + l.manualDiscount, 0));
+    const orderDiscount = roundCurrency(Math.min(itemsNetSubtotal, Math.max(0, Number(extraOptions?.orderDiscount) || 0)));
+    const taxFee = roundCurrency(Math.max(0, Number(extraOptions?.taxFee) || 0));
+    const totalDiscount = roundCurrency(resellerSavings + lineManualDiscountTotal + orderDiscount);
+    const grandTotal = roundCurrency(Math.max(0, itemsNetSubtotal - orderDiscount + taxFee));
 
     return {
       lines,
       distinctCount,
       regularSubtotal,
+      itemsNetSubtotal,
       tengkulakProjectedTotal,
       grandTotal,
       resellerSavings,
+      lineManualDiscountTotal,
+      orderDiscount,
+      taxFee,
+      totalDiscount,
       validation: {
         isRegisteredTengkulak,
         hasEnoughItems,
