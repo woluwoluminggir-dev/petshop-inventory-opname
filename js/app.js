@@ -1858,29 +1858,32 @@
     const convHint = isBase ? 'Basis 1' : `1 ${unitName.toUpperCase()} = ${formatQty(conv)} ${(baseUnitName || 'Pcs').toUpperCase()}`;
     return `
       <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}">
-        <td>
+        <td class="col-unit">
           <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
         </td>
-        <td>
+        <td class="col-type">
           <span class="badge badge-compact ${isBase ? 'badge-optimal' : 'badge-info'}">${isBase ? 'Satuan Dasar' : 'Konversi'}</span>
         </td>
-        <td class="num">
+        <td class="num col-conv">
           <input type="number" class="u-conv" min="0.001" step="any" value="${conv}" ${isBase ? 'readonly tabindex="-1"' : ''} />
           <div class="unit-conv-hint">${escapeHtml(convHint)}</div>
         </td>
-        <td>
-          <div class="input-with-btn u-barcode-wrap">
+        <td class="col-barcode">
+          <div class="u-barcode-wrap">
             <input type="text" class="u-barcode" placeholder="Barcode satuan" value="${escapeHtml(u.unitBarcode || '')}" />
             <button type="button" class="btn btn-outline btn-sm btn-gen-unit-barcode" title="Buat barcode otomatis untuk satuan ini">⚡</button>
           </div>
         </td>
-        <td class="num">
+        <td class="num col-hpp">
           <input type="text" inputmode="decimal" class="u-cost rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(costVal))}" />
         </td>
-        <td class="num">
-          <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(sellVal))}" />
+        <td class="num col-sell">
+          <div class="u-sell-wrap">
+            <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(sellVal))}" />
+            <span class="unit-sell-status" title="Status sinkronisasi harga"></span>
+          </div>
         </td>
-        <td class="col-center">
+        <td class="col-center col-action">
           ${isBase ? '<span class="unit-lock-indicator" title="Satuan dasar terkunci">🔒</span>' : '<button type="button" class="btn-icon btn-del-unit" title="Hapus satuan konversi">🗑️</button>'}
         </td>
       </tr>`;
@@ -1914,6 +1917,7 @@
     });
     const tierPanel = document.getElementById('prodQtyTierPanel');
     if (tierPanel) tierPanel.hidden = target !== 'QTY_TIER';
+    refreshUnitGridMeta();
   }
 
   function refreshUnitGridMeta(opts = {}) {
@@ -1923,12 +1927,14 @@
     if (stockUnitLbl) stockUnitLbl.textContent = baseUnit;
     syncQtyTierUnitLabels();
 
+    const mode = getSelectedProductPricingMode();
     const rows = getUnitGridRows();
     const convSummaries = [];
     rows.forEach((row, idx) => {
       const nameSel = row.querySelector('.u-name');
       const convIn = row.querySelector('.u-conv');
       const hintEl = row.querySelector('.unit-conv-hint');
+      const sellStatusEl = row.querySelector('.unit-sell-status');
       if (idx === 0 && nameSel && nameSel.value.toLowerCase() !== baseUnit.toLowerCase()) {
         ensureSelectHasOption(nameSel, baseUnit);
       }
@@ -1936,6 +1942,15 @@
       const conv = idx === 0 ? 1 : Math.max(0.001, Number(convIn ? convIn.value : 1) || 1);
       if (hintEl) {
         hintEl.textContent = idx === 0 ? 'Basis 1' : `1 ${uName.toUpperCase()} = ${formatQty(conv)} ${baseUnit.toUpperCase()}`;
+      }
+      if (sellStatusEl) {
+        if (idx === 0) {
+          sellStatusEl.textContent = mode === 'QTY_TIER' ? '📊' : '✓';
+          sellStatusEl.title = mode === 'QTY_TIER' ? 'Harga dasar (tier grosir aktif)' : 'Harga jual satuan dasar';
+        } else {
+          sellStatusEl.textContent = mode === 'UNIT' ? '✎' : '🔗';
+          sellStatusEl.title = mode === 'UNIT' ? 'Harga per satuan aktif' : 'Sinkron proporsional dengan satuan dasar';
+        }
       }
       if (idx > 0 && conv > 1) {
         convSummaries.push(`1 ${uName.toUpperCase()} → ${formatQty(conv)} ${baseUnit.toUpperCase()}`);

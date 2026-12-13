@@ -1547,42 +1547,82 @@ body.modal-open {
 }
 
 .unit-pricing-table-wrap {
+  width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .unit-pricing-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
   font-size: 12.5px;
 }
 
 .unit-pricing-table thead th {
-  padding: 0.42rem 0.45rem;
+  padding: 0.48rem 0.55rem;
   font-size: 10.5px;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.unit-pricing-table tbody tr {
+  display: table-row;
 }
 
 .unit-pricing-table tbody td {
-  padding: 0.35rem 0.42rem;
+  padding: 0.45rem 0.55rem;
+  vertical-align: top;
+  min-width: 0;
+}
+
+.unit-pricing-table tbody td.col-center {
   vertical-align: middle;
+  width: 52px;
+  min-width: 52px;
+  text-align: center;
 }
 
 .unit-pricing-table tbody tr.is-base-unit-row {
   background: #fffcf6;
 }
 
+.unit-pricing-table .col-unit {
+  min-width: 105px;
+}
+
 .unit-pricing-table select.u-name {
-  min-width: 96px;
-  padding: 0.32rem 0.4rem;
+  width: 100%;
+  min-width: 95px;
+  padding: 0.34rem 0.42rem;
   font-size: 12.5px;
   font-weight: 700;
 }
 
-.unit-pricing-table input.u-conv {
-  width: 72px;
+.unit-pricing-table .col-type {
+  min-width: 112px;
+  white-space: nowrap;
+}
+
+.unit-pricing-table .col-type .badge {
+  white-space: nowrap;
+}
+
+.unit-pricing-table .col-conv {
+  min-width: 96px;
   text-align: right;
-  padding: 0.32rem 0.4rem;
+}
+
+.unit-pricing-table input.u-conv {
+  width: 80px;
+  min-width: 70px;
+  margin-left: auto;
+  display: block;
+  text-align: right;
+  padding: 0.34rem 0.42rem;
   font-size: 12.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1598,26 +1638,75 @@ body.modal-open {
   font-size: 10.5px;
   color: var(--text-muted);
   white-space: nowrap;
-  margin-top: 2px;
+  margin-top: 3px;
   text-align: right;
 }
 
+.unit-pricing-table .col-barcode {
+  min-width: 195px;
+}
+
 .unit-pricing-table .u-barcode-wrap {
-  min-width: 145px;
-  gap: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-width: 185px;
 }
 
 .unit-pricing-table .u-barcode {
-  padding: 0.32rem 0.4rem;
+  flex: 1 1 auto;
+  min-width: 140px;
+  padding: 0.34rem 0.42rem;
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.unit-pricing-table .u-cost,
-.unit-pricing-table .u-price {
-  min-width: 118px;
-  padding: 0.32rem 0.45rem;
+.unit-pricing-table .btn-gen-unit-barcode {
+  flex-shrink: 0;
+  padding: 0.3rem 0.5rem;
+}
+
+.unit-pricing-table .col-hpp {
+  min-width: 142px;
+  text-align: right;
+}
+
+.unit-pricing-table .col-sell {
+  min-width: 158px;
+  text-align: right;
+}
+
+.unit-pricing-table .u-cost {
+  width: 100%;
+  min-width: 125px;
+  padding: 0.34rem 0.48rem;
   font-size: 12.5px;
+  text-align: right;
+}
+
+.unit-pricing-table .u-sell-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  min-width: 148px;
+}
+
+.unit-pricing-table .u-price {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 125px;
+  padding: 0.34rem 0.48rem;
+  font-size: 12.5px;
+  text-align: right;
+}
+
+.unit-sell-status {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  user-select: none;
 }
 
 .unit-lock-indicator {
@@ -2374,7 +2463,7 @@ body.modal-open {
   gap: 0.45rem;
 }
 
-.unit-row-grid {
+div.unit-row-grid {
   display: grid;
   grid-template-columns: 1.1fr 0.8fr 1.1fr 1fr auto;
   gap: 0.45rem;
@@ -2527,7 +2616,7 @@ body.modal-open {
     max-height: 44vh;
   }
 
-  .unit-row-grid {
+  div.unit-row-grid {
     grid-template-columns: 1fr 1fr;
   }
 }
