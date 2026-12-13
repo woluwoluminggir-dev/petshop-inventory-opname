@@ -3484,6 +3484,66 @@ div.unit-row-grid {
   gap: 0.5rem;
 }
 
+.app-shell:not(.is-pos-active) #btnPosHistory {
+  display: none;
+}
+
+.app-shell.is-pos-active .topbar-actions {
+  gap: 0.42rem;
+}
+
+.app-shell.is-pos-active .topbar-actions .btn {
+  padding: 0.36rem 0.68rem;
+  font-size: 12px;
+}
+
+.pos-history-modal {
+  height: min(86vh, 740px);
+}
+
+.pos-history-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  overflow: hidden;
+  padding-bottom: 0.75rem;
+}
+
+.pos-history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pos-history-table-wrap {
+  flex: 1 1 auto;
+  min-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.pos-history-table {
+  min-width: 860px;
+}
+
+.pos-history-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-alt);
+}
+
+.pos-history-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 /* ==================== FULLSCREEN MODE (POS) ==================== */
 .btn-fullscreen-toggle {
   gap: 0.35rem;

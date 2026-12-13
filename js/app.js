@@ -969,6 +969,11 @@
     else if (activeTab === 'suppliers') renderSuppliers(enriched);
     else if (activeTab === 'history') renderHistory();
     else if (activeTab === 'settings') renderSettings();
+
+    const posHistoryModalEl = document.getElementById('posHistoryModal');
+    if (posHistoryModalEl && !posHistoryModalEl.hidden) {
+      renderPosHistoryModal();
+    }
   }
 
   // ==================== TAB 0: KASIR (POS) ====================
@@ -3075,7 +3080,74 @@
     openModal('poReceiveModal');
   }
 
-  // ==================== RIWAYAT & LABA ====================
+  // ==================== RIWAYAT TRANSAKSI POS (MODAL) & LABA ====================
+  function renderPosHistoryModal() {
+    const txBody = document.getElementById('posTransactionsBody');
+    if (!txBody) return;
+    const allTxs = (state.transactions || []).slice().reverse();
+    const q = String(document.getElementById('posHistorySearchInput')?.value || '').trim().toLowerCase();
+    const dateMode = document.getElementById('posHistoryDateFilter')?.value || 'ALL';
+    const todayPrefix = Store.todayIso();
+
+    const filtered = allTxs.filter((t) => {
+      if (dateMode === 'TODAY') {
+        const ts = String(t.timestamp || '');
+        const localIso = ts ? new Date(ts).toLocaleDateString('sv-SE') : '';
+        if (!ts.startsWith(todayPrefix) && localIso !== todayPrefix) return false;
+      }
+      if (q) {
+        const itemsText = (t.items || []).map((it) => `${it.name || ''} ${it.sku || ''}`).join(' ');
+        const hay = `${t.invoiceNo || ''} ${t.customerName || ''} ${t.customerType || ''} ${t.cashier || ''} ${t.paymentMethod || ''} ${itemsText}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const summaryEl = document.getElementById('posHistorySummaryMeta');
+    const totalShownOmzet = filtered.reduce((s, t) => s + (Number(t.grandTotal) || 0), 0);
+    if (summaryEl) {
+      summaryEl.textContent = `Menampilkan ${filtered.length} dari ${allTxs.length} transaksi • Total Omzet: ${formatRupiah(totalShownOmzet)}`;
+    }
+
+    if (!filtered.length) {
+      txBody.innerHTML = '<tr><td colspan="9" class="empty-state">Tidak ada transaksi kasir POS yang cocok.</td></tr>';
+      return;
+    }
+
+    txBody.innerHTML = filtered
+      .map((t) => {
+        const hpp = (t.items || []).reduce(
+          (s, it) => s + (it.totalCost !== undefined ? Number(it.totalCost) || 0 : (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0)),
+          0
+        );
+        const profit = (Number(t.grandTotal) || 0) - hpp;
+        const items = t.items || [];
+        const itemSummary = items.length
+          ? `${items.length} item (${escapeHtml(items[0].name || '-')}${items.length > 1 ? `, +${items.length - 1} lainnya` : ''})`
+          : '-';
+        return `
+          <tr>
+            <td><strong>${escapeHtml(t.invoiceNo)}</strong></td>
+            <td>${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
+            <td>${escapeHtml(t.customerName)} <span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></td>
+            <td>${escapeHtml(t.cashier)} &bull; ${escapeHtml(t.paymentMethod)}</td>
+            <td><span class="prod-sub">${itemSummary}</span></td>
+            <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
+            <td class="num">${formatRupiah(hpp)}</td>
+            <td class="num"><strong class="diff-zero">${formatRupiah(profit)}</strong></td>
+            <td class="col-center"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk 80mm</button></td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function openPosHistoryModal() {
+    renderPosHistoryModal();
+    openModal('posHistoryModal');
+    const searchEl = document.getElementById('posHistorySearchInput');
+    if (searchEl) focusNoScroll(searchEl);
+  }
+
   function renderHistory() {
     const txs = state.transactions || [];
     let totalOmzet = 0;
@@ -3096,35 +3168,6 @@
       <div class="kpi-card warning"><div class="kpi-label">Total HPP (Snapshot)</div><div class="kpi-value">${formatRupiah(totalHpp)}</div><div class="kpi-sub">Dikunci sesuai batch/metode HPP</div></div>
       <div class="kpi-card"><div class="kpi-label">Laba Kotor</div><div class="kpi-value">${formatRupiah(grossProfit)}</div><div class="kpi-sub">${totalOmzet > 0 ? Math.round((grossProfit / totalOmzet) * 100) : 0}% margin rata-rata</div></div>
     `;
-
-    const txBody = document.getElementById('posTransactionsBody');
-    if (!txs.length) {
-      txBody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada transaksi kasir POS.</td></tr>';
-    } else {
-      txBody.innerHTML = txs
-        .slice()
-        .reverse()
-        .slice(0, 30)
-        .map((t) => {
-          const hpp = (t.items || []).reduce(
-            (s, it) => s + (it.totalCost !== undefined ? Number(it.totalCost) || 0 : (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0)),
-            0
-          );
-          const profit = (Number(t.grandTotal) || 0) - hpp;
-          return `
-            <tr>
-              <td><strong>${escapeHtml(t.invoiceNo)}</strong></td>
-              <td>${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
-              <td>${escapeHtml(t.customerName)} <span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></td>
-              <td>${escapeHtml(t.cashier)} &bull; ${escapeHtml(t.paymentMethod)}</td>
-              <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
-              <td class="num">${formatRupiah(hpp)}</td>
-              <td class="num"><strong class="diff-zero">${formatRupiah(profit)}</strong></td>
-              <td><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk 80mm</button></td>
-            </tr>`;
-        })
-        .join('');
-    }
 
     const opContainer = document.getElementById('opnameHistoryContainer');
     if (!state.opnameHistory.length) {
@@ -4980,7 +5023,19 @@
     document.querySelectorAll('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
     document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
     document.querySelectorAll('.modal-close, [data-close]').forEach((btn) =>
-      btn.addEventListener('click', () => closeModal(btn.dataset.close || btn.closest('.modal-backdrop').id))
+      btn.addEventListener('click', () => {
+        const modalId = btn.dataset.close || btn.closest('.modal-backdrop').id;
+        const editingPay = isEditingPaymentAmount(document.activeElement);
+        closeModal(modalId);
+        if (
+          (modalId === 'posHistoryModal' || modalId === 'posItemPickerModal') &&
+          activeTab === 'pos' &&
+          !editingPay &&
+          !document.querySelector('.modal-backdrop:not([hidden])')
+        ) {
+          focusNoScroll(document.getElementById('posSearchInput'));
+        }
+      })
     );
 
     // Topbar buttons
@@ -4990,6 +5045,9 @@
     document.getElementById('btnPosFullscreen')?.addEventListener('click', () => {
       toggleAppFullscreen();
     });
+    document.getElementById('btnPosHistory')?.addEventListener('click', openPosHistoryModal);
+    document.getElementById('posHistorySearchInput')?.addEventListener('input', renderPosHistoryModal);
+    document.getElementById('posHistoryDateFilter')?.addEventListener('change', renderPosHistoryModal);
     document.addEventListener('fullscreenchange', syncFullscreenUi);
     document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
     document.getElementById('btnOpenRepackTop').addEventListener('click', openRepackModal);
@@ -5003,6 +5061,18 @@
     // Keyboard shortcuts for Kasir POS
     document.addEventListener('keydown', (e) => {
       if (activeTab !== 'pos') return;
+      const posHistoryModal = document.getElementById('posHistoryModal');
+      if (posHistoryModal && !posHistoryModal.hidden) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          const editingPay = isEditingPaymentAmount(document.activeElement);
+          closeModal('posHistoryModal');
+          if (!editingPay && !document.querySelector('.modal-backdrop:not([hidden])')) {
+            focusNoScroll(document.getElementById('posSearchInput'));
+          }
+        }
+        return;
+      }
       const pickerModal = document.getElementById('posItemPickerModal');
       if (pickerModal && !pickerModal.hidden) {
         if (e.key === 'Escape') {
@@ -8120,6 +8190,7 @@
     if (appShell) appShell.classList.toggle('is-pos-active', activeTab === 'pos');
     closeModal('posItemPickerModal');
     closeModal('posItemInfoModal');
+    closeModal('posHistoryModal');
     bindEvents();
     syncFullscreenUi();
     renderActiveTab();

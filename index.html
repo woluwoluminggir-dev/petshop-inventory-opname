@@ -103,6 +103,9 @@
             <span class="fs-icon" aria-hidden="true">⛶</span>
             <span class="fs-label">Full Screen</span>
           </button>
+          <button type="button" class="btn btn-outline" id="btnPosHistory" title="Buka Riwayat Transaksi Kasir (POS)">
+            <span>🧾</span> Riwayat Transaksi
+          </button>
           <button class="btn btn-outline" id="btnOpenRepackTop" title="Pecah karung 20kg menjadi kemasan eceran (F4)">
             <span>📦</span> Buka Karung
           </button>
@@ -830,32 +833,6 @@
           <div class="kpi-grid" id="historyProfitKpis"></div>
 
           <div class="card">
-            <div class="card-header">
-              <div>
-                <h3>🧾 Riwayat Transaksi Kasir (POS) &amp; Laporan Laba</h3>
-                <p class="muted">Mengunci HPP aktual (FEFO/Average/Last) pada setiap struk penjualan</p>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
-                <thead>
-                  <tr>
-                    <th>No. Struk</th>
-                    <th>Waktu</th>
-                    <th>Pelanggan</th>
-                    <th>Kasir &amp; Metode</th>
-                    <th class="num">Omzet</th>
-                    <th class="num">HPP</th>
-                    <th class="num">Laba Kotor</th>
-                    <th>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody id="posTransactionsBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="card" style="margin-top: 1.25rem;">
             <div class="card-header">
               <div>
                 <h3>📑 Riwayat Laporan Stok Opname</h3>
@@ -2076,6 +2053,53 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" data-close="posItemInfoModal">Tutup</button>
         <button type="button" class="btn btn-primary" id="btnPosInfoAddOne" hidden>＋ Tambah ke Keranjang</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Pop-Up Riwayat Transaksi Kasir (POS) -->
+  <div class="modal-backdrop" id="posHistoryModal" hidden>
+    <div class="modal modal-xl pos-history-modal" role="dialog" aria-modal="true" aria-labelledby="posHistoryModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="posHistoryModalTitle">🧾 Riwayat Transaksi Kasir (POS)</h3>
+          <p class="muted" style="font-size:12px;">Cari nomor struk atau nama pelanggan, pantau omzet &amp; laba, serta cetak ulang Struk Thermal 80mm.</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="posHistoryModal">✕</button>
+      </div>
+      <div class="modal-body pos-history-modal-body">
+        <div class="pos-history-toolbar">
+          <div class="search-box" style="flex:1;min-width:220px;">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="posHistorySearchInput" placeholder="Cari No. Struk (INV-...), Nama Pelanggan, Kasir, atau Item..." autocomplete="off" />
+          </div>
+          <select id="posHistoryDateFilter" style="width:auto;min-width:150px;">
+            <option value="ALL">Semua Tanggal</option>
+            <option value="TODAY">Hari Ini</option>
+          </select>
+        </div>
+        <div class="table-wrap pos-history-table-wrap">
+          <table class="data-table compact-grid-table pos-history-table">
+            <thead>
+              <tr>
+                <th>No. Struk</th>
+                <th>Waktu</th>
+                <th>Pelanggan</th>
+                <th>Kasir &amp; Metode</th>
+                <th>Ringkasan Item</th>
+                <th class="num">Omzet</th>
+                <th class="num">HPP</th>
+                <th class="num">Laba Kotor</th>
+                <th class="col-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="posTransactionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer pos-history-footer">
+        <span class="muted" id="posHistorySummaryMeta" style="font-size:12.5px;">0 transaksi</span>
+        <button type="button" class="btn btn-primary" data-close="posHistoryModal">Tutup (Esc)</button>
       </div>
     </div>
   </div>
