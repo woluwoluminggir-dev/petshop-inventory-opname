@@ -4435,3 +4435,22 @@ tr.is-denom-warn-row td {
   border-radius: var(--radius-sm);
   padding: 0.65rem 0.8rem 0.65rem 1.4rem;
 }
+
+.shift-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.btn-shift-filter.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.btn-shift-filter .badge {
+  margin-left: 3px;
+  font-size: 10px;
+}

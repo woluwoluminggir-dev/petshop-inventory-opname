@@ -38,6 +38,8 @@
   let posTxEditDraft = null;
   let expandedPoIds = new Set();
   let shiftOpenResumeCheckout = false;
+  let shiftHistoryFilter = 'ALL';
+  let activeReviewShiftId = null;
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -3789,9 +3791,41 @@
 
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
-      const shifts = (state.shifts || []).slice().reverse();
+      const getResolvedApprovalStatus = (s) => {
+        if (!s || s.status !== 'closed') return 'not_required';
+        if (s.approvalStatus === 'approved' || s.approvalStatus === 'rejected') return s.approvalStatus;
+        return (Number(s.variance) || 0) === 0 ? 'not_required' : 'pending_review';
+      };
+
+      const allShiftsRev = (state.shifts || []).slice().reverse();
+      const pendingCount = allShiftsRev.filter((s) => getResolvedApprovalStatus(s) === 'pending_review').length;
+      const pendingBadge = document.getElementById('shiftPendingReviewBadge');
+      if (pendingBadge) {
+        pendingBadge.textContent = String(pendingCount);
+        pendingBadge.hidden = pendingCount === 0;
+      }
+      const filterBar = document.getElementById('shiftFilterBar');
+      if (filterBar && typeof filterBar.querySelectorAll === 'function') {
+        filterBar.querySelectorAll('.btn-shift-filter').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset?.shiftFilter === shiftHistoryFilter);
+        });
+      }
+
+      const shifts = allShiftsRev.filter((s) => {
+        if (shiftHistoryFilter === 'HAS_VARIANCE') {
+          return s.status === 'closed' && (Number(s.variance) || 0) !== 0;
+        }
+        if (shiftHistoryFilter === 'PENDING_REVIEW') {
+          return getResolvedApprovalStatus(s) === 'pending_review';
+        }
+        return true;
+      });
+
       if (!shifts.length) {
-        shiftBody.innerHTML = '<tr><td colspan="10" class="empty-state">Belum ada riwayat shift kasir. Klik <strong>🔓 Buka Shift</strong> di header untuk memulai shift pertama.</td></tr>';
+        const emptyMsg = allShiftsRev.length
+          ? 'Tidak ada shift yang cocok dengan filter ini.'
+          : 'Belum ada riwayat shift kasir. Klik <strong>🔓 Buka Shift</strong> di header untuk memulai shift pertama.';
+        shiftBody.innerHTML = `<tr><td colspan="11" class="empty-state">${emptyMsg}</td></tr>`;
       } else {
         shiftBody.innerHTML = shifts
           .map((s) => {
@@ -3808,6 +3842,7 @@
                 };
             const actualCash = !isOpen && s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null;
             const variance = actualCash !== null ? actualCash - sum.expectedCash : 0;
+            const approvalSt = getResolvedApprovalStatus(Object.assign({}, s, { variance }));
             const statusBadge = isOpen
               ? '<span class="badge badge-optimal">Aktif</span>'
               : '<span class="badge badge-neutral">Ditutup</span>';
@@ -3821,6 +3856,23 @@
                 varianceHtml = `<span class="badge badge-critical">${formatRupiah(variance)} (Kurang)</span>`;
               }
             }
+            let reviewBadgeHtml = '<span class="badge badge-info">Shift Berjalan</span>';
+            if (!isOpen) {
+              if (approvalSt === 'not_required') {
+                reviewBadgeHtml = '<span class="badge badge-optimal">Pas / Balance</span>';
+              } else if (approvalSt === 'pending_review') {
+                reviewBadgeHtml = '<span class="badge badge-reorder">⏳ Menunggu Review</span>';
+              } else if (approvalSt === 'approved') {
+                reviewBadgeHtml = '<span class="badge badge-optimal">✅ Disetujui</span>';
+              } else if (approvalSt === 'rejected') {
+                reviewBadgeHtml = '<span class="badge badge-critical">❌ Ditolak / Klarifikasi</span>';
+              }
+            }
+            const reviewMetaHtml =
+              !isOpen && (approvalSt === 'approved' || approvalSt === 'rejected') && (s.reviewedBy || s.reviewNote)
+                ? `<div class="prod-sub">${s.reviewedBy ? `Oleh: ${escapeHtml(s.reviewedBy)}` : ''}${s.reviewedAt ? ` • ${escapeHtml(formatShiftDateTime(s.reviewedAt))}` : ''}</div>${s.reviewNote ? `<div class="prod-sub">Cat: ${escapeHtml(s.reviewNote)}</div>` : ''}`
+                : '';
+
             const openBd = s.openingDenominationBreakdown || s.openingCashBreakdown || null;
             const closeBd = s.closingDenominationBreakdown || s.closingCashBreakdown || null;
             const openAmts = s.openingDenominationAmounts || null;
@@ -3860,13 +3912,19 @@
             const denomToggleBtn = hasAnyDenom
               ? ` <button type="button" class="btn btn-sm btn-outline btn-toggle-shift-denom" data-id="${s.id}" title="Lihat detail rincian pecahan uang">🧮 Rincian${openVal || closeVal ? ' ⚠️' : ''}</button>`
               : '';
+            const reviewBtnHtml =
+              !isOpen && variance !== 0
+                ? approvalSt === 'pending_review'
+                  ? ` <button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">⚖️ Review</button>`
+                  : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">✏️ Review</button>`
+                : '';
             const actionHtml = isOpen
               ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">🔒 Tutup</button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara">🖨️</button>${denomToggleBtn}`
-              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">🖨️ Rekap 58mm</button>${denomToggleBtn}`;
+              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">🖨️ Rekap 58mm</button>${reviewBtnHtml}${denomToggleBtn}`;
             const detailRowHtml = hasAnyDenom
               ? `
                 <tr class="shift-denom-detail-row" id="shiftDetailRow_${s.id}" hidden>
-                  <td colspan="10">
+                  <td colspan="11">
                     <div class="shift-denom-detail-box">
                       ${openBdText ? `<div><strong>Rincian Pecahan Modal Awal:</strong> ${openBdText}</div>` : ''}
                       ${openVal ? `<div class="diff-neg"><strong>Validasi Modal Awal:</strong> Pecahan non-kelipatan dikonfirmasi${openVal.note ? ` — ${escapeHtml(openVal.note)}` : ''}</div>` : ''}
@@ -3898,6 +3956,7 @@
                   ${closeBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
                 </td>
                 <td class="num">${varianceHtml}</td>
+                <td>${reviewBadgeHtml}${reviewMetaHtml}</td>
                 <td>${escapeHtml(s.closeNote || '-')}</td>
                 <td class="col-center">${actionHtml}</td>
               </tr>${detailRowHtml}`;
@@ -6862,6 +6921,10 @@
         closingCashActual: null,
         variance: 0,
         closeNote: '',
+        approvalStatus: 'not_required',
+        reviewedBy: '',
+        reviewedAt: null,
+        reviewNote: '',
         openingDenominationBreakdown: openShiftDenomCtrl ? openShiftDenomCtrl.getBreakdown() : null,
         openingDenominationAmounts: openShiftDenomCtrl ? openShiftDenomCtrl.getAmounts() : null,
         openingDenominationValidation: validationMeta,
@@ -6924,12 +6987,17 @@
             }
           : null;
 
+      const approvalStatus = variance === 0 ? 'not_required' : 'pending_review';
       Object.assign(activeShift, summary, {
         status: 'closed',
         closedAt: closedAtIso,
         closingCashActual: actualCash,
         variance,
         closeNote,
+        approvalStatus,
+        reviewedBy: '',
+        reviewedAt: null,
+        reviewNote: '',
         closingDenominationBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
         closingDenominationAmounts: closeShiftDenomCtrl ? closeShiftDenomCtrl.getAmounts() : null,
         closingDenominationValidation: validationMeta,
@@ -6940,8 +7008,8 @@
       renderGlobalBadges(getEnrichedProducts());
       showToast(
         variance === 0
-          ? `Shift ${activeShift.cashierName} ditutup — Kas Pas (Rp 0).`
-          : `Shift ${activeShift.cashierName} ditutup — Selisih ${variance > 0 ? '+' : ''}${formatRupiah(variance)}.`
+          ? `Shift ${activeShift.cashierName} ditutup — Kas Pas / Balance (Rp 0).`
+          : `Shift ${activeShift.cashierName} ditutup — Selisih ${variance > 0 ? '+' : ''}${formatRupiah(variance)} (Menunggu Review Admin).`
       );
       if (shouldPrint && typeof Export.printShiftSummary === 'function') {
         Export.printShiftSummary(activeShift, state.settings);
@@ -6994,7 +7062,93 @@
       e.preventDefault();
       submitCloseShift();
     });
+    function openShiftReviewModal(shiftId) {
+      const s = (state.shifts || []).find((x) => x.id === shiftId);
+      if (!s || s.status !== 'closed') return;
+      activeReviewShiftId = s.id;
+      const variance = Number(s.variance) || 0;
+      const expectedCash = Number(s.expectedCash) || 0;
+      const actualCash = Number(s.closingCashActual) || 0;
+
+      const metaEl = document.getElementById('shiftReviewMeta');
+      if (metaEl) {
+        metaEl.textContent = `${s.shiftNo || s.id} • Kasir: ${s.cashierName || '-'} • Tutup: ${formatShiftDateTime(s.closedAt)}`;
+      }
+      const expEl = document.getElementById('shiftReviewExpected');
+      if (expEl) expEl.textContent = formatRupiah(expectedCash);
+      const actEl = document.getElementById('shiftReviewActual');
+      if (actEl) actEl.textContent = formatRupiah(actualCash);
+      const varEl = document.getElementById('shiftReviewVariance');
+      if (varEl) varEl.textContent = variance > 0 ? `+${formatRupiah(variance)}` : formatRupiah(variance);
+      const closeNoteEl = document.getElementById('shiftReviewCloseNote');
+      if (closeNoteEl) closeNoteEl.textContent = `Catatan Kasir: ${s.closeNote || '-'}`;
+
+      const badgeEl = document.getElementById('shiftReviewCurrentBadge');
+      if (badgeEl) {
+        if (s.approvalStatus === 'approved') {
+          badgeEl.className = 'badge badge-optimal';
+          badgeEl.textContent = 'Disetujui';
+        } else if (s.approvalStatus === 'rejected') {
+          badgeEl.className = 'badge badge-critical';
+          badgeEl.textContent = 'Ditolak / Klarifikasi';
+        } else {
+          badgeEl.className = 'badge badge-reorder';
+          badgeEl.textContent = 'Menunggu Review';
+        }
+      }
+      const reviewerEl = document.getElementById('shiftReviewerNameInput');
+      if (reviewerEl) {
+        reviewerEl.value = s.reviewedBy || state.settings?.defaultOfficer || state.settings?.cashierName || 'Admin';
+      }
+      const noteEl = document.getElementById('shiftReviewNoteInput');
+      if (noteEl) noteEl.value = s.reviewNote || '';
+      openModal('shiftReviewModal');
+      if (noteEl) focusNoScroll(noteEl);
+    }
+
+    function submitShiftReviewDecision(decision) {
+      const s = (state.shifts || []).find((x) => x.id === activeReviewShiftId);
+      if (!s) {
+        closeModal('shiftReviewModal');
+        return;
+      }
+      const reviewer = document.getElementById('shiftReviewerNameInput')?.value.trim() || state.settings?.defaultOfficer || 'Admin';
+      const reviewNote = document.getElementById('shiftReviewNoteInput')?.value.trim() || '';
+      if (decision === 'rejected' && !reviewNote) {
+        showToast('Isi Catatan Reviewer / Admin sebagai alasan penolakan atau klarifikasi.', 'warning');
+        return;
+      }
+      s.approvalStatus = decision === 'approved' ? 'approved' : 'rejected';
+      s.reviewedBy = reviewer;
+      s.reviewedAt = new Date().toISOString();
+      s.reviewNote = reviewNote;
+      persist();
+      closeModal('shiftReviewModal');
+      activeReviewShiftId = null;
+      renderHistory();
+      showToast(
+        decision === 'approved'
+          ? `Selisih shift ${s.shiftNo || s.cashierName} disetujui oleh ${reviewer}.`
+          : `Shift ${s.shiftNo || s.cashierName} ditolak / diminta klarifikasi oleh ${reviewer}.`,
+        decision === 'approved' ? 'success' : 'warning'
+      );
+    }
+
+    document.getElementById('shiftFilterBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-shift-filter') : null;
+      if (!btn || !btn.dataset?.shiftFilter) return;
+      shiftHistoryFilter = btn.dataset.shiftFilter;
+      renderHistory();
+    });
+    document.getElementById('btnShiftApprove')?.addEventListener('click', () => submitShiftReviewDecision('approved'));
+    document.getElementById('btnShiftReject')?.addEventListener('click', () => submitShiftReviewDecision('rejected'));
+
     document.getElementById('shiftHistoryBody')?.addEventListener('click', (e) => {
+      const reviewBtn = e.target.closest('.btn-review-shift');
+      if (reviewBtn) {
+        openShiftReviewModal(reviewBtn.dataset.id);
+        return;
+      }
       const denomBtn = e.target.closest('.btn-toggle-shift-denom');
       if (denomBtn) {
         const detailRow = document.getElementById(`shiftDetailRow_${denomBtn.dataset.id}`);

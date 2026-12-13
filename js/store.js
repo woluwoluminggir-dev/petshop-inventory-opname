@@ -1053,29 +1053,42 @@
     const shifts = Array.isArray(parsed.shifts)
       ? parsed.shifts
           .filter((s) => s && typeof s === 'object')
-          .map((s) => ({
-            id: String(s.id || uid('shf')),
-            shiftNo: String(s.shiftNo || ''),
-            cashierName: String(s.cashierName || settings.cashierName || 'Kasir'),
-            openingCash: Math.max(0, Number(s.openingCash) || 0),
-            openedAt: String(s.openedAt || new Date().toISOString()),
-            closedAt: s.closedAt ? String(s.closedAt) : null,
-            status: s.status === 'closed' ? 'closed' : 'open',
-            txCount: Math.max(0, Number(s.txCount) || 0),
-            cashSalesTotal: Number(s.cashSalesTotal) || 0,
-            nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
-            totalSales: Number(s.totalSales) || 0,
-            expectedCash: Number(s.expectedCash) || Math.max(0, Number(s.openingCash) || 0),
-            closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
-            variance: Number(s.variance) || 0,
-            closeNote: String(s.closeNote || ''),
-            openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),
-            closingDenominationBreakdown: normalizeDenomBreakdown(s.closingDenominationBreakdown ?? s.closingCashBreakdown),
-            openingDenominationAmounts: normalizeDenomAmounts(s.openingDenominationAmounts),
-            closingDenominationAmounts: normalizeDenomAmounts(s.closingDenominationAmounts),
-            openingDenominationValidation: normalizeDenomValidation(s.openingDenominationValidation),
-            closingDenominationValidation: normalizeDenomValidation(s.closingDenominationValidation),
-          }))
+          .map((s) => {
+            const statusVal = s.status === 'closed' ? 'closed' : 'open';
+            const varianceVal = Number(s.variance) || 0;
+            const approvalStatus = ['not_required', 'pending_review', 'approved', 'rejected'].includes(s.approvalStatus)
+              ? s.approvalStatus
+              : statusVal === 'closed' && varianceVal !== 0
+                ? 'pending_review'
+                : 'not_required';
+            return {
+              id: String(s.id || uid('shf')),
+              shiftNo: String(s.shiftNo || ''),
+              cashierName: String(s.cashierName || settings.cashierName || 'Kasir'),
+              openingCash: Math.max(0, Number(s.openingCash) || 0),
+              openedAt: String(s.openedAt || new Date().toISOString()),
+              closedAt: s.closedAt ? String(s.closedAt) : null,
+              status: statusVal,
+              txCount: Math.max(0, Number(s.txCount) || 0),
+              cashSalesTotal: Number(s.cashSalesTotal) || 0,
+              nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
+              totalSales: Number(s.totalSales) || 0,
+              expectedCash: Number(s.expectedCash) || Math.max(0, Number(s.openingCash) || 0),
+              closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
+              variance: varianceVal,
+              closeNote: String(s.closeNote || ''),
+              approvalStatus,
+              reviewedBy: String(s.reviewedBy || ''),
+              reviewedAt: s.reviewedAt ? String(s.reviewedAt) : null,
+              reviewNote: String(s.reviewNote || ''),
+              openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),
+              closingDenominationBreakdown: normalizeDenomBreakdown(s.closingDenominationBreakdown ?? s.closingCashBreakdown),
+              openingDenominationAmounts: normalizeDenomAmounts(s.openingDenominationAmounts),
+              closingDenominationAmounts: normalizeDenomAmounts(s.closingDenominationAmounts),
+              openingDenominationValidation: normalizeDenomValidation(s.openingDenominationValidation),
+              closingDenominationValidation: normalizeDenomValidation(s.closingDenominationValidation),
+            };
+          })
       : [];
 
     const loadedState = {

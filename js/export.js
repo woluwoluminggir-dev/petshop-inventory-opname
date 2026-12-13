@@ -694,6 +694,21 @@
           <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
           <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
           ${(() => {
+            const stMap = {
+              not_required: 'Pas / Balance',
+              pending_review: 'Menunggu Review Admin',
+              approved: 'Disetujui Admin',
+              rejected: 'Ditolak / Klarifikasi',
+            };
+            const revLabel = stMap[shift.approvalStatus] || '';
+            if (!revLabel || shift.status !== 'closed') return '';
+            return `
+              <div class="receipt-meta-row" style="font-size:9.5px;"><span>Status Review</span><strong>${esc(revLabel)}</strong></div>
+              ${shift.reviewedBy ? `<div class="receipt-meta-row" style="font-size:9.5px;"><span>Peninjau</span><span>${esc(shift.reviewedBy)}</span></div>` : ''}
+              ${shift.reviewNote ? `<div style="font-size:9.5px;margin-top:2px;">Cat. Review: ${esc(shift.reviewNote)}</div>` : ''}
+            `;
+          })()}
+          ${(() => {
             const amts = shift.closingDenominationAmounts;
             const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown;
             let rows = [];
