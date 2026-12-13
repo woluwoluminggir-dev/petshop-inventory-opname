@@ -2337,7 +2337,7 @@
         const isSel = u.unitName.toLowerCase() === target.toLowerCase();
         const label =
           opts.showConvDetail && u.conversionQty > 1
-            ? `${escapeHtml(u.unitName)} (=${formatQty(u.conversionQty)} ${escapeHtml(baseName)})`
+            ? `${escapeHtml(u.unitName)} (= ${formatQty(u.conversionQty)} × ${escapeHtml(baseName)})`
             : escapeHtml(u.unitName);
         return `<option value="${escapeHtml(u.unitName)}" data-conv="${u.conversionQty}" ${isSel ? 'selected' : ''}>${label}</option>`;
       })
@@ -2584,13 +2584,28 @@
     }, 20);
   }
 
+  function formatUnitConversionLabel(unitName) {
+    const clean = String(unitName || '').trim().toUpperCase();
+    if (!clean) return '1 UNIT';
+    // Hindari penulisan ganda seperti "1 1 KG" jika nama satuan sudah diawali angka (mis. "1 KG", "500 GRAM")
+    if (/^\d+(?:[.,]\d+)?\s+/.test(clean)) return clean;
+    return `1 ${clean}`;
+  }
+
+  function formatUnitConversionFormula(unitName, conv, baseUnitName) {
+    const left = formatUnitConversionLabel(unitName);
+    const qty = formatQty(Math.max(0.001, Number(conv) || 1));
+    const baseUpper = String(baseUnitName || 'Pcs').trim().toUpperCase();
+    return `${left} = ${qty} × ${baseUpper}`;
+  }
+
   function createUnitRowHtml(u = {}, rowIndex = 0, baseUnitName = 'Pcs') {
     const isBase = rowIndex === 0;
     const unitName = (u.unitName || (isBase ? baseUnitName : 'Sak')).trim();
     const conv = isBase ? 1 : Math.max(0.001, Number(u.conversionQty) || 1);
     const costVal = u.unitCostPrice ?? 0;
     const sellVal = u.unitSellingPrice ?? 0;
-    const convHint = isBase ? 'Basis 1' : `1 ${unitName.toUpperCase()} = ${formatQty(conv)} ${(baseUnitName || 'Pcs').toUpperCase()}`;
+    const convHint = isBase ? 'Basis 1' : formatUnitConversionFormula(unitName, conv, baseUnitName);
     return `
       <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}" data-prev-unit="${escapeHtml(unitName)}">
         <td class="col-unit">
@@ -2680,7 +2695,7 @@
       row.dataset.prevUnit = uName;
       const conv = idx === 0 ? 1 : Math.max(0.001, Number(convIn ? convIn.value : 1) || 1);
       if (hintEl) {
-        hintEl.textContent = idx === 0 ? 'Basis 1' : `1 ${uName.toUpperCase()} = ${formatQty(conv)} ${baseUnit.toUpperCase()}`;
+        hintEl.textContent = idx === 0 ? 'Basis 1' : formatUnitConversionFormula(uName, conv, baseUnit);
       }
       if (sellStatusEl) {
         if (idx === 0) {
@@ -2697,7 +2712,7 @@
         }
       }
       if (idx > 0 && conv > 1) {
-        convSummaries.push(`1 ${uName.toUpperCase()} → ${formatQty(conv)} ${baseUnit.toUpperCase()}`);
+        convSummaries.push(formatUnitConversionFormula(uName, conv, baseUnit));
       }
     });
 
@@ -2835,7 +2850,7 @@
         const convMeta =
           idx === 0
             ? 'Basis 1'
-            : `1 ${entry.unitName.toUpperCase()} = ${formatQty(entry.conv)} ${baseUnitName.toUpperCase()}`;
+            : formatUnitConversionFormula(entry.unitName, entry.conv, baseUnitName);
         const rowsHtml = unitTiers.length
           ? unitTiers.map((t) => createQtyTierRowHtml(t, entry.unitName, entries)).join('')
           : `<div class="qty-tier-empty">Belum ada tier grosir khusus untuk <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong> (memakai harga satuan ${formatRupiah(entry.sellPrice)}). Klik <strong>＋ Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.</div>`;
@@ -4167,7 +4182,9 @@
         const curRowSell = Math.max(0, parseRupiah(rowSellEl.value));
 
         if (rowIdx > 0) {
-          if (baseCost > 0 && (!rowCostEl.dataset.manualCost || curRowCost === 0 || curRowCost === parseRupiah(rowCostEl.dataset.autoCost || '0'))) {
+          const prevAutoCost = Number(rowCostEl.dataset.autoCost || 0);
+          const prevAutoSell = Number(rowSellEl.dataset.autoSell || 0);
+          if (baseCost > 0 && (!rowCostEl.dataset.manualCost || curRowCost === 0 || Math.abs(curRowCost - prevAutoCost) < 0.01)) {
             const calcCost = Planner.roundCurrency(baseCost * conv);
             rowCostEl.value = formatRupiahInput(calcCost);
             rowCostEl.dataset.autoCost = String(calcCost);
@@ -4177,11 +4194,14 @@
             baseRow.querySelector('.u-cost').value = formatRupiahInput(derivedBase);
           }
 
-          if (baseSell > 0 && (!rowSellEl.dataset.manualSell || curRowSell === 0 || curRowSell === parseRupiah(rowSellEl.dataset.autoSell || '0'))) {
+          if (baseSell > 0 && (!rowSellEl.dataset.manualSell || curRowSell === 0 || Math.abs(curRowSell - prevAutoSell) < 0.01)) {
             const calcSell = Planner.roundCurrency(baseSell * conv);
             rowSellEl.value = formatRupiahInput(calcSell);
             rowSellEl.dataset.autoSell = String(calcSell);
             delete rowSellEl.dataset.manualSell;
+          } else if (baseSell === 0 && curRowSell > 0) {
+            const derivedBaseSell = Planner.roundCurrency(curRowSell / conv);
+            baseRow.querySelector('.u-price').value = formatRupiahInput(derivedBaseSell);
           }
         }
         refreshUnitGridMeta();
@@ -4247,6 +4267,17 @@
           });
         } else {
           uPriceIn.dataset.manualSell = '1';
+        }
+        // Perbarui hint harga default pada blok grosir satuan yang belum memiliki tier tanpa mereset input yang sedang diketik
+        const activeFocus = typeof document !== 'undefined' ? document.activeElement : null;
+        if (!activeFocus || !activeFocus.closest || !activeFocus.closest('#prodQtyTiersList')) {
+          const unitGroupEl = [...document.querySelectorAll('#prodQtyTiersList .qty-tier-unit-block')][rowIdx];
+          const emptyEl = unitGroupEl ? unitGroupEl.querySelector('.qty-tier-empty') : null;
+          if (emptyEl) {
+            const uLabel = (row.querySelector('.u-name')?.value || 'Pcs').trim().toUpperCase();
+            const rowSell = Math.max(0, parseRupiah(row.querySelector('.u-price')?.value || 0));
+            emptyEl.innerHTML = `Belum ada tier grosir khusus untuk <strong>${escapeHtml(uLabel)}</strong> (memakai harga satuan ${formatRupiah(rowSell)}). Klik <strong>＋ Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.`;
+          }
         }
         updateModalPlannerPreview();
       }
