@@ -6338,10 +6338,9 @@
       })
     );
 
-    // Topbar buttons
-    document.getElementById('btnGlobalAddProduct').addEventListener('click', () => openProductModal());
-    document.getElementById('btnAddProductTab').addEventListener('click', () => openProductModal());
-    document.getElementById('btnBulkAddProducts').addEventListener('click', openBulkAddItemsModal);
+    // Topbar & quick-action buttons
+    document.getElementById('btnAddProductTab')?.addEventListener('click', () => openProductModal());
+    document.getElementById('btnBulkAddProducts')?.addEventListener('click', openBulkAddItemsModal);
     document.getElementById('btnPosFullscreen')?.addEventListener('click', () => {
       toggleAppFullscreen();
     });
@@ -6350,11 +6349,10 @@
     document.getElementById('posHistoryDateFilter')?.addEventListener('change', renderPosHistoryModal);
     document.addEventListener('fullscreenchange', syncFullscreenUi);
     document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
-    document.getElementById('btnOpenRepackTop').addEventListener('click', openRepackModal);
-    document.getElementById('btnPosOpenRepack').addEventListener('click', openRepackModal);
-    document.getElementById('btnPosOpenBarcode').addEventListener('click', () => openBarcodeModal());
-    document.getElementById('btnOpenBarcodeFromProducts').addEventListener('click', () => openBarcodeModal());
-    document.getElementById('btnQuickSale').addEventListener('click', openQuickSaleModal);
+    document.getElementById('btnPosOpenRepack')?.addEventListener('click', openRepackModal);
+    document.getElementById('btnPosOpenBarcode')?.addEventListener('click', () => openBarcodeModal());
+    document.getElementById('btnOpenBarcodeFromProducts')?.addEventListener('click', () => openBarcodeModal());
+    document.getElementById('btnQuickSale')?.addEventListener('click', openQuickSaleModal);
     document.getElementById('btnAddSupplier').addEventListener('click', () => openSupplierModal(null, null));
     document.getElementById('btnQuickAddSupplierFromProd')?.addEventListener('click', () => openSupplierModal(null, 'productModal'));
 
