@@ -4321,6 +4321,26 @@ body.is-fullscreen-fallback {
   font-weight: 800;
 }
 
+.shift-auto-total-input {
+  background: #f0fdf4 !important;
+  border-color: #86efac !important;
+  color: #065f46 !important;
+  cursor: default;
+}
+
+.modal-shift-calc .modal-body {
+  max-height: calc(100vh - 10rem);
+  overflow-y: auto;
+}
+
+.denom-qty-est {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .shift-denom-detail-row td {
   background: #f8fafc;
   padding: 0.5rem 0.75rem !important;
