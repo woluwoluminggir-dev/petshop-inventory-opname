@@ -691,7 +691,7 @@
           },
           p.tierPrices || {}
         ),
-        qtyTiers: PetStock.Planner?.parseQtyTiers ? PetStock.Planner.parseQtyTiers(p.qtyTiers) : (Array.isArray(p.qtyTiers) ? p.qtyTiers : []),
+        qtyTiers: PetStock.Planner?.parseQtyTiers ? PetStock.Planner.parseQtyTiers(p.qtyTiers, unit) : (Array.isArray(p.qtyTiers) ? p.qtyTiers : []),
         units,
         isRepack: Boolean(p.isRepack),
         parentId: p.parentId || '',

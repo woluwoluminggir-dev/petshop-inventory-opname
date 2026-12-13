@@ -2365,6 +2365,14 @@
           }
         });
       }
+      if (Array.isArray(p.qtyTiers)) {
+        p.qtyTiers.forEach((t) => {
+          if (t && String(t.unitName || '').trim().toLowerCase() === oldLower) {
+            t.unitName = cleanNew;
+            touched = true;
+          }
+        });
+      }
       if (touched) updatedProducts += 1;
     });
 
@@ -2476,7 +2484,10 @@
       populateUnitSelect(baseSel, opts.overrideRowUnit);
     }
 
-    refreshUnitGridMeta();
+    refreshUnitGridMeta({
+      renamedFrom: opts.oldName,
+      renamedTo: opts.newName,
+    });
   }
 
   function renderMasterUnits() {
@@ -2581,7 +2592,7 @@
     const sellVal = u.unitSellingPrice ?? 0;
     const convHint = isBase ? 'Basis 1' : `1 ${unitName.toUpperCase()} = ${formatQty(conv)} ${(baseUnitName || 'Pcs').toUpperCase()}`;
     return `
-      <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}">
+      <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}" data-prev-unit="${escapeHtml(unitName)}">
         <td class="col-unit">
           <div class="u-name-wrap">
             <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
@@ -2653,7 +2664,6 @@
     const baseUnit = (baseSel && baseSel.value ? baseSel.value : 'Pcs').trim() || 'Pcs';
     const stockUnitLbl = document.getElementById('prodStockUnitLabel');
     if (stockUnitLbl) stockUnitLbl.textContent = baseUnit;
-    syncQtyTierUnitLabels();
 
     const mode = getSelectedProductPricingMode();
     const rows = getUnitGridRows();
@@ -2667,6 +2677,7 @@
         ensureSelectHasOption(nameSel, baseUnit);
       }
       const uName = (nameSel ? nameSel.value : baseUnit).trim() || baseUnit;
+      row.dataset.prevUnit = uName;
       const conv = idx === 0 ? 1 : Math.max(0.001, Number(convIn ? convIn.value : 1) || 1);
       if (hintEl) {
         hintEl.textContent = idx === 0 ? 'Basis 1' : `1 ${uName.toUpperCase()} = ${formatQty(conv)} ${baseUnit.toUpperCase()}`;
@@ -2676,14 +2687,23 @@
           sellStatusEl.textContent = mode === 'QTY_TIER' ? '📊' : '✓';
           sellStatusEl.title = mode === 'QTY_TIER' ? 'Harga dasar (tier grosir aktif)' : 'Harga jual satuan dasar';
         } else {
-          sellStatusEl.textContent = mode === 'UNIT' ? '✎' : '🔗';
-          sellStatusEl.title = mode === 'UNIT' ? 'Harga per satuan aktif' : 'Sinkron proporsional dengan satuan dasar';
+          sellStatusEl.textContent = mode === 'UNIT' ? '✎' : mode === 'QTY_TIER' ? '📊' : '🔗';
+          sellStatusEl.title =
+            mode === 'UNIT'
+              ? 'Harga per satuan aktif'
+              : mode === 'QTY_TIER'
+                ? 'Mengikuti aturan grosir satuan ini atau harga satuan'
+                : 'Sinkron proporsional dengan satuan dasar';
         }
       }
       if (idx > 0 && conv > 1) {
         convSummaries.push(`1 ${uName.toUpperCase()} → ${formatQty(conv)} ${baseUnit.toUpperCase()}`);
       }
     });
+
+    if (!opts.skipTierSync) {
+      syncQtyTierBlocksWithGrid(opts);
+    }
 
     const allowBox = document.getElementById('prodAutoRepackBox');
     const allowCb = document.getElementById('prodAllowRepack');
@@ -2716,10 +2736,56 @@
       ? unitRows
       : [{ unitName: baseUnitName || 'Pcs', conversionQty: 1, unitBarcode: '', unitCostPrice: 0, unitSellingPrice: 0 }];
     listEl.innerHTML = rows.map((u, idx) => createUnitRowHtml(u, idx, baseUnitName)).join('');
-    refreshUnitGridMeta();
+    refreshUnitGridMeta({ skipTierSync: true });
   }
 
-  function createQtyTierRowHtml(t = {}, unitLabel = 'Pcs') {
+  function getActiveProductUnitEntriesForTiers() {
+    const baseSel = document.getElementById('prodUnit');
+    const fallbackBase = (baseSel && baseSel.value ? baseSel.value : getMasterUnitNames()[0] || 'Pcs').trim() || 'Pcs';
+    const rows = getUnitGridRows();
+    if (!rows.length) {
+      const baseSell = getBaseUnitMetricsFromGrid().sellPrice;
+      return [{ index: 0, roleLabel: 'Satuan Dasar', unitName: fallbackBase, conv: 1, sellPrice: baseSell }];
+    }
+    const entries = [];
+    const seen = new Set();
+    rows.forEach((row, idx) => {
+      const uName = ((row.querySelector('.u-name')?.value || (idx === 0 ? fallbackBase : '')) + '').trim() || fallbackBase;
+      const lower = uName.toLowerCase();
+      if (seen.has(lower)) return;
+      seen.add(lower);
+      const conv = idx === 0 ? 1 : Math.max(0.001, Number(row.querySelector('.u-conv')?.value) || 1);
+      const sellPrice = Math.max(0, parseRupiah(row.querySelector('.u-price')?.value || 0));
+      entries.push({
+        index: idx,
+        roleLabel: idx === 0 ? 'Satuan Dasar' : `Konversi ${idx}`,
+        unitName: uName,
+        conv,
+        sellPrice,
+      });
+    });
+    return entries;
+  }
+
+  function buildQtyTierUnitSelectHtml(selectedUnit, activeUnitEntries) {
+    const entries = Array.isArray(activeUnitEntries) && activeUnitEntries.length
+      ? activeUnitEntries
+      : getActiveProductUnitEntriesForTiers();
+    const names = entries.map((e) => e.unitName);
+    const target = String(selectedUnit || names[0] || 'Pcs').trim();
+    if (target && !names.some((n) => n.toLowerCase() === target.toLowerCase())) {
+      names.push(target);
+    }
+    return names
+      .map((uName) => {
+        const isSel = uName.toLowerCase() === target.toLowerCase();
+        return `<option value="${escapeHtml(uName)}" ${isSel ? 'selected' : ''}>${escapeHtml(uName.toUpperCase())}</option>`;
+      })
+      .join('');
+  }
+
+  function createQtyTierRowHtml(t = {}, unitLabel = 'Pcs', activeUnitEntries = null) {
+    const rowUnit = String(t.unitName || unitLabel || 'Pcs').trim() || 'Pcs';
     const minVal = t.minQty !== undefined && t.minQty !== null && t.minQty !== '' ? t.minQty : '';
     const priceVal = t.price !== undefined && t.price !== null && t.price !== '' ? formatRupiahInput(t.price) : '';
     return `
@@ -2727,29 +2793,104 @@
         <div class="qty-tier-qty-wrap">
           <span class="muted" style="white-space:nowrap;">Min</span>
           <input type="number" min="0.01" step="any" class="qt-min" placeholder="1" value="${escapeHtml(minVal)}" />
-          <span class="qt-unit-label">${escapeHtml(unitLabel || 'Pcs')}</span>
+          <select class="qt-unit">${buildQtyTierUnitSelectHtml(rowUnit, activeUnitEntries)}</select>
         </div>
         <input type="text" inputmode="decimal" class="qt-price rupiah-input" placeholder="Harga Tier (mis. Rp 19.000)" value="${escapeHtml(priceVal)}" />
         <button type="button" class="btn-icon btn-del-qty-tier" title="Hapus tier harga">✕</button>
       </div>`;
   }
 
-  function renderQtyTierRows(tiers, unitLabel) {
-    const listEl = document.getElementById('prodQtyTiersList');
-    const parsed = parseQtyTiers(tiers);
-    if (!parsed.length) {
-      listEl.innerHTML = '<div class="qty-tier-empty">Belum ada tier harga jumlah. Klik <strong>＋ Tambah Tier / Aturan Harga</strong> jika menggunakan Mode Grosir Qty.</div>';
-      return;
-    }
-    listEl.innerHTML = parsed.map((t) => createQtyTierRowHtml(t, unitLabel)).join('');
+  function readQtyTierDraftsFromDom() {
+    const rows = [...document.querySelectorAll('#prodQtyTiersList .qty-tier-row')];
+    return rows.map((row) => {
+      const unitVal = (row.querySelector('.qt-unit')?.value || '').trim();
+      const minRaw = row.querySelector('.qt-min')?.value ?? '';
+      const priceRaw = (row.querySelector('.qt-price')?.value || '').trim();
+      const priceVal = /\d/.test(priceRaw) ? Math.max(0, parseRupiah(priceRaw)) : '';
+      return {
+        unitName: unitVal,
+        minQty: minRaw,
+        price: priceVal,
+      };
+    });
   }
 
-  function syncQtyTierUnitLabels() {
-    const prodUnitEl = document.getElementById('prodUnit');
-    const unitLabel = (prodUnitEl ? prodUnitEl.value.trim() : '') || 'Pcs';
-    document.querySelectorAll('#prodQtyTiersList .qt-unit-label').forEach((el) => {
-      el.textContent = unitLabel;
-    });
+  function renderQtyTierBlocks(tierDrafts, fallbackBaseUnit = 'Pcs') {
+    const listEl = document.getElementById('prodQtyTiersList');
+    if (!listEl) return;
+    const entries = getActiveProductUnitEntriesForTiers();
+    const baseEntry = entries[0] || { unitName: fallbackBaseUnit || 'Pcs', conv: 1, sellPrice: 0 };
+    const baseUnitName = baseEntry.unitName;
+
+    const drafts = (Array.isArray(tierDrafts) ? tierDrafts : []).map((t) => ({
+      unitName: String(t?.unitName || baseUnitName).trim() || baseUnitName,
+      minQty: t?.minQty !== undefined && t?.minQty !== null ? t.minQty : '',
+      price: t?.price !== undefined && t?.price !== null ? t.price : '',
+    }));
+
+    const blocksHtml = entries
+      .map((entry, idx) => {
+        const entryLower = entry.unitName.toLowerCase();
+        const unitTiers = drafts.filter((d) => String(d.unitName || baseUnitName).trim().toLowerCase() === entryLower);
+        const convMeta =
+          idx === 0
+            ? 'Basis 1'
+            : `1 ${entry.unitName.toUpperCase()} = ${formatQty(entry.conv)} ${baseUnitName.toUpperCase()}`;
+        const rowsHtml = unitTiers.length
+          ? unitTiers.map((t) => createQtyTierRowHtml(t, entry.unitName, entries)).join('')
+          : `<div class="qty-tier-empty">Belum ada tier grosir khusus untuk <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong> (memakai harga satuan ${formatRupiah(entry.sellPrice)}). Klik <strong>＋ Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.</div>`;
+
+        return `
+          <div class="qty-tier-unit-block ${idx === 0 ? 'is-base-block' : ''}" data-unit-group="${escapeHtml(entry.unitName)}">
+            <div class="qty-tier-block-head">
+              <div class="qty-tier-block-title">
+                <span class="badge badge-compact ${idx === 0 ? 'badge-optimal' : 'badge-info'}">${escapeHtml(entry.roleLabel)}</span>
+                <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong>
+                <span class="muted">(${escapeHtml(convMeta)})</span>
+              </div>
+              <button type="button" class="btn btn-xs btn-outline btn-add-tier-for-unit" data-unit-name="${escapeHtml(entry.unitName)}">＋ Tambah Tier / Aturan Harga</button>
+            </div>
+            <div class="qty-tier-rows">
+              ${rowsHtml}
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    listEl.innerHTML = blocksHtml;
+  }
+
+  function renderQtyTierRows(tiers, unitLabel) {
+    const parsed = parseQtyTiers(tiers, unitLabel || 'Pcs');
+    renderQtyTierBlocks(parsed, unitLabel || 'Pcs');
+  }
+
+  function syncQtyTierBlocksWithGrid(opts = {}) {
+    const entries = getActiveProductUnitEntriesForTiers();
+    const baseUnitName = entries[0]?.unitName || 'Pcs';
+    const activeNamesLower = new Set(entries.map((e) => e.unitName.toLowerCase()));
+    const renamedFromLower = opts.renamedFrom ? String(opts.renamedFrom).trim().toLowerCase() : '';
+    const renamedTo = opts.renamedTo ? String(opts.renamedTo).trim() : '';
+    const removedLower = opts.removedUnitName ? String(opts.removedUnitName).trim().toLowerCase() : '';
+
+    let drafts = readQtyTierDraftsFromDom();
+    if (renamedFromLower && renamedTo) {
+      drafts = drafts.map((d) =>
+        String(d.unitName || '').trim().toLowerCase() === renamedFromLower
+          ? Object.assign({}, d, { unitName: renamedTo })
+          : d
+      );
+    }
+    if (removedLower) {
+      drafts = drafts.filter((d) => String(d.unitName || '').trim().toLowerCase() !== removedLower);
+    }
+    drafts = drafts.filter((d) => activeNamesLower.has(String(d.unitName || baseUnitName).trim().toLowerCase()));
+
+    renderQtyTierBlocks(drafts, baseUnitName);
+  }
+
+  function syncQtyTierUnitLabels(opts = {}) {
+    syncQtyTierBlocksWithGrid(opts);
   }
 
   const PRODUCT_TAB_LABELS = {
@@ -2847,7 +2988,6 @@
       document.getElementById('prodHppMethod').value = p.hppMethod || 'FEFO';
       setSelectedProductPricingMode(p.pricingMode || 'SINGLE');
       if (flexEl) flexEl.checked = Boolean(p.flexiblePrice);
-      renderQtyTierRows(p.qtyTiers, p.unit);
       document.getElementById('prodRack').value = p.rack || '';
       document.getElementById('prodExpiry').value = p.expiryDate || '';
       document.getElementById('prodParentId').value = p.parentId || '';
@@ -2878,6 +3018,7 @@
           (p.allowRepack !== undefined ? Boolean(p.allowRepack) : rawUnits.some((u) => Number(u.conversionQty) > 1));
       }
       renderUnitGridRows(rawUnits, p.unit || 'Pcs');
+      renderQtyTierRows(p.qtyTiers, p.unit || 'Pcs');
     } else {
       document.getElementById('productModalTitle').textContent = 'Tambah Item Baru';
       saveMoreBtn.hidden = false;
@@ -2890,11 +3031,11 @@
       setSelectedProductPricingMode('SINGLE');
       if (flexEl) flexEl.checked = false;
       if (allowRepackEl) allowRepackEl.checked = false;
-      renderQtyTierRows([], 'Pcs');
       renderUnitGridRows(
         [{ unitName: 'Pcs', conversionQty: 1, unitBarcode: '', unitCostPrice: 0, unitSellingPrice: 0 }],
         'Pcs'
       );
+      renderQtyTierRows([], 'Pcs');
     }
     updateModalPlannerPreview();
     openModal('productModal');
@@ -3878,10 +4019,12 @@
     const baseUnitEl = document.getElementById('prodUnit');
     baseUnitEl.addEventListener('change', () => {
       const baseRow = getUnitGridRows()[0];
+      const prevBaseName = baseRow?.dataset.prevUnit || baseRow?.querySelector('.u-name')?.value || '';
+      const nextBaseName = (baseUnitEl.value || '').trim() || 'Pcs';
       if (baseRow) {
-        ensureSelectHasOption(baseRow.querySelector('.u-name'), baseUnitEl.value);
+        ensureSelectHasOption(baseRow.querySelector('.u-name'), nextBaseName);
       }
-      refreshUnitGridMeta();
+      refreshUnitGridMeta({ renamedFrom: prevBaseName, renamedTo: nextBaseName });
     });
 
     const allowRepackCb = document.getElementById('prodAllowRepack');
@@ -3889,20 +4032,44 @@
       allowRepackCb.addEventListener('change', () => refreshUnitGridMeta());
     }
 
+    function addQtyTierRuleForUnit(targetUnitName) {
+      const entries = getActiveProductUnitEntriesForTiers();
+      const targetName = String(targetUnitName || entries[0]?.unitName || 'Pcs').trim();
+      const matchedEntry =
+        entries.find((e) => e.unitName.toLowerCase() === targetName.toLowerCase()) || entries[0];
+      const drafts = readQtyTierDraftsFromDom();
+      const sameUnitDrafts = drafts.filter(
+        (d) => String(d.unitName || '').trim().toLowerCase() === matchedEntry.unitName.toLowerCase()
+      );
+      const maxPrevQty = sameUnitDrafts.reduce((mx, d) => Math.max(mx, Number(d.minQty) || 0), 0);
+      const nextMinQty = sameUnitDrafts.length ? maxPrevQty + 1 : 1;
+      drafts.push({
+        unitName: matchedEntry.unitName,
+        minQty: nextMinQty,
+        price: matchedEntry.sellPrice || 0,
+      });
+      renderQtyTierBlocks(drafts, entries[0]?.unitName || 'Pcs');
+    }
+
     document.getElementById('btnAddQtyTierRow').addEventListener('click', () => {
-      const listEl = document.getElementById('prodQtyTiersList');
-      const emptyEl = listEl.querySelector('.qty-tier-empty');
-      if (emptyEl) emptyEl.remove();
       const unitLabel = document.getElementById('prodUnit').value.trim() || 'Pcs';
-      const baseSell = getBaseUnitMetricsFromGrid().sellPrice;
-      listEl.insertAdjacentHTML('beforeend', createQtyTierRowHtml({ minQty: 1, price: baseSell }, unitLabel));
+      addQtyTierRuleForUnit(unitLabel);
     });
-    document.getElementById('prodQtyTiersList').addEventListener('click', (e) => {
+    const qtyTiersListEl = document.getElementById('prodQtyTiersList');
+    qtyTiersListEl.addEventListener('click', (e) => {
+      const addForUnitBtn = e.target.closest('.btn-add-tier-for-unit');
+      if (addForUnitBtn) {
+        addQtyTierRuleForUnit(addForUnitBtn.dataset.unitName);
+        return;
+      }
       const btn = e.target.closest('.btn-del-qty-tier');
       if (!btn) return;
       btn.closest('.qty-tier-row').remove();
-      if (!document.querySelector('#prodQtyTiersList .qty-tier-row')) {
-        renderQtyTierRows([], document.getElementById('prodUnit').value.trim() || 'Pcs');
+      syncQtyTierBlocksWithGrid();
+    });
+    qtyTiersListEl.addEventListener('change', (e) => {
+      if (e.target.closest('.qt-unit')) {
+        syncQtyTierBlocksWithGrid();
       }
     });
 
@@ -3978,10 +4145,12 @@
       const uPriceIn = e.target.closest('.u-price');
 
       if (uNameSel) {
+        const prevUnitName = row.dataset.prevUnit || '';
+        const nextUnitName = (uNameSel.value || '').trim() || 'Pcs';
         if (rowIdx === 0) {
-          ensureSelectHasOption(document.getElementById('prodUnit'), uNameSel.value);
+          ensureSelectHasOption(document.getElementById('prodUnit'), nextUnitName);
         }
-        refreshUnitGridMeta();
+        refreshUnitGridMeta({ renamedFrom: prevUnitName, renamedTo: nextUnitName });
         return;
       }
 
@@ -4132,8 +4301,9 @@
         return;
       }
       if (rows.length > 1) {
+        const removedUnitName = row.querySelector('.u-name')?.value || row.dataset.prevUnit || '';
         row.remove();
-        refreshUnitGridMeta();
+        refreshUnitGridMeta({ removedUnitName });
       } else {
         showToast('Minimal harus ada 1 satuan.', 'warning');
       }
@@ -4231,13 +4401,14 @@
 
       const qtyTiers = [...document.querySelectorAll('#prodQtyTiersList .qty-tier-row')]
         .map((row) => {
+          const unitName = (row.querySelector('.qt-unit')?.value || baseUnit).trim() || baseUnit;
           const minQty = Number(row.querySelector('.qt-min').value) || 0;
           const priceRaw = row.querySelector('.qt-price').value.trim();
           const price = /\d/.test(priceRaw) ? Math.max(0, parseRupiah(priceRaw)) : -1;
-          return minQty > 0 && price >= 0 ? { minQty, price } : null;
+          return minQty > 0 && price >= 0 ? { unitName, minQty, price } : null;
         })
         .filter(Boolean)
-        .sort((a, b) => a.minQty - b.minQty);
+        .sort((a, b) => a.unitName.localeCompare(b.unitName) || a.minQty - b.minQty);
 
       const stockVal = Store.roundQty(Math.max(0, Number(document.getElementById('prodStock').value) || 0));
       const expiryDate = document.getElementById('prodExpiry').value;
@@ -4349,11 +4520,11 @@
         setSelectedProductPricingMode('SINGLE');
         if (document.getElementById('prodFlexiblePrice')) document.getElementById('prodFlexiblePrice').checked = false;
         if (document.getElementById('prodAllowRepack')) document.getElementById('prodAllowRepack').checked = false;
-        renderQtyTierRows([], 'Pcs');
         renderUnitGridRows(
           [{ unitName: 'Pcs', conversionQty: 1, unitBarcode: '', unitCostPrice: 0, unitSellingPrice: 0 }],
           'Pcs'
         );
+        renderQtyTierRows([], 'Pcs');
         updateModalPlannerPreview();
         document.getElementById('prodSku').focus();
       } else {

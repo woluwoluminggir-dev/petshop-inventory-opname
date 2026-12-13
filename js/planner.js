@@ -162,24 +162,36 @@
     return { formatted, caret: newCaret };
   }
 
-  function parseQtyTiers(raw) {
+  function parseQtyTiers(raw, fallbackUnit = '') {
+    const cleanFallback = String(fallbackUnit || '').trim();
     if (Array.isArray(raw)) {
       return raw
-        .map((t) => ({
-          minQty: Math.max(0.01, Number(t?.minQty) || 0),
-          price: Math.max(0, parseRupiah(t?.price)),
-        }))
-        .filter((t) => t.minQty > 0 && t.price >= 0)
+        .map((t) => {
+          const minQty = Math.max(0.01, Number(t?.minQty) || 0);
+          const price = Math.max(0, parseRupiah(t?.price));
+          const unitName = String(t?.unitName || cleanFallback || '').trim();
+          return minQty > 0 && price >= 0 ? { unitName, minQty, price } : null;
+        })
+        .filter(Boolean)
         .sort((a, b) => a.minQty - b.minQty);
     }
     if (typeof raw === 'string' && raw.trim()) {
       return raw
         .split(',')
         .map((part) => {
-          const [m, pr] = part.split(':').map((x) => x.trim());
-          const minQty = Number(m) || 0;
+          const [left, pr] = part.split(':').map((x) => x.trim());
+          if (!left || pr === undefined) return null;
+          let minQty = 0;
+          let unitName = cleanFallback;
+          if (left.includes('@')) {
+            const [mPart, uPart] = left.split('@').map((x) => x.trim());
+            minQty = Number(mPart) || 0;
+            if (uPart) unitName = uPart;
+          } else {
+            minQty = Number(left) || 0;
+          }
           const price = parseRupiah(pr);
-          return minQty > 0 ? { minQty, price } : null;
+          return minQty > 0 ? { unitName, minQty, price } : null;
         })
         .filter(Boolean)
         .sort((a, b) => a.minQty - b.minQty);
@@ -462,9 +474,15 @@
         if (v > 0) candidates.push(v);
       });
     }
-    parseQtyTiers(product.qtyTiers).forEach((t) => {
+    parseQtyTiers(product.qtyTiers, product.unit).forEach((t) => {
       const v = Number(t.price);
-      if (v > 0) candidates.push(v);
+      if (v <= 0) return;
+      const tierUnit = String(t.unitName || product.unit || '').trim().toLowerCase();
+      const matchedUnit = (product.units || []).find(
+        (u) => String(u.unitName || '').trim().toLowerCase() === tierUnit
+      );
+      const conv = Math.max(0.001, Number(matchedUnit?.conversionQty) || 1);
+      candidates.push(roundCurrency(v / conv));
     });
     const baseUnitObj = (product.units || []).find((u) => Number(u.conversionQty) === 1);
     if (baseUnitObj && Number(baseUnitObj.unitSellingPrice) > 0) {
@@ -495,14 +513,44 @@
       return roundCurrency(basePrice * conv);
     }
 
-    const tiers = parseQtyTiers(product.qtyTiers);
-    if (mode === 'QTY_TIER' && tiers.length) {
-      const baseQty = qty * conv;
-      const matched = tiers
-        .slice()
-        .filter((t) => baseQty >= (Number(t.minQty) || 0) && Number(t.price) > 0)
-        .sort((a, b) => Number(b.minQty) - Number(a.minQty))[0];
-      if (matched) return roundCurrency(Number(matched.price) * conv);
+    const rawTiers = Array.isArray(product.qtyTiers)
+      ? product.qtyTiers
+      : parseQtyTiers(product.qtyTiers, product.unit);
+    if (mode === 'QTY_TIER' && rawTiers.length) {
+      const targetUnitName = String(unitObj?.unitName || product.unit || '').trim();
+      const targetUnitLower = targetUnitName.toLowerCase();
+      const baseUnitLower = String(product.unit || '').trim().toLowerCase();
+
+      // 1. Cari tier khusus untuk satuan yang dipilih di transaksi kasir (cocokkan qty dalam satuan tersebut)
+      const explicitUnitTiers = parseQtyTiers(
+        rawTiers.filter((t) => {
+          const tUnit = String(t?.unitName || product.unit || '').trim().toLowerCase();
+          return Boolean(tUnit) && tUnit === targetUnitLower;
+        }),
+        targetUnitName
+      );
+      if (explicitUnitTiers.length) {
+        const matched = explicitUnitTiers
+          .slice()
+          .filter((t) => qty >= (Number(t.minQty) || 0) && Number(t.price) > 0)
+          .sort((a, b) => Number(b.minQty) - Number(a.minQty))[0];
+        if (matched) return roundCurrency(Number(matched.price));
+      }
+
+      // 2. Fallback kompatibilitas data lama tanpa unitName ketika memakai satuan konversi
+      if (!explicitUnitTiers.length && targetUnitLower !== baseUnitLower && !(unitObj && Number(unitObj.unitSellingPrice) > 0)) {
+        const legacyTiers = parseQtyTiers(
+          rawTiers.filter((t) => !String(t?.unitName || '').trim())
+        );
+        if (legacyTiers.length) {
+          const baseQty = qty * conv;
+          const matchedLegacy = legacyTiers
+            .slice()
+            .filter((t) => baseQty >= (Number(t.minQty) || 0) && Number(t.price) > 0)
+            .sort((a, b) => Number(b.minQty) - Number(a.minQty))[0];
+          if (matchedLegacy) return roundCurrency(Number(matchedLegacy.price) * conv);
+        }
+      }
     }
 
     // Default / SINGLE
@@ -531,11 +579,15 @@
       const product = products.find((p) => p.id === item.productId);
       if (!product) return null;
       const units = product.units || [];
-      const unitObj = units.find((u) => u.unitName === item.unitName) || units[0] || {
-        unitName: product.unit,
-        conversionQty: 1,
-        unitSellingPrice: product.sellPrice,
-      };
+      const unitObj =
+        units.find(
+          (u) => String(u.unitName || '').trim().toLowerCase() === String(item.unitName || '').trim().toLowerCase()
+        ) ||
+        units[0] || {
+          unitName: product.unit,
+          conversionQty: 1,
+          unitSellingPrice: product.sellPrice,
+        };
       const conv = Math.max(0.001, Number(unitObj.conversionQty) || 1);
       const qty = Math.max(0, Number(item.qty) || 0);
       const hasManualPrice =
