@@ -532,7 +532,14 @@
       };
       const conv = Math.max(0.001, Number(unitObj.conversionQty) || 1);
       const qty = Math.max(0, Number(item.qty) || 0);
-      const regularUnitPrice = resolveRegularUnitPrice(product, unitObj, qty, customer);
+      const hasManualPrice =
+        Boolean(product.flexiblePrice) &&
+        item.manualUnitPrice !== undefined &&
+        item.manualUnitPrice !== null &&
+        Number.isFinite(Number(item.manualUnitPrice));
+      const regularUnitPrice = hasManualPrice
+        ? roundCurrency(Math.max(0, Number(item.manualUnitPrice)))
+        : resolveRegularUnitPrice(product, unitObj, qty, customer);
       const lowestPerPcs = getLowestPricePerBaseUnit(product);
       const tengkulakUnitPrice = roundCurrency(Math.max(0, lowestPerPcs - discPerPcs) * conv);
 

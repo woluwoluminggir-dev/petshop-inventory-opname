@@ -922,23 +922,19 @@
       <form id="productForm" novalidate>
         <input type="hidden" id="prodId" />
         <div class="modal-body modal-split-body">
-          <!-- Left Sidebar Tabs -->
+          <!-- Left Sidebar Tabs (3 Tab Utama) -->
           <aside class="prod-modal-sidebar" role="tablist" aria-label="Bagian Data Item">
             <button type="button" class="prod-modal-tab active" role="tab" aria-selected="true" data-prod-tab="general">
               <span class="prod-tab-icon">🏷️</span>
               <span class="prod-tab-text">Data Umum</span>
             </button>
+            <button type="button" class="prod-modal-tab" role="tab" aria-selected="false" data-prod-tab="pricing">
+              <span class="prod-tab-icon">💰</span>
+              <span class="prod-tab-text">Satuan &amp; Harga Jual</span>
+            </button>
             <button type="button" class="prod-modal-tab" role="tab" aria-selected="false" data-prod-tab="stock">
               <span class="prod-tab-icon">📦</span>
               <span class="prod-tab-text">Stok &amp; Planner</span>
-            </button>
-            <button type="button" class="prod-modal-tab" role="tab" aria-selected="false" data-prod-tab="pricing">
-              <span class="prod-tab-icon">💰</span>
-              <span class="prod-tab-text">Harga Jual &amp; Grosir</span>
-            </button>
-            <button type="button" class="prod-modal-tab" role="tab" aria-selected="false" data-prod-tab="units">
-              <span class="prod-tab-icon">⚖️</span>
-              <span class="prod-tab-text">Multi-Satuan &amp; Repack</span>
             </button>
           </aside>
 
@@ -948,7 +944,7 @@
             <div class="prod-tab-pane active" data-prod-pane="general" role="tabpanel">
               <div class="prod-pane-head">
                 <h4>Informasi Umum &amp; Lokasi Item</h4>
-                <p class="muted">Identitas produk, barcode scan, kategori, distributor, dan sistem HPP.</p>
+                <p class="muted">Identitas produk, barcode utama, kategori, distributor, dan sistem HPP.</p>
               </div>
               <div class="form-row-2">
                 <div class="form-group">
@@ -956,7 +952,7 @@
                   <input type="text" id="prodSku" required placeholder="Misal: ITM001" />
                 </div>
                 <div class="form-group">
-                  <label for="prodBarcode">Barcode (Scan / Internal)</label>
+                  <label for="prodBarcode">Barcode Utama (Scan / Internal)</label>
                   <div class="input-with-btn">
                     <input type="text" id="prodBarcode" placeholder="89912345..." />
                     <button type="button" class="btn btn-outline btn-sm" id="btnGenProdBarcode" title="Buat barcode internal otomatis">Auto</button>
@@ -1003,7 +999,7 @@
                 </div>
               </div>
 
-              <div class="form-row-2" style="align-items:start;">
+              <div class="form-row-2">
                 <div class="form-group">
                   <label for="prodHppMethod">Sistem HPP</label>
                   <select id="prodHppMethod">
@@ -1013,161 +1009,177 @@
                   </select>
                 </div>
                 <div class="form-group">
-                  <label for="prodNotes">Keterangan</label>
-                  <textarea id="prodNotes" rows="2" placeholder="Catatan item"></textarea>
+                  <label for="prodKeywordsAi">Kata Kunci / Singkatan AI</label>
+                  <input type="text" id="prodKeywordsAi" placeholder="Misal: rc, df, bolt, 1kg" />
                 </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="prodNotes">Keterangan</label>
+                <textarea id="prodNotes" rows="2" placeholder="Catatan item"></textarea>
               </div>
             </div>
 
-            <!-- Tab 2: Stok & Planner -->
-            <div class="prod-tab-pane" data-prod-pane="stock" role="tabpanel">
+            <!-- Tab 2: Satuan & Harga Jual (Terpadu) -->
+            <div class="prod-tab-pane" data-prod-pane="pricing" role="tabpanel">
               <div class="prod-pane-head">
-                <h4>Stok Fisik, Expired &amp; Parameter Planner</h4>
-                <p class="muted">Atur stok berjalan, satuan dasar, tanggal kedaluwarsa terdekat, dan target ROP otomatis.</p>
+                <h4>Satuan, Konversi Multi-Barcode &amp; Harga Jual</h4>
+                <p class="muted">Atur satuan terkecil stok, konversi karung/box/eceran, serta HPP dan harga jual per satuan dalam satu tabel.</p>
               </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="prodStock">Stok Sistem (Mendukung Desimal) *</label>
-                  <input type="number" id="prodStock" min="0" step="any" required />
+
+              <!-- Bagian Atas: Pengaturan Global -->
+              <div class="subpanel-box unit-global-box">
+                <div class="unit-global-grid">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Pilihan Harga Jual</label>
+                    <div class="pricing-radio-group" id="prodPricingModeGroup" role="radiogroup" aria-label="Pilihan Harga Jual">
+                      <label class="pricing-radio-pill">
+                        <input type="radio" name="prodPricingMode" value="SINGLE" checked />
+                        <span>Satu Harga</span>
+                      </label>
+                      <label class="pricing-radio-pill">
+                        <input type="radio" name="prodPricingMode" value="UNIT" />
+                        <span>Berdasarkan Satuan</span>
+                      </label>
+                      <label class="pricing-radio-pill">
+                        <input type="radio" name="prodPricingMode" value="QTY_TIER" />
+                        <span>Berdasarkan Jumlah (Grosir Qty)</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="prodUnit">Satuan Dasar *</label>
+                    <div class="base-unit-row">
+                      <select id="prodUnit" required>
+                        <option value="Pcs">PCS</option>
+                        <option value="Bks">BKS</option>
+                        <option value="Kg">KG</option>
+                        <option value="Sak">SAK</option>
+                        <option value="Karung">KARUNG</option>
+                        <option value="Box">BOX</option>
+                        <option value="Pack">PACK</option>
+                        <option value="Pouch">POUCH</option>
+                        <option value="Dus">DUS</option>
+                        <option value="Botol">BOTOL</option>
+                        <option value="Tube">TUBE</option>
+                        <option value="Liter">LITER</option>
+                      </select>
+                      <span class="hint base-unit-note">Satuan dasar adalah satuan terkecil untuk perhitungan stok.</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="form-group">
-                  <label for="prodUnit">Satuan Dasar *</label>
-                  <input type="text" id="prodUnit" list="unitSuggestions" required placeholder="Pcs / Bks / Kg / Karung" />
-                  <datalist id="unitSuggestions">
-                    <option value="Pcs"></option>
-                    <option value="Bks"></option>
-                    <option value="Kg"></option>
-                    <option value="Karung"></option>
-                    <option value="Pack"></option>
-                    <option value="Pouch"></option>
-                    <option value="Sak"></option>
-                    <option value="Botol"></option>
-                    <option value="Tube"></option>
-                  </datalist>
+                <div class="flexible-price-row">
+                  <label for="prodFlexiblePrice" class="checkbox-inline-label">
+                    <input type="checkbox" id="prodFlexiblePrice" />
+                    <span>Harga jual fleksibel (bisa diubah manual saat transaksi di kasir)</span>
+                  </label>
                 </div>
               </div>
 
+              <!-- Bagian Utama: Tabel Konversi & Harga Multi-Satuan -->
+              <div class="subpanel-box unit-grid-section">
+                <div class="unit-grid-header">
+                  <div>
+                    <strong>Tabel Konversi &amp; Harga Multi-Satuan</strong>
+                    <div class="hint">Ubah HPP Karung/Sak atau HPP Satuan Dasar — nilainya otomatis saling menghitung sesuai konversi.</div>
+                  </div>
+                </div>
+                <div class="table-responsive unit-pricing-table-wrap">
+                  <table class="data-table compact unit-pricing-table">
+                    <thead>
+                      <tr>
+                        <th>Satuan</th>
+                        <th>Jenis Satuan</th>
+                        <th class="num">Konversi</th>
+                        <th>Barcode</th>
+                        <th class="num">Harga Pokok / HPP</th>
+                        <th class="num">Harga Jual</th>
+                        <th class="col-center">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody id="prodUnitsList"></tbody>
+                  </table>
+                </div>
+                <div class="unit-grid-actions">
+                  <button type="button" class="btn btn-sm btn-outline" id="btnAddProductUnitRow">+ Tambah Satuan Konversi</button>
+                </div>
+              </div>
+
+              <!-- Panel Grosir Bertingkat (Muncul saat mode Berdasarkan Jumlah / Grosir Qty) -->
+              <div class="subpanel-box qty-tier-section" id="prodQtyTierPanel" hidden>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.45rem;flex-wrap:wrap;">
+                  <div>
+                    <strong>Harga Berdasarkan Jumlah (Grosir Bertingkat)</strong>
+                    <div class="hint">Atur harga satuan otomatis lebih murah saat beli mencapai jumlah minimum tertentu.</div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnAddQtyTierRow">＋ Tambah Tier / Aturan Harga</button>
+                </div>
+                <div id="prodQtyTiersList" class="qty-tier-rows"></div>
+              </div>
+
+              <!-- Bagian Bawah: Integrasi Fitur Repack Otomatis (Buka Karung) -->
+              <div class="subpanel-box repack-auto-box" id="prodAutoRepackBox">
+                <label for="prodAllowRepack" class="checkbox-inline-label repack-toggle-label">
+                  <input type="checkbox" id="prodAllowRepack" disabled />
+                  <span>Izinkan fitur <strong>"Buka Karung / Repack"</strong> untuk item ini</span>
+                </label>
+                <div class="hint repack-auto-hint" id="prodAllowRepackHint">
+                  Tambahkan minimal 1 satuan konversi (misal SAK = 25) untuk mengaktifkan Buka Karung / Repack pada SKU ini.
+                </div>
+                <details class="prod-legacy-repack">
+                  <summary>Opsi lanjutan: kaitkan sebagai item repack terpisah dari Produk Induk (opsional)</summary>
+                  <div class="form-row-2" style="margin-top:0.55rem;margin-bottom:0;">
+                    <div class="form-group">
+                      <label for="prodIsRepack" class="checkbox-inline-label" style="margin-top:0.4rem;">
+                        <input type="checkbox" id="prodIsRepack" />
+                        <span>Tandai sebagai SKU hasil repack terpisah</span>
+                      </label>
+                    </div>
+                    <div class="form-group">
+                      <label for="prodParentId">Produk Induk (Jika SKU Terpisah)</label>
+                      <select id="prodParentId"></select>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <!-- Tab 3: Stok & Planner -->
+            <div class="prod-tab-pane" data-prod-pane="stock" role="tabpanel">
+              <div class="prod-pane-head">
+                <h4>Stok Fisik, Expired &amp; Parameter Planner</h4>
+                <p class="muted">Atur stok berjalan dalam Satuan Dasar, tanggal kedaluwarsa terdekat, dan target ROP otomatis.</p>
+              </div>
               <div class="form-row-2">
+                <div class="form-group">
+                  <label for="prodStock">Stok Sistem (Satuan Dasar: <strong id="prodStockUnitLabel">Pcs</strong>) *</label>
+                  <input type="number" id="prodStock" min="0" step="any" required />
+                </div>
                 <div class="form-group">
                   <label for="prodExpiry">Expired Terdekat</label>
                   <input type="date" id="prodExpiry" />
                 </div>
+              </div>
+
+              <div class="form-row-2">
                 <div class="form-group">
                   <label for="prodAvgDailySales">Rata-rata Jual / Hari *</label>
                   <input type="number" id="prodAvgDailySales" min="0" step="0.1" required />
                 </div>
-              </div>
-
-              <div class="form-row-2">
                 <div class="form-group">
                   <label for="prodLeadTime">Lead Time (Hari) *</label>
                   <input type="number" id="prodLeadTime" min="0" step="1" required />
                 </div>
+              </div>
+
+              <div class="form-row-2">
                 <div class="form-group">
                   <label for="prodTargetDays">Target Cover (Hari)</label>
                   <input type="number" id="prodTargetDays" min="1" step="1" placeholder="Ikut Default" />
                 </div>
-              </div>
-
-              <div class="form-row-2">
                 <div class="form-group">
                   <label for="prodSafetyStock">Safety Stock (Opsional)</label>
                   <input type="number" id="prodSafetyStock" min="0" step="1" placeholder="Otomatis" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 3: Harga Jual & Grosir -->
-            <div class="prod-tab-pane" data-prod-pane="pricing" role="tabpanel">
-              <div class="prod-pane-head">
-                <h4>Harga Pokok, Mode Harga &amp; Grosir Bertingkat</h4>
-                <p class="muted">Kelola HPP, harga jual dasar, harga level pelanggan, dan aturan diskon jumlah.</p>
-              </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="prodCostPrice">Harga Pokok / HPP (Rp) *</label>
-                  <input type="text" inputmode="decimal" id="prodCostPrice" class="rupiah-input" placeholder="Rp 18.750 atau Rp 12.345,67" required />
-                </div>
-                <div class="form-group">
-                  <label for="prodSellPrice">Harga Jual Dasar (Rp) *</label>
-                  <input type="text" inputmode="decimal" id="prodSellPrice" class="rupiah-input" placeholder="Rp 22.000 atau Rp 12.345,67" required />
-                </div>
-              </div>
-
-              <div class="form-group" style="margin-bottom:0.85rem;">
-                <label for="prodPricingMode">Mode Harga Jual (4 Skema)</label>
-                <select id="prodPricingMode">
-                  <option value="SINGLE">1. Satu Harga</option>
-                  <option value="UNIT">2. Berdasarkan Satuan</option>
-                  <option value="TIER">3. Berdasarkan Level Harga</option>
-                  <option value="QTY_TIER">4. Berdasarkan Jumlah (Grosir)</option>
-                </select>
-              </div>
-
-              <div class="subpanel-box" id="prodTierPanel">
-                <div class="form-row-3" style="margin-bottom:0.65rem;">
-                  <div class="form-group">
-                    <label for="prodPriceUmum">Harga Level Umum (Rp)</label>
-                    <input type="text" inputmode="decimal" id="prodPriceUmum" class="rupiah-input" placeholder="Rp 0" />
-                  </div>
-                  <div class="form-group">
-                    <label for="prodPriceMember">Harga Level Member (Rp)</label>
-                    <input type="text" inputmode="decimal" id="prodPriceMember" class="rupiah-input" placeholder="Rp 0" />
-                  </div>
-                  <div class="form-group">
-                    <label for="prodPriceReseller">Harga Level Reseller (Rp)</label>
-                    <input type="text" inputmode="decimal" id="prodPriceReseller" class="rupiah-input" placeholder="Rp 0" />
-                  </div>
-                </div>
-                <div class="qty-tier-section">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.45rem;flex-wrap:wrap;">
-                    <div>
-                      <strong>Harga Berdasarkan Jumlah (Grosir Bertingkat)</strong>
-                      <div class="hint">Atur harga satuan otomatis lebih murah saat beli mencapai jumlah minimum tertentu.</div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline" id="btnAddQtyTierRow">＋ Tambah Tier / Aturan Harga</button>
-                  </div>
-                  <div id="prodQtyTiersList" class="qty-tier-rows"></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Tab 4: Multi-Satuan & Repack -->
-            <div class="prod-tab-pane" data-prod-pane="units" role="tabpanel">
-              <div class="prod-pane-head">
-                <h4>Konversi Multi-Satuan &amp; Kemasan Repack</h4>
-                <p class="muted">Atur konversi grosir/eceran, barcode tiap satuan, serta hubungan karung induk repack.</p>
-              </div>
-              <div class="subpanel-box">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;flex-wrap:wrap;gap:0.5rem;">
-                  <div>
-                    <strong>Konversi Multi-Satuan (Misal: 1 Dus = 24 Pcs)</strong>
-                    <div class="hint">Kolom: Nama Satuan &bull; Nilai Konversi &bull; Barcode Satuan &bull; Harga Jual Satuan</div>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnAddProductUnitRow">+ Tambah Satuan</button>
-                </div>
-                <div id="prodUnitsList" class="unit-rows"></div>
-              </div>
-
-              <div class="subpanel-box" style="margin-bottom:0;">
-                <div style="margin-bottom:0.6rem;">
-                  <strong>Pengaturan Produk Repack / Curah &amp; AI</strong>
-                </div>
-                <div class="form-group" style="margin-bottom:0.75rem;">
-                  <label for="prodIsRepack" style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;">
-                    <input type="checkbox" id="prodIsRepack" style="width:auto;" />
-                    <span>Produk Kemasan Repack / Curah</span>
-                  </label>
-                </div>
-                <div class="form-row-2" style="margin-bottom:0;">
-                  <div class="form-group">
-                    <label for="prodParentId">Produk Induk (Jika Repack)</label>
-                    <select id="prodParentId"></select>
-                  </div>
-                  <div class="form-group">
-                    <label for="prodKeywordsAi">Kata Kunci / Singkatan AI</label>
-                    <input type="text" id="prodKeywordsAi" placeholder="Misal: rc, df, bolt, 1kg" />
-                  </div>
                 </div>
               </div>
             </div>

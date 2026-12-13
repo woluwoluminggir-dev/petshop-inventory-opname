@@ -626,7 +626,7 @@
     const sellPrice = Math.max(0, Number(p.sellPrice) || 0);
     const costPrice = Math.max(0, Number(p.costPrice) || 0);
     const unit = (p.unit || 'Pcs').trim();
-    const units =
+    const rawUnits =
       Array.isArray(p.units) && p.units.length
         ? p.units
         : [
@@ -635,9 +635,33 @@
               unitName: unit,
               conversionQty: 1,
               unitBarcode: p.barcode || p.sku || '',
+              unitCostPrice: costPrice,
               unitSellingPrice: sellPrice,
             },
           ];
+    const units = rawUnits.map((u, uIdx) => {
+      const conv = uIdx === 0 ? 1 : Math.max(0.001, Number(u.conversionQty) || 1);
+      const uCost =
+        u.unitCostPrice !== undefined && u.unitCostPrice !== null && u.unitCostPrice !== ''
+          ? Math.max(0, Number(u.unitCostPrice) || 0)
+          : Math.round(costPrice * conv * 100) / 100;
+      const uSell =
+        u.unitSellingPrice !== undefined && u.unitSellingPrice !== null && u.unitSellingPrice !== ''
+          ? Math.max(0, Number(u.unitSellingPrice) || 0)
+          : Math.round(sellPrice * conv * 100) / 100;
+      return Object.assign({}, u, {
+        id: u.id || uid('u'),
+        unitName: (u.unitName || (uIdx === 0 ? unit : 'Unit')).trim(),
+        conversionQty: conv,
+        unitBarcode: u.unitBarcode || '',
+        unitCostPrice: uCost,
+        unitSellingPrice: uSell,
+      });
+    });
+    const allowRepack =
+      p.allowRepack !== undefined
+        ? Boolean(p.allowRepack)
+        : units.length > 1 && units.some((u) => Number(u.conversionQty) > 1);
     return Object.assign(
       {
         id: p.id || uid('prod'),
@@ -657,6 +681,8 @@
         sellPrice,
         hppMethod: p.hppMethod || 'FEFO',
         pricingMode: p.pricingMode || 'SINGLE',
+        flexiblePrice: Boolean(p.flexiblePrice),
+        allowRepack,
         tierPrices: Object.assign(
           {
             umum: sellPrice,
@@ -678,6 +704,8 @@
       {
         unit,
         units,
+        flexiblePrice: Boolean(p.flexiblePrice),
+        allowRepack,
       }
     );
   }

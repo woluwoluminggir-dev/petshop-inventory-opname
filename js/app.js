@@ -635,6 +635,9 @@
           const priceTag = line.isTengkulakPrice
             ? `${formatRupiah(line.appliedUnitPrice)} <span class="badge badge-optimal">Tengkulak -${formatRupiah(v.discPerPcs)}</span>`
             : formatRupiah(line.appliedUnitPrice);
+          const priceDisplayHtml = line.product.flexiblePrice
+            ? `<div class="prod-sub pos-line-price-edit">@ <input type="text" inputmode="decimal" class="pos-line-price-input rupiah-input" data-line-id="${line.cartLineId}" value="${escapeHtml(formatRupiahInput(line.appliedUnitPrice))}" title="Harga jual fleksibel (ubah manual)" />${line.isTengkulakPrice ? ` <span class="badge badge-optimal">Tengkulak -${formatRupiah(v.discPerPcs)}</span>` : ''}</div>`
+            : `<div class="prod-sub">@ ${priceTag}</div>`;
 
           return `
             <div class="pos-cart-line" data-line-id="${line.cartLineId}">
@@ -653,7 +656,7 @@
                   ${unitOptions ? `<select class="pos-unit-select" data-line-id="${line.cartLineId}">${unitOptions}</select>` : `<span class="muted">${escapeHtml(line.unitName)}</span>`}
                 </div>
                 <div class="pos-line-pricing">
-                  <div class="prod-sub">@ ${priceTag}</div>
+                  ${priceDisplayHtml}
                   <div class="pos-line-subtotal">${formatRupiah(line.subtotal)}</div>
                 </div>
               </div>
@@ -1811,15 +1814,166 @@
     syncBodyModalLock();
   }
 
-  function createUnitRowHtml(u = {}) {
+  const STANDARD_UNIT_OPTIONS = ['Pcs', 'Bks', 'Kg', 'Sak', 'Karung', 'Box', 'Pack', 'Pouch', 'Dus', 'Botol', 'Tube', 'Liter'];
+
+  function ensureSelectHasOption(selectEl, unitValue) {
+    if (!selectEl) return;
+    const val = String(unitValue || '').trim();
+    if (!val) return;
+    const exists = Array.from(selectEl.options || []).some(
+      (opt) => String(opt.value).toLowerCase() === val.toLowerCase()
+    );
+    if (!exists && typeof document.createElement === 'function') {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = val.toUpperCase();
+      if (typeof selectEl.appendChild === 'function') selectEl.appendChild(opt);
+    }
+    const matched = Array.from(selectEl.options || []).find(
+      (opt) => String(opt.value).toLowerCase() === val.toLowerCase()
+    );
+    selectEl.value = matched ? matched.value : val;
+  }
+
+  function buildUnitSelectOptionsHtml(selectedUnit) {
+    const val = String(selectedUnit || 'Pcs').trim() || 'Pcs';
+    const opts = STANDARD_UNIT_OPTIONS.slice();
+    if (!opts.some((o) => o.toLowerCase() === val.toLowerCase())) {
+      opts.push(val);
+    }
+    return opts
+      .map((u) => {
+        const isSel = u.toLowerCase() === val.toLowerCase();
+        return `<option value="${escapeHtml(u)}" ${isSel ? 'selected' : ''}>${escapeHtml(u.toUpperCase())}</option>`;
+      })
+      .join('');
+  }
+
+  function createUnitRowHtml(u = {}, rowIndex = 0, baseUnitName = 'Pcs') {
+    const isBase = rowIndex === 0;
+    const unitName = (u.unitName || (isBase ? baseUnitName : 'Sak')).trim();
+    const conv = isBase ? 1 : Math.max(0.001, Number(u.conversionQty) || 1);
+    const costVal = u.unitCostPrice ?? 0;
+    const sellVal = u.unitSellingPrice ?? 0;
+    const convHint = isBase ? 'Basis 1' : `1 ${unitName.toUpperCase()} = ${formatQty(conv)} ${(baseUnitName || 'Pcs').toUpperCase()}`;
     return `
-      <div class="unit-row-grid">
-        <input type="text" class="u-name" placeholder="Nama Satuan (mis. Dus)" value="${escapeHtml(u.unitName || '')}" />
-        <input type="number" class="u-conv" min="0.001" step="any" placeholder="Konversi (24)" value="${u.conversionQty ?? 1}" />
-        <input type="text" class="u-barcode" placeholder="Barcode Satuan" value="${escapeHtml(u.unitBarcode || '')}" />
-        <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(u.unitSellingPrice ?? 0))}" />
-        <button type="button" class="btn-icon btn-del-unit" title="Hapus satuan">✕</button>
-      </div>`;
+      <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}">
+        <td>
+          <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
+        </td>
+        <td>
+          <span class="badge badge-compact ${isBase ? 'badge-optimal' : 'badge-info'}">${isBase ? 'Satuan Dasar' : 'Konversi'}</span>
+        </td>
+        <td class="num">
+          <input type="number" class="u-conv" min="0.001" step="any" value="${conv}" ${isBase ? 'readonly tabindex="-1"' : ''} />
+          <div class="unit-conv-hint">${escapeHtml(convHint)}</div>
+        </td>
+        <td>
+          <div class="input-with-btn u-barcode-wrap">
+            <input type="text" class="u-barcode" placeholder="Barcode satuan" value="${escapeHtml(u.unitBarcode || '')}" />
+            <button type="button" class="btn btn-outline btn-sm btn-gen-unit-barcode" title="Buat barcode otomatis untuk satuan ini">⚡</button>
+          </div>
+        </td>
+        <td class="num">
+          <input type="text" inputmode="decimal" class="u-cost rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(costVal))}" />
+        </td>
+        <td class="num">
+          <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(sellVal))}" />
+        </td>
+        <td class="col-center">
+          ${isBase ? '<span class="unit-lock-indicator" title="Satuan dasar terkunci">🔒</span>' : '<button type="button" class="btn-icon btn-del-unit" title="Hapus satuan konversi">🗑️</button>'}
+        </td>
+      </tr>`;
+  }
+
+  function getUnitGridRows() {
+    return [...document.querySelectorAll('#prodUnitsList tr.unit-row-grid')];
+  }
+
+  function getBaseUnitMetricsFromGrid() {
+    const rows = getUnitGridRows();
+    const baseRow = rows[0];
+    if (!baseRow) return { costPrice: 0, sellPrice: 0 };
+    const costEl = baseRow.querySelector('.u-cost');
+    const sellEl = baseRow.querySelector('.u-price');
+    return {
+      costPrice: Math.max(0, parseRupiah(costEl ? costEl.value : 0)),
+      sellPrice: Math.max(0, parseRupiah(sellEl ? sellEl.value : 0)),
+    };
+  }
+
+  function getSelectedProductPricingMode() {
+    const checked = document.querySelector('input[name="prodPricingMode"]:checked');
+    return checked ? checked.value : 'SINGLE';
+  }
+
+  function setSelectedProductPricingMode(mode) {
+    const target = mode === 'UNIT' || mode === 'QTY_TIER' ? mode : 'SINGLE';
+    document.querySelectorAll('input[name="prodPricingMode"]').forEach((r) => {
+      r.checked = r.value === target;
+    });
+    const tierPanel = document.getElementById('prodQtyTierPanel');
+    if (tierPanel) tierPanel.hidden = target !== 'QTY_TIER';
+  }
+
+  function refreshUnitGridMeta(opts = {}) {
+    const baseSel = document.getElementById('prodUnit');
+    const baseUnit = (baseSel && baseSel.value ? baseSel.value : 'Pcs').trim() || 'Pcs';
+    const stockUnitLbl = document.getElementById('prodStockUnitLabel');
+    if (stockUnitLbl) stockUnitLbl.textContent = baseUnit;
+    syncQtyTierUnitLabels();
+
+    const rows = getUnitGridRows();
+    const convSummaries = [];
+    rows.forEach((row, idx) => {
+      const nameSel = row.querySelector('.u-name');
+      const convIn = row.querySelector('.u-conv');
+      const hintEl = row.querySelector('.unit-conv-hint');
+      if (idx === 0 && nameSel && nameSel.value.toLowerCase() !== baseUnit.toLowerCase()) {
+        ensureSelectHasOption(nameSel, baseUnit);
+      }
+      const uName = (nameSel ? nameSel.value : baseUnit).trim() || baseUnit;
+      const conv = idx === 0 ? 1 : Math.max(0.001, Number(convIn ? convIn.value : 1) || 1);
+      if (hintEl) {
+        hintEl.textContent = idx === 0 ? 'Basis 1' : `1 ${uName.toUpperCase()} = ${formatQty(conv)} ${baseUnit.toUpperCase()}`;
+      }
+      if (idx > 0 && conv > 1) {
+        convSummaries.push(`1 ${uName.toUpperCase()} → ${formatQty(conv)} ${baseUnit.toUpperCase()}`);
+      }
+    });
+
+    const allowBox = document.getElementById('prodAutoRepackBox');
+    const allowCb = document.getElementById('prodAllowRepack');
+    const allowHint = document.getElementById('prodAllowRepackHint');
+    const hasMulti = rows.length > 1;
+    if (allowCb) {
+      allowCb.disabled = !hasMulti;
+      if (!hasMulti) {
+        allowCb.checked = false;
+      } else if (opts.autoEnableOnAdd) {
+        allowCb.checked = true;
+      }
+    }
+    if (allowBox) {
+      allowBox.classList.toggle('is-enabled', Boolean(hasMulti && allowCb && allowCb.checked));
+    }
+    if (allowHint) {
+      allowHint.textContent = hasMulti
+        ? (convSummaries.length
+            ? `Otomatis memecah ${convSummaries.join(', ')} di menu stok tanpa perlu bikin 2 SKU terpisah.`
+            : `Item memiliki ${rows.length} satuan terhubung dalam master SKU ini.`)
+        : 'Tambahkan minimal 1 satuan konversi (misal SAK = 25) untuk mengaktifkan Buka Karung / Repack pada SKU ini.';
+    }
+  }
+
+  function renderUnitGridRows(unitRows, baseUnitName) {
+    const listEl = document.getElementById('prodUnitsList');
+    if (!listEl) return;
+    const rows = Array.isArray(unitRows) && unitRows.length
+      ? unitRows
+      : [{ unitName: baseUnitName || 'Pcs', conversionQty: 1, unitBarcode: '', unitCostPrice: 0, unitSellingPrice: 0 }];
+    listEl.innerHTML = rows.map((u, idx) => createUnitRowHtml(u, idx, baseUnitName)).join('');
+    refreshUnitGridMeta();
   }
 
   function createQtyTierRowHtml(t = {}, unitLabel = 'Pcs') {
@@ -1841,14 +1995,15 @@
     const listEl = document.getElementById('prodQtyTiersList');
     const parsed = parseQtyTiers(tiers);
     if (!parsed.length) {
-      listEl.innerHTML = '<div class="qty-tier-empty">Belum ada tier harga jumlah. Klik <strong>＋ Tambah Tier / Aturan Harga</strong> jika menggunakan Mode 4 (Grosir Bertingkat).</div>';
+      listEl.innerHTML = '<div class="qty-tier-empty">Belum ada tier harga jumlah. Klik <strong>＋ Tambah Tier / Aturan Harga</strong> jika menggunakan Mode Grosir Qty.</div>';
       return;
     }
     listEl.innerHTML = parsed.map((t) => createQtyTierRowHtml(t, unitLabel)).join('');
   }
 
   function syncQtyTierUnitLabels() {
-    const unitLabel = document.getElementById('prodUnit').value.trim() || 'Pcs';
+    const prodUnitEl = document.getElementById('prodUnit');
+    const unitLabel = (prodUnitEl ? prodUnitEl.value.trim() : '') || 'Pcs';
     document.querySelectorAll('#prodQtyTiersList .qt-unit-label').forEach((el) => {
       el.textContent = unitLabel;
     });
@@ -1856,9 +2011,8 @@
 
   const PRODUCT_TAB_LABELS = {
     general: 'Data Umum',
+    pricing: 'Satuan & Harga Jual',
     stock: 'Stok & Planner',
-    pricing: 'Harga Jual & Grosir',
-    units: 'Multi-Satuan & Repack',
   };
 
   function setProductModalTab(tabKey = 'general') {
@@ -1879,14 +2033,15 @@
   }
 
   function updateModalPlannerPreview() {
+    const basePrices = getBaseUnitMetricsFromGrid();
     const fakeProd = {
       stock: Number(document.getElementById('prodStock').value) || 0,
       avgDailySales: Number(document.getElementById('prodAvgDailySales').value) || 0,
       leadTimeDays: Number(document.getElementById('prodLeadTime').value) || 0,
       targetCoverDays: document.getElementById('prodTargetDays').value,
       safetyStock: document.getElementById('prodSafetyStock').value,
-      costPrice: parseRupiah(document.getElementById('prodCostPrice').value),
-      sellPrice: parseRupiah(document.getElementById('prodSellPrice').value),
+      costPrice: basePrices.costPrice,
+      sellPrice: basePrices.sellPrice,
       expiryDate: document.getElementById('prodExpiry').value,
     };
     const m = Planner.calculateProductMetrics(fakeProd, state.settings, 0);
@@ -1914,6 +2069,7 @@
     document.getElementById('prodId').value = '';
     setProductModalTab('general');
     const supSelect = document.getElementById('prodSupplier');
+    const unitSelect = document.getElementById('prodUnit');
     const parentSelect = document.getElementById('prodParentId');
     parentSelect.innerHTML =
       '<option value="">(Tidak Ada / Produk Utama)</option>' +
@@ -1924,6 +2080,8 @@
 
     const sourceId = productId || duplicateFromId;
     const saveMoreBtn = document.getElementById('btnSaveAndAddMore');
+    const flexEl = document.getElementById('prodFlexiblePrice');
+    const allowRepackEl = document.getElementById('prodAllowRepack');
 
     if (sourceId) {
       const p = state.products.find((x) => x.id === sourceId);
@@ -1937,20 +2095,15 @@
       document.getElementById('prodCategory').value = p.category;
       document.getElementById('prodBrand').value = p.brand || '';
       populateSupplierSelect(supSelect, p.supplier);
-      document.getElementById('prodUnit').value = p.unit;
+      ensureSelectHasOption(unitSelect, p.unit || 'Pcs');
       document.getElementById('prodStock').value = productId ? p.stock : 0;
       document.getElementById('prodAvgDailySales').value = p.avgDailySales;
       document.getElementById('prodLeadTime').value = p.leadTimeDays;
       document.getElementById('prodTargetDays').value = p.targetCoverDays || '';
       document.getElementById('prodSafetyStock').value = p.safetyStock !== undefined && p.safetyStock !== null ? p.safetyStock : '';
-      document.getElementById('prodCostPrice').value = formatRupiahInput(p.costPrice);
-      document.getElementById('prodSellPrice').value = formatRupiahInput(p.sellPrice);
-      document.getElementById('prodSellPrice').dataset.lastSellPrice = String(p.sellPrice ?? 0);
       document.getElementById('prodHppMethod').value = p.hppMethod || 'FEFO';
-      document.getElementById('prodPricingMode').value = p.pricingMode || 'SINGLE';
-      document.getElementById('prodPriceUmum').value = formatRupiahInput(p.tierPrices?.umum ?? p.sellPrice);
-      document.getElementById('prodPriceMember').value = formatRupiahInput(p.tierPrices?.member ?? p.sellPrice);
-      document.getElementById('prodPriceReseller').value = formatRupiahInput(p.tierPrices?.reseller ?? p.sellPrice);
+      setSelectedProductPricingMode(p.pricingMode || 'SINGLE');
+      if (flexEl) flexEl.checked = Boolean(p.flexiblePrice);
       renderQtyTierRows(p.qtyTiers, p.unit);
       document.getElementById('prodRack').value = p.rack || '';
       document.getElementById('prodExpiry').value = p.expiryDate || '';
@@ -1958,10 +2111,30 @@
       document.getElementById('prodIsRepack').checked = Boolean(p.isRepack);
       document.getElementById('prodKeywordsAi').value = p.keywordsAi || '';
       document.getElementById('prodNotes').value = p.notes || '';
-      const unitRows = (p.units || []).length
-        ? p.units
-        : [{ unitName: p.unit, conversionQty: 1, unitBarcode: p.barcode || p.sku, unitSellingPrice: p.sellPrice }];
-      document.getElementById('prodUnitsList').innerHTML = unitRows.map(createUnitRowHtml).join('');
+      const rawUnits = (p.units || []).length
+        ? p.units.map((u, idx) =>
+            Object.assign({}, u, {
+              unitCostPrice:
+                u.unitCostPrice !== undefined && u.unitCostPrice !== null
+                  ? u.unitCostPrice
+                  : Planner.roundCurrency((Number(p.costPrice) || 0) * (idx === 0 ? 1 : Number(u.conversionQty) || 1)),
+            })
+          )
+        : [
+            {
+              unitName: p.unit || 'Pcs',
+              conversionQty: 1,
+              unitBarcode: p.barcode || p.sku,
+              unitCostPrice: p.costPrice || 0,
+              unitSellingPrice: p.sellPrice || 0,
+            },
+          ];
+      if (allowRepackEl) {
+        allowRepackEl.checked =
+          rawUnits.length > 1 &&
+          (p.allowRepack !== undefined ? Boolean(p.allowRepack) : rawUnits.some((u) => Number(u.conversionQty) > 1));
+      }
+      renderUnitGridRows(rawUnits, p.unit || 'Pcs');
     } else {
       document.getElementById('productModalTitle').textContent = 'Tambah Item Baru';
       saveMoreBtn.hidden = false;
@@ -1970,15 +2143,15 @@
       document.getElementById('prodStock').value = 0;
       document.getElementById('prodAvgDailySales').value = 1;
       document.getElementById('prodLeadTime').value = selectedSup ? selectedSup.leadTimeDays : 2;
-      document.getElementById('prodUnit').value = 'Pcs';
-      document.getElementById('prodCostPrice').value = formatRupiahInput(0);
-      document.getElementById('prodSellPrice').value = formatRupiahInput(0);
-      document.getElementById('prodSellPrice').dataset.lastSellPrice = '0';
-      document.getElementById('prodPriceUmum').value = formatRupiahInput(0);
-      document.getElementById('prodPriceMember').value = formatRupiahInput(0);
-      document.getElementById('prodPriceReseller').value = formatRupiahInput(0);
+      ensureSelectHasOption(unitSelect, 'Pcs');
+      setSelectedProductPricingMode('SINGLE');
+      if (flexEl) flexEl.checked = false;
+      if (allowRepackEl) allowRepackEl.checked = false;
       renderQtyTierRows([], 'Pcs');
-      document.getElementById('prodUnitsList').innerHTML = createUnitRowHtml({ unitName: 'Pcs', conversionQty: 1, unitSellingPrice: 0 });
+      renderUnitGridRows(
+        [{ unitName: 'Pcs', conversionQty: 1, unitBarcode: '', unitCostPrice: 0, unitSellingPrice: 0 }],
+        'Pcs'
+      );
     }
     updateModalPlannerPreview();
     openModal('productModal');
@@ -2615,6 +2788,7 @@
     posCartEl.addEventListener('change', (e) => {
       const qtyIn = e.target.closest('.pos-qty-input');
       const unitSel = e.target.closest('.pos-unit-select');
+      const priceIn = e.target.closest('.pos-line-price-input');
       if (qtyIn) {
         const line = posCart.find((x) => x.cartLineId === qtyIn.dataset.lineId);
         if (line) {
@@ -2625,6 +2799,13 @@
         const line = posCart.find((x) => x.cartLineId === unitSel.dataset.lineId);
         if (line) {
           line.unitName = unitSel.value;
+          delete line.manualUnitPrice;
+          renderPos(getEnrichedProducts());
+        }
+      } else if (priceIn) {
+        const line = posCart.find((x) => x.cartLineId === priceIn.dataset.lineId);
+        if (line) {
+          line.manualUnitPrice = Math.max(0, parseRupiah(priceIn.value));
           renderPos(getEnrichedProducts());
         }
       }
@@ -2913,7 +3094,7 @@
       inp.value = formatRupiahInput(parsed);
     });
 
-    // Product Modal Events
+    // Product Modal Events (3-Tab Unified Grid Layout)
     const prodModalSidebar = document.querySelector('#productModal .prod-modal-sidebar');
     if (prodModalSidebar) {
       prodModalSidebar.addEventListener('click', (e) => {
@@ -2923,33 +3104,46 @@
       });
     }
     document.getElementById('btnGenProdBarcode').addEventListener('click', () => {
-      document.getElementById('prodBarcode').value = `2000${String(Date.now()).slice(-8)}`;
+      const newCode = `2000${String(Date.now()).slice(-8)}`;
+      const mainBcEl = document.getElementById('prodBarcode');
+      const prevMainBc = mainBcEl.value.trim();
+      mainBcEl.value = newCode;
+      const baseRow = getUnitGridRows()[0];
+      const baseBcEl = baseRow ? baseRow.querySelector('.u-barcode') : null;
+      if (baseBcEl && (!baseBcEl.value.trim() || baseBcEl.value.trim() === prevMainBc)) {
+        baseBcEl.value = newCode;
+      }
     });
-    document.getElementById('prodUnit').addEventListener('input', syncQtyTierUnitLabels);
 
-    // Sinkronkan Harga Jual Dasar <-> Satuan dasar (conversionQty = 1)
-    document.getElementById('prodSellPrice').addEventListener('input', (e) => {
-      const newSell = Math.max(0, parseRupiah(e.target.value));
-      const prevSell = parseRupiah(e.target.dataset.lastSellPrice || '0');
-      document.querySelectorAll('#prodUnitsList .unit-row-grid').forEach((row) => {
-        const conv = Number(row.querySelector('.u-conv').value) || 1;
-        if (Math.abs(conv - 1) < 0.001) {
-          const uPriceEl = row.querySelector('.u-price');
-          const curUPrice = parseRupiah(uPriceEl.value);
-          if (!uPriceEl.dataset.userEdited || curUPrice === prevSell) {
-            uPriceEl.value = formatRupiahInput(newSell);
-          }
-        }
+    const pricingModeGroup = document.getElementById('prodPricingModeGroup');
+    if (pricingModeGroup) {
+      pricingModeGroup.addEventListener('change', (e) => {
+        const radio = e.target.closest('input[name="prodPricingMode"]');
+        if (radio) setSelectedProductPricingMode(radio.value);
       });
-      e.target.dataset.lastSellPrice = String(newSell);
+    }
+
+    const baseUnitEl = document.getElementById('prodUnit');
+    baseUnitEl.addEventListener('change', () => {
+      const baseRow = getUnitGridRows()[0];
+      if (baseRow) {
+        ensureSelectHasOption(baseRow.querySelector('.u-name'), baseUnitEl.value);
+      }
+      refreshUnitGridMeta();
     });
+
+    const allowRepackCb = document.getElementById('prodAllowRepack');
+    if (allowRepackCb) {
+      allowRepackCb.addEventListener('change', () => refreshUnitGridMeta());
+    }
 
     document.getElementById('btnAddQtyTierRow').addEventListener('click', () => {
       const listEl = document.getElementById('prodQtyTiersList');
       const emptyEl = listEl.querySelector('.qty-tier-empty');
       if (emptyEl) emptyEl.remove();
       const unitLabel = document.getElementById('prodUnit').value.trim() || 'Pcs';
-      listEl.insertAdjacentHTML('beforeend', createQtyTierRowHtml({ minQty: 1, price: parseRupiah(document.getElementById('prodSellPrice').value) }, unitLabel));
+      const baseSell = getBaseUnitMetricsFromGrid().sellPrice;
+      listEl.insertAdjacentHTML('beforeend', createQtyTierRowHtml({ minQty: 1, price: baseSell }, unitLabel));
     });
     document.getElementById('prodQtyTiersList').addEventListener('click', (e) => {
       const btn = e.target.closest('.btn-del-qty-tier');
@@ -2961,31 +3155,195 @@
     });
 
     document.getElementById('btnAddProductUnitRow').addEventListener('click', () => {
-      document.getElementById('prodUnitsList').insertAdjacentHTML('beforeend', createUnitRowHtml({ conversionQty: 1, unitSellingPrice: parseRupiah(document.getElementById('prodSellPrice').value) }));
+      const rows = getUnitGridRows();
+      const baseUnit = document.getElementById('prodUnit').value.trim() || 'Pcs';
+      const basePrices = getBaseUnitMetricsFromGrid();
+      const suggestedUnit = rows.length === 1 && baseUnit.toLowerCase() !== 'sak' ? 'Sak' : 'Box';
+      const newHtml = createUnitRowHtml(
+        {
+          unitName: suggestedUnit,
+          conversionQty: 1,
+          unitBarcode: '',
+          unitCostPrice: basePrices.costPrice,
+          unitSellingPrice: basePrices.sellPrice,
+        },
+        rows.length,
+        baseUnit
+      );
+      document.getElementById('prodUnitsList').insertAdjacentHTML('beforeend', newHtml);
+      const updatedRows = getUnitGridRows();
+      const addedRow = updatedRows[updatedRows.length - 1];
+      if (addedRow) {
+        const costEl = addedRow.querySelector('.u-cost');
+        const sellEl = addedRow.querySelector('.u-price');
+        if (costEl) {
+          costEl.dataset.autoCost = String(basePrices.costPrice);
+          delete costEl.dataset.manualCost;
+        }
+        if (sellEl) {
+          sellEl.dataset.autoSell = String(basePrices.sellPrice);
+          delete sellEl.dataset.manualSell;
+        }
+      }
+      refreshUnitGridMeta({ autoEnableOnAdd: true });
     });
-    document.getElementById('prodUnitsList').addEventListener('input', (e) => {
-      const uPrice = e.target.closest('.u-price');
-      if (!uPrice) return;
-      uPrice.dataset.userEdited = '1';
-      const row = uPrice.closest('.unit-row-grid');
-      const conv = Number(row.querySelector('.u-conv').value) || 1;
-      if (Math.abs(conv - 1) < 0.001) {
-        const val = Math.max(0, parseRupiah(uPrice.value));
-        const sellEl = document.getElementById('prodSellPrice');
-        sellEl.value = formatRupiahInput(val);
-        sellEl.dataset.lastSellPrice = String(val);
+
+    function handleUnitGridChange(e) {
+      const row = e.target.closest('tr.unit-row-grid');
+      if (!row) return;
+      const rows = getUnitGridRows();
+      const rowIdx = rows.indexOf(row);
+      const baseRow = rows[0];
+      if (!baseRow) return;
+
+      const uNameSel = e.target.closest('.u-name');
+      const uConvIn = e.target.closest('.u-conv');
+      const uCostIn = e.target.closest('.u-cost');
+      const uPriceIn = e.target.closest('.u-price');
+
+      if (uNameSel) {
+        if (rowIdx === 0) {
+          ensureSelectHasOption(document.getElementById('prodUnit'), uNameSel.value);
+        }
+        refreshUnitGridMeta();
+        return;
+      }
+
+      if (uConvIn) {
+        if (rowIdx === 0) {
+          uConvIn.value = '1';
+        }
+        const conv = rowIdx === 0 ? 1 : Math.max(0.001, Number(uConvIn.value) || 1);
+        const baseCost = Math.max(0, parseRupiah(baseRow.querySelector('.u-cost').value));
+        const baseSell = Math.max(0, parseRupiah(baseRow.querySelector('.u-price').value));
+        const rowCostEl = row.querySelector('.u-cost');
+        const rowSellEl = row.querySelector('.u-price');
+        const curRowCost = Math.max(0, parseRupiah(rowCostEl.value));
+        const curRowSell = Math.max(0, parseRupiah(rowSellEl.value));
+
+        if (rowIdx > 0) {
+          if (baseCost > 0 && (!rowCostEl.dataset.manualCost || curRowCost === 0 || curRowCost === parseRupiah(rowCostEl.dataset.autoCost || '0'))) {
+            const calcCost = Planner.roundCurrency(baseCost * conv);
+            rowCostEl.value = formatRupiahInput(calcCost);
+            rowCostEl.dataset.autoCost = String(calcCost);
+            delete rowCostEl.dataset.manualCost;
+          } else if (baseCost === 0 && curRowCost > 0) {
+            const derivedBase = Planner.roundCurrency(curRowCost / conv);
+            baseRow.querySelector('.u-cost').value = formatRupiahInput(derivedBase);
+          }
+
+          if (baseSell > 0 && (!rowSellEl.dataset.manualSell || curRowSell === 0 || curRowSell === parseRupiah(rowSellEl.dataset.autoSell || '0'))) {
+            const calcSell = Planner.roundCurrency(baseSell * conv);
+            rowSellEl.value = formatRupiahInput(calcSell);
+            rowSellEl.dataset.autoSell = String(calcSell);
+            delete rowSellEl.dataset.manualSell;
+          }
+        }
+        refreshUnitGridMeta();
+        updateModalPlannerPreview();
+        return;
+      }
+
+      if (uCostIn) {
+        const enteredCost = Math.max(0, parseRupiah(uCostIn.value));
+        if (rowIdx === 0) {
+          // HPP Satuan Dasar diubah -> hitung otomatis semua baris konversi yang belum override
+          rows.forEach((otherRow, idx) => {
+            if (idx === 0) return;
+            const conv = Math.max(0.001, Number(otherRow.querySelector('.u-conv').value) || 1);
+            const otherCostEl = otherRow.querySelector('.u-cost');
+            const curVal = Math.max(0, parseRupiah(otherCostEl.value));
+            const prevAuto = Number(otherCostEl.dataset.autoCost || 0);
+            if (!otherCostEl.dataset.manualCost || curVal === 0 || Math.abs(curVal - prevAuto) < 0.01) {
+              const suggested = Planner.roundCurrency(enteredCost * conv);
+              otherCostEl.value = formatRupiahInput(suggested);
+              otherCostEl.dataset.autoCost = String(suggested);
+              delete otherCostEl.dataset.manualCost;
+            }
+          });
+        } else {
+          // HPP Satuan Konversi diubah (mis. 1 SAK = 420.000, konversi = 25) -> bagi ke HPP Satuan Dasar (16.800)
+          const conv = Math.max(0.001, Number(row.querySelector('.u-conv').value) || 1);
+          const derivedBaseCost = Planner.roundCurrency(enteredCost / conv);
+          const baseCostEl = baseRow.querySelector('.u-cost');
+          baseCostEl.value = formatRupiahInput(derivedBaseCost);
+          uCostIn.dataset.autoCost = String(enteredCost);
+          delete uCostIn.dataset.manualCost;
+
+          rows.forEach((otherRow, idx) => {
+            if (idx === 0 || otherRow === row) return;
+            const otherConv = Math.max(0.001, Number(otherRow.querySelector('.u-conv').value) || 1);
+            const otherCostEl = otherRow.querySelector('.u-cost');
+            if (!otherCostEl.dataset.manualCost) {
+              const suggested = Planner.roundCurrency(derivedBaseCost * otherConv);
+              otherCostEl.value = formatRupiahInput(suggested);
+              otherCostEl.dataset.autoCost = String(suggested);
+            }
+          });
+        }
+        updateModalPlannerPreview();
+        return;
+      }
+
+      if (uPriceIn) {
+        const enteredSell = Math.max(0, parseRupiah(uPriceIn.value));
+        if (rowIdx === 0) {
+          rows.forEach((otherRow, idx) => {
+            if (idx === 0) return;
+            const conv = Math.max(0.001, Number(otherRow.querySelector('.u-conv').value) || 1);
+            const otherSellEl = otherRow.querySelector('.u-price');
+            const curVal = Math.max(0, parseRupiah(otherSellEl.value));
+            const prevAuto = Number(otherSellEl.dataset.autoSell || 0);
+            if (!otherSellEl.dataset.manualSell || curVal === 0 || Math.abs(curVal - prevAuto) < 0.01) {
+              const suggested = Planner.roundCurrency(enteredSell * conv);
+              otherSellEl.value = formatRupiahInput(suggested);
+              otherSellEl.dataset.autoSell = String(suggested);
+            }
+          });
+        } else {
+          uPriceIn.dataset.manualSell = '1';
+        }
         updateModalPlannerPreview();
       }
-    });
-    document.getElementById('prodUnitsList').addEventListener('click', (e) => {
-      const btn = e.target.closest('.btn-del-unit');
-      if (!btn) return;
-      if (document.querySelectorAll('#prodUnitsList .unit-row-grid').length > 1) {
-        btn.closest('.unit-row-grid').remove();
+    }
+
+    const prodUnitsListEl = document.getElementById('prodUnitsList');
+    prodUnitsListEl.addEventListener('input', handleUnitGridChange);
+    prodUnitsListEl.addEventListener('change', handleUnitGridChange);
+    prodUnitsListEl.addEventListener('click', (e) => {
+      const genBtn = e.target.closest('.btn-gen-unit-barcode');
+      if (genBtn) {
+        const row = genBtn.closest('tr.unit-row-grid');
+        const rows = getUnitGridRows();
+        const idx = rows.indexOf(row);
+        const bcEl = row ? row.querySelector('.u-barcode') : null;
+        if (bcEl) {
+          const code = `2000${String(Date.now() + Math.max(0, idx) * 17).slice(-8)}`;
+          bcEl.value = code;
+          if (idx === 0) {
+            const mainBc = document.getElementById('prodBarcode');
+            if (mainBc && !mainBc.value.trim()) mainBc.value = code;
+          }
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest('.btn-del-unit');
+      if (!delBtn) return;
+      const rows = getUnitGridRows();
+      const row = delBtn.closest('tr.unit-row-grid');
+      if (rows.indexOf(row) === 0) {
+        showToast('Satuan Dasar pada baris pertama tidak bisa dihapus.', 'warning');
+        return;
+      }
+      if (rows.length > 1) {
+        row.remove();
+        refreshUnitGridMeta();
       } else {
         showToast('Minimal harus ada 1 satuan.', 'warning');
       }
     });
+
     document.getElementById('prodSupplier').addEventListener('change', (e) => {
       if (document.getElementById('prodId').value) return;
       const sup = (state.suppliers || []).find((s) => s.name === e.target.value);
@@ -2994,12 +3352,12 @@
         updateModalPlannerPreview();
       }
     });
-    ['prodStock', 'prodAvgDailySales', 'prodLeadTime', 'prodTargetDays', 'prodSafetyStock', 'prodCostPrice', 'prodSellPrice', 'prodExpiry'].forEach((id) =>
+    ['prodStock', 'prodAvgDailySales', 'prodLeadTime', 'prodTargetDays', 'prodSafetyStock', 'prodExpiry'].forEach((id) =>
       document.getElementById(id).addEventListener('input', updateModalPlannerPreview)
     );
 
     function validateProductModalFields() {
-      const paneOrder = ['general', 'stock', 'pricing', 'units'];
+      const paneOrder = ['general', 'pricing', 'stock'];
       const modal = document.getElementById('productModal');
       for (const paneKey of paneOrder) {
         const pane = modal?.querySelector(`.prod-tab-pane[data-prod-pane="${paneKey}"]`);
@@ -3017,12 +3375,16 @@
         }
       }
 
-      const costEl = document.getElementById('prodCostPrice');
-      const sellEl = document.getElementById('prodSellPrice');
-      if (!/\d/.test(costEl.value.trim()) || !/\d/.test(sellEl.value.trim())) {
+      const baseRow = getUnitGridRows()[0];
+      const baseCostEl = baseRow ? baseRow.querySelector('.u-cost') : null;
+      const baseSellEl = baseRow ? baseRow.querySelector('.u-price') : null;
+      const costRaw = baseCostEl ? baseCostEl.value.trim() : '';
+      const sellRaw = baseSellEl ? baseSellEl.value.trim() : '';
+      if (!/\d/.test(costRaw) || !/\d/.test(sellRaw)) {
         setProductModalTab('pricing');
-        focusNoScroll(!/\d/.test(costEl.value.trim()) ? costEl : sellEl);
-        showToast('Harga Pokok dan Harga Jual Dasar wajib diisi angka yang valid.', 'error');
+        const target = !/\d/.test(costRaw) ? baseCostEl : baseSellEl;
+        focusNoScroll(target);
+        showToast('Harga Pokok dan Harga Jual Satuan Dasar wajib diisi angka yang valid.', 'error');
         return false;
       }
       return true;
@@ -3034,43 +3396,43 @@
 
       const id = document.getElementById('prodId').value;
       const baseUnit = document.getElementById('prodUnit').value.trim() || 'Pcs';
-      const costRaw = document.getElementById('prodCostPrice').value.trim();
-      const sellRaw = document.getElementById('prodSellPrice').value.trim();
+      const rows = getUnitGridRows();
+      const baseRow = rows[0];
+      const costRaw = baseRow ? baseRow.querySelector('.u-cost').value.trim() : '0';
+      const sellRaw = baseRow ? baseRow.querySelector('.u-price').value.trim() : '0';
 
       const costPrice = Math.max(0, parseRupiah(costRaw));
       let sellPrice = Math.max(0, parseRupiah(sellRaw));
       const barcode = document.getElementById('prodBarcode').value.trim() || document.getElementById('prodSku').value.trim();
-      const pricingMode = document.getElementById('prodPricingMode').value;
+      const pricingMode = getSelectedProductPricingMode();
 
-      const units = [...document.querySelectorAll('#prodUnitsList .unit-row-grid')]
-        .map((row) => {
-          const uName = row.querySelector('.u-name').value.trim() || baseUnit;
-          const uConv = Math.max(0.001, Number(row.querySelector('.u-conv').value) || 1);
+      const units = rows
+        .map((row, idx) => {
+          const uName = (idx === 0 ? baseUnit : row.querySelector('.u-name').value.trim()) || baseUnit;
+          const uConv = idx === 0 ? 1 : Math.max(0.001, Number(row.querySelector('.u-conv').value) || 1);
+          const uCostRaw = row.querySelector('.u-cost').value.trim();
           const uPriceRaw = row.querySelector('.u-price').value.trim();
+          const uCost = uCostRaw !== '' && /\d/.test(uCostRaw)
+            ? Math.max(0, parseRupiah(uCostRaw))
+            : Planner.roundCurrency(costPrice * uConv);
           const uPrice = uPriceRaw !== '' && /\d/.test(uPriceRaw)
             ? Math.max(0, parseRupiah(uPriceRaw))
             : Planner.roundCurrency(sellPrice * uConv);
+          const uBc = row.querySelector('.u-barcode').value.trim();
           return {
             id: Store.uid('u'),
             unitName: uName,
             conversionQty: uConv,
-            unitBarcode: row.querySelector('.u-barcode').value.trim() || barcode,
+            unitBarcode: uBc || (idx === 0 ? barcode : ''),
+            unitCostPrice: uCost,
             unitSellingPrice: uPrice,
           };
         })
         .filter((u) => u.unitName);
 
-      // Pastikan sellPrice & harga satuan dasar (conversionQty = 1) selalu sinkron sesuai mode aktif
-      const baseUnitEntry = units.find((u) => Math.abs(Number(u.conversionQty) - 1) < 0.001);
-      if (pricingMode === 'UNIT' && baseUnitEntry && baseUnitEntry.unitSellingPrice > 0) {
-        sellPrice = baseUnitEntry.unitSellingPrice;
-      } else if (baseUnitEntry && pricingMode === 'SINGLE') {
-        baseUnitEntry.unitSellingPrice = sellPrice;
+      if (units[0] && units[0].unitSellingPrice >= 0) {
+        sellPrice = units[0].unitSellingPrice;
       }
-
-      const umumRaw = document.getElementById('prodPriceUmum').value.trim();
-      const memberRaw = document.getElementById('prodPriceMember').value.trim();
-      const resellerRaw = document.getElementById('prodPriceReseller').value.trim();
 
       const qtyTiers = [...document.querySelectorAll('#prodQtyTiersList .qty-tier-row')]
         .map((row) => {
@@ -3084,6 +3446,9 @@
 
       const stockVal = Store.roundQty(Math.max(0, Number(document.getElementById('prodStock').value) || 0));
       const expiryDate = document.getElementById('prodExpiry').value;
+      const existingProd = id ? state.products.find((p) => p.id === id) : null;
+      const prevTiers = existingProd?.tierPrices || {};
+      const allowRepack = units.length > 1 && Boolean(document.getElementById('prodAllowRepack')?.checked);
 
       const payload = {
         sku: document.getElementById('prodSku').value.trim(),
@@ -3102,13 +3467,17 @@
         sellPrice,
         hppMethod: document.getElementById('prodHppMethod').value,
         pricingMode,
+        flexiblePrice: Boolean(document.getElementById('prodFlexiblePrice')?.checked),
+        allowRepack,
         tierPrices: {
-          umum: /\d/.test(umumRaw) ? Math.max(0, parseRupiah(umumRaw)) : sellPrice,
-          member: /\d/.test(memberRaw) ? Math.max(0, parseRupiah(memberRaw)) : sellPrice,
-          reseller: /\d/.test(resellerRaw) ? Math.max(0, parseRupiah(resellerRaw)) : sellPrice,
+          umum: sellPrice,
+          member: prevTiers.member !== undefined ? prevTiers.member : sellPrice,
+          reseller: prevTiers.reseller !== undefined ? prevTiers.reseller : sellPrice,
         },
         qtyTiers,
-        units: units.length ? units : [{ id: Store.uid('u'), unitName: baseUnit, conversionQty: 1, unitBarcode: barcode, unitSellingPrice: sellPrice }],
+        units: units.length
+          ? units
+          : [{ id: Store.uid('u'), unitName: baseUnit, conversionQty: 1, unitBarcode: barcode, unitCostPrice: costPrice, unitSellingPrice: sellPrice }],
         rack: document.getElementById('prodRack').value.trim(),
         expiryDate,
         parentId: document.getElementById('prodParentId').value,
@@ -3181,15 +3550,15 @@
         form.reset();
         document.getElementById('prodId').value = '';
         setProductModalTab('general');
-        document.getElementById('prodUnit').value = 'Pcs';
-        document.getElementById('prodCostPrice').value = formatRupiahInput(0);
-        document.getElementById('prodSellPrice').value = formatRupiahInput(0);
-        document.getElementById('prodSellPrice').dataset.lastSellPrice = '0';
-        document.getElementById('prodPriceUmum').value = formatRupiahInput(0);
-        document.getElementById('prodPriceMember').value = formatRupiahInput(0);
-        document.getElementById('prodPriceReseller').value = formatRupiahInput(0);
+        ensureSelectHasOption(document.getElementById('prodUnit'), 'Pcs');
+        setSelectedProductPricingMode('SINGLE');
+        if (document.getElementById('prodFlexiblePrice')) document.getElementById('prodFlexiblePrice').checked = false;
+        if (document.getElementById('prodAllowRepack')) document.getElementById('prodAllowRepack').checked = false;
         renderQtyTierRows([], 'Pcs');
-        document.getElementById('prodUnitsList').innerHTML = createUnitRowHtml({ unitName: 'Pcs', conversionQty: 1, unitSellingPrice: 0 });
+        renderUnitGridRows(
+          [{ unitName: 'Pcs', conversionQty: 1, unitBarcode: '', unitCostPrice: 0, unitSellingPrice: 0 }],
+          'Pcs'
+        );
         updateModalPlannerPreview();
         document.getElementById('prodSku').focus();
       } else {
