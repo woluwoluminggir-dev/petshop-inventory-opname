@@ -75,6 +75,7 @@
       storeAddress: 'Wolu Wolu Pet Store (@woluwolupetindo)',
       defaultOfficer: 'Budi Santoso',
       cashierName: 'Budi',
+      activeRole: 'cashier',
       targetCoverDays: 14,
       safetyBufferDays: 3,
       overstockThresholdPct: 115,
@@ -998,6 +999,11 @@
     settings.printerShowCashier = settings.printerShowCashier !== false;
     settings.printerShowDiscountDetail = settings.printerShowDiscountDetail !== false;
     settings.printerAutoCutFeed = settings.printerAutoCutFeed !== false;
+    if (!['cashier', 'admin', 'owner'].includes(String(settings.activeRole || '').toLowerCase())) {
+      settings.activeRole = 'cashier';
+    } else {
+      settings.activeRole = String(settings.activeRole).toLowerCase();
+    }
 
     const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
     const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));
@@ -1079,6 +1085,7 @@
               closeNote: String(s.closeNote || ''),
               approvalStatus,
               reviewedBy: String(s.reviewedBy || ''),
+              reviewerRole: ['admin', 'owner'].includes(String(s.reviewerRole || '').toLowerCase()) ? String(s.reviewerRole).toLowerCase() : '',
               reviewedAt: s.reviewedAt ? String(s.reviewedAt) : null,
               reviewNote: String(s.reviewNote || ''),
               openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),

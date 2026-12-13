@@ -888,10 +888,31 @@
     }
   }
 
+  function getActiveUserRole() {
+    const r = String(state.settings?.activeRole || 'cashier').trim().toLowerCase();
+    return ['cashier', 'admin', 'owner'].includes(r) ? r : 'cashier';
+  }
+
+  function isAdminOrOwnerRole() {
+    const role = getActiveUserRole();
+    return role === 'admin' || role === 'owner';
+  }
+
+  function syncRoleSelectorUi() {
+    const role = getActiveUserRole();
+    const roleSel = document.getElementById('activeRoleSelect');
+    const pill = roleSel?.closest ? roleSel.closest('.role-switch-pill') : null;
+    if (roleSel && roleSel.value !== role) roleSel.value = role;
+    if (pill && pill.classList) {
+      pill.classList.toggle('is-privileged', role === 'admin' || role === 'owner');
+    }
+  }
+
   function renderGlobalBadges(enriched) {
     document.getElementById('sidebarStoreName').textContent =
       state.settings.storeName || 'WOLU WOLU POS';
     document.getElementById('topbarCashierName').textContent = getActiveCashierName();
+    syncRoleSelectorUi();
     renderShiftStatusBanner();
 
     const restockCount = enriched.filter(
@@ -3791,6 +3812,19 @@
 
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
+      const canApproveVariance = isAdminOrOwnerRole();
+      const activeRoleLabel = getActiveUserRole() === 'owner' ? 'Owner' : getActiveUserRole() === 'admin' ? 'Admin' : 'Kasir';
+      const roleNoticeEl = document.getElementById('shiftApprovalRoleNotice');
+      if (roleNoticeEl) {
+        if (canApproveVariance) {
+          roleNoticeEl.className = 'shift-role-notice is-unlocked';
+          roleNoticeEl.textContent = `🔓 Mode ${activeRoleLabel} Aktif — Dapat memproses persetujuan / penolakan selisih shift.`;
+        } else {
+          roleNoticeEl.className = 'shift-role-notice is-locked';
+          roleNoticeEl.textContent = '🔒 Persetujuan selisih khusus Admin / Owner (Mode saat ini: Kasir).';
+        }
+      }
+
       const getResolvedApprovalStatus = (s) => {
         if (!s || s.status !== 'closed') return 'not_required';
         if (s.approvalStatus === 'approved' || s.approvalStatus === 'rejected') return s.approvalStatus;
@@ -3870,8 +3904,10 @@
             }
             const reviewMetaHtml =
               !isOpen && (approvalSt === 'approved' || approvalSt === 'rejected') && (s.reviewedBy || s.reviewNote)
-                ? `<div class="prod-sub">${s.reviewedBy ? `Oleh: ${escapeHtml(s.reviewedBy)}` : ''}${s.reviewedAt ? ` • ${escapeHtml(formatShiftDateTime(s.reviewedAt))}` : ''}</div>${s.reviewNote ? `<div class="prod-sub">Cat: ${escapeHtml(s.reviewNote)}</div>` : ''}`
-                : '';
+                ? `<div class="prod-sub">${s.reviewedBy ? `Oleh: ${escapeHtml(s.reviewedBy)}${s.reviewerRole ? ` (${s.reviewerRole === 'owner' ? 'Owner' : 'Admin'})` : ''}` : ''}${s.reviewedAt ? ` • ${escapeHtml(formatShiftDateTime(s.reviewedAt))}` : ''}</div>${s.reviewNote ? `<div class="prod-sub">Cat: ${escapeHtml(s.reviewNote)}</div>` : ''}`
+                : !isOpen && approvalSt === 'pending_review' && !canApproveVariance
+                  ? '<div class="prod-sub diff-neg">🔒 Persetujuan selisih khusus Admin / Owner</div>'
+                  : '';
 
             const openBd = s.openingDenominationBreakdown || s.openingCashBreakdown || null;
             const closeBd = s.closingDenominationBreakdown || s.closingCashBreakdown || null;
@@ -3914,9 +3950,11 @@
               : '';
             const reviewBtnHtml =
               !isOpen && variance !== 0
-                ? approvalSt === 'pending_review'
-                  ? ` <button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">⚖️ Review</button>`
-                  : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">✏️ Review</button>`
+                ? canApproveVariance
+                  ? approvalSt === 'pending_review'
+                    ? ` <button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">⚖️ Review</button>`
+                    : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">✏️ Review</button>`
+                  : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" disabled title="🔒 Persetujuan selisih khusus Admin / Owner">🔒 Review (Admin/Owner)</button>`
                 : '';
             const actionHtml = isOpen
               ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">🔒 Tutup</button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara">🖨️</button>${denomToggleBtn}`
@@ -6923,6 +6961,7 @@
         closeNote: '',
         approvalStatus: 'not_required',
         reviewedBy: '',
+        reviewerRole: '',
         reviewedAt: null,
         reviewNote: '',
         openingDenominationBreakdown: openShiftDenomCtrl ? openShiftDenomCtrl.getBreakdown() : null,
@@ -6996,6 +7035,7 @@
         closeNote,
         approvalStatus,
         reviewedBy: '',
+        reviewerRole: '',
         reviewedAt: null,
         reviewNote: '',
         closingDenominationBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
@@ -7062,9 +7102,26 @@
       e.preventDefault();
       submitCloseShift();
     });
+    function syncShiftReviewModalPermissions() {
+      const allowed = isAdminOrOwnerRole();
+      const lockNotice = document.getElementById('shiftReviewRoleLockNotice');
+      const reviewerEl = document.getElementById('shiftReviewerNameInput');
+      const noteEl = document.getElementById('shiftReviewNoteInput');
+      const approveBtn = document.getElementById('btnShiftApprove');
+      const rejectBtn = document.getElementById('btnShiftReject');
+      if (lockNotice) lockNotice.hidden = allowed;
+      if (reviewerEl) reviewerEl.disabled = !allowed;
+      if (noteEl) noteEl.disabled = !allowed;
+      if (approveBtn) approveBtn.disabled = !allowed;
+      if (rejectBtn) rejectBtn.disabled = !allowed;
+    }
+
     function openShiftReviewModal(shiftId) {
       const s = (state.shifts || []).find((x) => x.id === shiftId);
       if (!s || s.status !== 'closed') return;
+      if (!isAdminOrOwnerRole()) {
+        showToast('🔒 Persetujuan selisih khusus Admin / Owner. Ubah mode aktif terlebih dahulu.', 'warning');
+      }
       activeReviewShiftId = s.id;
       const variance = Number(s.variance) || 0;
       const expectedCash = Number(s.expectedCash) || 0;
@@ -7102,24 +7159,32 @@
       }
       const noteEl = document.getElementById('shiftReviewNoteInput');
       if (noteEl) noteEl.value = s.reviewNote || '';
+      syncShiftReviewModalPermissions();
       openModal('shiftReviewModal');
-      if (noteEl) focusNoScroll(noteEl);
+      if (noteEl && isAdminOrOwnerRole()) focusNoScroll(noteEl);
     }
 
     function submitShiftReviewDecision(decision) {
+      if (!isAdminOrOwnerRole()) {
+        showToast('🔒 Akses ditolak: Persetujuan selisih khusus Admin / Owner.', 'warning');
+        syncShiftReviewModalPermissions();
+        return false;
+      }
       const s = (state.shifts || []).find((x) => x.id === activeReviewShiftId);
       if (!s) {
         closeModal('shiftReviewModal');
-        return;
+        return false;
       }
+      const reviewerRole = getActiveUserRole();
       const reviewer = document.getElementById('shiftReviewerNameInput')?.value.trim() || state.settings?.defaultOfficer || 'Admin';
       const reviewNote = document.getElementById('shiftReviewNoteInput')?.value.trim() || '';
       if (decision === 'rejected' && !reviewNote) {
         showToast('Isi Catatan Reviewer / Admin sebagai alasan penolakan atau klarifikasi.', 'warning');
-        return;
+        return false;
       }
       s.approvalStatus = decision === 'approved' ? 'approved' : 'rejected';
       s.reviewedBy = reviewer;
+      s.reviewerRole = reviewerRole;
       s.reviewedAt = new Date().toISOString();
       s.reviewNote = reviewNote;
       persist();
@@ -7128,11 +7193,26 @@
       renderHistory();
       showToast(
         decision === 'approved'
-          ? `Selisih shift ${s.shiftNo || s.cashierName} disetujui oleh ${reviewer}.`
-          : `Shift ${s.shiftNo || s.cashierName} ditolak / diminta klarifikasi oleh ${reviewer}.`,
+          ? `Selisih shift ${s.shiftNo || s.cashierName} disetujui oleh ${reviewer} (${reviewerRole === 'owner' ? 'Owner' : 'Admin'}).`
+          : `Shift ${s.shiftNo || s.cashierName} ditolak / diminta klarifikasi oleh ${reviewer} (${reviewerRole === 'owner' ? 'Owner' : 'Admin'}).`,
         decision === 'approved' ? 'success' : 'warning'
       );
+      return true;
     }
+
+    document.getElementById('activeRoleSelect')?.addEventListener('change', (e) => {
+      const nextRole = ['cashier', 'admin', 'owner'].includes(String(e.target.value || '').toLowerCase())
+        ? String(e.target.value).toLowerCase()
+        : 'cashier';
+      state.settings.activeRole = nextRole;
+      persist();
+      renderGlobalBadges(getEnrichedProducts());
+      renderActiveTab();
+      const reviewModal = document.getElementById('shiftReviewModal');
+      if (reviewModal && !reviewModal.hidden) syncShiftReviewModalPermissions();
+      const labelMap = { cashier: 'Kasir', admin: 'Admin', owner: 'Owner' };
+      showToast(`Mode peran aktif: ${labelMap[nextRole]}.`);
+    });
 
     document.getElementById('shiftFilterBar')?.addEventListener('click', (e) => {
       const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-shift-filter') : null;

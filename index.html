@@ -99,6 +99,14 @@
         <div class="topbar-actions">
           <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️ Sinkronisasi...</button>
           <span class="status-pill" id="onlineStatusPill">● Kasir: <strong id="topbarCashierName">Budi</strong></span>
+          <label class="status-pill role-switch-pill" for="activeRoleSelect" title="Mode peran aktif aplikasi (persetujuan selisih shift hanya oleh Admin / Owner)">
+            <span>Mode:</span>
+            <select id="activeRoleSelect" aria-label="Mode Peran Aktif">
+              <option value="cashier">Kasir</option>
+              <option value="admin">Admin</option>
+              <option value="owner">Owner</option>
+            </select>
+          </label>
           <span class="status-pill shift-status-pill is-shift-closed" id="posShiftStatusPill" title="Status shift kasir saat ini">Shift Belum Dibuka</span>
           <button type="button" class="btn btn-outline btn-shift-toggle" id="btnPosShiftAction" title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
           <button type="button" class="btn btn-outline btn-fullscreen-toggle" id="btnPosFullscreen" aria-pressed="false" title="Masuk / Keluar Mode Layar Penuh (F10)">
@@ -849,6 +857,7 @@
                 <button type="button" class="btn btn-sm btn-outline" id="btnHistoryShiftAction">🔓 Buka / Kelola Shift</button>
               </div>
             </div>
+            <div class="shift-role-notice is-locked" id="shiftApprovalRoleNotice">🔒 Persetujuan selisih khusus Admin / Owner (Mode saat ini: Kasir)</div>
             <div class="table-responsive">
               <table class="data-table compact">
                 <thead>
@@ -2586,6 +2595,7 @@
           </div>
         </div>
         <div class="shift-meta-notice" id="shiftReviewCloseNote" style="margin-bottom:0.75rem;">Catatan Kasir: -</div>
+        <div class="shift-role-notice is-locked" id="shiftReviewRoleLockNotice" hidden style="margin-bottom:0.75rem;">🔒 Persetujuan selisih khusus Admin / Owner. Ubah mode di header atas menjadi Admin atau Owner untuk menyetujui/menolak.</div>
         <div class="form-group">
           <label for="shiftReviewerNameInput">Nama Peninjau / Admin / Owner</label>
           <input type="text" id="shiftReviewerNameInput" placeholder="Masukkan nama admin / owner peninjau..." required autocomplete="off" />

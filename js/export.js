@@ -702,9 +702,10 @@
             };
             const revLabel = stMap[shift.approvalStatus] || '';
             if (!revLabel || shift.status !== 'closed') return '';
+            const roleSuffix = shift.reviewerRole ? ` (${shift.reviewerRole === 'owner' ? 'Owner' : 'Admin'})` : '';
             return `
               <div class="receipt-meta-row" style="font-size:9.5px;"><span>Status Review</span><strong>${esc(revLabel)}</strong></div>
-              ${shift.reviewedBy ? `<div class="receipt-meta-row" style="font-size:9.5px;"><span>Peninjau</span><span>${esc(shift.reviewedBy)}</span></div>` : ''}
+              ${shift.reviewedBy ? `<div class="receipt-meta-row" style="font-size:9.5px;"><span>Peninjau</span><span>${esc(shift.reviewedBy)}${esc(roleSuffix)}</span></div>` : ''}
               ${shift.reviewNote ? `<div style="font-size:9.5px;margin-top:2px;">Cat. Review: ${esc(shift.reviewNote)}</div>` : ''}
             `;
           })()}
