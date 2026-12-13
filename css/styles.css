@@ -4207,3 +4207,111 @@ body.is-fullscreen-fallback {
     grid-template-columns: 1fr;
   }
 }
+
+.modal-shift-calc {
+  max-width: 660px;
+}
+
+.denom-accordion {
+  margin-top: 0.35rem;
+  margin-bottom: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.denom-accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.7rem;
+}
+
+.denom-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+
+.denom-chevron {
+  display: inline-block;
+  font-size: 11px;
+  transition: transform 0.15s ease;
+}
+
+.denom-head-total {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.denom-accordion-body {
+  padding: 0.55rem 0.7rem 0.7rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  border-bottom-left-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+.denom-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.denom-lock-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.denom-lock-label input[type="checkbox"] {
+  width: auto;
+}
+
+.denom-mode-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.denom-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.denom-table th,
+.denom-table td {
+  padding: 0.32rem 0.55rem !important;
+  font-size: 12.5px;
+}
+
+.denom-table tfoot td {
+  background: #fffbeb;
+  border-top: 2px solid var(--border);
+}
+
+.denom-qty-input {
+  width: 82px !important;
+  padding: 0.22rem 0.4rem !important;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.denom-row-sub {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

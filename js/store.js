@@ -4,6 +4,20 @@
   const PetStock = (global.PetStock = global.PetStock || {});
   const STORAGE_KEY = 'petstock_pro_db_v1';
 
+  const CASH_DENOMINATIONS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+
+  function normalizeDenomBreakdown(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    let hasAny = false;
+    CASH_DENOMINATIONS.forEach((denom) => {
+      const count = Math.max(0, Math.floor(Number(raw[denom] ?? raw[String(denom)]) || 0));
+      if (count > 0) hasAny = true;
+      out[String(denom)] = count;
+    });
+    return hasAny ? out : null;
+  }
+
   function isoDateOffset(daysOffset) {
     const d = new Date();
     d.setDate(d.getDate() + daysOffset);
@@ -1022,6 +1036,8 @@
             closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
             variance: Number(s.variance) || 0,
             closeNote: String(s.closeNote || ''),
+            openingCashBreakdown: normalizeDenomBreakdown(s.openingCashBreakdown),
+            closingCashBreakdown: normalizeDenomBreakdown(s.closingCashBreakdown),
           }))
       : [];
 
@@ -1370,6 +1386,8 @@
     todayIso,
     roundQty,
     DEFAULT_MASTER_UNITS,
+    CASH_DENOMINATIONS,
+    normalizeDenomBreakdown,
     normalizeMasterUnits,
     syncSuppliersFromExistingPurchases,
     getDefaultSettings,

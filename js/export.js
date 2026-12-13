@@ -693,6 +693,20 @@
           <div class="receipt-total-row"><span>Estimasi Kas Laci</span><strong>${formatRupiah(shift.expectedCash || 0)}</strong></div>
           <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
           <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
+          ${(() => {
+            const bd = shift.closingCashBreakdown;
+            if (!bd || typeof bd !== 'object') return '';
+            const rows = Object.keys(bd)
+              .map((k) => ({ d: Number(k) || 0, c: Number(bd[k]) || 0 }))
+              .filter((x) => x.d > 0 && x.c > 0)
+              .sort((a, b) => b.d - a.d);
+            if (!rows.length) return '';
+            return `
+              <div class="receipt-divider"></div>
+              <div style="font-size:9.5px;font-weight:700;margin-bottom:2px;">Rincian Pecahan Fisik:</div>
+              ${rows.map((x) => `<div class="receipt-meta-row"><span>${x.c} x ${formatRupiah(x.d, { decimals: 2 })}</span><span>${formatRupiah(x.c * x.d, { decimals: 2 })}</span></div>`).join('')}
+            `;
+          })()}
           ${shift.closeNote ? `<div style="margin-top:4px;font-size:9.5px;">Catatan: ${esc(shift.closeNote)}</div>` : ''}
           <div class="receipt-divider"></div>
           <div class="receipt-center receipt-footer-text">Dicetak: ${esc(fmtDateTime(new Date().toISOString()))}</div>

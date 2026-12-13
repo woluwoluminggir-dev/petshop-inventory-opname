@@ -4010,6 +4010,179 @@
     renderCloudSyncStatus();
   }
 
+  function createShiftDenomController({
+    prefix,
+    cashInputId,
+    rowsId,
+    totalId,
+    badgeId,
+    toggleBtnId,
+    bodyId,
+    lockId,
+    resetBtnId,
+    applyBtnId,
+    onCashSynced,
+  }) {
+    const denoms = Store.CASH_DENOMINATIONS || [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+    const counts = {};
+    denoms.forEach((d) => {
+      counts[d] = 0;
+    });
+    let isExpanded = false;
+
+    function getTotal() {
+      return denoms.reduce((sum, d) => sum + d * (counts[d] || 0), 0);
+    }
+
+    function getBreakdown() {
+      return Store.normalizeDenomBreakdown(counts);
+    }
+
+    function updateUiSummary() {
+      const total = getTotal();
+      const totalStr = formatRupiah(total, { decimals: 2 });
+      const totalEl = document.getElementById(totalId);
+      const badgeEl = document.getElementById(badgeId);
+      const lockEl = document.getElementById(lockId);
+      const applyBtn = document.getElementById(applyBtnId);
+      const cashEl = document.getElementById(cashInputId);
+      if (totalEl) totalEl.textContent = totalStr;
+
+      const rawCash = cashEl?.value?.trim() || '';
+      const currentCashVal = rawCash === '' ? null : Math.max(0, parseRupiah(rawCash));
+      const differsFromManual = total > 0 && currentCashVal !== null && Math.abs(currentCashVal - total) > 0.001;
+      const isLocked = lockEl ? Boolean(lockEl.checked) : true;
+
+      if (badgeEl) {
+        badgeEl.textContent = differsFromManual && !isLocked
+          ? `Total Pecahan: ${totalStr} (Input manual aktif)`
+          : `Total Pecahan: ${totalStr}`;
+      }
+      if (applyBtn) {
+        applyBtn.hidden = !(total > 0 && !isLocked && differsFromManual);
+      }
+    }
+
+    function renderRows() {
+      const tbody = document.getElementById(rowsId);
+      if (!tbody) return;
+      tbody.innerHTML = denoms
+        .map((d) => {
+          const cnt = counts[d] || 0;
+          const sub = d * cnt;
+          return `
+            <tr data-denom-row="${d}">
+              <td><strong>${formatRupiah(d, { decimals: 2 })}</strong></td>
+              <td class="col-center">
+                <input type="number" min="0" step="1" class="denom-qty-input" data-denom="${d}" value="${cnt}" aria-label="Jumlah ${formatRupiah(d, { decimals: 2 })}" />
+              </td>
+              <td class="num denom-row-sub">${formatRupiah(sub, { decimals: 2 })}</td>
+            </tr>
+          `;
+        })
+        .join('');
+      updateUiSummary();
+    }
+
+    function syncCashField(force = false) {
+      const lockEl = document.getElementById(lockId);
+      const isLocked = lockEl ? Boolean(lockEl.checked) : true;
+      if (!force && !isLocked) {
+        updateUiSummary();
+        return;
+      }
+      const total = getTotal();
+      const cashEl = document.getElementById(cashInputId);
+      if (cashEl) {
+        cashEl.value = total > 0 ? formatRupiahInput(total) : 'Rp 0';
+      }
+      updateUiSummary();
+      if (typeof onCashSynced === 'function') onCashSynced(total);
+    }
+
+    function toggleAccordion(forceState) {
+      isExpanded = typeof forceState === 'boolean' ? forceState : !isExpanded;
+      const bodyEl = document.getElementById(bodyId);
+      const toggleBtn = document.getElementById(toggleBtnId);
+      if (bodyEl) bodyEl.hidden = !isExpanded;
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+        const chev = toggleBtn.querySelector?.('.denom-chevron');
+        if (chev) chev.textContent = isExpanded ? '▾' : '▸';
+      }
+    }
+
+    function reset({ clearCashInput = true, collapse = false } = {}) {
+      denoms.forEach((d) => {
+        counts[d] = 0;
+      });
+      const lockEl = document.getElementById(lockId);
+      if (lockEl) lockEl.checked = true;
+      if (clearCashInput) {
+        const cashEl = document.getElementById(cashInputId);
+        if (cashEl) cashEl.value = '';
+      }
+      renderRows();
+      if (collapse) toggleAccordion(false);
+      if (typeof onCashSynced === 'function') onCashSynced(0);
+    }
+
+    function handleManualCashInput(manualVal) {
+      const total = getTotal();
+      const lockEl = document.getElementById(lockId);
+      if (total > 0 && Math.abs((Number(manualVal) || 0) - total) > 0.001 && lockEl) {
+        lockEl.checked = false;
+      }
+      updateUiSummary();
+    }
+
+    function bind() {
+      renderRows();
+      document.getElementById(toggleBtnId)?.addEventListener('click', () => toggleAccordion());
+      document.getElementById(resetBtnId)?.addEventListener('click', () => reset({ clearCashInput: true, collapse: false }));
+      document.getElementById(applyBtnId)?.addEventListener('click', () => {
+        const lockEl = document.getElementById(lockId);
+        if (lockEl) lockEl.checked = true;
+        syncCashField(true);
+      });
+      document.getElementById(lockId)?.addEventListener('change', (e) => {
+        if (e.target.checked) syncCashField(true);
+        else updateUiSummary();
+      });
+
+      const tbody = document.getElementById(rowsId);
+      const handleDenomInput = (e) => {
+        const inputEl = e.target;
+        const denom = Number(inputEl?.dataset?.denom || 0);
+        if (!denom || !Object.prototype.hasOwnProperty.call(counts, denom)) return;
+        const cnt = Math.max(0, Math.floor(Number(inputEl.value) || 0));
+        counts[denom] = cnt;
+        const row = typeof inputEl.closest === 'function' ? inputEl.closest('tr') : null;
+        const subEl = row && typeof row.querySelector === 'function' ? row.querySelector('.denom-row-sub') : null;
+        if (subEl) subEl.textContent = formatRupiah(denom * cnt, { decimals: 2 });
+        syncCashField(false);
+      };
+      tbody?.addEventListener('input', handleDenomInput);
+      tbody?.addEventListener('change', handleDenomInput);
+    }
+
+    return {
+      prefix,
+      bind,
+      reset,
+      renderRows,
+      toggleAccordion,
+      syncCashField,
+      handleManualCashInput,
+      getTotal,
+      getBreakdown,
+      getCounts: () => Object.assign({}, counts),
+    };
+  }
+
+  let openShiftDenomCtrl = null;
+  let closeShiftDenomCtrl = null;
+
   function updateCloseShiftVariancePreview() {
     const activeShift = getActiveShift();
     const box = document.getElementById('closeShiftVarianceBox');
@@ -4067,8 +4240,9 @@
     }
     if (cashEl) cashEl.value = '';
     if (timeEl) {
-      timeEl.textContent = `Waktu Mulai Shift: ${formatShiftDateTime(new Date().toISOString())}`;
+      timeEl.textContent = `Waktu Buka: ${formatShiftDateTime(new Date().toISOString())}`;
     }
+    if (openShiftDenomCtrl) openShiftDenomCtrl.reset({ clearCashInput: true, collapse: false });
     openModal('openShiftModal');
     if (cashierEl) focusNoScroll(cashierEl);
   }
@@ -4098,6 +4272,7 @@
     const noteIn = document.getElementById('shiftCloseNoteInput');
     if (actualIn) actualIn.value = '';
     if (noteIn) noteIn.value = '';
+    if (closeShiftDenomCtrl) closeShiftDenomCtrl.reset({ clearCashInput: true, collapse: false });
     updateCloseShiftVariancePreview();
     openModal('closeShiftModal');
     if (actualIn) focusNoScroll(actualIn);
@@ -6420,8 +6595,40 @@
       posTaxFee = Math.max(0, Number(val) || 0);
       refreshPosTotalsOnly();
     });
-    bindPosSummaryRupiahInput(document.getElementById('shiftOpeningCashInput'), () => {});
-    bindPosSummaryRupiahInput(document.getElementById('shiftClosingActualInput'), () => {
+    openShiftDenomCtrl = createShiftDenomController({
+      prefix: 'open',
+      cashInputId: 'shiftOpeningCashInput',
+      rowsId: 'openShiftDenomRows',
+      totalId: 'openShiftDenomTotal',
+      badgeId: 'openShiftDenomBadge',
+      toggleBtnId: 'btnToggleOpenDenom',
+      bodyId: 'openShiftDenomBody',
+      lockId: 'openShiftDenomSyncLock',
+      resetBtnId: 'btnResetOpenDenom',
+      applyBtnId: 'btnApplyOpenDenom',
+    });
+    openShiftDenomCtrl.bind();
+
+    closeShiftDenomCtrl = createShiftDenomController({
+      prefix: 'close',
+      cashInputId: 'shiftClosingActualInput',
+      rowsId: 'closeShiftDenomRows',
+      totalId: 'closeShiftDenomTotal',
+      badgeId: 'closeShiftDenomBadge',
+      toggleBtnId: 'btnToggleCloseDenom',
+      bodyId: 'closeShiftDenomBody',
+      lockId: 'closeShiftDenomSyncLock',
+      resetBtnId: 'btnResetCloseDenom',
+      applyBtnId: 'btnApplyCloseDenom',
+      onCashSynced: () => updateCloseShiftVariancePreview(),
+    });
+    closeShiftDenomCtrl.bind();
+
+    bindPosSummaryRupiahInput(document.getElementById('shiftOpeningCashInput'), (val) => {
+      if (openShiftDenomCtrl) openShiftDenomCtrl.handleManualCashInput(val);
+    });
+    bindPosSummaryRupiahInput(document.getElementById('shiftClosingActualInput'), (val) => {
+      if (closeShiftDenomCtrl) closeShiftDenomCtrl.handleManualCashInput(val);
       updateCloseShiftVariancePreview();
     });
 
@@ -6465,6 +6672,8 @@
         closingCashActual: null,
         variance: 0,
         closeNote: '',
+        openingCashBreakdown: openShiftDenomCtrl ? openShiftDenomCtrl.getBreakdown() : null,
+        closingCashBreakdown: null,
       };
       state.shifts.push(newShift);
       persist();
@@ -6488,6 +6697,7 @@
       const actualIn = document.getElementById('shiftClosingActualInput');
       if (actualIn) {
         actualIn.value = formatRupiahInput(summary.expectedCash);
+        if (closeShiftDenomCtrl) closeShiftDenomCtrl.handleManualCashInput(summary.expectedCash);
         updateCloseShiftVariancePreview();
       }
     });
@@ -6502,6 +6712,7 @@
         closingCashActual: actualCash,
         variance: actualCash !== null ? actualCash - summary.expectedCash : 0,
         closeNote: note,
+        closingCashBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
       });
       if (typeof Export.printShiftSummary === 'function') {
         Export.printShiftSummary(previewShift, state.settings);
@@ -6531,6 +6742,7 @@
         closingCashActual: actualCash,
         variance,
         closeNote,
+        closingCashBreakdown: closeShiftDenomCtrl ? closeShiftDenomCtrl.getBreakdown() : null,
       });
       persist();
       closeModal('closeShiftModal');
