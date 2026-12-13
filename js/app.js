@@ -6349,7 +6349,6 @@
     document.getElementById('posHistoryDateFilter')?.addEventListener('change', renderPosHistoryModal);
     document.addEventListener('fullscreenchange', syncFullscreenUi);
     document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
-    document.getElementById('btnPosOpenRepack')?.addEventListener('click', openRepackModal);
     document.getElementById('btnPosOpenBarcode')?.addEventListener('click', () => openBarcodeModal());
     document.getElementById('btnOpenBarcodeFromProducts')?.addEventListener('click', () => openBarcodeModal());
     document.getElementById('btnQuickSale')?.addEventListener('click', openQuickSaleModal);
