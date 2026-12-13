@@ -38,14 +38,19 @@
           <span class="nav-label">Stok Opname</span>
           <span class="nav-badge" id="navOpnameBadge" hidden>0</span>
         </button>
+        <button class="nav-item" data-tab="products">
+          <span class="nav-icon">📦</span>
+          <span class="nav-label">Daftar Item &amp; Batch</span>
+        </button>
         <button class="nav-item" data-tab="planner">
           <span class="nav-icon">🎯</span>
           <span class="nav-label">Planner &amp; Compare</span>
           <span class="nav-badge danger" id="navRestockBadge" hidden>0</span>
         </button>
-        <button class="nav-item" data-tab="products">
-          <span class="nav-icon">📦</span>
-          <span class="nav-label">Daftar Item &amp; Batch</span>
+        <button class="nav-item" data-tab="po">
+          <span class="nav-icon">🚚</span>
+          <span class="nav-label">Purchase Order (PO)</span>
+          <span class="nav-badge" id="navPendingPoBadge" hidden>0</span>
         </button>
         <button class="nav-item" data-tab="purchases">
           <span class="nav-icon">🧾</span>
@@ -56,12 +61,12 @@
           <span class="nav-label">Pelanggan</span>
         </button>
         <button class="nav-item" data-tab="suppliers">
-          <span class="nav-icon">🚚</span>
+          <span class="nav-icon">🏭</span>
           <span class="nav-label">Daftar Supplier</span>
         </button>
         <button class="nav-item" data-tab="history">
           <span class="nav-icon">🗂️</span>
-          <span class="nav-label">Riwayat, Laba &amp; PO</span>
+          <span class="nav-label">Riwayat &amp; Laba</span>
         </button>
         <button class="nav-item" data-tab="settings">
           <span class="nav-icon">⚙️</span>
@@ -399,6 +404,9 @@
                 </select>
               </div>
               <div class="toolbar-right">
+                <button type="button" class="btn btn-primary" id="btnToggleManualPlannerAdd">
+                  ＋ Tambah Item ke Order
+                </button>
                 <button class="btn btn-outline" id="btnAutoSelectRestock">
                   ✨ Pilih Otomatis Rekomendasi
                 </button>
@@ -411,6 +419,42 @@
                 <button class="btn btn-outline" id="btnExportRestockCsv">
                   📥 Export CSV
                 </button>
+              </div>
+            </div>
+
+            <!-- Manual Add Item to Draft PO Bar -->
+            <div class="subpanel-box planner-manual-bar" id="plannerManualAddBar" hidden>
+              <div class="planner-manual-head">
+                <div>
+                  <strong>＋ Tambah Item Manual ke Draft PO</strong>
+                  <div class="hint">Tambahkan item apa saja (termasuk yang stoknya belum menipis) untuk digabungkan dalam order ke supplier.</div>
+                </div>
+                <button type="button" class="btn-icon" id="btnCloseManualPlannerAdd" title="Tutup panel">✕</button>
+              </div>
+              <div class="planner-manual-grid">
+                <div class="form-group">
+                  <label for="plannerManualSearch">Cari Item</label>
+                  <input type="text" id="plannerManualSearch" placeholder="Ketik SKU atau nama item..." autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="plannerManualProduct">Pilih Produk</label>
+                  <select id="plannerManualProduct"></select>
+                </div>
+                <div class="form-group">
+                  <label for="plannerManualUnit">Satuan Order</label>
+                  <select id="plannerManualUnit"></select>
+                </div>
+                <div class="form-group">
+                  <label for="plannerManualQty">Qty Order</label>
+                  <input type="number" id="plannerManualQty" min="0.01" step="any" value="1" />
+                </div>
+                <div class="form-group">
+                  <label for="plannerManualSupplier">Distributor / Supplier</label>
+                  <select id="plannerManualSupplier"></select>
+                </div>
+                <div class="form-group" style="align-self:end;">
+                  <button type="button" class="btn btn-primary" id="btnConfirmManualPlannerAdd">＋ Masukkan ke Order</button>
+                </div>
               </div>
             </div>
 
@@ -563,6 +607,33 @@
           </div>
         </section>
 
+        <!-- ==================== TAB 4B: PURCHASE ORDER (PO) ==================== -->
+        <section class="tab-panel" id="tab-po">
+          <div class="kpi-grid" id="poKpis"></div>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="poSearch" placeholder="Cari No. PO, Supplier, atau Nama Item..." />
+                </div>
+                <select id="poStatusFilter">
+                  <option value="OPEN">Menunggu &amp; Diterima Sebagian</option>
+                  <option value="ALL">Semua Status PO</option>
+                  <option value="PENDING">Menunggu Kedatangan</option>
+                  <option value="PARTIAL">Diterima Sebagian (Backorder)</option>
+                  <option value="RECEIVED">Selesai Diterima</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-outline" data-goto="purchases">🧾 Lihat Daftar Pembelian</button>
+                <button type="button" class="btn btn-primary" data-goto="planner">🎯 Buat PO dari Planner</button>
+              </div>
+            </div>
+            <div id="poListContainer" class="history-list"></div>
+          </div>
+        </section>
+
         <!-- ==================== TAB 5: DAFTAR PEMBELIAN (FAKTUR MASUK) ==================== -->
         <section class="tab-panel" id="tab-purchases">
           <div class="kpi-grid" id="purchaseKpis"></div>
@@ -692,7 +763,7 @@
           </div>
         </section>
 
-        <!-- ==================== TAB 8: RIWAYAT, LABA & PO ==================== -->
+        <!-- ==================== TAB 8: RIWAYAT & LABA ==================== -->
         <section class="tab-panel" id="tab-history">
           <div class="kpi-grid" id="historyProfitKpis"></div>
 
@@ -722,26 +793,14 @@
             </div>
           </div>
 
-          <div class="history-split">
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h3>🚚 Purchase Order (PO) / Barang Dalam Pengiriman</h3>
-                  <p class="muted">Tandai diterima saat barang tiba untuk menambah stok sistem &amp; batch otomatis</p>
-                </div>
+          <div class="card" style="margin-top: 1.25rem;">
+            <div class="card-header">
+              <div>
+                <h3>📑 Riwayat Laporan Stok Opname</h3>
+                <p class="muted">Arsip hasil stok opname yang telah difinalisasi</p>
               </div>
-              <div id="poListContainer" class="history-list"></div>
             </div>
-
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h3>📑 Riwayat Laporan Stok Opname</h3>
-                  <p class="muted">Arsip hasil stok opname yang telah difinalisasi</p>
-                </div>
-              </div>
-              <div id="opnameHistoryContainer" class="history-list"></div>
-            </div>
+            <div id="opnameHistoryContainer" class="history-list"></div>
           </div>
 
           <div class="card" style="margin-top: 1.25rem;">
@@ -1310,6 +1369,71 @@
         <button type="button" class="btn btn-outline" id="btnBcSaveToProduct">💾 Simpan Barcode ke Item</button>
         <button type="button" class="btn btn-primary" id="btnBcPrintStickers">🖨️ Cetak Stiker Label</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi Terima Barang PO (Goods Receipt -> Daftar Pembelian) -->
+  <div class="modal-backdrop" id="poReceiveModal" hidden>
+    <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="poReceiveModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="poReceiveModalTitle">📦 Konfirmasi Penerimaan Barang (Terima PO)</h3>
+          <div class="muted" id="poReceiveSubInfo">Pilih item yang benar-benar datang dan sesuaikan qty/harga terbaru.</div>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="poReceiveModal">✕</button>
+      </div>
+      <form id="poReceiveForm" novalidate>
+        <input type="hidden" id="poRecId" />
+        <div class="modal-body">
+          <div class="form-row-3" style="margin-bottom:0.85rem;">
+            <div class="form-group">
+              <label for="poRecDate">Tanggal Terima / Faktur *</label>
+              <input type="date" id="poRecDate" required />
+            </div>
+            <div class="form-group">
+              <label for="poRecInvoiceNo">No. Nota / Faktur Distributor</label>
+              <input type="text" id="poRecInvoiceNo" placeholder="Misal: INV-DIST-001" />
+            </div>
+            <div class="form-group">
+              <label for="poRecNotes">Catatan Penerimaan</label>
+              <input type="text" id="poRecNotes" placeholder="Keterangan kedatangan barang..." />
+            </div>
+          </div>
+
+          <div class="table-responsive po-receive-table-wrap">
+            <table class="data-table compact po-receive-table">
+              <thead>
+                <tr>
+                  <th class="col-center" style="width:36px;">
+                    <input type="checkbox" id="poRecCheckAll" checked title="Centang / lepas semua item" />
+                  </th>
+                  <th>Item Produk</th>
+                  <th>Satuan</th>
+                  <th class="num">Sisa PO</th>
+                  <th class="num">Qty Terima</th>
+                  <th class="num">Harga Satuan (HPP)</th>
+                  <th>Kode Batch &amp; Exp</th>
+                  <th class="num">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody id="poReceiveItemsBody"></tbody>
+            </table>
+          </div>
+          <div class="hint" style="margin-top:0.55rem;">
+            Item yang <strong>tidak dicentang</strong> (atau diterima sebagian) tetap tersimpan sebagai sisa/backorder di Purchase Order, sedangkan item tercentang langsung tercatat ke <strong>Daftar Pembelian</strong> &amp; memperbarui stok/batch FEFO.
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-split">
+          <div class="po-rec-footer-summary">
+            <span class="muted" id="poRecSummaryMeta">0 item diterima</span>
+            <strong>Total Faktur Masuk: <span id="poRecGrandTotal" style="color:var(--primary);">Rp 0</span></strong>
+          </div>
+          <div class="prod-footer-actions">
+            <button type="button" class="btn btn-outline" data-close="poReceiveModal">Batal</button>
+            <button type="submit" class="btn btn-primary">✅ Simpan &amp; Catat ke Daftar Pembelian</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

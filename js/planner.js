@@ -369,9 +369,15 @@
   function buildPendingPoMap(purchaseOrders) {
     const map = {};
     (purchaseOrders || []).forEach((po) => {
-      if (po.status === 'PENDING') {
+      if (po.status === 'PENDING' || po.status === 'PARTIAL') {
         (po.items || []).forEach((item) => {
-          map[item.productId] = (map[item.productId] || 0) + (Number(item.qty) || 0);
+          const ordered = Math.max(0, Number(item.qty) || 0);
+          const received = Math.max(0, Number(item.receivedQty) || 0);
+          const remaining = Math.max(0, ordered - received);
+          const conv = Math.max(0.001, Number(item.conversionQty) || 1);
+          if (remaining > 0) {
+            map[item.productId] = (map[item.productId] || 0) + remaining * conv;
+          }
         });
       }
     });
