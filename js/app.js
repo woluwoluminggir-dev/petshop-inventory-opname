@@ -37,6 +37,7 @@
   let selectedPosHistoryTxId = null;
   let posTxEditDraft = null;
   let expandedPoIds = new Set();
+  let shiftOpenResumeCheckout = false;
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -785,11 +786,111 @@
     }
   }
 
+  function getActiveShift() {
+    const list = state.shifts || [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i] && list[i].status === 'open') return list[i];
+    }
+    return null;
+  }
+
+  function getActiveCashierName() {
+    const activeShift = getActiveShift();
+    return activeShift?.cashierName || state.settings?.cashierName || state.settings?.defaultOfficer || 'Kasir';
+  }
+
+  function formatShiftTimeShort(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '-';
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function formatShiftDateTime(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function computeShiftSummary(shift) {
+    const openingCash = Math.max(0, Number(shift?.openingCash) || 0);
+    if (!shift) {
+      return {
+        openingCash: 0,
+        txCount: 0,
+        cashSalesTotal: 0,
+        nonCashSalesTotal: 0,
+        totalSales: 0,
+        expectedCash: 0,
+      };
+    }
+    const txs = (state.transactions || []).filter((t) => {
+      if (!t || t.shiftId === 'NONE') return false;
+      if (t.shiftId) return t.shiftId === shift.id;
+      const ts = String(t.timestamp || '');
+      if (shift.openedAt && ts < shift.openedAt) return false;
+      if (shift.closedAt && ts > shift.closedAt) return false;
+      return true;
+    });
+    let cashSalesTotal = 0;
+    let nonCashSalesTotal = 0;
+    txs.forEach((t) => {
+      const amt = Number(t.grandTotal) || 0;
+      const method = String(t.paymentMethod || 'TUNAI').trim().toUpperCase();
+      if (method === 'TUNAI' || method === 'CASH') {
+        cashSalesTotal += amt;
+      } else {
+        nonCashSalesTotal += amt;
+      }
+    });
+    const totalSales = cashSalesTotal + nonCashSalesTotal;
+    const expectedCash = openingCash + cashSalesTotal;
+    return {
+      openingCash,
+      txCount: txs.length,
+      cashSalesTotal,
+      nonCashSalesTotal,
+      totalSales,
+      expectedCash,
+    };
+  }
+
+  function renderShiftStatusBanner() {
+    const activeShift = getActiveShift();
+    const pillEl = document.getElementById('posShiftStatusPill');
+    const actionBtn = document.getElementById('btnPosShiftAction');
+    const historyBtn = document.getElementById('btnHistoryShiftAction');
+    if (pillEl) {
+      if (activeShift) {
+        pillEl.className = 'status-pill shift-status-pill is-shift-open';
+        pillEl.textContent = `Shift Aktif: ${activeShift.cashierName} • Sejak ${formatShiftTimeShort(activeShift.openedAt)}`;
+      } else {
+        pillEl.className = 'status-pill shift-status-pill is-shift-closed';
+        pillEl.textContent = 'Shift Belum Dibuka';
+      }
+    }
+    if (actionBtn) {
+      if (activeShift) {
+        actionBtn.className = 'btn btn-outline btn-shift-toggle is-shift-open';
+        actionBtn.textContent = '🔒 Tutup Shift';
+        actionBtn.title = `Tutup shift ${activeShift.cashierName} & rekonsiliasi laci kas`;
+      } else {
+        actionBtn.className = 'btn btn-outline btn-shift-toggle is-shift-closed';
+        actionBtn.textContent = '🔓 Buka Shift';
+        actionBtn.title = 'Mulai shift kasir & catat modal awal laci kas';
+      }
+    }
+    if (historyBtn) {
+      historyBtn.textContent = activeShift ? '🔒 Tutup Shift Aktif' : '🔓 Buka Shift Baru';
+    }
+  }
+
   function renderGlobalBadges(enriched) {
     document.getElementById('sidebarStoreName').textContent =
       state.settings.storeName || 'WOLU WOLU POS';
-    document.getElementById('topbarCashierName').textContent =
-      state.settings.cashierName || state.settings.defaultOfficer || 'Kasir';
+    document.getElementById('topbarCashierName').textContent = getActiveCashierName();
+    renderShiftStatusBanner();
 
     const restockCount = enriched.filter(
       (p) => p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER'
@@ -1511,7 +1612,7 @@
     el.style.color = change < 0 ? 'var(--danger)' : 'var(--success)';
   }
 
-  function checkoutPos() {
+  function checkoutPos(opts = {}) {
     const customer = (state.customers || []).find((c) => c.id === posCustomerId);
     const evalRes = Pricing.evaluatePosCart(
       posCart,
@@ -1522,6 +1623,13 @@
     );
     if (!evalRes.lines.length) {
       showToast('Keranjang kasir masih kosong.', 'warning');
+      return;
+    }
+
+    const activeShift = getActiveShift();
+    if (!activeShift && !opts?.bypassShiftCheck) {
+      openModal('shiftRequiredModal');
+      showToast('Shift kasir belum dibuka. Buka shift atau konfirmasi lanjut tanpa shift.', 'warning');
       return;
     }
 
@@ -1541,7 +1649,7 @@
     }
 
     const invoiceNo = `INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')}`;
-    const cashier = state.settings.cashierName || state.settings.defaultOfficer || 'Kasir';
+    const cashier = getActiveCashierName();
     const txItems = [];
 
     for (const line of evalRes.lines) {
@@ -1615,6 +1723,7 @@
       id: Store.uid('tx'),
       invoiceNo,
       timestamp: new Date().toISOString(),
+      shiftId: activeShift ? activeShift.id : 'NONE',
       cashier,
       createdBy: cashier,
       updatedBy: '-',
@@ -3678,6 +3787,67 @@
       <div class="kpi-card"><div class="kpi-label">Laba Kotor</div><div class="kpi-value">${formatRupiah(grossProfit)}</div><div class="kpi-sub">${totalOmzet > 0 ? Math.round((grossProfit / totalOmzet) * 100) : 0}% margin rata-rata</div></div>
     `;
 
+    const shiftBody = document.getElementById('shiftHistoryBody');
+    if (shiftBody) {
+      const shifts = (state.shifts || []).slice().reverse();
+      if (!shifts.length) {
+        shiftBody.innerHTML = '<tr><td colspan="10" class="empty-state">Belum ada riwayat shift kasir. Klik <strong>🔓 Buka Shift</strong> di header untuk memulai shift pertama.</td></tr>';
+      } else {
+        shiftBody.innerHTML = shifts
+          .map((s) => {
+            const isOpen = s.status === 'open';
+            const sum = isOpen
+              ? computeShiftSummary(s)
+              : {
+                  openingCash: Number(s.openingCash) || 0,
+                  txCount: Number(s.txCount) || 0,
+                  cashSalesTotal: Number(s.cashSalesTotal) || 0,
+                  nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
+                  totalSales: Number(s.totalSales) || 0,
+                  expectedCash: Number(s.expectedCash) || (Number(s.openingCash) || 0) + (Number(s.cashSalesTotal) || 0),
+                };
+            const actualCash = !isOpen && s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null;
+            const variance = actualCash !== null ? actualCash - sum.expectedCash : 0;
+            const statusBadge = isOpen
+              ? '<span class="badge badge-optimal">Aktif</span>'
+              : '<span class="badge badge-neutral">Ditutup</span>';
+            let varianceHtml = '<span class="muted">Menunggu tutup</span>';
+            if (!isOpen && actualCash !== null) {
+              if (variance === 0) {
+                varianceHtml = '<span class="badge badge-optimal">Pas (Rp 0)</span>';
+              } else if (variance > 0) {
+                varianceHtml = `<span class="badge badge-reorder">+${formatRupiah(variance)} (Lebih)</span>`;
+              } else {
+                varianceHtml = `<span class="badge badge-critical">${formatRupiah(variance)} (Kurang)</span>`;
+              }
+            }
+            const actionHtml = isOpen
+              ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">🔒 Tutup</button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara">🖨️</button>`
+              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">🖨️ Rekap 58mm</button>`;
+            return `
+              <tr>
+                <td><strong>${escapeHtml(s.shiftNo || s.id)}</strong><div>${statusBadge}</div></td>
+                <td><strong>${escapeHtml(s.cashierName || '-')}</strong></td>
+                <td>
+                  <div>Buka: ${escapeHtml(formatShiftDateTime(s.openedAt))}</div>
+                  <div class="prod-sub">Tutup: ${isOpen ? 'Masih berjalan' : escapeHtml(formatShiftDateTime(s.closedAt))}</div>
+                </td>
+                <td class="num">
+                  <strong>${sum.txCount} trx &bull; ${formatRupiah(sum.totalSales)}</strong>
+                  <div class="prod-sub">Tunai: ${formatRupiah(sum.cashSalesTotal)} | Non: ${formatRupiah(sum.nonCashSalesTotal)}</div>
+                </td>
+                <td class="num">${formatRupiah(sum.openingCash)}</td>
+                <td class="num"><strong>${formatRupiah(sum.expectedCash)}</strong></td>
+                <td class="num">${actualCash !== null ? `<strong>${formatRupiah(actualCash)}</strong>` : '<span class="muted">-</span>'}</td>
+                <td class="num">${varianceHtml}</td>
+                <td>${escapeHtml(s.closeNote || '-')}</td>
+                <td class="col-center">${actionHtml}</td>
+              </tr>`;
+          })
+          .join('');
+      }
+    }
+
     const opContainer = document.getElementById('opnameHistoryContainer');
     if (!state.opnameHistory.length) {
       opContainer.innerHTML = '<div class="empty-state">Belum ada laporan stok opname.</div>';
@@ -3838,6 +4008,99 @@
 
     renderMasterUnits();
     renderCloudSyncStatus();
+  }
+
+  function updateCloseShiftVariancePreview() {
+    const activeShift = getActiveShift();
+    const box = document.getElementById('closeShiftVarianceBox');
+    const badge = document.getElementById('closeShiftVarianceBadge');
+    const valEl = document.getElementById('closeShiftVarianceVal');
+    const actualInput = document.getElementById('shiftClosingActualInput');
+    if (!activeShift || !box || !badge || !valEl || !actualInput) return;
+
+    const summary = computeShiftSummary(activeShift);
+    const raw = actualInput.value.trim();
+    const actualCash = raw === '' ? 0 : Math.max(0, parseRupiah(raw));
+    const variance = actualCash - summary.expectedCash;
+
+    box.classList.remove('is-match', 'is-over', 'is-short');
+    if (raw === '') {
+      box.classList.add('is-over');
+      badge.className = 'badge badge-neutral';
+      badge.textContent = 'Menunggu input';
+      valEl.textContent = formatRupiah(-summary.expectedCash);
+      return;
+    }
+
+    if (variance === 0) {
+      box.classList.add('is-match');
+      badge.className = 'badge badge-optimal';
+      badge.textContent = 'Pas (Rp 0)';
+      valEl.textContent = 'Rp 0';
+    } else if (variance > 0) {
+      box.classList.add('is-over');
+      badge.className = 'badge badge-reorder';
+      badge.textContent = 'Selisih Lebih';
+      valEl.textContent = '+' + formatRupiah(variance);
+    } else {
+      box.classList.add('is-short');
+      badge.className = 'badge badge-critical';
+      badge.textContent = 'Selisih Kurang';
+      valEl.textContent = formatRupiah(variance);
+    }
+  }
+
+  function openOpenShiftModal({ resumeCheckout = false } = {}) {
+    const existing = getActiveShift();
+    if (existing) {
+      openCloseShiftModal();
+      return;
+    }
+    shiftOpenResumeCheckout = Boolean(resumeCheckout);
+    const form = document.getElementById('openShiftForm');
+    if (form && typeof form.reset === 'function') form.reset();
+    const cashierEl = document.getElementById('shiftCashierName');
+    const cashEl = document.getElementById('shiftOpeningCashInput');
+    const timeEl = document.getElementById('openShiftTimePreview');
+    if (cashierEl) {
+      cashierEl.value = state.settings?.cashierName || state.settings?.defaultOfficer || 'Kasir';
+    }
+    if (cashEl) cashEl.value = '';
+    if (timeEl) {
+      timeEl.textContent = `Waktu Mulai Shift: ${formatShiftDateTime(new Date().toISOString())}`;
+    }
+    openModal('openShiftModal');
+    if (cashierEl) focusNoScroll(cashierEl);
+  }
+
+  function openCloseShiftModal() {
+    const activeShift = getActiveShift();
+    if (!activeShift) {
+      openOpenShiftModal();
+      return;
+    }
+    const summary = computeShiftSummary(activeShift);
+    const metaEl = document.getElementById('closeShiftCashierMeta');
+    if (metaEl) {
+      metaEl.textContent = `${activeShift.shiftNo || '-'} • Kasir: ${activeShift.cashierName} • Buka: ${formatShiftDateTime(activeShift.openedAt)}`;
+    }
+    const setText = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+    setText('closeShiftOpeningCash', formatRupiah(summary.openingCash));
+    setText('closeShiftTxCount', `${summary.txCount} transaksi`);
+    setText('closeShiftCashSales', formatRupiah(summary.cashSalesTotal));
+    setText('closeShiftNonCashSales', formatRupiah(summary.nonCashSalesTotal));
+    setText('closeShiftExpectedCash', formatRupiah(summary.expectedCash));
+
+    const actualIn = document.getElementById('shiftClosingActualInput');
+    const noteIn = document.getElementById('shiftCloseNoteInput');
+    if (actualIn) actualIn.value = '';
+    if (noteIn) noteIn.value = '';
+    updateCloseShiftVariancePreview();
+    openModal('closeShiftModal');
+    if (actualIn) focusNoScroll(actualIn);
   }
 
   // ==================== MODALS & HELPERS ====================
@@ -6156,6 +6419,146 @@
     bindPosSummaryRupiahInput(document.getElementById('posTaxFeeInput'), (val) => {
       posTaxFee = Math.max(0, Number(val) || 0);
       refreshPosTotalsOnly();
+    });
+    bindPosSummaryRupiahInput(document.getElementById('shiftOpeningCashInput'), () => {});
+    bindPosSummaryRupiahInput(document.getElementById('shiftClosingActualInput'), () => {
+      updateCloseShiftVariancePreview();
+    });
+
+    // Cashier Shift Events
+    document.getElementById('btnPosShiftAction')?.addEventListener('click', () => {
+      if (getActiveShift()) openCloseShiftModal();
+      else openOpenShiftModal();
+    });
+    document.getElementById('btnHistoryShiftAction')?.addEventListener('click', () => {
+      if (getActiveShift()) openCloseShiftModal();
+      else openOpenShiftModal();
+    });
+    document.getElementById('btnShiftReqOpenNow')?.addEventListener('click', () => {
+      closeModal('shiftRequiredModal');
+      openOpenShiftModal({ resumeCheckout: true });
+    });
+    document.getElementById('btnShiftReqContinueAnyway')?.addEventListener('click', () => {
+      closeModal('shiftRequiredModal');
+      checkoutPos({ bypassShiftCheck: true });
+    });
+    document.getElementById('openShiftForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cashierName = document.getElementById('shiftCashierName')?.value.trim() || state.settings?.cashierName || 'Kasir';
+      const openingRaw = document.getElementById('shiftOpeningCashInput')?.value.trim() || '';
+      const openingCash = openingRaw === '' ? 0 : Math.max(0, parseRupiah(openingRaw));
+      const nowIso = new Date().toISOString();
+      state.shifts = state.shifts || [];
+      const newShift = {
+        id: Store.uid('shf'),
+        shiftNo: `SHF-${Store.todayIso().replace(/-/g, '')}-${String(state.shifts.length + 1).padStart(2, '0')}`,
+        cashierName,
+        openingCash,
+        openedAt: nowIso,
+        closedAt: null,
+        status: 'open',
+        txCount: 0,
+        cashSalesTotal: 0,
+        nonCashSalesTotal: 0,
+        totalSales: 0,
+        expectedCash: openingCash,
+        closingCashActual: null,
+        variance: 0,
+        closeNote: '',
+      };
+      state.shifts.push(newShift);
+      persist();
+      closeModal('openShiftModal');
+      renderActiveTab();
+      renderGlobalBadges(getEnrichedProducts());
+      showToast(`Shift ${cashierName} dibuka (Modal awal: ${formatRupiah(openingCash)}).`);
+
+      const shouldResume = shiftOpenResumeCheckout;
+      shiftOpenResumeCheckout = false;
+      if (shouldResume && posCart.length) {
+        checkoutPos();
+      } else if (activeTab === 'pos' && !isPosPaymentOrProtectedFocus()) {
+        focusNoScroll(document.getElementById('posSearchInput'));
+      }
+    });
+    document.getElementById('btnCloseShiftMatchExpected')?.addEventListener('click', () => {
+      const activeShift = getActiveShift();
+      if (!activeShift) return;
+      const summary = computeShiftSummary(activeShift);
+      const actualIn = document.getElementById('shiftClosingActualInput');
+      if (actualIn) {
+        actualIn.value = formatRupiahInput(summary.expectedCash);
+        updateCloseShiftVariancePreview();
+      }
+    });
+    document.getElementById('btnCloseShiftPrintOnly')?.addEventListener('click', () => {
+      const activeShift = getActiveShift();
+      if (!activeShift) return;
+      const summary = computeShiftSummary(activeShift);
+      const raw = document.getElementById('shiftClosingActualInput')?.value.trim() || '';
+      const actualCash = raw === '' ? null : Math.max(0, parseRupiah(raw));
+      const note = document.getElementById('shiftCloseNoteInput')?.value.trim() || '';
+      const previewShift = Object.assign({}, activeShift, summary, {
+        closingCashActual: actualCash,
+        variance: actualCash !== null ? actualCash - summary.expectedCash : 0,
+        closeNote: note,
+      });
+      if (typeof Export.printShiftSummary === 'function') {
+        Export.printShiftSummary(previewShift, state.settings);
+      }
+    });
+    document.getElementById('closeShiftForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const activeShift = getActiveShift();
+      if (!activeShift) {
+        closeModal('closeShiftModal');
+        return;
+      }
+      const raw = document.getElementById('shiftClosingActualInput')?.value.trim() || '';
+      if (raw === '') {
+        showToast('Masukkan Uang Tunai Fisik di Laci terlebih dahulu.', 'warning');
+        return;
+      }
+      const actualCash = Math.max(0, parseRupiah(raw));
+      const summary = computeShiftSummary(activeShift);
+      const variance = actualCash - summary.expectedCash;
+      const closeNote = document.getElementById('shiftCloseNoteInput')?.value.trim() || '';
+      const shouldPrint = Boolean(document.getElementById('closeShiftAutoPrintCheck')?.checked);
+
+      Object.assign(activeShift, summary, {
+        status: 'closed',
+        closedAt: new Date().toISOString(),
+        closingCashActual: actualCash,
+        variance,
+        closeNote,
+      });
+      persist();
+      closeModal('closeShiftModal');
+      renderActiveTab();
+      renderGlobalBadges(getEnrichedProducts());
+      showToast(
+        variance === 0
+          ? `Shift ${activeShift.cashierName} ditutup — Kas Pas (Rp 0).`
+          : `Shift ${activeShift.cashierName} ditutup — Selisih ${variance > 0 ? '+' : ''}${formatRupiah(variance)}.`
+      );
+      if (shouldPrint && typeof Export.printShiftSummary === 'function') {
+        Export.printShiftSummary(activeShift, state.settings);
+      }
+    });
+    document.getElementById('shiftHistoryBody')?.addEventListener('click', (e) => {
+      const printBtn = e.target.closest('.btn-print-shift');
+      if (printBtn) {
+        const s = (state.shifts || []).find((x) => x.id === printBtn.dataset.id);
+        if (s && typeof Export.printShiftSummary === 'function') {
+          const payload = s.status === 'open' ? Object.assign({}, s, computeShiftSummary(s)) : s;
+          Export.printShiftSummary(payload, state.settings);
+        }
+        return;
+      }
+      const closeBtn = e.target.closest('.btn-close-shift-row');
+      if (closeBtn) {
+        openCloseShiftModal();
+      }
     });
     document.getElementById('posTxNoteInput')?.addEventListener('input', (e) => {
       posTxNote = e.target.value;

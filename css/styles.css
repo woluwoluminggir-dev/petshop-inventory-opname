@@ -4068,3 +4068,142 @@ body.is-fullscreen-fallback {
   z-index: 40;
   overflow: hidden;
 }
+
+/* ==================== CASHIER SHIFT MANAGEMENT ==================== */
+.shift-status-pill {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shift-status-pill.is-shift-open {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #6ee7b7;
+}
+
+.shift-status-pill.is-shift-closed {
+  background: #fff7ed;
+  color: #9a3412;
+  border-color: #fed7aa;
+}
+
+.btn-shift-toggle.is-shift-open {
+  border-color: #fda4af;
+  color: #be123c;
+  background: #fff1f2;
+  font-weight: 700;
+}
+
+.btn-shift-toggle.is-shift-open:hover {
+  background: #ffe4e6;
+}
+
+.btn-shift-toggle.is-shift-closed {
+  border-color: #f59e0b;
+  color: #92400e;
+  background: #fef3c7;
+  font-weight: 700;
+}
+
+.btn-shift-toggle.is-shift-closed:hover {
+  background: #fde68a;
+}
+
+.shift-meta-notice {
+  margin-top: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.shift-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.shift-stat-card {
+  padding: 0.6rem 0.78rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.shift-stat-card.is-expected {
+  grid-column: 1 / -1;
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.shift-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.shift-stat-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-stat-card.is-expected .shift-stat-val {
+  font-size: 17px;
+  color: #92400e;
+}
+
+.shift-variance-box {
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.shift-variance-box.is-match {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.shift-variance-box.is-over {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.shift-variance-box.is-short {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.shift-var-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.shift-var-val {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .shift-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}

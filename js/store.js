@@ -810,6 +810,7 @@
       repackRecords: [],
       transactions: [],
       heldTransactions: [],
+      shifts: [],
       purchases: createDemoPurchases(),
       supplierPrices: createDemoSupplierPrices(),
       opnameDraft: {
@@ -1002,6 +1003,28 @@
       migratedNow = true;
     }
 
+    const shifts = Array.isArray(parsed.shifts)
+      ? parsed.shifts
+          .filter((s) => s && typeof s === 'object')
+          .map((s) => ({
+            id: String(s.id || uid('shf')),
+            shiftNo: String(s.shiftNo || ''),
+            cashierName: String(s.cashierName || settings.cashierName || 'Kasir'),
+            openingCash: Math.max(0, Number(s.openingCash) || 0),
+            openedAt: String(s.openedAt || new Date().toISOString()),
+            closedAt: s.closedAt ? String(s.closedAt) : null,
+            status: s.status === 'closed' ? 'closed' : 'open',
+            txCount: Math.max(0, Number(s.txCount) || 0),
+            cashSalesTotal: Number(s.cashSalesTotal) || 0,
+            nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
+            totalSales: Number(s.totalSales) || 0,
+            expectedCash: Number(s.expectedCash) || Math.max(0, Number(s.openingCash) || 0),
+            closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
+            variance: Number(s.variance) || 0,
+            closeNote: String(s.closeNote || ''),
+          }))
+      : [];
+
     const loadedState = {
       settings,
       suppliers,
@@ -1013,6 +1036,7 @@
       repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
+      shifts,
       purchases,
       supplierPrices: Array.isArray(parsed.supplierPrices)
         ? parsed.supplierPrices

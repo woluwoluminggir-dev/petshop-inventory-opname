@@ -597,6 +597,121 @@
   }
 
   /**
+   * Cetak Rekap Shift Kasir (58mm / sesuai ukuran kertas).
+   */
+  function printShiftSummary(shift, settings) {
+    const { formatRupiah } = PetStock.Planner;
+    const s = settings || {};
+    const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
+    const cols = paperSize === '80mm' ? 48 : 32;
+    const showLogo = s.printerShowLogo !== false;
+    const autoCutFeed = s.printerAutoCutFeed !== false;
+    const printArea = document.getElementById('printReportArea');
+
+    const fmtDateTime = (iso) => {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+    };
+
+    const variance = Number(shift.variance) || 0;
+    const varianceStr =
+      variance === 0
+        ? 'Rp 0 (PAS)'
+        : variance > 0
+          ? `+${formatRupiah(variance)} (LEBIH)`
+          : `${formatRupiah(variance)} (KURANG)`;
+
+    if (s.printerMethod === 'escpos' && getThermalPrinterStatus().connected) {
+      const divider = '-'.repeat(cols);
+      const chunks = [];
+      const pushBytes = (arr) => chunks.push.apply(chunks, arr);
+      const pushLine = (str = '') => {
+        const clean = sanitizeEscPosText(str);
+        for (let i = 0; i < clean.length; i++) chunks.push(clean.charCodeAt(i) & 0xff);
+        chunks.push(0x0a);
+      };
+      pushBytes([0x1b, 0x40, 0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01]);
+      wrapEscPosLines(s.storeName || 'WOLU WOLU PET STORE', cols).forEach(pushLine);
+      pushLine('REKAP TUTUP SHIFT KASIR');
+      pushBytes([0x1b, 0x45, 0x00, 0x1b, 0x61, 0x00]);
+      pushLine(divider);
+      pushLine(padLineTwoCol('Shift', shift.shiftNo || '-', cols));
+      pushLine(padLineTwoCol('Kasir', shift.cashierName || '-', cols));
+      pushLine(padLineTwoCol('Buka', fmtDateTime(shift.openedAt), cols));
+      pushLine(padLineTwoCol('Tutup', fmtDateTime(shift.closedAt), cols));
+      pushLine(divider);
+      pushLine(padLineTwoCol('Modal Awal', formatRupiah(shift.openingCash || 0), cols));
+      pushLine(padLineTwoCol('Jml Transaksi', `${Number(shift.txCount) || 0} trx`, cols));
+      pushLine(padLineTwoCol('Jual Tunai', formatRupiah(shift.cashSalesTotal || 0), cols));
+      pushLine(padLineTwoCol('Jual Non-Tunai', formatRupiah(shift.nonCashSalesTotal || 0), cols));
+      pushLine(padLineTwoCol('Total Omzet', formatRupiah(shift.totalSales || 0), cols));
+      pushLine(divider);
+      pushBytes([0x1b, 0x45, 0x01]);
+      pushLine(padLineTwoCol('Est. Kas Laci', formatRupiah(shift.expectedCash || 0), cols));
+      pushLine(padLineTwoCol('Kas Fisik', shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-', cols));
+      pushLine(padLineTwoCol('Selisih Kas', varianceStr, cols));
+      pushBytes([0x1b, 0x45, 0x00]);
+      if (shift.closeNote) {
+        pushLine(divider);
+        wrapEscPosLines(`Catatan: ${shift.closeNote}`, cols).forEach(pushLine);
+      }
+      pushLine(divider);
+      if (autoCutFeed) {
+        pushLine();
+        pushLine();
+        pushLine();
+        pushBytes([0x1d, 0x56, 0x42, 0x00]);
+      } else {
+        pushLine();
+      }
+      sendEscPosBytes(new Uint8Array(chunks)).catch(() => {});
+      return { printed: true, method: 'escpos', paperSize };
+    }
+
+    const html = `
+      <div class="receipt-copy-page">
+        <div class="thermal-receipt receipt-${paperSize}">
+          <div class="receipt-center">
+            ${showLogo ? '<img src="assets/wolu-wolu-logo.png" alt="Logo Toko" class="receipt-logo-bw" />' : ''}
+            <strong>${esc(s.storeName || 'WOLU WOLU PET STORE')}</strong>
+            <div style="font-weight:700;margin-top:2px;">REKAP SHIFT KASIR</div>
+          </div>
+          <div class="receipt-divider"></div>
+          <div class="receipt-meta-row"><span>No Shift</span><span>${esc(shift.shiftNo || '-')}</span></div>
+          <div class="receipt-meta-row"><span>Kasir</span><strong>${esc(shift.cashierName || '-')}</strong></div>
+          <div class="receipt-meta-row"><span>Status</span><strong>${shift.status === 'closed' ? 'DITUTUP' : 'AKTIF'}</strong></div>
+          <div class="receipt-meta-row"><span>Buka</span><span>${esc(fmtDateTime(shift.openedAt))}</span></div>
+          <div class="receipt-meta-row"><span>Tutup</span><span>${esc(fmtDateTime(shift.closedAt))}</span></div>
+          <div class="receipt-divider"></div>
+          <div class="receipt-total-row"><span>Modal Awal Laci</span><span>${formatRupiah(shift.openingCash || 0)}</span></div>
+          <div class="receipt-total-row"><span>Jumlah Transaksi</span><span>${Number(shift.txCount) || 0} trx</span></div>
+          <div class="receipt-total-row"><span>Penjualan Tunai</span><span>${formatRupiah(shift.cashSalesTotal || 0)}</span></div>
+          <div class="receipt-total-row"><span>Penjualan Non-Tunai</span><span>${formatRupiah(shift.nonCashSalesTotal || 0)}</span></div>
+          <div class="receipt-total-row"><span>Total Omzet Shift</span><strong>${formatRupiah(shift.totalSales || 0)}</strong></div>
+          <div class="receipt-divider"></div>
+          <div class="receipt-total-row"><span>Estimasi Kas Laci</span><strong>${formatRupiah(shift.expectedCash || 0)}</strong></div>
+          <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
+          <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
+          ${shift.closeNote ? `<div style="margin-top:4px;font-size:9.5px;">Catatan: ${esc(shift.closeNote)}</div>` : ''}
+          <div class="receipt-divider"></div>
+          <div class="receipt-center receipt-footer-text">Dicetak: ${esc(fmtDateTime(new Date().toISOString()))}</div>
+          ${autoCutFeed ? '<div class="receipt-feed-tail" aria-hidden="true"><span>- - - - - - - - - - - - - - - -</span></div>' : ''}
+        </div>
+      </div>
+    `;
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      clearReceiptPrintMode();
+      document.body.classList.add('is-printing-receipt', `print-paper-${paperSize}`);
+    }
+    applyReceiptPrintPageStyle(paperSize);
+    printArea.innerHTML = html;
+    global.print();
+    return { printed: true, method: 'browser', paperSize };
+  }
+
+  /**
    * Cetak Stiker Label Barcode Direct Thermal (Open Label Style).
    */
   function printBarcodeLabels(labels, settings) {
@@ -637,6 +752,7 @@
     printOpnameReport,
     printRestockPlan,
     printPosReceipt,
+    printShiftSummary,
     printBarcodeLabels,
     connectThermalPrinter,
     getThermalPrinterStatus,

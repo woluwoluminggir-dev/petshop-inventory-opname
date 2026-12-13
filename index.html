@@ -99,6 +99,8 @@
         <div class="topbar-actions">
           <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️ Sinkronisasi...</button>
           <span class="status-pill" id="onlineStatusPill">● Kasir: <strong id="topbarCashierName">Budi</strong></span>
+          <span class="status-pill shift-status-pill is-shift-closed" id="posShiftStatusPill" title="Status shift kasir saat ini">Shift Belum Dibuka</span>
+          <button type="button" class="btn btn-outline btn-shift-toggle" id="btnPosShiftAction" title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
           <button type="button" class="btn btn-outline btn-fullscreen-toggle" id="btnPosFullscreen" aria-pressed="false" title="Masuk / Keluar Mode Layar Penuh (F10)">
             <span class="fs-icon" aria-hidden="true">⛶</span>
             <span class="fs-label">Full Screen</span>
@@ -831,6 +833,35 @@
         <!-- ==================== TAB 8: RIWAYAT & LABA ==================== -->
         <section class="tab-panel" id="tab-history">
           <div class="kpi-grid" id="historyProfitKpis"></div>
+
+          <div class="card" id="shiftHistoryCard" style="margin-bottom: 1.25rem;">
+            <div class="card-header">
+              <div>
+                <h3>🕒 Riwayat Shift Kasir &amp; Rekonsiliasi Kas</h3>
+                <p class="muted">Histori buka/tutup shift kasir, total transaksi tunai &amp; non-tunai, estimasi laci, dan selisih kas</p>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline" id="btnHistoryShiftAction">🔓 Buka / Kelola Shift</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>No. Shift</th>
+                    <th>Kasir</th>
+                    <th>Waktu Buka / Tutup</th>
+                    <th class="num">Transaksi &amp; Omzet</th>
+                    <th class="num">Modal Awal</th>
+                    <th class="num">Estimasi Kas</th>
+                    <th class="num">Kas Fisik</th>
+                    <th class="num">Selisih Kas</th>
+                    <th>Catatan</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="shiftHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
 
           <div class="card">
             <div class="card-header">
@@ -2325,6 +2356,128 @@
         <div style="display:flex;gap:0.5rem;">
           <button type="button" class="btn btn-outline" data-close="posTxEditModal">Batal</button>
           <button type="button" class="btn btn-primary" id="btnTxEditSave">💾 Simpan Perubahan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Buka Shift Kasir -->
+  <div class="modal-backdrop" id="openShiftModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="openShiftModalTitle">
+      <div class="modal-header">
+        <h3 id="openShiftModalTitle">🔓 Buka Shift Kasir</h3>
+        <button type="button" class="btn-icon modal-close" data-close="openShiftModal">✕</button>
+      </div>
+      <form id="openShiftForm">
+        <div class="modal-body">
+          <p class="muted" style="margin-bottom:0.85rem;font-size:12.5px;">Catat nama kasir bertugas dan modal awal uang tunai di laci kasir sebelum memulai transaksi penjualan.</p>
+          <div class="form-group">
+            <label for="shiftCashierName">Nama Kasir</label>
+            <input type="text" id="shiftCashierName" placeholder="Masukkan nama kasir (mis. Indra)" required autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="shiftOpeningCashInput">Modal Awal Laci Kas (Rp)</label>
+            <input type="text" inputmode="decimal" id="shiftOpeningCashInput" class="rupiah-input rupiah-live" placeholder="Rp 0" autocomplete="off" required />
+            <small class="hint">Uang kembalian/modal tunai yang tersedia di laci saat mulai shift.</small>
+          </div>
+          <div class="shift-meta-notice" id="openShiftTimePreview">Waktu Buka: -</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="openShiftModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmOpenShift">🔓 Mulai Shift</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tutup Shift & Rekonsiliasi Kas -->
+  <div class="modal-backdrop" id="closeShiftModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="closeShiftModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="closeShiftModalTitle">🔒 Tutup Shift &amp; Rekonsiliasi Kas</h3>
+          <p class="muted" id="closeShiftCashierMeta" style="font-size:12px;">Kasir: -</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="closeShiftModal">✕</button>
+      </div>
+      <form id="closeShiftForm">
+        <div class="modal-body">
+          <div class="shift-summary-grid">
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Modal Awal</span>
+              <strong class="shift-stat-val" id="closeShiftOpeningCash">Rp 0</strong>
+            </div>
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Total Transaksi</span>
+              <strong class="shift-stat-val" id="closeShiftTxCount">0 transaksi</strong>
+            </div>
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Penjualan Tunai</span>
+              <strong class="shift-stat-val" id="closeShiftCashSales">Rp 0</strong>
+            </div>
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Non-Tunai (QRIS/TF/Debit)</span>
+              <strong class="shift-stat-val" id="closeShiftNonCashSales">Rp 0</strong>
+            </div>
+            <div class="shift-stat-card is-expected">
+              <span class="shift-stat-label">Estimasi Kas Seharusnya (Modal Awal + Tunai)</span>
+              <strong class="shift-stat-val" id="closeShiftExpectedCash">Rp 0</strong>
+            </div>
+          </div>
+
+          <div class="form-row-2" style="margin-top:0.85rem;align-items:end;">
+            <div class="form-group">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                <label for="shiftClosingActualInput">Uang Tunai Fisik di Laci (Rp)</label>
+                <button type="button" class="btn btn-sm btn-outline" id="btnCloseShiftMatchExpected" style="padding:2px 7px;font-size:11px;">Pas Estimasi</button>
+              </div>
+              <input type="text" inputmode="decimal" id="shiftClosingActualInput" class="rupiah-input rupiah-live" placeholder="Masukkan hitung uang fisik (Rp 0)" autocomplete="off" required />
+            </div>
+            <div class="shift-variance-box is-match" id="closeShiftVarianceBox">
+              <div class="shift-var-head">
+                <span>Selisih Kas (Fisik - Estimasi)</span>
+                <span class="badge badge-optimal" id="closeShiftVarianceBadge">Pas (Rp 0)</span>
+              </div>
+              <strong class="shift-var-val" id="closeShiftVarianceVal">Rp 0</strong>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:0.75rem;">
+            <label for="shiftCloseNoteInput">Catatan Tutup Shift (Opsional)</label>
+            <textarea id="shiftCloseNoteInput" rows="2" placeholder="Catatan serah terima shift, selisih kas, atau pengeluaran laci..."></textarea>
+          </div>
+
+          <label class="printer-check-card" for="closeShiftAutoPrintCheck" style="margin-top:0.4rem;">
+            <input type="checkbox" id="closeShiftAutoPrintCheck" checked />
+            <span>🧾 Cetak Rekap Shift (58mm) otomatis setelah Simpan &amp; Tutup Shift</span>
+          </label>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+          <button type="button" class="btn btn-outline" id="btnCloseShiftPrintOnly">🖨️ Cetak Rekap Shift (58mm)</button>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-outline" data-close="closeShiftModal">Batal</button>
+            <button type="submit" class="btn btn-primary" id="btnConfirmCloseShift">🔒 Simpan &amp; Tutup Shift</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Peringatan Shift Belum Dibuka Saat Pembayaran -->
+  <div class="modal-backdrop" id="shiftRequiredModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="shiftRequiredTitle">
+      <div class="modal-header">
+        <h3 id="shiftRequiredTitle">⚠️ Shift Kasir Belum Dibuka</h3>
+        <button type="button" class="btn-icon modal-close" data-close="shiftRequiredModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13.5px;line-height:1.5;">Anda belum membuka shift kasir saat ini. Buka shift terlebih dahulu untuk mencatat <strong>Nama Kasir</strong> dan <strong>Modal Awal Laci Kas</strong> agar rekonsiliasi akhir shift akurat.</p>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+        <button type="button" class="btn btn-outline" id="btnShiftReqContinueAnyway">Tetap Lanjutkan Tanpa Shift</button>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="button" class="btn btn-outline" data-close="shiftRequiredModal">Batal</button>
+          <button type="button" class="btn btn-primary" id="btnShiftReqOpenNow">🔓 Buka Shift Sekarang</button>
         </div>
       </div>
     </div>
