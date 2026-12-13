@@ -1253,6 +1253,78 @@
     };
   }
 
+  /**
+   * Kembalikan stok & batch dari item transaksi POS yang sudah ada (digunakan saat edit transaksi selesai).
+   */
+  function restoreStockFromTxItems(state, txItems) {
+    (txItems || []).forEach((it) => {
+      const prod = (state.products || []).find((p) => p.id === it.productId);
+      if (!prod) return;
+      const baseQty = roundQty(
+        it.baseQty !== undefined ? Number(it.baseQty) || 0 : (Number(it.qty) || 0) * Math.max(0.001, Number(it.conversionQty) || 1)
+      );
+      if (baseQty <= 0) return;
+
+      const prodHasBatches = (state.productBatches || []).some((b) => b.productId === prod.id);
+      if (!prodHasBatches) {
+        prod.stock = roundQty((Number(prod.stock) || 0) + baseQty);
+        return;
+      }
+
+      if (Array.isArray(it.layers) && it.layers.length) {
+        let legacyRemainder = 0;
+        it.layers.forEach((layer) => {
+          const lQty = roundQty(Number(layer.qty) || 0);
+          if (lQty <= 0) return;
+          const batch = layer.batchId ? (state.productBatches || []).find((b) => b.id === layer.batchId) : null;
+          if (batch) {
+            batch.remainingQty = roundQty((Number(batch.remainingQty) || 0) + lQty);
+          } else {
+            legacyRemainder = roundQty(legacyRemainder + lQty);
+          }
+        });
+        if (legacyRemainder > 0) {
+          const fallbackBatch = (state.productBatches || []).find((b) => b.productId === prod.id);
+          if (fallbackBatch) fallbackBatch.remainingQty = roundQty((Number(fallbackBatch.remainingQty) || 0) + legacyRemainder);
+        }
+      } else if (it.batchId) {
+        const batch = (state.productBatches || []).find((b) => b.id === it.batchId);
+        if (batch) {
+          batch.remainingQty = roundQty((Number(batch.remainingQty) || 0) + baseQty);
+        } else {
+          const fallbackBatch = (state.productBatches || []).find((b) => b.productId === prod.id);
+          if (fallbackBatch) fallbackBatch.remainingQty = roundQty((Number(fallbackBatch.remainingQty) || 0) + baseQty);
+        }
+      } else {
+        const fallbackBatch = (state.productBatches || []).find((b) => b.productId === prod.id);
+        if (fallbackBatch) fallbackBatch.remainingQty = roundQty((Number(fallbackBatch.remainingQty) || 0) + baseQty);
+      }
+
+      syncProductFromBatches(state, prod.id);
+      const method = prod.hppMethod || 'FEFO';
+      if (method === 'FIFO' || method === 'LIFO' || method === 'FEFO') {
+        const nextLayer = getProductBatchesByMethod(state, prod)[0];
+        if (nextLayer) {
+          const nextCost = Number(nextLayer.unitCost ?? nextLayer.buyPrice);
+          if (Number.isFinite(nextCost) && nextCost >= 0) {
+            prod.costPrice = nextCost;
+            if (Array.isArray(prod.units)) {
+              prod.units.forEach((u) => {
+                const uConv = Math.max(0.001, Number(u.conversionQty) || 1);
+                u.unitCostPrice = Math.round(nextCost * uConv * 100) / 100;
+              });
+            }
+          }
+          if (nextLayer.supplierName && nextLayer.supplierName !== 'Tanpa Supplier') {
+            prod.supplier = nextLayer.supplierName;
+            prod.supplierId = nextLayer.supplierId || prod.supplierId || '';
+            if ('supplierName' in prod) prod.supplierName = nextLayer.supplierName;
+          }
+        }
+      }
+    });
+  }
+
   PetStock.Store = {
     STORAGE_KEY,
     uid,
@@ -1274,6 +1346,7 @@
     getProductBatchesByMethod,
     computeWeightedAverageCost,
     syncProductFromBatches,
+    restoreStockFromTxItems,
     deductStockFefo,
   };
 })(window);

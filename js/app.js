@@ -34,6 +34,8 @@
   let posPickerFilteredIds = [];
   let posPickerSelectedIdx = 0;
   let posSearchDebounceTimer = null;
+  let selectedPosHistoryTxId = null;
+  let posTxEditDraft = null;
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -1573,6 +1575,7 @@
         costSnapshot: Math.round(res.costSnapshot * line.conversionQty),
         totalCost: totalLineCost,
         subtotal: line.subtotal,
+        layers: res.deductions,
       });
 
       const txBasePrice = Planner.roundCurrency(line.appliedUnitPrice / Math.max(0.001, line.conversionQty));
@@ -1612,6 +1615,10 @@
       invoiceNo,
       timestamp: new Date().toISOString(),
       cashier,
+      createdBy: cashier,
+      updatedBy: '-',
+      updatedAt: null,
+      editLogs: [],
       customerId: customer?.id || '',
       customerName: customer?.shopName || customer?.name || 'Umum',
       customerType: customer?.customerType || 'UMUM',
@@ -3080,7 +3087,7 @@
     openModal('poReceiveModal');
   }
 
-  // ==================== RIWAYAT TRANSAKSI POS (MODAL) & LABA ====================
+  // ==================== RIWAYAT TRANSAKSI POS (MODAL), EDIT SELESAI & AUDIT LOG ====================
   function renderPosHistoryModal() {
     const txBody = document.getElementById('posTransactionsBody');
     if (!txBody) return;
@@ -3097,16 +3104,28 @@
       }
       if (q) {
         const itemsText = (t.items || []).map((it) => `${it.name || ''} ${it.sku || ''}`).join(' ');
-        const hay = `${t.invoiceNo || ''} ${t.customerName || ''} ${t.customerType || ''} ${t.cashier || ''} ${t.paymentMethod || ''} ${itemsText}`.toLowerCase();
+        const hay = `${t.invoiceNo || ''} ${t.customerName || ''} ${t.customerType || ''} ${t.cashier || ''} ${t.createdBy || ''} ${t.updatedBy || ''} ${t.paymentMethod || ''} ${itemsText}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
+    if (selectedPosHistoryTxId && !filtered.some((t) => t.id === selectedPosHistoryTxId)) {
+      selectedPosHistoryTxId = null;
+    }
+
+    const editBtn = document.getElementById('btnPosHistoryEdit');
+    if (editBtn) {
+      editBtn.disabled = !selectedPosHistoryTxId;
+    }
+
     const summaryEl = document.getElementById('posHistorySummaryMeta');
-    const totalShownOmzet = filtered.reduce((s, t) => s + (Number(t.grandTotal) || 0), 0);
+    const totalShown = filtered.reduce((s, t) => s + (Number(t.grandTotal) || 0), 0);
     if (summaryEl) {
-      summaryEl.textContent = `Menampilkan ${filtered.length} dari ${allTxs.length} transaksi • Total Omzet: ${formatRupiah(totalShownOmzet)}`;
+      const selTx = selectedPosHistoryTxId ? filtered.find((t) => t.id === selectedPosHistoryTxId) : null;
+      summaryEl.textContent =
+        `Menampilkan ${filtered.length} dari ${allTxs.length} transaksi • Total: ${formatRupiah(totalShown)}` +
+        (selTx ? ` • Dipilih: ${selTx.invoiceNo}` : ' • Klik baris untuk Edit');
     }
 
     if (!filtered.length) {
@@ -3116,25 +3135,28 @@
 
     txBody.innerHTML = filtered
       .map((t) => {
-        const hpp = (t.items || []).reduce(
-          (s, it) => s + (it.totalCost !== undefined ? Number(it.totalCost) || 0 : (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0)),
-          0
-        );
-        const profit = (Number(t.grandTotal) || 0) - hpp;
-        const items = t.items || [];
-        const itemSummary = items.length
-          ? `${items.length} item (${escapeHtml(items[0].name || '-')}${items.length > 1 ? `, +${items.length - 1} lainnya` : ''})`
-          : '-';
+        const userBuat = t.createdBy || t.cashier || '-';
+        const userUbah = t.updatedBy && t.updatedBy !== '-' ? t.updatedBy : '-';
+        const editCount = Array.isArray(t.editLogs) ? t.editLogs.length : 0;
+        const isEdited = userUbah !== '-' || editCount > 0;
+        const isSel = t.id === selectedPosHistoryTxId;
+        const editedBadge = isEdited
+          ? ` <span class="badge badge-reorder" title="${editCount > 0 ? `${editCount}x diedit` : 'Pernah diedit'}">Diedit${editCount > 1 ? ` (${editCount}x)` : ''}</span>`
+          : '';
+        const updatedTimeStr =
+          isEdited && t.updatedAt
+            ? `<div class="prod-sub">Ubah: ${escapeHtml(formatSyncTimestamp(t.updatedAt))}</div>`
+            : '';
         return `
-          <tr>
-            <td><strong>${escapeHtml(t.invoiceNo)}</strong></td>
+          <tr class="pos-history-row ${isSel ? 'is-selected' : ''}" data-tx-id="${t.id}">
+            <td><strong>${escapeHtml(t.invoiceNo)}</strong>${editedBadge}</td>
             <td>${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
             <td>${escapeHtml(t.customerName)} <span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></td>
-            <td>${escapeHtml(t.cashier)} &bull; ${escapeHtml(t.paymentMethod)}</td>
-            <td><span class="prod-sub">${itemSummary}</span></td>
+            <td>${escapeHtml(userBuat)}</td>
+            <td><span class="badge badge-info">${escapeHtml(t.paymentMethod || 'TUNAI')}</span></td>
             <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
-            <td class="num">${formatRupiah(hpp)}</td>
-            <td class="num"><strong class="diff-zero">${formatRupiah(profit)}</strong></td>
+            <td>${escapeHtml(userBuat)}</td>
+            <td><strong>${escapeHtml(userUbah)}</strong>${updatedTimeStr}</td>
             <td class="col-center"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk 80mm</button></td>
           </tr>`;
       })
@@ -3146,6 +3168,436 @@
     openModal('posHistoryModal');
     const searchEl = document.getElementById('posHistorySearchInput');
     if (searchEl) focusNoScroll(searchEl);
+  }
+
+  function computeTxEditTotals() {
+    if (!posTxEditDraft) return { itemsSubtotal: 0, orderDiscount: 0, taxFee: 0, grandTotal: 0, paidAmount: 0, changeAmount: 0 };
+    const itemsSubtotal = Planner.roundCurrency(
+      (posTxEditDraft.lines || []).reduce((sum, l) => {
+        const gross = Planner.roundCurrency((Number(l.qty) || 0) * (Number(l.unitPrice) || 0));
+        const disc = Planner.roundCurrency(Math.min(gross, Math.max(0, Number(l.lineDiscount) || 0)));
+        l.subtotal = Planner.roundCurrency(Math.max(0, gross - disc));
+        return sum + l.subtotal;
+      }, 0)
+    );
+    const orderDiscount = Planner.roundCurrency(Math.min(itemsSubtotal, Math.max(0, Number(posTxEditDraft.orderDiscount) || 0)));
+    const taxFee = Planner.roundCurrency(Math.max(0, Number(posTxEditDraft.taxFee) || 0));
+    const grandTotal = Planner.roundCurrency(Math.max(0, itemsSubtotal - orderDiscount + taxFee));
+    const paidAmount = Planner.roundCurrency(Math.max(0, Number(posTxEditDraft.paidAmount) || 0));
+    const changeAmount = Planner.roundCurrency(paidAmount - grandTotal);
+    return { itemsSubtotal, orderDiscount, taxFee, grandTotal, paidAmount, changeAmount };
+  }
+
+  function updateTxEditSummaryDisplay() {
+    const totals = computeTxEditTotals();
+    const subEl = document.getElementById('txEditSubtotalVal');
+    const grandEl = document.getElementById('txEditGrandTotalVal');
+    const changeEl = document.getElementById('txEditChangeVal');
+    if (subEl) subEl.textContent = formatRupiah(totals.itemsSubtotal);
+    if (grandEl) grandEl.textContent = formatRupiah(totals.grandTotal);
+    if (changeEl) {
+      changeEl.textContent = formatRupiah(totals.changeAmount);
+      changeEl.style.color = totals.changeAmount < 0 ? 'var(--danger)' : 'var(--success)';
+    }
+    if (posTxEditDraft) {
+      (posTxEditDraft.lines || []).forEach((l) => {
+        const cell = document.querySelector(`#txEditItemsBody tr[data-line-idx="${l._rowKey}"] .tx-edit-line-sub`);
+        if (cell) cell.textContent = formatRupiah(l.subtotal);
+      });
+    }
+  }
+
+  function renderTxEditAuditLogs(tx) {
+    const listEl = document.getElementById('txEditAuditLogList');
+    const countEl = document.getElementById('txEditLogCount');
+    if (!listEl) return;
+    const logs = Array.isArray(tx?.editLogs) ? tx.editLogs.slice().reverse() : [];
+    if (countEl) countEl.textContent = `${logs.length} perubahan`;
+    if (!logs.length) {
+      listEl.innerHTML = '<div class="muted" style="font-size:12px;">Belum ada riwayat perubahan pada transaksi ini.</div>';
+      return;
+    }
+    listEl.innerHTML = logs
+      .map(
+        (lg) => `
+        <div class="tx-edit-audit-entry">
+          <div class="tx-edit-audit-head">
+            <span>👤 ${escapeHtml(lg.changedBy || '-')}</span>
+            <span class="muted">${escapeHtml(formatSyncTimestamp(lg.changedAt))}</span>
+          </div>
+          <ul class="tx-edit-audit-changes">
+            ${(lg.changes || []).map((ch) => `<li>${escapeHtml(ch)}</li>`).join('')}
+          </ul>
+        </div>`
+      )
+      .join('');
+  }
+
+  function renderPosTxEditDraft() {
+    if (!posTxEditDraft) return;
+    const body = document.getElementById('txEditItemsBody');
+    if (!body) return;
+
+    if (!posTxEditDraft.lines.length) {
+      body.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada item pada transaksi ini. Tambahkan item di atas.</td></tr>';
+    } else {
+      body.innerHTML = posTxEditDraft.lines
+        .map((line, idx) => {
+          line._rowKey = line.lineId;
+          const prod = (state.products || []).find((p) => p.id === line.productId);
+          const units = prod?.units?.length
+            ? prod.units
+            : [{ unitName: line.unitName || prod?.unit || 'Pcs', conversionQty: line.conversionQty || 1 }];
+          const unitOptions = units
+            .map(
+              (u) =>
+                `<option value="${escapeHtml(u.unitName)}" ${String(u.unitName).toLowerCase() === String(line.unitName).toLowerCase() ? 'selected' : ''}>${escapeHtml(u.unitName)}</option>`
+            )
+            .join('');
+          const gross = Planner.roundCurrency((Number(line.qty) || 0) * (Number(line.unitPrice) || 0));
+          const disc = Planner.roundCurrency(Math.min(gross, Math.max(0, Number(line.lineDiscount) || 0)));
+          line.subtotal = Planner.roundCurrency(Math.max(0, gross - disc));
+          return `
+            <tr data-line-idx="${escapeHtml(line.lineId)}">
+              <td><strong>${escapeHtml(line.sku)}</strong></td>
+              <td>${escapeHtml(line.name)}</td>
+              <td class="col-center">
+                <input type="number" min="0.01" step="any" class="tx-edit-qty" data-idx="${idx}" value="${line.qty}" style="width:82px;text-align:center;font-weight:700;" />
+              </td>
+              <td class="col-center">
+                <select class="tx-edit-unit" data-idx="${idx}">${unitOptions}</select>
+              </td>
+              <td class="num">
+                <input type="text" inputmode="decimal" class="tx-edit-price rupiah-input rupiah-live" data-idx="${idx}" value="${escapeHtml(formatRupiahInput(line.unitPrice))}" style="width:118px;" />
+              </td>
+              <td class="num">
+                <input type="text" inputmode="decimal" class="tx-edit-disc rupiah-input rupiah-live" data-idx="${idx}" value="${line.lineDiscount > 0 ? escapeHtml(formatRupiahInput(line.lineDiscount)) : ''}" placeholder="0" style="width:110px;" />
+              </td>
+              <td class="num"><strong class="tx-edit-line-sub">${formatRupiah(line.subtotal)}</strong></td>
+              <td class="col-center"><button type="button" class="btn-icon tx-edit-del-row" data-idx="${idx}" title="Hapus item">✕</button></td>
+            </tr>`;
+        })
+        .join('');
+    }
+    updateTxEditSummaryDisplay();
+  }
+
+  function openPosTxEditModal(txId) {
+    const tx = (state.transactions || []).find((t) => t.id === txId);
+    if (!tx) {
+      showToast('Transaksi tidak ditemukan.', 'error');
+      return;
+    }
+
+    posTxEditDraft = {
+      txId: tx.id,
+      customerId: tx.customerId || state.customers?.[0]?.id || 'cust_umum',
+      paymentMethod: tx.paymentMethod || 'TUNAI',
+      paidAmount: Number(tx.paidAmount) || Number(tx.grandTotal) || 0,
+      orderDiscount: Number(tx.orderDiscount) || 0,
+      taxFee: Number(tx.taxFee) || 0,
+      note: tx.note || '',
+      lines: (tx.items || []).map((it) => {
+        const lineDisc =
+          it.lineDiscount !== undefined
+            ? Number(it.lineDiscount) || 0
+            : Math.max(0, Planner.roundCurrency((Number(it.qty) || 0) * (Number(it.finalUnitPrice) || 0) - (Number(it.subtotal) || 0)));
+        return {
+          lineId: Store.uid('txl'),
+          productId: it.productId,
+          sku: it.sku || '',
+          name: it.name || '',
+          unitName: it.unitName || 'Pcs',
+          conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
+          qty: Store.roundQty(Number(it.qty) || 1),
+          unitPrice: Number(it.finalUnitPrice ?? it.baseSellingPrice) || 0,
+          lineDiscount: lineDisc,
+          subtotal: Number(it.subtotal) || 0,
+        };
+      }),
+    };
+
+    document.getElementById('txEditInvoiceTitle').textContent = `#${tx.invoiceNo}`;
+    document.getElementById('txEditInvoiceNo').textContent = tx.invoiceNo;
+    document.getElementById('txEditTimestamp').textContent = new Date(tx.timestamp).toLocaleString('id-ID', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    document.getElementById('txEditCreatedBy').textContent = tx.createdBy || tx.cashier || '-';
+    const updText =
+      tx.updatedBy && tx.updatedBy !== '-'
+        ? `${tx.updatedBy}${tx.updatedAt ? ` (${formatSyncTimestamp(tx.updatedAt)})` : ''}`
+        : '-';
+    document.getElementById('txEditUpdatedBy').textContent = updText;
+
+    const custSel = document.getElementById('txEditCustomerSelect');
+    if (custSel) {
+      custSel.innerHTML = (state.customers || [])
+        .map((c) => `<option value="${c.id}">${escapeHtml(c.shopName || c.name)} [${escapeHtml(c.customerType)}]</option>`)
+        .join('');
+      if ((state.customers || []).some((c) => c.id === posTxEditDraft.customerId)) {
+        custSel.value = posTxEditDraft.customerId;
+      }
+    }
+
+    const prodSel = document.getElementById('txEditAddProductSelect');
+    if (prodSel) {
+      prodSel.innerHTML = (state.products || [])
+        .map((p) => `<option value="${p.id}">${escapeHtml(p.sku)} — ${escapeHtml(p.name)} (Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)})</option>`)
+        .join('');
+    }
+    const addQtyEl = document.getElementById('txEditAddQtyInput');
+    if (addQtyEl) addQtyEl.value = '1';
+
+    const methodSel = document.getElementById('txEditPaymentMethod');
+    if (methodSel) methodSel.value = posTxEditDraft.paymentMethod;
+    const paidEl = document.getElementById('txEditPaidAmountInput');
+    if (paidEl) paidEl.value = posTxEditDraft.paidAmount > 0 ? formatRupiahInput(posTxEditDraft.paidAmount) : '';
+    const orderDiscEl = document.getElementById('txEditOrderDiscountInput');
+    if (orderDiscEl) orderDiscEl.value = posTxEditDraft.orderDiscount > 0 ? formatRupiahInput(posTxEditDraft.orderDiscount) : '';
+    const taxEl = document.getElementById('txEditTaxFeeInput');
+    if (taxEl) taxEl.value = posTxEditDraft.taxFee > 0 ? formatRupiahInput(posTxEditDraft.taxFee) : '';
+    const noteEl = document.getElementById('txEditNoteInput');
+    if (noteEl) noteEl.value = posTxEditDraft.note;
+
+    renderTxEditAuditLogs(tx);
+    renderPosTxEditDraft();
+    openModal('posTxEditModal');
+  }
+
+  function buildTxEditDiffChanges(oldTx, newTxData) {
+    const changes = [];
+    if ((oldTx.customerName || 'Umum') !== (newTxData.customerName || 'Umum')) {
+      changes.push(`Pelanggan: ${oldTx.customerName || 'Umum'} → ${newTxData.customerName || 'Umum'}`);
+    }
+    if ((oldTx.paymentMethod || 'TUNAI') !== (newTxData.paymentMethod || 'TUNAI')) {
+      changes.push(`Metode Bayar: ${oldTx.paymentMethod || 'TUNAI'} → ${newTxData.paymentMethod || 'TUNAI'}`);
+    }
+    if ((Number(oldTx.grandTotal) || 0) !== (Number(newTxData.grandTotal) || 0)) {
+      changes.push(`Total Bayar: ${formatRupiah(oldTx.grandTotal)} → ${formatRupiah(newTxData.grandTotal)}`);
+    }
+    if ((Number(oldTx.paidAmount) || 0) !== (Number(newTxData.paidAmount) || 0)) {
+      changes.push(`Jumlah Bayar: ${formatRupiah(oldTx.paidAmount)} → ${formatRupiah(newTxData.paidAmount)}`);
+    }
+    if ((Number(oldTx.orderDiscount) || 0) !== (Number(newTxData.orderDiscount) || 0)) {
+      changes.push(`Potongan Nota: ${formatRupiah(oldTx.orderDiscount || 0)} → ${formatRupiah(newTxData.orderDiscount || 0)}`);
+    }
+    if ((Number(oldTx.taxFee) || 0) !== (Number(newTxData.taxFee) || 0)) {
+      changes.push(`Pajak / Biaya: ${formatRupiah(oldTx.taxFee || 0)} → ${formatRupiah(newTxData.taxFee || 0)}`);
+    }
+    if (String(oldTx.note || '') !== String(newTxData.note || '')) {
+      changes.push(`Catatan: "${oldTx.note || '-'}" → "${newTxData.note || '-'}"`);
+    }
+
+    const oldMap = new Map();
+    (oldTx.items || []).forEach((it) => {
+      const k = `${it.productId}::${String(it.unitName || '').toLowerCase()}`;
+      oldMap.set(k, it);
+    });
+    const newMap = new Map();
+    (newTxData.items || []).forEach((it) => {
+      const k = `${it.productId}::${String(it.unitName || '').toLowerCase()}`;
+      newMap.set(k, it);
+    });
+
+    newMap.forEach((nIt, k) => {
+      const oIt = oldMap.get(k);
+      if (!oIt) {
+        changes.push(`Tambah item: ${nIt.name} (${formatQty(nIt.qty)} ${nIt.unitName} @ ${formatRupiah(nIt.finalUnitPrice)})`);
+      } else {
+        const parts = [];
+        if (Store.roundQty(oIt.qty) !== Store.roundQty(nIt.qty)) {
+          parts.push(`qty ${formatQty(oIt.qty)} → ${formatQty(nIt.qty)} ${nIt.unitName}`);
+        }
+        if ((Number(oIt.finalUnitPrice) || 0) !== (Number(nIt.finalUnitPrice) || 0)) {
+          parts.push(`harga ${formatRupiah(oIt.finalUnitPrice)} → ${formatRupiah(nIt.finalUnitPrice)}`);
+        }
+        if ((Number(oIt.lineDiscount) || 0) !== (Number(nIt.lineDiscount) || 0)) {
+          parts.push(`potongan ${formatRupiah(oIt.lineDiscount || 0)} → ${formatRupiah(nIt.lineDiscount || 0)}`);
+        }
+        if (parts.length) {
+          changes.push(`Ubah item ${nIt.name}: ${parts.join(', ')}`);
+        }
+      }
+    });
+
+    oldMap.forEach((oIt, k) => {
+      if (!newMap.has(k)) {
+        changes.push(`Hapus item: ${oIt.name} (${formatQty(oIt.qty)} ${oIt.unitName})`);
+      }
+    });
+
+    return changes;
+  }
+
+  function savePosTxEdit() {
+    if (!posTxEditDraft) return false;
+    const txIdx = (state.transactions || []).findIndex((t) => t.id === posTxEditDraft.txId);
+    if (txIdx === -1) {
+      showToast('Transaksi tidak ditemukan.', 'error');
+      return false;
+    }
+    const oldTx = state.transactions[txIdx];
+    const draftLines = (posTxEditDraft.lines || []).filter((l) => (Number(l.qty) || 0) > 0);
+    if (!draftLines.length) {
+      showToast('Transaksi harus memiliki minimal 1 item.', 'warning');
+      return false;
+    }
+
+    const totals = computeTxEditTotals();
+    if (totals.paidAmount < totals.grandTotal) {
+      showToast('Jumlah Bayar masih kurang dari Total Bayar!', 'error');
+      return false;
+    }
+
+    // Validasi stok total sebelum menyentuh stok/batch
+    const oldBaseByProd = {};
+    (oldTx.items || []).forEach((it) => {
+      const bq = Store.roundQty(it.baseQty !== undefined ? Number(it.baseQty) || 0 : (Number(it.qty) || 0) * Math.max(0.001, Number(it.conversionQty) || 1));
+      oldBaseByProd[it.productId] = Store.roundQty((oldBaseByProd[it.productId] || 0) + bq);
+    });
+    const newBaseByProd = {};
+    draftLines.forEach((l) => {
+      const prod = (state.products || []).find((p) => p.id === l.productId);
+      const unitObj = (prod?.units || []).find((u) => String(u.unitName).toLowerCase() === String(l.unitName).toLowerCase());
+      const conv = Math.max(0.001, Number(unitObj?.conversionQty ?? l.conversionQty) || 1);
+      l.conversionQty = conv;
+      l.baseQty = Store.roundQty((Number(l.qty) || 0) * conv);
+      newBaseByProd[l.productId] = Store.roundQty((newBaseByProd[l.productId] || 0) + l.baseQty);
+    });
+
+    for (const [pid, needBase] of Object.entries(newBaseByProd)) {
+      const prod = (state.products || []).find((p) => p.id === pid);
+      if (!prod) continue;
+      const availAfterRestore = Store.roundQty((Number(prod.stock) || 0) + (oldBaseByProd[pid] || 0));
+      if (needBase > availAfterRestore + 1e-6) {
+        showToast(`Stok ${prod.name} tidak mencukupi! Dibutuhkan ${needBase} ${prod.unit}, tersedia maksimal ${availAfterRestore}.`, 'error');
+        return false;
+      }
+    }
+
+    const editorName = state.settings?.cashierName || state.settings?.defaultOfficer || 'Kasir';
+    const customer = (state.customers || []).find((c) => c.id === posTxEditDraft.customerId);
+    const prevStockByProd = {};
+    const prevHppByProd = {};
+    const allPids = new Set([...Object.keys(oldBaseByProd), ...Object.keys(newBaseByProd)]);
+    allPids.forEach((pid) => {
+      const p = (state.products || []).find((x) => x.id === pid);
+      if (p) {
+        prevStockByProd[pid] = Store.roundQty(p.stock);
+        prevHppByProd[pid] = Number(p.costPrice) || 0;
+      }
+    });
+
+    // 1. Kembalikan stok & batch dari transaksi lama, lalu potong ulang sesuai item baru
+    Store.restoreStockFromTxItems(state, oldTx.items || []);
+
+    const newTxItems = [];
+    for (const line of draftLines) {
+      const prod = (state.products || []).find((p) => p.id === line.productId);
+      if (!prod) continue;
+      const res = Store.deductStockFefo(state, prod, line.baseQty);
+      if (!res.ok) {
+        showToast(res.error, 'error');
+        return false;
+      }
+      const primaryBatch = res.deductions[0] || {};
+      const totalLineCost =
+        res.totalCost !== undefined ? Math.round(res.totalCost) : Math.round(res.costSnapshot * line.baseQty);
+      const supplierListStr = [...new Set((res.deductions || []).map((d) => d.supplierName).filter(Boolean))].join(', ');
+      newTxItems.push({
+        productId: prod.id,
+        sku: prod.sku,
+        name: prod.name,
+        unitName: line.unitName,
+        conversionQty: line.conversionQty,
+        batchId: primaryBatch.batchId || '',
+        batchCode: primaryBatch.batchCode || '-',
+        expiryDate: primaryBatch.expiryDate || '',
+        supplierName: supplierListStr || prod.supplier || '',
+        qty: Store.roundQty(line.qty),
+        baseQty: line.baseQty,
+        baseSellingPrice: Number(line.unitPrice) || 0,
+        finalUnitPrice: Number(line.unitPrice) || 0,
+        lineDiscount: Number(line.lineDiscount) || 0,
+        manualDiscount: Number(line.lineDiscount) || 0,
+        costSnapshot: Math.round(res.costSnapshot * line.conversionQty),
+        totalCost: totalLineCost,
+        subtotal: line.subtotal,
+        layers: res.deductions,
+      });
+    }
+
+    const updatedTxPayload = {
+      customerId: customer?.id || posTxEditDraft.customerId || '',
+      customerName: customer?.shopName || customer?.name || 'Umum',
+      customerType: customer?.customerType || 'UMUM',
+      paymentMethod: posTxEditDraft.paymentMethod || 'TUNAI',
+      orderDiscount: totals.orderDiscount,
+      taxFee: totals.taxFee,
+      note: String(posTxEditDraft.note || '').trim(),
+      subtotal: totals.itemsSubtotal,
+      grandTotal: totals.grandTotal,
+      paidAmount: totals.paidAmount,
+      changeAmount: totals.changeAmount,
+      items: newTxItems,
+    };
+
+    const changes = buildTxEditDiffChanges(oldTx, updatedTxPayload);
+    if (!changes.length) {
+      showToast('Tidak ada perubahan pada transaksi ini.', 'info');
+      closeModal('posTxEditModal');
+      posTxEditDraft = null;
+      return true;
+    }
+
+    // Catat selisih mutasi stok ke log Kartu Stok untuk item yang berubah qty-nya
+    allPids.forEach((pid) => {
+      const oldQty = oldBaseByProd[pid] || 0;
+      const newQty = newBaseByProd[pid] || 0;
+      const delta = Store.roundQty(oldQty - newQty);
+      if (Math.abs(delta) > 1e-6) {
+        const prod = (state.products || []).find((x) => x.id === pid);
+        if (prod) {
+          logMovement('ADJUST', prod, delta, `Edit Transaksi Kasir ${oldTx.invoiceNo} (${oldQty} → ${newQty} ${prod.unit})`, {
+            refNo: oldTx.invoiceNo,
+            unitName: prod.unit,
+            txQty: Math.abs(delta),
+            conversionQty: 1,
+            customerName: updatedTxPayload.customerName,
+            hppMethod: prod.hppMethod || 'FEFO',
+            prevStock: prevStockByProd[pid],
+            prevHpp: prevHppByProd[pid],
+            afterHpp: Number(prod.costPrice) || 0,
+            createdBy: editorName,
+          });
+        }
+      }
+    });
+
+    const nowIso = new Date().toISOString();
+    const editLogs = Array.isArray(oldTx.editLogs) ? oldTx.editLogs.slice() : [];
+    editLogs.push({
+      id: Store.uid('tlog'),
+      changedAt: nowIso,
+      changedBy: editorName,
+      changes,
+    });
+
+    state.transactions[txIdx] = Object.assign({}, oldTx, updatedTxPayload, {
+      createdBy: oldTx.createdBy || oldTx.cashier || editorName,
+      updatedBy: editorName,
+      updatedAt: nowIso,
+      editLogs,
+    });
+
+    persist();
+    posTxEditDraft = null;
+    closeModal('posTxEditModal');
+    renderActiveTab();
+    renderPosHistoryModal();
+    showToast(`Transaksi ${oldTx.invoiceNo} diperbarui & log perubahan dicatat.`);
+    return true;
   }
 
   function renderHistory() {
@@ -5061,6 +5513,15 @@
     // Keyboard shortcuts for Kasir POS
     document.addEventListener('keydown', (e) => {
       if (activeTab !== 'pos') return;
+      const txEditModal = document.getElementById('posTxEditModal');
+      if (txEditModal && !txEditModal.hidden) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          posTxEditDraft = null;
+          closeModal('posTxEditModal');
+        }
+        return;
+      }
       const posHistoryModal = document.getElementById('posHistoryModal');
       if (posHistoryModal && !posHistoryModal.hidden) {
         if (e.key === 'Escape') {
@@ -7921,11 +8382,162 @@
       });
     }
 
-    // History & Reprint
-    document.getElementById('posTransactionsBody').addEventListener('click', (e) => {
+    // History, Edit Selesai, Audit Log & Reprint
+    const txHistBody = document.getElementById('posTransactionsBody');
+    txHistBody.addEventListener('click', (e) => {
       const btn = e.target.closest('.btn-reprint-tx');
-      if (!btn) return;
-      const tx = (state.transactions || []).find((x) => x.id === btn.dataset.id);
+      if (btn) {
+        const tx = (state.transactions || []).find((x) => x.id === btn.dataset.id);
+        if (tx) Export.printPosReceipt(tx, state.settings);
+        return;
+      }
+      const row = e.target.closest('.pos-history-row');
+      if (row && row.dataset.txId) {
+        selectedPosHistoryTxId = row.dataset.txId;
+        renderPosHistoryModal();
+      }
+    });
+    txHistBody.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button')) return;
+      const row = e.target.closest('.pos-history-row');
+      if (row && row.dataset.txId) {
+        selectedPosHistoryTxId = row.dataset.txId;
+        openPosTxEditModal(row.dataset.txId);
+      }
+    });
+    document.getElementById('btnPosHistoryEdit')?.addEventListener('click', () => {
+      if (selectedPosHistoryTxId) {
+        openPosTxEditModal(selectedPosHistoryTxId);
+      }
+    });
+
+    document.getElementById('btnTxEditAddItem')?.addEventListener('click', () => {
+      if (!posTxEditDraft) return;
+      const pid = document.getElementById('txEditAddProductSelect')?.value;
+      const qty = Math.max(0.01, Store.roundQty(document.getElementById('txEditAddQtyInput')?.value || 1));
+      const prod = (state.products || []).find((p) => p.id === pid);
+      if (!prod) return;
+      const unitObj = prod.units?.[0] || { unitName: prod.unit || 'Pcs', conversionQty: 1, unitSellingPrice: prod.sellPrice };
+      const customer = (state.customers || []).find((c) => c.id === posTxEditDraft.customerId);
+      const existing = posTxEditDraft.lines.find(
+        (l) => l.productId === prod.id && String(l.unitName).toLowerCase() === String(unitObj.unitName).toLowerCase()
+      );
+      if (existing) {
+        existing.qty = Store.roundQty(existing.qty + qty);
+      } else {
+        const unitPrice = Pricing.resolveRegularUnitPrice(prod, unitObj, qty, customer);
+        posTxEditDraft.lines.push({
+          lineId: Store.uid('txl'),
+          productId: prod.id,
+          sku: prod.sku,
+          name: prod.name,
+          unitName: unitObj.unitName,
+          conversionQty: Math.max(0.001, Number(unitObj.conversionQty) || 1),
+          qty,
+          unitPrice,
+          lineDiscount: 0,
+          subtotal: Planner.roundCurrency(qty * unitPrice),
+        });
+      }
+      renderPosTxEditDraft();
+    });
+
+    const txEditBody = document.getElementById('txEditItemsBody');
+    if (txEditBody) {
+      txEditBody.addEventListener('click', (e) => {
+        const del = e.target.closest('.tx-edit-del-row');
+        if (del && posTxEditDraft) {
+          const idx = parseInt(del.dataset.idx, 10);
+          if (!Number.isNaN(idx)) {
+            posTxEditDraft.lines.splice(idx, 1);
+            renderPosTxEditDraft();
+          }
+        }
+      });
+      txEditBody.addEventListener('input', (e) => {
+        if (!posTxEditDraft) return;
+        const idx = parseInt(e.target?.dataset?.idx, 10);
+        if (Number.isNaN(idx) || !posTxEditDraft.lines[idx]) return;
+        const line = posTxEditDraft.lines[idx];
+        if (e.target.classList.contains('tx-edit-qty')) {
+          line.qty = Math.max(0.01, Store.roundQty(e.target.value));
+          updateTxEditSummaryDisplay();
+        } else if (e.target.classList.contains('tx-edit-price')) {
+          const { formatted, caret } = formatLiveRupiahTyping(e.target.value, e.target.selectionStart);
+          if (e.target.value !== formatted) {
+            e.target.value = formatted;
+            if (typeof e.target.setSelectionRange === 'function') e.target.setSelectionRange(caret, caret);
+          }
+          line.unitPrice = Math.max(0, parseRupiah(e.target.value));
+          updateTxEditSummaryDisplay();
+        } else if (e.target.classList.contains('tx-edit-disc')) {
+          const { formatted, caret } = formatLiveRupiahTyping(e.target.value, e.target.selectionStart);
+          if (e.target.value !== formatted) {
+            e.target.value = formatted;
+            if (typeof e.target.setSelectionRange === 'function') e.target.setSelectionRange(caret, caret);
+          }
+          line.lineDiscount = Math.max(0, parseRupiah(e.target.value));
+          updateTxEditSummaryDisplay();
+        }
+      });
+      txEditBody.addEventListener('change', (e) => {
+        if (!posTxEditDraft) return;
+        const idx = parseInt(e.target?.dataset?.idx, 10);
+        if (Number.isNaN(idx) || !posTxEditDraft.lines[idx]) return;
+        const line = posTxEditDraft.lines[idx];
+        if (e.target.classList.contains('tx-edit-unit')) {
+          const prod = (state.products || []).find((p) => p.id === line.productId);
+          const unitObj = (prod?.units || []).find((u) => String(u.unitName).toLowerCase() === String(e.target.value).toLowerCase());
+          const customer = (state.customers || []).find((c) => c.id === posTxEditDraft.customerId);
+          line.unitName = unitObj?.unitName || e.target.value;
+          line.conversionQty = Math.max(0.001, Number(unitObj?.conversionQty) || 1);
+          if (prod && unitObj) {
+            line.unitPrice = Pricing.resolveRegularUnitPrice(prod, unitObj, line.qty, customer);
+          }
+          renderPosTxEditDraft();
+        }
+      });
+    }
+
+    document.getElementById('txEditCustomerSelect')?.addEventListener('change', (e) => {
+      if (posTxEditDraft) posTxEditDraft.customerId = e.target.value;
+    });
+    document.getElementById('txEditPaymentMethod')?.addEventListener('change', (e) => {
+      if (posTxEditDraft) posTxEditDraft.paymentMethod = e.target.value;
+    });
+    document.getElementById('txEditNoteInput')?.addEventListener('input', (e) => {
+      if (posTxEditDraft) posTxEditDraft.note = e.target.value;
+    });
+    bindPosSummaryRupiahInput(document.getElementById('txEditOrderDiscountInput'), (val) => {
+      if (posTxEditDraft) {
+        posTxEditDraft.orderDiscount = Math.max(0, Number(val) || 0);
+        updateTxEditSummaryDisplay();
+      }
+    });
+    bindPosSummaryRupiahInput(document.getElementById('txEditTaxFeeInput'), (val) => {
+      if (posTxEditDraft) {
+        posTxEditDraft.taxFee = Math.max(0, Number(val) || 0);
+        updateTxEditSummaryDisplay();
+      }
+    });
+    bindPosSummaryRupiahInput(document.getElementById('txEditPaidAmountInput'), (val) => {
+      if (posTxEditDraft) {
+        posTxEditDraft.paidAmount = Math.max(0, Number(val) || 0);
+        updateTxEditSummaryDisplay();
+      }
+    });
+    document.getElementById('btnTxEditExactPaid')?.addEventListener('click', () => {
+      if (!posTxEditDraft) return;
+      const totals = computeTxEditTotals();
+      posTxEditDraft.paidAmount = totals.grandTotal;
+      const paidIn = document.getElementById('txEditPaidAmountInput');
+      if (paidIn) paidIn.value = formatRupiahInput(totals.grandTotal);
+      updateTxEditSummaryDisplay();
+    });
+    document.getElementById('btnTxEditSave')?.addEventListener('click', savePosTxEdit);
+    document.getElementById('btnTxEditPrint')?.addEventListener('click', () => {
+      if (!posTxEditDraft) return;
+      const tx = (state.transactions || []).find((x) => x.id === posTxEditDraft.txId);
       if (tx) Export.printPosReceipt(tx, state.settings);
     });
 
@@ -8191,6 +8803,7 @@
     closeModal('posItemPickerModal');
     closeModal('posItemInfoModal');
     closeModal('posHistoryModal');
+    closeModal('posTxEditModal');
     bindEvents();
     syncFullscreenUi();
     renderActiveTab();

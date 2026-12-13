@@ -2063,7 +2063,7 @@
       <div class="modal-header">
         <div>
           <h3 id="posHistoryModalTitle">🧾 Riwayat Transaksi Kasir (POS)</h3>
-          <p class="muted" style="font-size:12px;">Cari nomor struk atau nama pelanggan, pantau omzet &amp; laba, serta cetak ulang Struk Thermal 80mm.</p>
+          <p class="muted" style="font-size:12px;">Klik satu baris transaksi lalu tekan <strong>Edit</strong> untuk mengubah item/metode bayar, atau cetak ulang Struk Thermal 80mm.</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="posHistoryModal">✕</button>
       </div>
@@ -2071,7 +2071,7 @@
         <div class="pos-history-toolbar">
           <div class="search-box" style="flex:1;min-width:220px;">
             <span class="search-icon">🔍</span>
-            <input type="text" id="posHistorySearchInput" placeholder="Cari No. Struk (INV-...), Nama Pelanggan, Kasir, atau Item..." autocomplete="off" />
+            <input type="text" id="posHistorySearchInput" placeholder="Cari No. Struk (INV-...), Pelanggan, Kasir, atau Metode Bayar..." autocomplete="off" />
           </div>
           <select id="posHistoryDateFilter" style="width:auto;min-width:150px;">
             <option value="ALL">Semua Tanggal</option>
@@ -2085,11 +2085,11 @@
                 <th>No. Struk</th>
                 <th>Waktu</th>
                 <th>Pelanggan</th>
-                <th>Kasir &amp; Metode</th>
-                <th>Ringkasan Item</th>
-                <th class="num">Omzet</th>
-                <th class="num">HPP</th>
-                <th class="num">Laba Kotor</th>
+                <th>Kasir</th>
+                <th>Metode Bayar</th>
+                <th class="num">Total Bayar</th>
+                <th>User Buat</th>
+                <th>User Ubah</th>
                 <th class="col-center">Aksi</th>
               </tr>
             </thead>
@@ -2098,8 +2098,143 @@
         </div>
       </div>
       <div class="modal-footer pos-history-footer">
-        <span class="muted" id="posHistorySummaryMeta" style="font-size:12.5px;">0 transaksi</span>
-        <button type="button" class="btn btn-primary" data-close="posHistoryModal">Tutup (Esc)</button>
+        <div class="pos-history-footer-left">
+          <button type="button" class="btn btn-primary" id="btnPosHistoryEdit" disabled>✏️ Edit</button>
+          <span class="muted" id="posHistorySummaryMeta" style="font-size:12.5px;">0 transaksi</span>
+        </div>
+        <button type="button" class="btn btn-outline" data-close="posHistoryModal">Tutup (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Transaksi Kasir Selesai & Log Perubahan -->
+  <div class="modal-backdrop" id="posTxEditModal" hidden>
+    <div class="modal modal-xl pos-tx-edit-modal" role="dialog" aria-modal="true" aria-labelledby="posTxEditModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="posTxEditModalTitle">✏️ Edit Transaksi Selesai — <span id="txEditInvoiceTitle">#INV-</span></h3>
+          <p class="muted" style="font-size:12px;">Ubah item, jumlah, satuan, harga/potongan, atau metode bayar. Stok &amp; log perubahan tercatat otomatis.</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="posTxEditModal">✕</button>
+      </div>
+      <div class="modal-body pos-tx-edit-body">
+        <div class="tx-edit-meta-grid">
+          <div class="tx-edit-meta-item">
+            <span class="pos-meta-label">No. Transaksi</span>
+            <strong id="txEditInvoiceNo">-</strong>
+          </div>
+          <div class="tx-edit-meta-item">
+            <span class="pos-meta-label">Tanggal / Waktu</span>
+            <strong id="txEditTimestamp">-</strong>
+          </div>
+          <div class="tx-edit-meta-item">
+            <label for="txEditCustomerSelect" class="pos-meta-label">Pelanggan</label>
+            <select id="txEditCustomerSelect"></select>
+          </div>
+          <div class="tx-edit-meta-item">
+            <span class="pos-meta-label">User Buat</span>
+            <strong id="txEditCreatedBy">-</strong>
+          </div>
+          <div class="tx-edit-meta-item">
+            <span class="pos-meta-label">User Ubah Terakhir</span>
+            <strong id="txEditUpdatedBy">-</strong>
+          </div>
+        </div>
+
+        <div class="tx-edit-add-bar">
+          <div style="flex:1;min-width:220px;">
+            <label for="txEditAddProductSelect" class="pos-meta-label" style="display:block;margin-bottom:0.2rem;">Tambah Item Baru ke Transaksi</label>
+            <select id="txEditAddProductSelect"></select>
+          </div>
+          <div style="width:92px;">
+            <label for="txEditAddQtyInput" class="pos-meta-label" style="display:block;margin-bottom:0.2rem;">Qty</label>
+            <input type="number" id="txEditAddQtyInput" min="0.01" step="any" value="1" />
+          </div>
+          <button type="button" class="btn btn-outline" id="btnTxEditAddItem">＋ Tambah Item</button>
+        </div>
+
+        <div class="table-wrap tx-edit-table-wrap">
+          <table class="data-table compact-grid-table tx-edit-table">
+            <thead>
+              <tr>
+                <th>Kode Item</th>
+                <th>Nama Item</th>
+                <th class="col-center" style="width:110px;">Jumlah</th>
+                <th class="col-center" style="width:115px;">Satuan</th>
+                <th class="num" style="width:130px;">Harga (Rp)</th>
+                <th class="num" style="width:125px;">Potongan (Rp)</th>
+                <th class="num" style="width:125px;">Subtotal</th>
+                <th class="col-center" style="width:48px;">Hapus</th>
+              </tr>
+            </thead>
+            <tbody id="txEditItemsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="tx-edit-bottom-grid">
+          <div class="tx-edit-audit-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+              <strong>📝 Log Perubahan Transaksi</strong>
+              <span class="muted" id="txEditLogCount" style="font-size:11.5px;">0 perubahan</span>
+            </div>
+            <div id="txEditAuditLogList" class="tx-edit-audit-list"></div>
+          </div>
+
+          <div class="tx-edit-payment-box">
+            <div class="pos-summary-row">
+              <span>Subtotal Item</span>
+              <span id="txEditSubtotalVal">Rp 0</span>
+            </div>
+            <div class="pos-summary-input-row">
+              <label for="txEditOrderDiscountInput">Potongan Nota (Rp)</label>
+              <input type="text" inputmode="decimal" id="txEditOrderDiscountInput" class="rupiah-input rupiah-live" placeholder="0" autocomplete="off" />
+            </div>
+            <div class="pos-summary-input-row">
+              <label for="txEditTaxFeeInput">Pajak / Biaya (Rp)</label>
+              <input type="text" inputmode="decimal" id="txEditTaxFeeInput" class="rupiah-input rupiah-live" placeholder="0" autocomplete="off" />
+            </div>
+            <div class="pos-summary-row grand" style="margin-top:0.2rem;">
+              <strong>TOTAL BAYAR</strong>
+              <strong id="txEditGrandTotalVal">Rp 0</strong>
+            </div>
+
+            <div class="form-row-2" style="margin-top:0.35rem;">
+              <div class="form-group">
+                <label for="txEditPaymentMethod">Metode Bayar</label>
+                <select id="txEditPaymentMethod">
+                  <option value="TUNAI">Tunai (Cash)</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="TRANSFER">Transfer Bank</option>
+                  <option value="DEBIT">Kartu Debit</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="txEditPaidAmountInput">Jumlah Bayar (Rp)</label>
+                <div class="input-with-btn">
+                  <input type="text" inputmode="decimal" id="txEditPaidAmountInput" class="rupiah-input rupiah-live" placeholder="0" autocomplete="off" />
+                  <button type="button" class="btn btn-sm btn-outline" id="btnTxEditExactPaid" title="Samakan dengan Total Bayar">Pas</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pos-change-bar">
+              <span>Kembalian / Selisih:</span>
+              <strong id="txEditChangeVal">Rp 0</strong>
+            </div>
+
+            <div class="form-group" style="margin-top:0.2rem;">
+              <label for="txEditNoteInput">Catatan Transaksi</label>
+              <input type="text" id="txEditNoteInput" placeholder="Catatan transaksi / alasan perubahan..." autocomplete="off" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer pos-history-footer">
+        <button type="button" class="btn btn-outline" id="btnTxEditPrint">🖨️ Cetak Struk</button>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="button" class="btn btn-outline" data-close="posTxEditModal">Batal</button>
+          <button type="button" class="btn btn-primary" id="btnTxEditSave">💾 Simpan Perubahan</button>
+        </div>
       </div>
     </div>
   </div>
