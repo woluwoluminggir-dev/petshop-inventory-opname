@@ -1654,7 +1654,7 @@
           const cartRawLine = posCart.find((x) => x.cartLineId === line.cartLineId);
           const hasManualOverride = cartRawLine && cartRawLine.manualUnitPrice !== undefined && cartRawLine.manualUnitPrice !== null;
           const specialHintBadge = isSpecialCustomer && line.hasHistoricalCustomPrice && !hasManualOverride
-            ? '<div class="pos-special-price-badge">Harga sebelumnya</div>'
+            ? '<div class="pos-special-price-badge">*Harga sebelumnya</div>'
             : '';
           const priceControlHtml = priceEditable
             ? `<input type="text" inputmode="decimal" class="pos-line-price-input rupiah-input rupiah-live tabular-nums" data-line-id="${line.cartLineId}" value="${escapeHtml(formatRupiahInput(line.appliedUnitPrice))}" title="${isSpecialCustomer ? 'Harga khusus pelanggan (ketik manual & tersimpan otomatis)' : 'Harga jual fleksibel (ubah manual)'}" />`

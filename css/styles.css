@@ -2632,7 +2632,7 @@ body.modal-open {
 
 .pos-cart-table {
   width: 100%;
-  min-width: 888px;
+  min-width: 930px;
   table-layout: fixed;
   margin: 0;
   font-size: 12px;
@@ -2645,7 +2645,7 @@ body.modal-open {
   top: 0;
   z-index: 3;
   background: var(--surface-alt);
-  padding: 0.45rem 0.3rem;
+  padding: 0.45rem 0.35rem;
   font-size: 10px;
   letter-spacing: 0.015em;
   line-height: 1.25;
@@ -2654,22 +2654,22 @@ body.modal-open {
 }
 
 .pos-cart-table tbody td {
-  padding: 0.56rem 0.3rem;
+  padding: 0.58rem 0.35rem;
   min-width: 0;
   vertical-align: middle;
   line-height: 1.32;
 }
 
-.pos-th-no { width: 34px; }
-.pos-th-code { width: 118px; }
-.pos-th-name { min-width: 176px; }
-.pos-th-type { width: 70px; }
+.pos-th-no { width: 36px; }
+.pos-th-code { width: 116px; }
+.pos-th-name { min-width: 170px; }
+.pos-th-type { width: 72px; }
 .pos-th-qty { width: 92px; }
 .pos-th-unit { width: 70px; }
-.pos-th-price { width: 106px; }
-.pos-th-disc { width: 82px; }
-.pos-th-total { width: 100px; }
-.pos-th-aksi { width: 40px; }
+.pos-th-price { width: 120px; }
+.pos-th-disc { width: 84px; }
+.pos-th-total { width: 122px; padding-right: 0.65rem !important; }
+.pos-th-aksi { width: 48px; padding-left: 0.45rem !important; }
 
 .pos-col-code,
 .pos-col-type {
@@ -2694,7 +2694,7 @@ body.modal-open {
 }
 
 .pos-col-name {
-  min-width: 176px;
+  min-width: 170px;
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
@@ -2706,28 +2706,40 @@ body.modal-open {
   overflow: visible;
 }
 
-.pos-col-disc,
-.pos-col-total {
+.pos-col-disc {
   text-align: right;
   vertical-align: middle;
   overflow: hidden;
 }
 
+.pos-col-total {
+  text-align: right;
+  vertical-align: middle;
+  overflow: hidden;
+  padding-right: 0.65rem !important;
+}
+
 .pos-col-no,
 .pos-col-type,
 .pos-col-qty,
-.pos-col-unit,
+.pos-col-unit {
+  vertical-align: middle;
+}
+
 .pos-col-aksi {
   vertical-align: middle;
+  text-align: center;
+  padding-left: 0.45rem !important;
 }
 
 .pos-price-cell-wrap {
   position: relative;
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
   justify-content: center;
   width: 100%;
+  max-width: 100%;
   height: 28px;
   min-width: 0;
 }
@@ -3407,7 +3419,7 @@ div.unit-row-grid {
   }
 
   .pos-cart-table {
-    min-width: 888px;
+    min-width: 930px;
   }
 }
 
@@ -5064,10 +5076,10 @@ tr.is-denom-warn-row td {
   max-width: 100%;
   margin: 0;
   padding: 0;
-  font-size: 8.5px;
+  font-size: 9px;
   font-style: italic;
   font-weight: 400;
-  line-height: 1;
+  line-height: 1.1;
   color: #6b7280;
   background: transparent;
   border: none;
