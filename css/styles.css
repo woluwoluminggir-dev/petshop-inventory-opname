@@ -2620,6 +2620,8 @@ body.modal-open {
 
 .pos-cart-table-wrap {
   flex: 1 1 0%;
+  width: 100%;
+  max-width: 100%;
   min-height: 175px;
   max-height: none;
   overflow-y: auto;
@@ -2630,7 +2632,7 @@ body.modal-open {
 
 .pos-cart-table {
   width: 100%;
-  min-width: 928px;
+  min-width: 1005px;
   table-layout: fixed;
   margin: 0;
   font-size: 12px;
@@ -2643,54 +2645,44 @@ body.modal-open {
   top: 0;
   z-index: 3;
   background: var(--surface-alt);
-  padding: 0.45rem 0.42rem;
+  padding: 0.48rem 0.36rem;
   font-size: 10.5px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   line-height: 1.25;
   white-space: nowrap;
   box-shadow: inset 0 -1px 0 var(--border);
 }
 
 .pos-cart-table tbody td {
-  padding: 0.46rem 0.42rem;
+  padding: 0.45rem 0.36rem;
   min-width: 0;
-  vertical-align: top;
+  vertical-align: middle;
   line-height: 1.32;
 }
 
-.pos-th-no { width: 34px; }
-.pos-th-code { width: 128px; }
-.pos-th-name { min-width: 170px; }
-.pos-th-type { width: 72px; }
-.pos-th-qty { width: 96px; }
-.pos-th-unit { width: 72px; }
-.pos-th-price { width: 112px; }
-.pos-th-disc { width: 96px; }
-.pos-th-total { width: 106px; }
-.pos-th-aksi { width: 42px; }
+.pos-th-no { width: 40px; }
+.pos-th-code { width: 135px; }
+.pos-th-name { min-width: 180px; }
+.pos-th-type { width: 85px; }
+.pos-th-qty { width: 105px; }
+.pos-th-unit { width: 80px; }
+.pos-th-price { width: 115px; }
+.pos-th-disc { width: 95px; }
+.pos-th-total { width: 115px; }
+.pos-th-aksi { width: 55px; }
 
 .pos-col-code,
 .pos-col-type {
   overflow: hidden;
-  word-break: break-word;
-  overflow-wrap: break-word;
 }
 
 .pos-code-sku {
   display: block;
   font-size: 12px;
   line-height: 1.3;
-  white-space: normal;
-  word-break: break-word;
-}
-
-.pos-code-barcode {
-  display: block;
-  font-size: 10.5px;
-  line-height: 1.25;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pos-col-type-text {
@@ -2698,10 +2690,11 @@ body.modal-open {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: center;
 }
 
 .pos-col-name {
-  min-width: 170px;
+  min-width: 180px;
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
@@ -2711,19 +2704,29 @@ body.modal-open {
 .pos-col-disc,
 .pos-col-total {
   text-align: right;
-  vertical-align: top;
+  vertical-align: middle;
   overflow: hidden;
 }
 
 .pos-col-no,
+.pos-col-type,
 .pos-col-qty,
 .pos-col-unit,
 .pos-col-aksi {
-  vertical-align: top;
+  vertical-align: middle;
 }
 
-.pos-col-no,
-.pos-col-type-text {
+.pos-price-cell-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.pos-price-static {
   line-height: 28px;
 }
 
@@ -3398,7 +3401,7 @@ div.unit-row-grid {
   }
 
   .pos-cart-table {
-    min-width: 928px;
+    min-width: 1005px;
   }
 }
 
@@ -5050,9 +5053,9 @@ tr.is-denom-warn-row td {
 .pos-special-price-badge {
   display: block;
   max-width: 100%;
-  margin: 2px 0 0;
+  margin: 0;
   padding: 0;
-  font-size: 9.5px;
+  font-size: 9px;
   font-style: italic;
   font-weight: 400;
   line-height: 1.1;

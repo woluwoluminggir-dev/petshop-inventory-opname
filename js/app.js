@@ -1656,18 +1656,22 @@
           const specialHintBadge = isSpecialCustomer && line.hasHistoricalCustomPrice && !hasManualOverride
             ? '<div class="pos-special-price-badge">Harga sebelumnya</div>'
             : '';
-          const priceDisplayHtml = priceEditable
-            ? `<input type="text" inputmode="decimal" class="pos-line-price-input rupiah-input rupiah-live tabular-nums" data-line-id="${line.cartLineId}" value="${escapeHtml(formatRupiahInput(line.appliedUnitPrice))}" title="${isSpecialCustomer ? 'Harga khusus pelanggan (ketik manual & tersimpan otomatis)' : 'Harga jual fleksibel (ubah manual)'}" />${specialHintBadge}`
-            : `<span class="num tabular-nums">${formatRupiah(line.appliedUnitPrice)}</span>`;
+          const priceControlHtml = priceEditable
+            ? `<input type="text" inputmode="decimal" class="pos-line-price-input rupiah-input rupiah-live tabular-nums" data-line-id="${line.cartLineId}" value="${escapeHtml(formatRupiahInput(line.appliedUnitPrice))}" title="${isSpecialCustomer ? 'Harga khusus pelanggan (ketik manual & tersimpan otomatis)' : 'Harga jual fleksibel (ubah manual)'}" />`
+            : `<span class="num tabular-nums pos-price-static">${formatRupiah(line.appliedUnitPrice)}</span>`;
+          const priceDisplayHtml = `<div class="pos-price-cell-wrap">${priceControlHtml}${specialHintBadge}</div>`;
           const discValueStr = line.manualDiscount > 0 ? formatRupiahInput(line.manualDiscount) : '';
           const isSel = line.cartLineId === activePosCartLineId;
+          const displayCode = line.sku || line.barcode || '-';
+          const codeTooltip = line.barcode && line.barcode !== line.sku
+            ? `${line.sku} | Barcode: ${line.barcode}`
+            : displayCode;
 
           return `
             <tr class="pos-cart-line ${isSel ? 'is-selected' : ''}" data-line-id="${line.cartLineId}">
               <td class="col-center pos-col-no">${idx + 1}</td>
               <td class="pos-col-code">
-                <strong class="pos-code-sku" title="${escapeHtml(line.sku)}">${escapeHtml(line.sku)}</strong>
-                ${line.barcode ? `<div class="prod-sub mono pos-code-barcode" title="${escapeHtml(line.barcode)}">${escapeHtml(line.barcode)}</div>` : ''}
+                <strong class="pos-code-sku" title="${escapeHtml(codeTooltip)}">${escapeHtml(displayCode)}</strong>
               </td>
               <td class="pos-col-name">
                 <div class="pos-cart-item-title" title="${escapeHtml(line.name)}">${escapeHtml(line.name)}</div>
@@ -1676,7 +1680,7 @@
                   ${line.isTengkulakPrice ? `<span class="badge badge-optimal">Tengkulak -${formatRupiah(v.discPerPcs)}/pcs</span>` : ''}
                 </div>
               </td>
-              <td class="pos-col-type"><span class="pos-col-type-text" title="${escapeHtml(line.category || '-')}">${escapeHtml(line.category || '-')}</span></td>
+              <td class="col-center pos-col-type"><span class="pos-col-type-text" title="${escapeHtml(line.category || '-')}">${escapeHtml(line.category || '-')}</span></td>
               <td class="col-center pos-col-qty">
                 <div class="pos-qty-group">
                   <button type="button" class="btn btn-sm btn-outline pos-qty-dec" data-line-id="${line.cartLineId}" title="Kurangi">−</button>
