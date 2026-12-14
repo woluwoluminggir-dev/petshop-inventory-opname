@@ -3883,7 +3883,7 @@
             let varianceHtml = '<span class="muted">Menunggu tutup</span>';
             if (!isOpen && actualCash !== null) {
               if (variance === 0) {
-                varianceHtml = '<span class="badge badge-optimal">Pas (Rp 0)</span>';
+                varianceHtml = '<span class="badge badge-optimal">Pas (Rp 0,00)</span>';
               } else if (variance > 0) {
                 varianceHtml = `<span class="badge badge-reorder">+${formatRupiah(variance)} (Lebih)</span>`;
               } else {
@@ -4324,7 +4324,7 @@
             <tr data-denom-row="${d}" class="${rowWarnCls}">
               <td><strong>${formatRupiah(d, { decimals: 2 })}</strong></td>
               <td class="num">
-                <input type="text" inputmode="decimal" class="rupiah-input rupiah-live denom-amount-input ${warnCls}" data-denom="${d}" value="${escapeHtml(amtDisplay)}" placeholder="Rp 0" aria-label="Nominal ${formatRupiah(d, { decimals: 2 })}" />
+                <input type="text" inputmode="decimal" class="rupiah-input rupiah-live denom-amount-input ${warnCls}" data-denom="${d}" value="${escapeHtml(amtDisplay)}" placeholder="Rp 0,00" aria-label="Nominal ${formatRupiah(d, { decimals: 2 })}" />
               </td>
               <td class="col-center">
                 <span class="denom-qty-est" data-denom-est="${d}">${escapeHtml(estStr)}</span>
@@ -4347,7 +4347,7 @@
       const total = getTotal();
       const cashEl = document.getElementById(cashInputId);
       if (cashEl) {
-        cashEl.value = total > 0 ? formatRupiahInput(total) : 'Rp 0';
+        cashEl.value = formatRupiahInput(total);
       }
       updateUiSummary();
       if (typeof onCashSynced === 'function') onCashSynced(total);
@@ -4476,8 +4476,8 @@
     if (variance === 0) {
       box.classList.add('is-match');
       badge.className = 'badge badge-optimal';
-      badge.textContent = 'Pas (Rp 0)';
-      valEl.textContent = 'Rp 0';
+      badge.textContent = 'Pas (Rp 0,00)';
+      valEl.textContent = 'Rp 0,00';
     } else if (variance > 0) {
       box.classList.add('is-over');
       badge.className = 'badge badge-reorder';
@@ -4993,11 +4993,11 @@
           </div>
         </td>
         <td class="num col-hpp">
-          <input type="text" inputmode="decimal" class="u-cost rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(costVal))}" />
+          <input type="text" inputmode="decimal" class="u-cost rupiah-input" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(costVal))}" />
         </td>
         <td class="num col-sell">
           <div class="u-sell-wrap">
-            <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0" value="${escapeHtml(formatRupiahInput(sellVal))}" />
+            <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(sellVal))}" />
             <span class="unit-sell-status" title="Status sinkronisasi harga"></span>
           </div>
         </td>
@@ -5174,7 +5174,7 @@
           <input type="number" min="0.01" step="any" class="qt-min" placeholder="1" value="${escapeHtml(minVal)}" />
           <select class="qt-unit">${buildQtyTierUnitSelectHtml(rowUnit, activeUnitEntries)}</select>
         </div>
-        <input type="text" inputmode="decimal" class="qt-price rupiah-input" placeholder="Harga Tier (mis. Rp 19.000)" value="${escapeHtml(priceVal)}" />
+        <input type="text" inputmode="decimal" class="qt-price rupiah-input" placeholder="Harga Tier (mis. Rp 19.000,00)" value="${escapeHtml(priceVal)}" />
         <button type="button" class="btn-icon btn-del-qty-tier" title="Hapus tier harga">✕</button>
       </div>`;
   }
@@ -6162,7 +6162,7 @@
         <td class="num"><input type="number" class="pur-item-price" min="0" step="100" value="${item.buyPrice ?? 0}" style="width:105px;text-align:right;" required /></td>
         <td><input type="text" class="pur-item-batch" value="${escapeHtml(item.batchCode || 'B-' + Store.todayIso().replace(/-/g, '').slice(2))}" style="width:105px;" /></td>
         <td><input type="date" class="pur-item-exp" value="${escapeHtml(item.expiryDate || '')}" /></td>
-        <td class="num pur-item-sub">Rp 0</td>
+        <td class="num pur-item-sub">Rp 0,00</td>
         <td><button type="button" class="btn-icon btn-del-pur-row">✕</button></td>
       </tr>`;
   }
@@ -7045,7 +7045,7 @@
       renderGlobalBadges(getEnrichedProducts());
       showToast(
         variance === 0
-          ? `Shift ${activeShift.cashierName} ditutup — Kas Pas / Balance (Rp 0).`
+          ? `Shift ${activeShift.cashierName} ditutup — Kas Pas / Balance (Rp 0,00).`
           : `Shift ${activeShift.cashierName} ditutup — Selisih ${variance > 0 ? '+' : ''}${formatRupiah(variance)} (Menunggu Review Admin).`
       );
       if (shouldPrint && typeof Export.printShiftSummary === 'function') {

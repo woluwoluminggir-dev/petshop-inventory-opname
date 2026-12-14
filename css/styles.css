@@ -2613,14 +2613,14 @@ body.modal-open {
 }
 
 .pos-th-no { width: 34px; }
-.pos-th-code { width: 11%; }
-.pos-th-type { width: 8%; }
-.pos-th-qty { width: 98px; }
-.pos-th-unit { width: 76px; }
-.pos-th-price { width: 94px; }
-.pos-th-disc { width: 88px; }
-.pos-th-total { width: 96px; }
-.pos-th-aksi { width: 44px; }
+.pos-th-code { width: 10%; }
+.pos-th-type { width: 7%; }
+.pos-th-qty { width: 96px; }
+.pos-th-unit { width: 74px; }
+.pos-th-price { width: 108px; }
+.pos-th-disc { width: 96px; }
+.pos-th-total { width: 112px; }
+.pos-th-aksi { width: 42px; }
 
 .pos-col-code,
 .pos-col-type {
@@ -3201,6 +3201,13 @@ div.unit-row-grid {
   }
 
   .receipt-item-sub {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .receipt-total-row span:last-child,
+  .receipt-total-row strong:last-child {
     white-space: nowrap;
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;

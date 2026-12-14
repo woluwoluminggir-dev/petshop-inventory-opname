@@ -66,21 +66,20 @@
   }
 
   /**
-   * Format angka ke Rupiah Indonesia (titik pemisah ribuan, koma desimal).
+   * Format angka ke Rupiah Indonesia dengan 2 angka desimal (titik ribuan, koma desimal).
+   * Contoh: Rp 20.000,00 atau Rp 0,00.
    * @param {number|string} amount
-   * @param {{ decimals?: 'auto'|number, showPrefix?: boolean }} options
+   * @param {{ decimals?: number|'auto', showPrefix?: boolean }} options
    */
   function formatRupiah(amount, options = {}) {
-    const { decimals = 'auto', showPrefix = true } = options;
+    const { decimals = 2, showPrefix = true } = options;
     const val = typeof amount === 'string' ? parseRupiah(amount) : roundCurrency(amount);
     const sign = val < 0 ? '-' : '';
     const absVal = Math.abs(val);
 
-    let fracDigits = 0;
+    let fracDigits = 2;
     if (typeof decimals === 'number') {
       fracDigits = Math.max(0, Math.min(2, decimals));
-    } else {
-      fracDigits = Math.abs(absVal - Math.round(absVal)) > 0.0001 ? 2 : 0;
     }
 
     const formatted = absVal.toLocaleString('id-ID', {
@@ -91,7 +90,7 @@
   }
 
   function formatRupiahInput(amount) {
-    return formatRupiah(amount, { decimals: 'auto', showPrefix: true });
+    return formatRupiah(amount, { decimals: 2, showPrefix: true });
   }
 
   /**

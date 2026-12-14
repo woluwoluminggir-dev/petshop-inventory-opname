@@ -188,7 +188,13 @@
         const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : formatNumber(it.qty, 2);
         wrapEscPosLines(it.name || '', cols).forEach(pushLine);
         const leftMeta = `${qtyStr} ${it.unitName || ''} x ${formatRupiah(it.finalUnitPrice)}`;
-        pushLine(padLineTwoCol(leftMeta, formatRupiah(it.subtotal), cols));
+        const subStr = formatRupiah(it.subtotal);
+        if (leftMeta.length + subStr.length + 1 <= cols) {
+          pushLine(padLineTwoCol(leftMeta, subStr, cols));
+        } else {
+          wrapEscPosLines(leftMeta, cols).forEach(pushLine);
+          pushLine(padLineTwoCol('', subStr, cols));
+        }
       });
       pushLine(divider);
 
@@ -617,7 +623,7 @@
     const variance = Number(shift.variance) || 0;
     const varianceStr =
       variance === 0
-        ? 'Rp 0 (PAS)'
+        ? 'Rp 0,00 (PAS)'
         : variance > 0
           ? `+${formatRupiah(variance)} (LEBIH)`
           : `${formatRupiah(variance)} (KURANG)`;
