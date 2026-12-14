@@ -40,7 +40,13 @@ body {
   font-size: 14px;
 }
 
+.tabular-nums {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
 .num {
+  font-family: inherit;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -683,7 +689,7 @@ textarea:focus {
 
 .data-table td.col-num {
   text-align: right;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1722,6 +1728,8 @@ body.modal-open {
   white-space: nowrap;
   margin-top: 3px;
   text-align: right;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
 }
 
 .unit-pricing-table .col-barcode {
@@ -1762,8 +1770,10 @@ body.modal-open {
   width: 100%;
   min-width: 125px;
   padding: 0.34rem 0.48rem;
+  font-family: inherit;
   font-size: 12.5px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .unit-pricing-table .u-sell-wrap {
@@ -1779,8 +1789,10 @@ body.modal-open {
   width: 100%;
   min-width: 125px;
   padding: 0.34rem 0.48rem;
+  font-family: inherit;
   font-size: 12.5px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .unit-sell-status {
@@ -1986,7 +1998,9 @@ body.modal-open {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.35rem;
+  font-family: inherit;
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.25;
 }
 
@@ -3321,6 +3335,7 @@ div.unit-row-grid {
 
 /* ==================== QTY TIER ROWS & RUPIAH INPUT ==================== */
 .rupiah-input {
+  font-family: inherit;
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -3402,7 +3417,9 @@ div.unit-row-grid {
 .qty-tier-qty-wrap input.qt-min {
   width: 72px;
   min-width: 60px;
+  font-family: inherit;
   text-align: right;
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
@@ -3682,8 +3699,10 @@ div.unit-row-grid {
 }
 
 .sc-stat-val {
+  font-family: inherit;
   font-size: 14px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
@@ -3802,8 +3821,9 @@ div.unit-row-grid {
 }
 
 .sc-avg-formula {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
   background: var(--surface);
   padding: 0.3rem 0.45rem;
   border-radius: 4px;
@@ -4368,7 +4388,7 @@ body.is-fullscreen-fallback {
 }
 
 .denom-row-sub {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: inherit;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }

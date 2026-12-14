@@ -2655,14 +2655,14 @@
             <td class="col-mono prod-sub">${escapeHtml(p.barcode || '-')}</td>
             <td class="col-name" title="${escapeHtml(p.name)}"><strong>${escapeHtml(p.name)}</strong></td>
             <td>${escapeHtml(p.rack || '-')}</td>
-            <td class="num col-num"><strong>${formatQty(p.stock)}</strong> ${compactStatus}</td>
-            <td class="num col-num">${formatQty(m.safetyStock)}</td>
+            <td class="num col-num tabular-nums"><strong>${formatQty(p.stock)}</strong> ${compactStatus}</td>
+            <td class="num col-num tabular-nums">${formatQty(m.safetyStock)}</td>
             <td class="col-center">${unitLabel}</td>
             <td>${escapeHtml(p.category)}</td>
             <td>${escapeHtml(p.brand || '-')}</td>
             <td>${typeBadge}</td>
-            <td class="num col-num">${formatRupiah(p.costPrice)}</td>
-            <td class="num col-num"><strong>${formatRupiah(effectiveDisplaySell)}</strong></td>
+            <td class="num col-num tabular-nums">${formatRupiah(p.costPrice)}</td>
+            <td class="num col-num tabular-nums"><strong>${formatRupiah(effectiveDisplaySell)}</strong></td>
             <td><span class="prod-sub">${escapeHtml(getPricingSchemeCompactLabel(p))}</span></td>
             <td><span class="badge badge-compact badge-neutral">${escapeHtml(p.hppMethod || 'FEFO')}</span></td>
             <td class="col-notes" title="${escapeHtml((p.notes || '') + (p.expiryDate ? ' • Exp: ' + p.expiryDate : ''))}">${notesText}${expInline}</td>
@@ -4982,9 +4982,9 @@
         <td class="col-type">
           <span class="badge badge-compact ${isBase ? 'badge-optimal' : 'badge-info'}">${isBase ? 'Satuan Dasar' : 'Konversi'}</span>
         </td>
-        <td class="num col-conv">
-          <input type="number" class="u-conv" min="0.001" step="any" value="${conv}" ${isBase ? 'readonly tabindex="-1"' : ''} />
-          <div class="unit-conv-hint">${escapeHtml(convHint)}</div>
+        <td class="num col-conv tabular-nums">
+          <input type="number" class="u-conv tabular-nums" min="0.001" step="any" value="${conv}" ${isBase ? 'readonly tabindex="-1"' : ''} />
+          <div class="unit-conv-hint tabular-nums">${escapeHtml(convHint)}</div>
         </td>
         <td class="col-barcode">
           <div class="u-barcode-wrap">
@@ -4992,12 +4992,12 @@
             <button type="button" class="btn btn-outline btn-sm btn-gen-unit-barcode" title="Buat barcode otomatis untuk satuan ini">⚡</button>
           </div>
         </td>
-        <td class="num col-hpp">
-          <input type="text" inputmode="decimal" class="u-cost rupiah-input" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(costVal))}" />
+        <td class="num col-hpp tabular-nums">
+          <input type="text" inputmode="decimal" class="u-cost rupiah-input tabular-nums" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(costVal))}" />
         </td>
-        <td class="num col-sell">
+        <td class="num col-sell tabular-nums">
           <div class="u-sell-wrap">
-            <input type="text" inputmode="decimal" class="u-price rupiah-input" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(sellVal))}" />
+            <input type="text" inputmode="decimal" class="u-price rupiah-input tabular-nums" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(sellVal))}" />
             <span class="unit-sell-status" title="Status sinkronisasi harga"></span>
           </div>
         </td>
@@ -5171,10 +5171,10 @@
       <div class="qty-tier-row">
         <div class="qty-tier-qty-wrap">
           <span class="muted" style="white-space:nowrap;">Min</span>
-          <input type="number" min="0.01" step="any" class="qt-min" placeholder="1" value="${escapeHtml(minVal)}" />
+          <input type="number" min="0.01" step="any" class="qt-min tabular-nums" placeholder="1" value="${escapeHtml(minVal)}" />
           <select class="qt-unit">${buildQtyTierUnitSelectHtml(rowUnit, activeUnitEntries)}</select>
         </div>
-        <input type="text" inputmode="decimal" class="qt-price rupiah-input" placeholder="Harga Tier (mis. Rp 19.000,00)" value="${escapeHtml(priceVal)}" />
+        <input type="text" inputmode="decimal" class="qt-price rupiah-input tabular-nums" placeholder="Harga Tier (mis. Rp 19.000,00)" value="${escapeHtml(priceVal)}" />
         <button type="button" class="btn-icon btn-del-qty-tier" title="Hapus tier harga">✕</button>
       </div>`;
   }
@@ -5629,10 +5629,10 @@
       return `
         <details class="sc-calc-details">
           <summary>🧮 ${summaryTxt}</summary>
-          <div class="sc-calc-box">
+          <div class="sc-calc-box tabular-nums">
             <div><strong>Rumus AVERAGE Tertimbang:</strong></div>
             <div>((Stok Lama × HPP Lama) + (Qty Masuk × Harga Beli Baru)) ÷ Total Qty</div>
-            <div class="sc-avg-formula">((${formatQty(f.prevQty)} × ${formatRupiah(f.prevCost)}) + (${formatQty(f.inQty)} × ${formatRupiah(f.inBaseCost)})) ÷ ${formatQty(f.totalQty)} = <strong>${formatRupiah(f.newAvgCost)}</strong> / ${escapeHtml(baseU)}</div>
+            <div class="sc-avg-formula tabular-nums">((${formatQty(f.prevQty)} × ${formatRupiah(f.prevCost)}) + (${formatQty(f.inQty)} × ${formatRupiah(f.inBaseCost)})) ÷ ${formatQty(f.totalQty)} = <strong>${formatRupiah(f.newAvgCost)}</strong> / ${escapeHtml(baseU)}</div>
           </div>
         </details>`;
     }
@@ -5641,9 +5641,9 @@
       return `
         <details class="sc-calc-details">
           <summary>🧮 Keluar @ HPP Rata-rata <strong>${formatRupiah(calc.costSnapshot)}/${escapeHtml(baseU)}</strong></summary>
-          <div class="sc-calc-box">
+          <div class="sc-calc-box tabular-nums">
             <div>Metode <strong>AVERAGE</strong> menggunakan HPP berjalan saat transaksi:</div>
-            <div class="sc-avg-formula">${formatQty(calc.qtyOut)} ${escapeHtml(baseU)} × ${formatRupiah(calc.costSnapshot)} = Total HPP <strong>${formatRupiah(calc.totalCost)}</strong></div>
+            <div class="sc-avg-formula tabular-nums">${formatQty(calc.qtyOut)} ${escapeHtml(baseU)} × ${formatRupiah(calc.costSnapshot)} = Total HPP <strong>${formatRupiah(calc.totalCost)}</strong></div>
           </div>
         </details>`;
     }
@@ -5742,9 +5742,9 @@
                 <td>${escapeHtml(b.supplierName || p.supplier || '-')}</td>
                 <td>${escapeHtml(b.receivedAt || '-')}</td>
                 <td>${escapeHtml(b.expiryDate || '-')} ${expTag}</td>
-                <td class="num">${b.initialQty !== undefined ? formatQty(b.initialQty) : '-'} ${escapeHtml(baseUnit)}</td>
-                <td class="num"><strong>${formatQty(b.remainingQty)}</strong> ${escapeHtml(baseUnit)}</td>
-                <td class="num">${formatRupiah(b.unitCost ?? b.buyPrice)}</td>
+                <td class="num tabular-nums">${b.initialQty !== undefined ? formatQty(b.initialQty) : '-'} ${escapeHtml(baseUnit)}</td>
+                <td class="num tabular-nums"><strong>${formatQty(b.remainingQty)}</strong> ${escapeHtml(baseUnit)}</td>
+                <td class="num tabular-nums">${formatRupiah(b.unitCost ?? b.buyPrice)}</td>
               </tr>`;
           })
           .join('')
@@ -5805,9 +5805,9 @@
                   ${partyInfo ? `<div class="prod-sub">${partyInfo}</div>` : ''}
                   <div class="prod-sub">${escapeHtml(m.createdBy || '-')} &bull; ${escapeHtml(m.note || '-')}</div>
                 </td>
-                <td class="num">${qtyCellHtml}</td>
-                <td class="num"><strong>${formatQty(m.afterStock)}</strong> ${escapeHtml(baseUpper)}</td>
-                <td class="num">${txPriceHtml}${hppTransitionHtml}</td>
+                <td class="num tabular-nums">${qtyCellHtml}</td>
+                <td class="num tabular-nums"><strong>${formatQty(m.afterStock)}</strong> ${escapeHtml(baseUpper)}</td>
+                <td class="num tabular-nums">${txPriceHtml}${hppTransitionHtml}</td>
                 <td>${renderHppCalculationDetail(m, baseUnit, method)}</td>
               </tr>`;
           })
@@ -5848,12 +5848,12 @@
         </div>
         <div class="sc-stat-box">
           <span class="sc-stat-label">Total Sisa Stok Saat Ini</span>
-          <span class="sc-stat-val">${formatQty(p.stock)} ${escapeHtml(baseUpper)}</span>
+          <span class="sc-stat-val tabular-nums">${formatQty(p.stock)} ${escapeHtml(baseUpper)}</span>
         </div>
         <div class="sc-stat-box">
           <span class="sc-stat-label">HPP Aktif / Berjalan</span>
-          <span class="sc-stat-val" style="color:var(--primary);">${formatRupiah(p.costPrice)} / ${escapeHtml(baseUpper)}</span>
-          <span class="prod-sub">Nilai Stok: <strong>${formatRupiah(totalVal)}</strong></span>
+          <span class="sc-stat-val tabular-nums" style="color:var(--primary);">${formatRupiah(p.costPrice)} / ${escapeHtml(baseUpper)}</span>
+          <span class="prod-sub tabular-nums">Nilai Stok: <strong>${formatRupiah(totalVal)}</strong></span>
         </div>
       </div>
 
