@@ -2632,7 +2632,7 @@ body.modal-open {
 
 .pos-cart-table {
   width: 100%;
-  min-width: 930px;
+  min-width: 860px;
   table-layout: fixed;
   margin: 0;
   font-size: 12px;
@@ -2645,7 +2645,7 @@ body.modal-open {
   top: 0;
   z-index: 3;
   background: var(--surface-alt);
-  padding: 0.45rem 0.35rem;
+  padding: 0.44rem 0.28rem;
   font-size: 10px;
   letter-spacing: 0.015em;
   line-height: 1.25;
@@ -2654,22 +2654,22 @@ body.modal-open {
 }
 
 .pos-cart-table tbody td {
-  padding: 0.58rem 0.35rem;
+  padding: 0.56rem 0.28rem;
   min-width: 0;
   vertical-align: middle;
   line-height: 1.32;
 }
 
-.pos-th-no { width: 36px; }
-.pos-th-code { width: 116px; }
-.pos-th-name { min-width: 170px; }
-.pos-th-type { width: 72px; }
-.pos-th-qty { width: 92px; }
-.pos-th-unit { width: 70px; }
-.pos-th-price { width: 120px; }
-.pos-th-disc { width: 84px; }
-.pos-th-total { width: 122px; padding-right: 0.65rem !important; }
-.pos-th-aksi { width: 48px; padding-left: 0.45rem !important; }
+.pos-th-no { width: 32px; }
+.pos-th-code { width: 112px; }
+.pos-th-name { min-width: 160px; }
+.pos-th-type { width: 68px; }
+.pos-th-qty { width: 88px; }
+.pos-th-unit { width: 66px; }
+.pos-th-price { width: 110px; }
+.pos-th-disc { width: 76px; }
+.pos-th-total { width: 108px; padding-right: 0.55rem !important; }
+.pos-th-aksi { width: 40px; padding-left: 0.3rem !important; padding-right: 0.3rem !important; }
 
 .pos-col-code,
 .pos-col-type {
@@ -2694,7 +2694,7 @@ body.modal-open {
 }
 
 .pos-col-name {
-  min-width: 170px;
+  min-width: 160px;
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
@@ -2716,7 +2716,7 @@ body.modal-open {
   text-align: right;
   vertical-align: middle;
   overflow: hidden;
-  padding-right: 0.65rem !important;
+  padding-right: 0.55rem !important;
 }
 
 .pos-col-no,
@@ -2729,7 +2729,8 @@ body.modal-open {
 .pos-col-aksi {
   vertical-align: middle;
   text-align: center;
-  padding-left: 0.45rem !important;
+  padding-left: 0.3rem !important;
+  padding-right: 0.3rem !important;
 }
 
 .pos-price-cell-wrap {
@@ -2810,7 +2811,7 @@ body.modal-open {
 
 .pos-qty-dec,
 .pos-qty-inc {
-  width: 22px;
+  width: 20px;
   height: 26px;
   padding: 0 !important;
   font-size: 13px;
@@ -2819,7 +2820,7 @@ body.modal-open {
 }
 
 .pos-qty-input {
-  width: 34px !important;
+  width: 32px !important;
   min-width: 0;
   padding: 0.18rem 0.1rem !important;
   text-align: center;
@@ -2832,7 +2833,7 @@ body.modal-open {
   width: 100% !important;
   min-width: 0;
   max-width: 100%;
-  padding: 0.22rem 0.18rem !important;
+  padding: 0.22rem 0.15rem !important;
   font-size: 11.5px !important;
   font-weight: 600;
 }
@@ -2847,7 +2848,7 @@ body.modal-open {
   height: 28px;
   min-height: 28px;
   margin: 0;
-  padding: 0.22rem 0.36rem !important;
+  padding: 0.22rem 0.3rem !important;
   font-size: 12px !important;
   line-height: 1.25;
 }
@@ -2857,7 +2858,7 @@ body.modal-open {
 }
 
 .pos-line-subtotal {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -2866,8 +2867,8 @@ body.modal-open {
 }
 
 .pos-remove-line {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   border-color: #fecaca;
   background: #fef2f2;
@@ -3419,7 +3420,7 @@ div.unit-row-grid {
   }
 
   .pos-cart-table {
-    min-width: 930px;
+    min-width: 860px;
   }
 }
 
