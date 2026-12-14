@@ -2374,7 +2374,7 @@ body.modal-open {
   flex-direction: column;
   flex: 1 1 0%;
   min-height: 0;
-  gap: 0.45rem;
+  gap: 0.6rem;
   min-width: 0;
   overflow: hidden;
 }
@@ -2617,7 +2617,7 @@ body.modal-open {
 
 .pos-table-panel {
   flex: 1 1 0%;
-  min-height: 96px;
+  min-height: 175px;
   margin-bottom: 0;
   padding: 0;
   display: flex;
@@ -2627,57 +2627,79 @@ body.modal-open {
 
 .pos-cart-table-wrap {
   flex: 1 1 0%;
-  min-height: 0;
+  min-height: 175px;
   max-height: none;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: auto;
   border: none;
   border-radius: var(--radius);
 }
 
 .pos-cart-table {
   width: 100%;
-  min-width: 0;
+  min-width: 1036px;
   table-layout: fixed;
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .pos-cart-table thead th {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
   background: var(--surface-alt);
-  padding: 0.44rem 0.35rem;
-  font-size: 10.5px;
+  padding: 0.52rem 0.55rem;
+  font-size: 11px;
   letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+.pos-cart-table tbody td {
+  padding: 0.52rem 0.55rem;
+  min-width: 0;
+  vertical-align: middle;
+  line-height: 1.38;
+}
+
+.pos-th-no { width: 40px; }
+.pos-th-code { width: 124px; }
+.pos-th-name { min-width: 210px; }
+.pos-th-type { width: 84px; }
+.pos-th-qty { width: 108px; }
+.pos-th-unit { width: 84px; }
+.pos-th-price { width: 132px; }
+.pos-th-disc { width: 96px; }
+.pos-th-total { width: 112px; }
+.pos-th-aksi { width: 46px; }
+
+.pos-col-code,
+.pos-col-type {
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.pos-code-sku {
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.pos-code-barcode {
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pos-cart-table tbody td {
-  padding: 0.36rem 0.35rem;
-  min-width: 0;
-}
-
-.pos-th-no { width: 34px; }
-.pos-th-code { width: 10%; }
-.pos-th-type { width: 7%; }
-.pos-th-qty { width: 96px; }
-.pos-th-unit { width: 74px; }
-.pos-th-price { width: 108px; }
-.pos-th-disc { width: 96px; }
-.pos-th-total { width: 112px; }
-.pos-th-aksi { width: 42px; }
-
-.pos-col-code,
-.pos-col-type {
-  overflow: hidden;
-}
-
-.pos-code-sku,
-.pos-code-barcode,
 .pos-col-type-text {
   display: block;
   overflow: hidden;
@@ -2686,7 +2708,23 @@ body.modal-open {
 }
 
 .pos-col-name {
-  overflow: hidden;
+  min-width: 210px;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.pos-col-price,
+.pos-col-disc,
+.pos-col-total {
+  text-align: right;
+  vertical-align: middle;
+}
+
+.pos-col-qty,
+.pos-col-unit,
+.pos-col-aksi {
+  vertical-align: middle;
 }
 
 .pos-cart-table tbody tr.pos-cart-line {
@@ -2712,9 +2750,9 @@ body.modal-open {
   font-weight: 700;
   font-size: 12.5px;
   color: var(--text);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .pos-cart-item-sub {
@@ -2780,10 +2818,17 @@ body.modal-open {
 
 .pos-line-price-input,
 .pos-line-disc-input {
+  display: block;
   width: 100% !important;
   min-width: 0;
-  padding: 0.22rem 0.3rem !important;
+  min-height: 30px;
+  padding: 0.28rem 0.42rem !important;
   font-size: 12px !important;
+  line-height: 1.3;
+}
+
+.pos-line-price-input {
+  font-weight: 700;
 }
 
 .pos-line-subtotal {
@@ -2814,6 +2859,7 @@ body.modal-open {
 
 .pos-bottom-panel {
   flex-shrink: 0;
+  margin-top: 0.15rem;
   margin-bottom: 0;
   padding: 0.55rem 0.85rem;
   display: grid;
@@ -3347,7 +3393,7 @@ div.unit-row-grid {
   }
 
   .pos-cart-table {
-    min-width: 780px;
+    min-width: 1036px;
   }
 }
 
@@ -4997,15 +5043,19 @@ tr.is-denom-warn-row td {
 }
 
 .pos-special-price-badge {
-  display: inline-block;
-  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-top: 4px;
   font-size: 10.5px;
+  line-height: 1.25;
   font-weight: 700;
   color: #1d4ed8;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   border-radius: 999px;
-  padding: 0 6px;
+  padding: 2px 7px;
+  max-width: 100%;
   white-space: nowrap;
 }
 
