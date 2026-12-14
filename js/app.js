@@ -44,6 +44,7 @@
   let financeDateFrom = '';
   let financeDateTo = '';
   let financeCategoryFilter = 'ALL';
+  let receivablesStatusFilter = 'ALL';
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -342,6 +343,10 @@
     customers: {
       title: 'Master Pelanggan & Tengkulak Terdaftar',
       subtitle: 'Kelola pelanggan Umum, Member, dan Tengkulak (wajib Nama Toko untuk promo kulakan).',
+    },
+    receivables: {
+      title: 'Daftar Piutang & Nota Tempo',
+      subtitle: 'Pantau nota tempo, jatuh tempo reseller, pelunasan multi-metode, dan pengingat WhatsApp.',
     },
     suppliers: {
       title: 'Daftar Supplier & Distributor',
@@ -847,13 +852,40 @@
     let cashSalesTotal = 0;
     let nonCashSalesTotal = 0;
     txs.forEach((t) => {
-      const amt = Number(t.grandTotal) || 0;
       const method = String(t.paymentMethod || 'TUNAI').trim().toUpperCase();
+      const isCredit = Boolean(t.isCredit) || method === 'TEMPO';
+      if (isCredit) {
+        const dp = Math.max(0, Number(t.downPaymentAmount) || 0);
+        if (dp > 0) {
+          const dpMethod = String(t.downPaymentMethod || 'TUNAI').trim().toUpperCase();
+          if (dpMethod === 'TUNAI' || dpMethod === 'CASH') cashSalesTotal += dp;
+          else nonCashSalesTotal += dp;
+        }
+        return;
+      }
+      const amt = Number(t.grandTotal) || 0;
       if (method === 'TUNAI' || method === 'CASH') {
         cashSalesTotal += amt;
       } else {
         nonCashSalesTotal += amt;
       }
+    });
+
+    (state.transactions || []).forEach((t) => {
+      if (!t || !Array.isArray(t.settlementLogs)) return;
+      t.settlementLogs.forEach((log) => {
+        if (!log || log.shiftId !== shift.id) return;
+        const payments = Array.isArray(log.payments) && log.payments.length
+          ? log.payments
+          : [{ method: 'TUNAI', amount: Number(log.amount) || 0 }];
+        payments.forEach((p) => {
+          const amt = Math.max(0, Number(p?.amount) || 0);
+          if (amt <= 0) return;
+          const m = String(p?.method || 'TUNAI').trim().toUpperCase();
+          if (m === 'TUNAI' || m === 'CASH') cashSalesTotal += amt;
+          else nonCashSalesTotal += amt;
+        });
+      });
     });
     const cashExpenseTotal = (state.expenses || []).reduce((sum, exp) => {
       if (!exp || exp.fundingSource !== 'POS_DRAWER') return sum;
@@ -959,6 +991,31 @@
     if (poBadge) {
       poBadge.textContent = openPoCount;
       poBadge.hidden = openPoCount === 0;
+    }
+
+    const todayIsoStr = Store.todayIso();
+    const creditTxs = (state.transactions || []).filter((t) => t && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO'));
+    const unpaidCredit = creditTxs.filter((t) => (Number(t.remainingBalance) || 0) > 0.005);
+    const overdueCredit = unpaidCredit.filter((t) => t.dueDate && String(t.dueDate) < todayIsoStr);
+    const navRecBadge = document.getElementById('navReceivablesBadge');
+    if (navRecBadge) {
+      navRecBadge.textContent = String(unpaidCredit.length);
+      navRecBadge.hidden = unpaidCredit.length === 0;
+      navRecBadge.classList.toggle('danger', overdueCredit.length > 0);
+    }
+    const topRecBadge = document.getElementById('topReceivablesBadge');
+    if (topRecBadge) {
+      topRecBadge.textContent = String(unpaidCredit.length);
+      topRecBadge.hidden = unpaidCredit.length === 0;
+      topRecBadge.className = `badge ${overdueCredit.length > 0 ? 'badge-critical' : 'badge-reorder'}`;
+    }
+    const topRecBtn = document.getElementById('btnTopReceivables');
+    if (topRecBtn) {
+      topRecBtn.title = overdueCredit.length > 0
+        ? `${overdueCredit.length} piutang jatuh tempo terlewati (${unpaidCredit.length} total aktif)`
+        : unpaidCredit.length > 0
+          ? `${unpaidCredit.length} nota tempo belum lunas`
+          : 'Buka Daftar Piutang / Nota Tempo';
     }
 
     const heldCount = (state.heldTransactions || []).length;
@@ -1125,6 +1182,7 @@
     else if (activeTab === 'products') renderProducts(enriched);
     else if (activeTab === 'purchases') renderPurchases();
     else if (activeTab === 'customers') renderCustomers();
+    else if (activeTab === 'receivables') renderReceivables();
     else if (activeTab === 'suppliers') renderSuppliers(enriched);
     else if (activeTab === 'history') renderHistory();
     else if (activeTab === 'finance') renderFinance(enriched);
@@ -1655,15 +1713,57 @@
       noteEl.value = posTxNote;
     }
 
-    updatePosChangeDisplay(evalRes.grandTotal);
+    syncPosPaymentModeUi(evalRes.grandTotal);
+  }
+
+  function syncPosPaymentModeUi(grandTotalOverride = null) {
+    const methodEl = document.getElementById('posPaymentMethod');
+    const method = String(methodEl?.value || 'TUNAI').toUpperCase();
+    const isTempo = method === 'TEMPO';
+
+    const paidGroup = document.getElementById('posPaidGroup');
+    const quickCashBar = document.getElementById('posQuickCashBar');
+    const tempoBox = document.getElementById('posTempoBox');
+    const daysEl = document.getElementById('posTempoDaysInput');
+    const dueEl = document.getElementById('posTempoDueDateInput');
+    if (paidGroup) paidGroup.hidden = isTempo;
+    if (quickCashBar) quickCashBar.hidden = isTempo;
+    if (tempoBox) tempoBox.hidden = !isTempo;
+
+    if (isTempo && dueEl && !dueEl.value) {
+      const days = Math.max(0, Math.round(Number(daysEl?.value) ?? 14));
+      dueEl.value = shiftIsoDateDays(Store.todayIso(), days);
+    }
+
+    let grandTotal = grandTotalOverride;
+    if (grandTotal === null || grandTotal === undefined) {
+      const gtText = document.getElementById('posGrandTotalVal')?.textContent || '0';
+      grandTotal = parseRupiah(gtText);
+    }
+    updatePosChangeDisplay(grandTotal);
   }
 
   function updatePosChangeDisplay(grandTotal) {
+    const method = String(document.getElementById('posPaymentMethod')?.value || 'TUNAI').toUpperCase();
+    const labelEl = document.getElementById('posChangeLabel');
+    const el = document.getElementById('posChangeVal');
+    if (!el) return;
+
+    if (method === 'TEMPO') {
+      const dpRaw = document.getElementById('posTempoDpInput')?.value.trim() || '';
+      const dp = dpRaw === '' ? 0 : Math.max(0, parseRupiah(dpRaw));
+      const remaining = Planner.roundCurrency(grandTotal - dp);
+      if (labelEl) labelEl.textContent = dp > grandTotal ? 'Kelebihan DP:' : 'Sisa Piutang:';
+      el.textContent = formatRupiah(Math.max(0, remaining));
+      el.style.color = dp > grandTotal ? 'var(--danger)' : remaining > 0 ? '#b45309' : 'var(--success)';
+      return;
+    }
+
+    if (labelEl) labelEl.textContent = 'Kembalian:';
     const paidInput = document.getElementById('posPaidAmount');
     const raw = paidInput.value.trim();
     const paid = raw === '' ? grandTotal : Math.max(0, parseRupiah(raw));
     const change = paid - grandTotal;
-    const el = document.getElementById('posChangeVal');
     el.textContent = formatRupiah(change);
     el.style.color = change < 0 ? 'var(--danger)' : 'var(--success)';
   }
@@ -1697,11 +1797,46 @@
       }
     }
 
-    const paidRaw = document.getElementById('posPaidAmount').value.trim();
-    const paidAmount = paidRaw === '' ? evalRes.grandTotal : Math.max(0, parseRupiah(paidRaw));
-    if (paidAmount < evalRes.grandTotal) {
-      showToast('Nominal pembayaran masih kurang dari total tagihan!', 'error');
-      return;
+    const paymentMethod = String(document.getElementById('posPaymentMethod').value || 'TUNAI').toUpperCase();
+    const isTempo = paymentMethod === 'TEMPO';
+    let paidAmount = 0;
+    let changeAmount = 0;
+    let creditTermDays = 0;
+    let dueDate = '';
+    let downPaymentAmount = 0;
+    let downPaymentMethod = '';
+    let paidTotal = 0;
+    let remainingBalance = 0;
+    let paymentStatus = 'PAID';
+
+    if (isTempo) {
+      creditTermDays = Math.max(0, Math.round(Number(document.getElementById('posTempoDaysInput')?.value) || 0));
+      const rawDue = String(document.getElementById('posTempoDueDateInput')?.value || '').trim();
+      dueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDue) ? rawDue : shiftIsoDateDays(Store.todayIso(), creditTermDays);
+      const dpRaw = document.getElementById('posTempoDpInput')?.value.trim() || '';
+      downPaymentAmount = dpRaw === '' ? 0 : Planner.roundCurrency(Math.max(0, parseRupiah(dpRaw)));
+      if (downPaymentAmount > evalRes.grandTotal + 0.005) {
+        showToast('DP / Uang Muka tidak boleh melebihi total tagihan!', 'error');
+        return;
+      }
+      downPaymentMethod = String(document.getElementById('posTempoDpMethodSelect')?.value || 'TUNAI').toUpperCase();
+      paidTotal = downPaymentAmount;
+      remainingBalance = Planner.roundCurrency(Math.max(0, evalRes.grandTotal - downPaymentAmount));
+      if (remainingBalance <= 0.005) remainingBalance = 0;
+      paymentStatus = remainingBalance === 0 ? 'PAID' : downPaymentAmount > 0 ? 'PARTIAL' : 'UNPAID';
+      paidAmount = downPaymentAmount;
+      changeAmount = 0;
+    } else {
+      const paidRaw = document.getElementById('posPaidAmount').value.trim();
+      paidAmount = paidRaw === '' ? evalRes.grandTotal : Math.max(0, parseRupiah(paidRaw));
+      if (paidAmount < evalRes.grandTotal) {
+        showToast('Nominal pembayaran masih kurang dari total tagihan!', 'error');
+        return;
+      }
+      changeAmount = Planner.roundCurrency(paidAmount - evalRes.grandTotal);
+      paidTotal = evalRes.grandTotal;
+      remainingBalance = 0;
+      paymentStatus = 'PAID';
     }
 
     const invoiceNo = `INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')}`;
@@ -1796,9 +1931,19 @@
       note: String(posTxNote || '').trim(),
       subtotal: evalRes.regularSubtotal,
       grandTotal: evalRes.grandTotal,
-      paymentMethod: document.getElementById('posPaymentMethod').value,
+      paymentMethod,
+      isCredit: isTempo,
+      creditTermDays,
+      dueDate,
+      downPaymentAmount,
+      downPaymentMethod,
+      paidTotal,
+      remainingBalance,
+      paymentStatus,
+      settledAt: remainingBalance === 0 ? new Date().toISOString() : null,
+      settlementLogs: [],
       paidAmount,
-      changeAmount: paidAmount - evalRes.grandTotal,
+      changeAmount,
       items: txItems,
     };
 
@@ -1811,6 +1956,14 @@
     posTaxFee = 0;
     posTxNote = '';
     document.getElementById('posPaidAmount').value = '';
+    const dpIn = document.getElementById('posTempoDpInput');
+    if (dpIn) dpIn.value = '';
+    const daysIn = document.getElementById('posTempoDaysInput');
+    if (daysIn) daysIn.value = '14';
+    const dueIn = document.getElementById('posTempoDueDateInput');
+    if (dueIn) dueIn.value = shiftIsoDateDays(Store.todayIso(), 14);
+    const payMethodSel = document.getElementById('posPaymentMethod');
+    if (payMethodSel) payMethodSel.value = 'TUNAI';
     const discIn = document.getElementById('posOrderDiscountInput');
     if (discIn) discIn.value = '';
     const taxIn = document.getElementById('posTaxFeeInput');
@@ -1820,7 +1973,11 @@
     resetPosQuickQty();
     persist();
     renderActiveTab();
-    showToast(`Transaksi ${invoiceNo} selesai (${formatRupiah(tx.grandTotal)})!`);
+    showToast(
+      isTempo
+        ? `Nota Tempo ${invoiceNo} disimpan (Sisa piutang: ${formatRupiah(remainingBalance)}, Jatuh tempo: ${dueDate}).`
+        : `Transaksi ${invoiceNo} selesai (${formatRupiah(tx.grandTotal)})!`
+    );
 
     if (state.settings?.printerAutoPrint !== false) {
       const printRes = Export.printPosReceipt(tx, state.settings);
@@ -3369,13 +3526,18 @@
           isEdited && t.updatedAt
             ? `<div class="prod-sub">Ubah: ${escapeHtml(formatSyncTimestamp(t.updatedAt))}</div>`
             : '';
+        const payStatusPill = (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO')
+          ? (Number(t.remainingBalance) || 0) <= 0.005
+            ? '<span class="badge badge-optimal">TEMPO • LUNAS</span>'
+            : `<span class="badge badge-reorder">TEMPO • Sisa ${formatRupiah(t.remainingBalance || 0)}</span>`
+          : `<span class="badge badge-info">${escapeHtml(t.paymentMethod || 'TUNAI')}</span>`;
         return `
           <tr class="pos-history-row ${isSel ? 'is-selected' : ''}" data-tx-id="${t.id}">
             <td><strong>${escapeHtml(t.invoiceNo)}</strong>${editedBadge}</td>
             <td>${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
             <td>${escapeHtml(t.customerName)} <span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></td>
             <td>${escapeHtml(userBuat)}</td>
-            <td><span class="badge badge-info">${escapeHtml(t.paymentMethod || 'TUNAI')}</span></td>
+            <td>${payStatusPill}</td>
             <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
             <td>${escapeHtml(userBuat)}</td>
             <td><strong>${escapeHtml(userUbah)}</strong>${updatedTimeStr}</td>
@@ -4266,6 +4428,7 @@
     let totalSales = 0;
     let cashSales = 0;
     let nonCashSales = 0;
+    let outstandingPeriodCredit = 0;
     let totalHpp = 0;
     let totalSoldItems = 0;
 
@@ -4273,7 +4436,16 @@
       const grand = Number(t.grandTotal) || 0;
       totalSales += grand;
       const method = String(t.paymentMethod || 'TUNAI').trim().toUpperCase();
-      if (method === 'TUNAI' || method === 'CASH') {
+      const isCredit = Boolean(t.isCredit) || method === 'TEMPO';
+      if (isCredit) {
+        const dp = Math.max(0, Number(t.downPaymentAmount) || 0);
+        if (dp > 0) {
+          const dpMethod = String(t.downPaymentMethod || 'TUNAI').trim().toUpperCase();
+          if (dpMethod === 'TUNAI' || dpMethod === 'CASH') cashSales += dp;
+          else nonCashSales += dp;
+        }
+        outstandingPeriodCredit += Math.max(0, Number(t.remainingBalance) || 0);
+      } else if (method === 'TUNAI' || method === 'CASH') {
         cashSales += grand;
       } else {
         nonCashSales += grand;
@@ -4284,9 +4456,27 @@
       });
     });
 
+    (state.transactions || []).forEach((t) => {
+      if (!t || !Array.isArray(t.settlementLogs)) return;
+      t.settlementLogs.forEach((log) => {
+        if (!log || !inPeriod(log.date || log.paidAt)) return;
+        const payments = Array.isArray(log.payments) && log.payments.length
+          ? log.payments
+          : [{ method: 'TUNAI', amount: Number(log.amount) || 0 }];
+        payments.forEach((p) => {
+          const amt = Math.max(0, Number(p?.amount) || 0);
+          if (amt <= 0) return;
+          const m = String(p?.method || 'TUNAI').trim().toUpperCase();
+          if (m === 'TUNAI' || m === 'CASH') cashSales += amt;
+          else nonCashSales += amt;
+        });
+      });
+    });
+
     totalSales = Planner.roundCurrency(totalSales);
     cashSales = Planner.roundCurrency(cashSales);
     nonCashSales = Planner.roundCurrency(nonCashSales);
+    outstandingPeriodCredit = Planner.roundCurrency(outstandingPeriodCredit);
     totalHpp = Planner.roundCurrency(totalHpp);
 
     const grossProfit = Planner.roundCurrency(totalSales - totalHpp);
@@ -4318,7 +4508,7 @@
       <div class="kpi-card success">
         <div class="kpi-label">Total Penjualan (Omzet / Uang Masuk)</div>
         <div class="kpi-value tabular-nums">${formatRupiah(totalSales)}</div>
-        <div class="kpi-sub tabular-nums">Tunai: ${formatRupiah(cashSales)} &bull; Non-Tunai: ${formatRupiah(nonCashSales)}</div>
+        <div class="kpi-sub tabular-nums">Tunai: ${formatRupiah(cashSales)} &bull; Non-Tunai: ${formatRupiah(nonCashSales)}${outstandingPeriodCredit > 0 ? ` &bull; Piutang: ${formatRupiah(outstandingPeriodCredit)}` : ''}</div>
       </div>
       <div class="kpi-card warning">
         <div class="kpi-label">Total HPP (Modal Barang Terjual)</div>
@@ -4431,6 +4621,465 @@
             <span class="tabular-nums">${formatRupiah(totalExpenses)}</span>
           </div>`;
       }
+    }
+  }
+
+  // ==================== TAB 7B: DAFTAR PIUTANG & PELUNASAN MULTI-METODE ====================
+  function getCreditTransactionsList() {
+    return (state.transactions || []).filter(
+      (t) => t && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO')
+    );
+  }
+
+  function renderReceivables() {
+    const tbody = document.getElementById('receivablesTableBody');
+    const kpiEl = document.getElementById('receivablesKpis');
+    if (!tbody || !kpiEl) return;
+
+    const allCredit = getCreditTransactionsList().slice().reverse();
+    const todayStr = Store.todayIso();
+    let activeCount = 0;
+    let totalOutstanding = 0;
+    let overdueCount = 0;
+    let overdueTotal = 0;
+    let totalCollected = 0;
+
+    allCredit.forEach((tx) => {
+      const grand = Math.max(0, Number(tx.grandTotal) || 0);
+      const paid = tx.paidTotal !== undefined ? Math.max(0, Number(tx.paidTotal) || 0) : Math.max(0, Number(tx.downPaymentAmount) || 0);
+      const rem = tx.remainingBalance !== undefined ? Math.max(0, Number(tx.remainingBalance) || 0) : Math.max(0, grand - paid);
+      totalCollected += paid;
+      if (rem > 0.005) {
+        activeCount += 1;
+        totalOutstanding += rem;
+        if (tx.dueDate && String(tx.dueDate) < todayStr) {
+          overdueCount += 1;
+          overdueTotal += rem;
+        }
+      }
+    });
+
+    const alertEl = document.getElementById('receivablesOverdueAlert');
+    if (alertEl) {
+      if (overdueCount > 0) {
+        alertEl.hidden = false;
+        alertEl.innerHTML = `
+          <span>⚠️ <strong>Peringatan Jatuh Tempo:</strong> Terdapat <strong>${overdueCount} nota tempo</strong> melewati tanggal jatuh tempo (Total sisa: <strong class="tabular-nums">${formatRupiah(overdueTotal)}</strong>).</span>
+          <button type="button" class="btn btn-sm btn-danger btn-rec-show-overdue">Lihat Jatuh Tempo</button>
+        `;
+      } else {
+        alertEl.hidden = true;
+        alertEl.innerHTML = '';
+      }
+    }
+
+    const overdueBadge = document.getElementById('recOverdueBadge');
+    if (overdueBadge) {
+      overdueBadge.textContent = String(overdueCount);
+      overdueBadge.hidden = overdueCount === 0;
+    }
+
+    const filterBar = document.getElementById('recStatusFilterBar');
+    if (filterBar && typeof filterBar.querySelectorAll === 'function') {
+      filterBar.querySelectorAll('.btn-rec-filter').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.recFilter === receivablesStatusFilter);
+      });
+    }
+
+    kpiEl.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Nota Tempo Belum Lunas</div>
+        <div class="kpi-value tabular-nums">${activeCount}</div>
+        <div class="kpi-sub tabular-nums">Dari total ${allCredit.length} nota tempo</div>
+      </div>
+      <div class="kpi-card warning">
+        <div class="kpi-label">Total Sisa Piutang Berjalan</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(totalOutstanding)}</div>
+        <div class="kpi-sub">Menunggu pelunasan pelanggan/reseller</div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-label">Piutang Jatuh Tempo Terlewati</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(overdueTotal)}</div>
+        <div class="kpi-sub tabular-nums">${overdueCount} nota melewati jatuh tempo</div>
+      </div>
+      <div class="kpi-card success">
+        <div class="kpi-label">Sudah Dibayar (DP + Pelunasan)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(totalCollected)}</div>
+        <div class="kpi-sub">Total dana masuk dari transaksi tempo</div>
+      </div>
+    `;
+
+    const q = String(document.getElementById('receivablesSearch')?.value || '').trim().toLowerCase();
+    const filtered = allCredit.filter((tx) => {
+      const rem = tx.remainingBalance !== undefined
+        ? Math.max(0, Number(tx.remainingBalance) || 0)
+        : Math.max(0, (Number(tx.grandTotal) || 0) - (Number(tx.paidTotal) || 0));
+      const isPaid = rem <= 0.005;
+      const isOverdue = !isPaid && Boolean(tx.dueDate) && String(tx.dueDate) < todayStr;
+      if (receivablesStatusFilter === 'OPEN' && isPaid) return false;
+      if (receivablesStatusFilter === 'OVERDUE' && !isOverdue) return false;
+      if (receivablesStatusFilter === 'PAID' && !isPaid) return false;
+      if (q) {
+        const hay = `${tx.invoiceNo || ''} ${tx.customerName || ''} ${tx.customerType || ''} ${tx.dueDate || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const metaEl = document.getElementById('receivablesListMeta');
+    if (metaEl) {
+      metaEl.textContent = `Menampilkan ${filtered.length} dari ${allCredit.length} nota tempo`;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Tidak ada nota tempo / piutang yang cocok dengan filter ini.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((tx) => {
+        const grand = Math.max(0, Number(tx.grandTotal) || 0);
+        const paid = tx.paidTotal !== undefined ? Math.max(0, Number(tx.paidTotal) || 0) : Math.max(0, Number(tx.downPaymentAmount) || 0);
+        const rem = tx.remainingBalance !== undefined ? Math.max(0, Number(tx.remainingBalance) || 0) : Math.max(0, grand - paid);
+        const isPaid = rem <= 0.005;
+        const diffDays = tx.dueDate ? Planner.daysBetweenToday(tx.dueDate) : null;
+
+        let dueDaysBadge = '<span class="muted">-</span>';
+        if (isPaid) {
+          dueDaysBadge = `<span class="badge badge-optimal">Selesai${tx.settledAt ? ` (${escapeHtml(toLocalIsoDate(tx.settledAt))})` : ''}</span>`;
+        } else if (diffDays !== null) {
+          if (diffDays < 0) {
+            dueDaysBadge = `<span class="badge badge-critical">Terlambat ${Math.abs(diffDays)} hari</span>`;
+          } else if (diffDays === 0) {
+            dueDaysBadge = '<span class="badge badge-reorder">Jatuh tempo hari ini</span>';
+          } else {
+            dueDaysBadge = `<span class="badge badge-info">Sisa ${diffDays} hari</span>`;
+          }
+        }
+
+        const statusBadge = isPaid
+          ? '<span class="badge badge-optimal">✅ Lunas</span>'
+          : paid > 0
+            ? '<span class="badge badge-reorder">Sebagian (DP)</span>'
+            : '<span class="badge badge-critical">Belum Lunas</span>';
+
+        const logs = Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [];
+        const dpInfo = (Number(tx.downPaymentAmount) || 0) > 0
+          ? `<div class="prod-sub">DP (${escapeHtml(tx.downPaymentMethod || 'TUNAI')}): ${formatRupiah(tx.downPaymentAmount)}</div>`
+          : '';
+        const logInfo = logs.length
+          ? `<div class="prod-sub">${logs.length}x pelunasan (${escapeHtml(logs[logs.length - 1].payments.map((p) => p.method).join(' + '))})</div>`
+          : '';
+
+        const actionBtns = isPaid
+          ? `<button type="button" class="btn btn-sm btn-outline btn-rec-pay" data-id="${tx.id}" title="Lihat riwayat pelunasan">📜 Detail</button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk">🖨️</button>`
+          : `<button type="button" class="btn btn-sm btn-primary btn-rec-pay" data-id="${tx.id}">💳 Bayar / Lunasi</button> <button type="button" class="btn btn-sm btn-outline btn-rec-wa" data-id="${tx.id}" title="Kirim / Salin pengingat WhatsApp">📲 WA</button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk">🖨️</button>`;
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(tx.invoiceNo)}</strong></td>
+            <td class="tabular-nums">${escapeHtml(toLocalIsoDate(tx.timestamp))}</td>
+            <td><strong>${escapeHtml(tx.customerName || 'Umum')}</strong> <span class="badge badge-compact badge-neutral">${escapeHtml(tx.customerType || 'UMUM')}</span></td>
+            <td class="num tabular-nums">${formatRupiah(grand)}</td>
+            <td class="num tabular-nums"><strong>${formatRupiah(paid)}</strong>${dpInfo}${logInfo}</td>
+            <td class="num tabular-nums"><strong class="${isPaid ? 'diff-pos' : 'diff-neg'}">${formatRupiah(rem)}</strong></td>
+            <td class="tabular-nums">${escapeHtml(tx.dueDate || '-')}</td>
+            <td>${dueDaysBadge}</td>
+            <td>${statusBadge}</td>
+            <td class="col-center">${actionBtns}</td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function getReceivablePayCheckedRows() {
+    const list = document.getElementById('recPayMethodList');
+    if (!list) return [];
+    const checks = typeof list.querySelectorAll === 'function' ? [...list.querySelectorAll('.rec-pay-check')] : [];
+    const amounts = typeof list.querySelectorAll === 'function' ? [...list.querySelectorAll('.rec-pay-amount')] : [];
+    return ['TUNAI', 'QRIS', 'TRANSFER', 'DEBIT'].map((method) => {
+      const cb = checks.find((x) => x.dataset?.method === method) || null;
+      const inp = amounts.find((x) => x.dataset?.method === method) || null;
+      const rowEl = cb?.closest ? cb.closest('.rec-pay-method-row') : null;
+      return { method, cb, inp, rowEl };
+    });
+  }
+
+  function updateReceivablePayLiveSummary() {
+    const txId = document.getElementById('recPayTxId')?.value || '';
+    const tx = (state.transactions || []).find((x) => x.id === txId);
+    const balanceDue = tx
+      ? Math.max(0, Number(tx.remainingBalance) ?? ((Number(tx.grandTotal) || 0) - (Number(tx.paidTotal) || 0)))
+      : 0;
+
+    const rows = getReceivablePayCheckedRows();
+    let totalEntered = 0;
+    let cashEntered = 0;
+    rows.forEach(({ method, cb, inp }) => {
+      if (!cb || !cb.checked || !inp) return;
+      const val = Math.max(0, parseRupiah(inp.value));
+      totalEntered += val;
+      if (method === 'TUNAI') cashEntered += val;
+    });
+    totalEntered = Planner.roundCurrency(totalEntered);
+    cashEntered = Planner.roundCurrency(cashEntered);
+
+    const remainingAfter = Planner.roundCurrency(Math.max(0, balanceDue - totalEntered));
+    const enteredEl = document.getElementById('recPayTotalEntered');
+    const remEl = document.getElementById('recPayRemainingAfter');
+    if (enteredEl) {
+      enteredEl.textContent = formatRupiah(totalEntered);
+      enteredEl.style.color = totalEntered > balanceDue + 0.005 ? 'var(--danger)' : 'var(--text)';
+    }
+    if (remEl) {
+      remEl.textContent = formatRupiah(remainingAfter);
+    }
+
+    const shiftNotice = document.getElementById('recPayShiftNotice');
+    if (shiftNotice) {
+      if (cashEntered > 0) {
+        const activeShift = getActiveShift();
+        shiftNotice.hidden = false;
+        shiftNotice.innerHTML = activeShift
+          ? `✓ Porsi <strong>Tunai (${formatRupiah(cashEntered)})</strong> otomatis menambah estimasi kas laci shift aktif <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}).`
+          : `⚠️ Belum ada shift aktif. Porsi <strong>Tunai (${formatRupiah(cashEntered)})</strong> dicatat ke penerimaan kas tanpa memengaruhi shift aktif.`;
+      } else {
+        shiftNotice.hidden = true;
+        shiftNotice.textContent = '';
+      }
+    }
+
+    return { totalEntered, cashEntered, balanceDue, remainingAfter };
+  }
+
+  function syncReceivablePayMethodRowStates({ changedMethod = '', justChecked = false } = {}) {
+    const txId = document.getElementById('recPayTxId')?.value || '';
+    const tx = (state.transactions || []).find((x) => x.id === txId);
+    const balanceDue = tx
+      ? Math.max(0, Number(tx.remainingBalance) ?? ((Number(tx.grandTotal) || 0) - (Number(tx.paidTotal) || 0)))
+      : 0;
+
+    const rows = getReceivablePayCheckedRows();
+    let otherCheckedSum = 0;
+    rows.forEach(({ method, cb, inp, rowEl }) => {
+      const checked = Boolean(cb && cb.checked);
+      if (rowEl && rowEl.classList) rowEl.classList.toggle('is-checked', checked);
+      if (inp) {
+        inp.disabled = !checked;
+        if (!checked) {
+          inp.value = '';
+        } else if (method !== changedMethod) {
+          otherCheckedSum += Math.max(0, parseRupiah(inp.value));
+        }
+      }
+    });
+
+    if (changedMethod && justChecked) {
+      const target = rows.find((r) => r.method === changedMethod);
+      if (target && target.inp) {
+        const remForThis = Planner.roundCurrency(Math.max(0, balanceDue - otherCheckedSum));
+        if (remForThis > 0) {
+          target.inp.value = formatRupiahInput(remForThis);
+        }
+      }
+    }
+    updateReceivablePayLiveSummary();
+  }
+
+  function fillRemainingIntoReceivableMethod(targetMethod) {
+    const txId = document.getElementById('recPayTxId')?.value || '';
+    const tx = (state.transactions || []).find((x) => x.id === txId);
+    if (!tx) return;
+    const balanceDue = Math.max(0, Number(tx.remainingBalance) ?? ((Number(tx.grandTotal) || 0) - (Number(tx.paidTotal) || 0)));
+
+    const rows = getReceivablePayCheckedRows();
+    let otherSum = 0;
+    rows.forEach(({ method, cb, inp }) => {
+      if (method === targetMethod) {
+        if (cb) cb.checked = true;
+      } else if (cb && cb.checked && inp) {
+        otherSum += Math.max(0, parseRupiah(inp.value));
+      }
+    });
+    const targetRow = rows.find((r) => r.method === targetMethod);
+    if (targetRow && targetRow.inp) {
+      targetRow.inp.disabled = false;
+      const rem = Planner.roundCurrency(Math.max(0, balanceDue - otherSum));
+      targetRow.inp.value = rem > 0 ? formatRupiahInput(rem) : formatRupiahInput(0);
+    }
+    syncReceivablePayMethodRowStates();
+  }
+
+  function openReceivablePayModal(txId) {
+    const tx = (state.transactions || []).find((x) => x.id === txId);
+    if (!tx) return;
+    const grand = Math.max(0, Number(tx.grandTotal) || 0);
+    const paid = tx.paidTotal !== undefined ? Math.max(0, Number(tx.paidTotal) || 0) : Math.max(0, Number(tx.downPaymentAmount) || 0);
+    const rem = tx.remainingBalance !== undefined ? Math.max(0, Number(tx.remainingBalance) || 0) : Math.max(0, grand - paid);
+
+    document.getElementById('recPayTxId').value = tx.id;
+    document.getElementById('recPayModalTitle').textContent = rem <= 0.005 ? '📜 Riwayat Pelunasan Piutang' : '💳 Pelunasan Piutang Nota Tempo';
+    document.getElementById('recPayMeta').textContent = `${tx.invoiceNo} • ${tx.customerName || 'Umum'} • Jatuh Tempo: ${tx.dueDate || '-'}`;
+    document.getElementById('recPayGrandTotal').textContent = formatRupiah(grand);
+    document.getElementById('recPayAlreadyPaid').textContent = formatRupiah(paid);
+    document.getElementById('recPayBalanceDue').textContent = formatRupiah(rem);
+    document.getElementById('recPayDateInput').value = Store.todayIso();
+    document.getElementById('recPayNoteInput').value = '';
+
+    const rows = getReceivablePayCheckedRows();
+    rows.forEach(({ method, cb, inp }) => {
+      const isTunai = method === 'TUNAI' && rem > 0.005;
+      if (cb) {
+        cb.checked = isTunai;
+        cb.disabled = rem <= 0.005;
+      }
+      if (inp) {
+        inp.value = isTunai ? formatRupiahInput(rem) : '';
+        inp.disabled = !isTunai || rem <= 0.005;
+      }
+    });
+
+    const submitBtn = document.getElementById('btnConfirmReceivablePay');
+    if (submitBtn) submitBtn.hidden = rem <= 0.005;
+
+    const histBox = document.getElementById('recPayHistoryBox');
+    const logs = Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [];
+    if (histBox) {
+      if (logs.length || (Number(tx.downPaymentAmount) || 0) > 0) {
+        histBox.hidden = false;
+        const dpLine = (Number(tx.downPaymentAmount) || 0) > 0
+          ? `<li><strong>DP Awal (${escapeHtml(toLocalIsoDate(tx.timestamp))}):</strong> ${formatRupiah(tx.downPaymentAmount)} via ${escapeHtml(tx.downPaymentMethod || 'TUNAI')}</li>`
+          : '';
+        const logLines = logs
+          .map((l) => {
+            const splitStr = (l.payments || []).map((p) => `${escapeHtml(p.method)}: ${formatRupiah(p.amount)}`).join(' + ');
+            return `<li><strong>${escapeHtml(l.date)}:</strong> ${formatRupiah(l.amount)} (${splitStr})${l.note ? ` — ${escapeHtml(l.note)}` : ''}</li>`;
+          })
+          .join('');
+        histBox.innerHTML = `<strong>Riwayat Pembayaran Nota Ini:</strong><ul style="margin:0.3rem 0 0 1.1rem;">${dpLine}${logLines}</ul>`;
+      } else {
+        histBox.hidden = true;
+        histBox.innerHTML = '';
+      }
+    }
+
+    syncReceivablePayMethodRowStates();
+    openModal('receivablePayModal');
+  }
+
+  function submitReceivablePayment() {
+    const txId = document.getElementById('recPayTxId')?.value || '';
+    const tx = (state.transactions || []).find((x) => x.id === txId);
+    if (!tx) return false;
+
+    const grand = Math.max(0, Number(tx.grandTotal) || 0);
+    const prevPaid = tx.paidTotal !== undefined ? Math.max(0, Number(tx.paidTotal) || 0) : Math.max(0, Number(tx.downPaymentAmount) || 0);
+    const balanceDue = tx.remainingBalance !== undefined ? Math.max(0, Number(tx.remainingBalance) || 0) : Math.max(0, grand - prevPaid);
+    if (balanceDue <= 0.005) {
+      showToast('Nota tempo ini sudah berstatus Lunas.', 'info');
+      closeModal('receivablePayModal');
+      return false;
+    }
+
+    const rows = getReceivablePayCheckedRows();
+    const payments = [];
+    rows.forEach(({ method, cb, inp }) => {
+      if (!cb || !cb.checked || !inp) return;
+      const amt = Planner.roundCurrency(Math.max(0, parseRupiah(inp.value)));
+      if (amt > 0) payments.push({ method, amount: amt });
+    });
+
+    if (!payments.length) {
+      showToast('Centang minimal satu metode pembayaran dan masukkan nominal lebih dari Rp 0,00.', 'warning');
+      return false;
+    }
+
+    const totalCollected = Planner.roundCurrency(payments.reduce((s, p) => s + p.amount, 0));
+    if (totalCollected > balanceDue + 0.005) {
+      showToast(`Total pembayaran (${formatRupiah(totalCollected)}) melebihi sisa piutang (${formatRupiah(balanceDue)})!`, 'error');
+      return false;
+    }
+
+    const payDate = document.getElementById('recPayDateInput')?.value || Store.todayIso();
+    const payNote = document.getElementById('recPayNoteInput')?.value.trim() || '';
+    const actor = getActiveCashierName();
+    const nowIso = new Date().toISOString();
+    const activeShift = getActiveShift();
+    const hasCashPortion = payments.some((p) => p.method === 'TUNAI' && p.amount > 0);
+    const cashPortion = Planner.roundCurrency(
+      payments.filter((p) => p.method === 'TUNAI').reduce((s, p) => s + p.amount, 0)
+    );
+
+    tx.settlementLogs = Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [];
+    tx.settlementLogs.push({
+      id: Store.uid('stl'),
+      paidAt: nowIso,
+      date: payDate,
+      amount: totalCollected,
+      totalCollected,
+      note: payNote,
+      recordedBy: actor,
+      shiftId: hasCashPortion && activeShift ? activeShift.id : '',
+      payments,
+    });
+
+    tx.paidTotal = Math.min(grand, Planner.roundCurrency(prevPaid + totalCollected));
+    let nextBalance = Planner.roundCurrency(Math.max(0, grand - tx.paidTotal));
+    if (nextBalance <= 0.005) nextBalance = 0;
+    tx.remainingBalance = nextBalance;
+    tx.paymentStatus = nextBalance === 0 ? 'PAID' : 'PARTIAL';
+    tx.settledAt = nextBalance === 0 ? nowIso : null;
+    tx.updatedBy = actor;
+    tx.updatedAt = nowIso;
+
+    persist();
+    closeModal('receivablePayModal');
+    renderActiveTab();
+
+    const statusMsg = nextBalance === 0
+      ? `Pelunasan ${tx.invoiceNo} sebesar ${formatRupiah(totalCollected)} disimpan — Status: LUNAS!`
+      : `Pembayaran ${tx.invoiceNo} sebesar ${formatRupiah(totalCollected)} disimpan — Sisa piutang: ${formatRupiah(nextBalance)}.`;
+    const shiftExtra = hasCashPortion && activeShift ? ` (Kas laci shift +${formatRupiah(cashPortion)})` : '';
+    showToast(statusMsg + shiftExtra);
+    return true;
+  }
+
+  function sendReceivableWaReminder(txId) {
+    const tx = (state.transactions || []).find((x) => x.id === txId);
+    if (!tx) return;
+    const grand = Math.max(0, Number(tx.grandTotal) || 0);
+    const paid = tx.paidTotal !== undefined ? Math.max(0, Number(tx.paidTotal) || 0) : Math.max(0, Number(tx.downPaymentAmount) || 0);
+    const rem = tx.remainingBalance !== undefined ? Math.max(0, Number(tx.remainingBalance) || 0) : Math.max(0, grand - paid);
+    const diffDays = tx.dueDate ? Planner.daysBetweenToday(tx.dueDate) : null;
+    const dueLabel = diffDays !== null && diffDays < 0
+      ? `${tx.dueDate} (Terlambat ${Math.abs(diffDays)} hari)`
+      : diffDays === 0
+        ? `${tx.dueDate} (Jatuh tempo hari ini)`
+        : tx.dueDate || '-';
+
+    const storeName = state.settings?.storeName || 'WOLU WOLU PET STORE';
+    const msg = [
+      `Halo Kak *${tx.customerName || 'Pelanggan'}*,`,
+      `Pengingat tagihan nota tempo *${tx.invoiceNo}* dari *${storeName}*:`,
+      `- Total Tagihan: *${formatRupiah(grand)}*`,
+      `- Sudah Dibayar / DP: *${formatRupiah(paid)}*`,
+      `- Sisa Piutang: *${formatRupiah(rem)}*`,
+      `- Jatuh Tempo: *${dueLabel}*`,
+      `Mohon konfirmasinya jika sudah melakukan pembayaran. Terima kasih!`,
+    ].join('\n');
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(msg).catch(() => {});
+    }
+
+    const cust = (state.customers || []).find((c) => c.id === tx.customerId);
+    const digits = String(cust?.phone || '').replace(/\D/g, '');
+    const waPhone = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+    if (waPhone && waPhone.length >= 9 && typeof global.open === 'function') {
+      global.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+      showToast(`Pengingat WA untuk ${tx.customerName} dibuka & pesan disalin.`);
+    } else {
+      showToast(`Pesan pengingat piutang ${tx.invoiceNo} disalin! (Lengkapi No. HP pelanggan untuk kirim langsung via WhatsApp)`);
     }
   }
 
@@ -10731,8 +11380,106 @@
         if (ex.shiftId) recomputeClosedShiftCash(ex.shiftId);
         persist();
         renderActiveTab();
+      } else {
         showToast(`Pengeluaran ${ex.category} (${formatRupiah(ex.amount)}) dihapus.`);
       }
+    });
+
+    // ==================== DAFTAR PIUTANG & PELUNASAN MULTI-METODE ====================
+    document.getElementById('btnTopReceivables')?.addEventListener('click', () => {
+      switchTab('receivables');
+    });
+    document.getElementById('posPaymentMethod')?.addEventListener('change', () => {
+      syncPosPaymentModeUi();
+    });
+    document.getElementById('posTempoDaysInput')?.addEventListener('input', (e) => {
+      const days = Math.max(0, Math.round(Number(e.target.value) || 0));
+      const dueEl = document.getElementById('posTempoDueDateInput');
+      if (dueEl) dueEl.value = shiftIsoDateDays(Store.todayIso(), days);
+    });
+    document.getElementById('posTempoDueDateInput')?.addEventListener('change', (e) => {
+      const dueVal = String(e.target.value || '').trim();
+      const daysEl = document.getElementById('posTempoDaysInput');
+      if (!dueVal || !daysEl) return;
+      const diff = Planner.daysBetweenToday(dueVal);
+      if (diff !== null) daysEl.value = String(Math.max(0, diff));
+    });
+    const tempoDpEl = document.getElementById('posTempoDpInput');
+    if (tempoDpEl) {
+      tempoDpEl.addEventListener('input', () => {
+        const caretBefore = tempoDpEl.selectionStart;
+        const { formatted, caret } = formatLiveRupiahTyping(tempoDpEl.value, caretBefore);
+        if (tempoDpEl.value !== formatted) {
+          tempoDpEl.value = formatted;
+          if (typeof tempoDpEl.setSelectionRange === 'function') {
+            tempoDpEl.setSelectionRange(caret, caret);
+          }
+        }
+        syncPosPaymentModeUi();
+      });
+    }
+
+    document.getElementById('receivablesSearch')?.addEventListener('input', renderReceivables);
+    document.getElementById('recStatusFilterBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-rec-filter') : null;
+      if (!btn || !btn.dataset?.recFilter) return;
+      receivablesStatusFilter = btn.dataset.recFilter;
+      renderReceivables();
+    });
+    document.getElementById('receivablesOverdueAlert')?.addEventListener('click', (e) => {
+      const filterBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-rec-show-overdue') : null;
+      if (filterBtn) {
+        receivablesStatusFilter = 'OVERDUE';
+        renderReceivables();
+      }
+    });
+    document.getElementById('receivablesTableBody')?.addEventListener('click', (e) => {
+      const payBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-rec-pay') : null;
+      if (payBtn) {
+        openReceivablePayModal(payBtn.dataset.id);
+        return;
+      }
+      const waBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-rec-wa') : null;
+      if (waBtn) {
+        sendReceivableWaReminder(waBtn.dataset.id);
+        return;
+      }
+      const printBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-rec-print') : null;
+      if (printBtn) {
+        const tx = (state.transactions || []).find((x) => x.id === printBtn.dataset.id);
+        if (tx) Export.printReceipt(tx, state.settings);
+      }
+    });
+
+    const recPayList = document.getElementById('recPayMethodList');
+    if (recPayList) {
+      recPayList.addEventListener('change', (e) => {
+        const cb = typeof e.target?.closest === 'function' ? e.target.closest('.rec-pay-check') : null;
+        if (!cb) return;
+        syncReceivablePayMethodRowStates({ changedMethod: cb.dataset.method, justChecked: cb.checked });
+      });
+      recPayList.addEventListener('input', (e) => {
+        const inp = typeof e.target?.closest === 'function' ? e.target.closest('.rec-pay-amount') : null;
+        if (!inp) return;
+        const caretBefore = inp.selectionStart;
+        const { formatted, caret } = formatLiveRupiahTyping(inp.value, caretBefore);
+        if (inp.value !== formatted) {
+          inp.value = formatted;
+          if (typeof inp.setSelectionRange === 'function') {
+            inp.setSelectionRange(caret, caret);
+          }
+        }
+        updateReceivablePayLiveSummary();
+      });
+      recPayList.addEventListener('click', (e) => {
+        const pasBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-rec-fill-rem') : null;
+        if (!pasBtn) return;
+        fillRemainingIntoReceivableMethod(pasBtn.dataset.method);
+      });
+    }
+    document.getElementById('receivablePayForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitReceivablePayment();
     });
   }
 

@@ -4722,3 +4722,157 @@ tr.is-denom-warn-row td {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== TEMPO / PIUTANG & PELUNASAN SPLIT ==================== */
+.app-shell:not(.is-pos-active) #btnTopReceivables {
+  display: inline-flex;
+}
+
+.btn-top-receivables .badge {
+  margin-left: 2px;
+  font-size: 10px;
+}
+
+.pos-tempo-box {
+  background: #fff8ed;
+  border: 1px solid #fcd34d;
+  border-radius: var(--radius-sm);
+  padding: 0.42rem 0.55rem;
+}
+
+.pos-tempo-box[hidden] {
+  display: none !important;
+}
+
+.pos-tempo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.5rem;
+}
+
+.pos-tempo-grid .form-group {
+  margin-bottom: 0;
+}
+
+.pos-tempo-grid label {
+  font-size: 10.5px;
+  margin-bottom: 2px;
+}
+
+.pos-tempo-grid input,
+.pos-tempo-grid select {
+  padding: 0.28rem 0.45rem;
+  font-size: 12px;
+}
+
+.receivables-overdue-alert {
+  margin-bottom: 1rem;
+  padding: 0.72rem 0.95rem;
+  border-radius: var(--radius-sm);
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.receivables-overdue-alert[hidden] {
+  display: none !important;
+}
+
+.receivables-kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.receivables-kpi-grid .kpi-value,
+.receivables-kpi-grid .kpi-sub {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-rec-filter.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.rec-pay-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+
+.rec-pay-method-row {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) minmax(135px, 1.2fr) auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.rec-pay-method-row.is-checked {
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+
+.rec-pay-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin: 0;
+  cursor: pointer;
+}
+
+.rec-pay-check-label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+}
+
+.rec-pay-amount {
+  padding: 0.34rem 0.5rem;
+  font-size: 12.5px;
+}
+
+.rec-pay-amount:disabled {
+  background: #f5efe6;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.rec-pay-history-box {
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.72rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+@media (max-width: 1024px) {
+  .receivables-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .receivables-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rec-pay-method-row {
+    grid-template-columns: 1fr;
+  }
+}

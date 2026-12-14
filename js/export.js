@@ -215,8 +215,22 @@
       pushBytes([0x1b, 0x45, 0x01]);
       pushLine(padLineTwoCol('TOTAL', formatRupiah(tx.grandTotal), cols));
       pushBytes([0x1b, 0x45, 0x00]);
-      pushLine(padLineTwoCol('Bayar', formatRupiah(tx.paidAmount), cols));
-      pushLine(padLineTwoCol('Kembalian', formatRupiah(tx.changeAmount), cols));
+      if (tx.isCredit || String(tx.paymentMethod || '').toUpperCase() === 'TEMPO') {
+        const paidNow = tx.paidTotal !== undefined ? Number(tx.paidTotal) || 0 : Number(tx.paidAmount) || 0;
+        const remBal = tx.remainingBalance !== undefined
+          ? Number(tx.remainingBalance) || 0
+          : Math.max(0, (Number(tx.grandTotal) || 0) - paidNow);
+        const stTxt = remBal <= 0.005 ? 'LUNAS' : paidNow > 0 ? 'DP / SEBAGIAN' : 'BELUM LUNAS';
+        pushLine(padLineTwoCol('Status Tempo', stTxt, cols));
+        if (tx.dueDate) pushLine(padLineTwoCol('Jatuh Tempo', tx.dueDate, cols));
+        pushLine(padLineTwoCol('DP / Dibayar', formatRupiah(paidNow), cols));
+        pushBytes([0x1b, 0x45, 0x01]);
+        pushLine(padLineTwoCol('Sisa Piutang', formatRupiah(remBal), cols));
+        pushBytes([0x1b, 0x45, 0x00]);
+      } else {
+        pushLine(padLineTwoCol('Bayar', formatRupiah(tx.paidAmount), cols));
+        pushLine(padLineTwoCol('Kembalian', formatRupiah(tx.changeAmount), cols));
+      }
       if (tx.note) {
         wrapEscPosLines(`Catatan: ${tx.note}`, cols).forEach(pushLine);
       }
@@ -569,8 +583,26 @@
         ${showDiscount && totalDiscount > 0 ? `<div class="receipt-total-row"><span>Diskon / Potongan</span><span>-${formatRupiah(totalDiscount)}</span></div>` : ''}
         ${(Number(tx.taxFee) || 0) > 0 ? `<div class="receipt-total-row"><span>Pajak / Biaya</span><span>${formatRupiah(tx.taxFee)}</span></div>` : ''}
         <div class="receipt-total-row grand"><strong>TOTAL</strong><strong>${formatRupiah(tx.grandTotal)}</strong></div>
-        <div class="receipt-total-row"><span>Tunai / Bayar</span><span>${formatRupiah(tx.paidAmount)}</span></div>
-        <div class="receipt-total-row"><span>Kembalian</span><span>${formatRupiah(tx.changeAmount)}</span></div>
+        ${(() => {
+          const isTempo = Boolean(tx.isCredit) || String(tx.paymentMethod || '').toUpperCase() === 'TEMPO';
+          if (!isTempo) {
+            return `
+              <div class="receipt-total-row"><span>Tunai / Bayar</span><span>${formatRupiah(tx.paidAmount)}</span></div>
+              <div class="receipt-total-row"><span>Kembalian</span><span>${formatRupiah(tx.changeAmount)}</span></div>
+            `;
+          }
+          const paidNow = tx.paidTotal !== undefined ? Number(tx.paidTotal) || 0 : Number(tx.paidAmount) || 0;
+          const remBal = tx.remainingBalance !== undefined
+            ? Number(tx.remainingBalance) || 0
+            : Math.max(0, (Number(tx.grandTotal) || 0) - paidNow);
+          const stTxt = remBal <= 0.005 ? 'LUNAS' : paidNow > 0 ? 'DP / SEBAGIAN' : 'BELUM LUNAS';
+          return `
+            <div class="receipt-total-row"><span>Status Tempo</span><strong>${esc(stTxt)}</strong></div>
+            ${tx.dueDate ? `<div class="receipt-total-row"><span>Jatuh Tempo</span><span>${esc(tx.dueDate)}</span></div>` : ''}
+            <div class="receipt-total-row"><span>DP / Sudah Dibayar</span><span>${formatRupiah(paidNow)}</span></div>
+            <div class="receipt-total-row"><span>Sisa Piutang</span><strong>${formatRupiah(remBal)}</strong></div>
+          `;
+        })()}
         ${tx.note ? `<div style="margin-top:3px;font-size:9.5px;">Catatan: ${esc(tx.note)}</div>` : ''}
         <div class="receipt-divider"></div>
         <div class="receipt-center">

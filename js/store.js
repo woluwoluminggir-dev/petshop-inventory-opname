@@ -32,6 +32,83 @@
     return out;
   }
 
+  function normalizeTransactionCreditFields(tx) {
+    if (!tx || typeof tx !== 'object') return tx;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const grandTotal = Math.max(0, round2(tx.grandTotal));
+    const methodUpper = String(tx.paymentMethod || 'TUNAI').trim().toUpperCase();
+    const isCredit = Boolean(tx.isCredit) || methodUpper === 'TEMPO';
+
+    if (!isCredit) {
+      return Object.assign({}, tx, {
+        isCredit: false,
+        paymentStatus: 'PAID',
+        creditTermDays: 0,
+        dueDate: tx.dueDate || '',
+        downPaymentAmount: 0,
+        downPaymentMethod: '',
+        paidTotal: grandTotal,
+        remainingBalance: 0,
+        settledAt: tx.settledAt || tx.timestamp || null,
+        settlementLogs: Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [],
+      });
+    }
+
+    const downPaymentAmount = Math.min(grandTotal, Math.max(0, round2(tx.downPaymentAmount ?? tx.paidAmount ?? 0)));
+    const dpMethodRaw = String(tx.downPaymentMethod || 'TUNAI').trim().toUpperCase();
+    const downPaymentMethod = ['TUNAI', 'QRIS', 'TRANSFER', 'DEBIT'].includes(dpMethodRaw) ? dpMethodRaw : 'TUNAI';
+    const rawLogs = Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [];
+    const settlementLogs = rawLogs
+      .filter((l) => l && typeof l === 'object')
+      .map((l) => {
+        const payments = Array.isArray(l.payments)
+          ? l.payments
+              .filter((p) => p && typeof p === 'object' && (Number(p.amount) || 0) > 0)
+              .map((p) => ({
+                method: ['TUNAI', 'QRIS', 'TRANSFER', 'DEBIT'].includes(String(p.method || '').toUpperCase())
+                  ? String(p.method).toUpperCase()
+                  : 'TUNAI',
+                amount: Math.max(0, round2(p.amount)),
+              }))
+          : [];
+        const totalCollected = payments.length
+          ? round2(payments.reduce((s, p) => s + p.amount, 0))
+          : Math.max(0, round2(l.amount ?? l.totalCollected));
+        return {
+          id: String(l.id || uid('stl')),
+          paidAt: String(l.paidAt || new Date().toISOString()),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || '')) ? String(l.date) : String(l.paidAt || todayIso()).slice(0, 10),
+          amount: totalCollected,
+          totalCollected,
+          note: String(l.note || ''),
+          recordedBy: String(l.recordedBy || 'Kasir'),
+          shiftId: String(l.shiftId || ''),
+          payments: payments.length ? payments : [{ method: 'TUNAI', amount: totalCollected }],
+        };
+      })
+      .filter((l) => l.amount > 0);
+
+    const settlementsSum = round2(settlementLogs.reduce((s, l) => s + l.amount, 0));
+    const paidTotal = Math.min(grandTotal, round2(downPaymentAmount + settlementsSum));
+    const remainingBalance = Math.max(0, round2(grandTotal - paidTotal));
+    const paymentStatus = remainingBalance <= 0.005 ? 'PAID' : paidTotal > 0 ? 'PARTIAL' : 'UNPAID';
+    const cleanRemaining = remainingBalance <= 0.005 ? 0 : remainingBalance;
+
+    return Object.assign({}, tx, {
+      isCredit: true,
+      paymentMethod: 'TEMPO',
+      creditTermDays: Math.max(0, Math.round(Number(tx.creditTermDays) || 0)),
+      dueDate: String(tx.dueDate || ''),
+      downPaymentAmount,
+      downPaymentMethod,
+      paidTotal,
+      remainingBalance: cleanRemaining,
+      paymentStatus,
+      settledAt: cleanRemaining === 0 ? (tx.settledAt || settlementLogs[settlementLogs.length - 1]?.paidAt || tx.timestamp || new Date().toISOString()) : null,
+      settlementLogs,
+    });
+  }
+
   function normalizeExpenseRecord(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const rawSource = String(raw.fundingSource || '').trim().toUpperCase();
@@ -1166,7 +1243,7 @@
       products,
       productBatches,
       repackRecords: Array.isArray(parsed.repackRecords) ? parsed.repackRecords : [],
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions.map(normalizeTransactionCreditFields) : [],
       heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
       shifts,
       expenses,
@@ -1508,6 +1585,7 @@
     CASH_DENOMINATIONS,
     normalizeExpenseCategories,
     normalizeExpenseRecord,
+    normalizeTransactionCreditFields,
     normalizeDenomBreakdown,
     normalizeDenomAmounts,
     normalizeDenomValidation,

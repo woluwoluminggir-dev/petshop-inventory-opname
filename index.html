@@ -60,6 +60,11 @@
           <span class="nav-icon">👥</span>
           <span class="nav-label">Pelanggan</span>
         </button>
+        <button class="nav-item" data-tab="receivables">
+          <span class="nav-icon">📒</span>
+          <span class="nav-label">Daftar Piutang</span>
+          <span class="nav-badge danger" id="navReceivablesBadge" hidden>0</span>
+        </button>
         <button class="nav-item" data-tab="suppliers">
           <span class="nav-icon">🏭</span>
           <span class="nav-label">Daftar Supplier</span>
@@ -119,6 +124,9 @@
           </button>
           <button type="button" class="btn btn-outline" id="btnPosHistory" title="Buka Riwayat Transaksi Kasir (POS)">
             <span>🧾</span> Riwayat Transaksi
+          </button>
+          <button type="button" class="btn btn-outline btn-top-receivables" id="btnTopReceivables" title="Buka Daftar Piutang / Nota Tempo">
+            <span>📒</span> Piutang <span class="badge badge-critical" id="topReceivablesBadge" hidden>0</span>
           </button>
           <button type="button" class="btn btn-outline" id="btnQuickSale" title="Catat barang rusak, expired, atau pemakaian internal">
             <span>➖</span> Barang Keluar
@@ -245,7 +253,7 @@
               </div>
 
               <div class="pos-bottom-payment">
-                <div class="pos-pay-inputs">
+                <div class="pos-pay-inputs" id="posPayInputsRow">
                   <div class="form-group">
                     <label for="posPaymentMethod">Metode Bayar</label>
                     <select id="posPaymentMethod">
@@ -253,11 +261,37 @@
                       <option value="QRIS">QRIS</option>
                       <option value="TRANSFER">Transfer Bank</option>
                       <option value="DEBIT">Kartu Debit</option>
+                      <option value="TEMPO">Tempo / Piutang</option>
                     </select>
                   </div>
-                  <div class="form-group">
+                  <div class="form-group" id="posPaidGroup">
                     <label for="posPaidAmount">Jumlah Bayar (Rp) [F6]</label>
-                    <input type="text" inputmode="decimal" id="posPaidAmount" class="rupiah-input rupiah-live" placeholder="Otomatis pas" autocomplete="off" />
+                    <input type="text" inputmode="decimal" id="posPaidAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Otomatis pas" autocomplete="off" />
+                  </div>
+                </div>
+                <div class="pos-tempo-box" id="posTempoBox" hidden>
+                  <div class="pos-tempo-grid">
+                    <div class="form-group">
+                      <label for="posTempoDaysInput">Jangka Tempo (Hari)</label>
+                      <input type="number" id="posTempoDaysInput" class="tabular-nums" min="0" step="1" value="14" />
+                    </div>
+                    <div class="form-group">
+                      <label for="posTempoDueDateInput">Jatuh Tempo</label>
+                      <input type="date" id="posTempoDueDateInput" class="tabular-nums" />
+                    </div>
+                    <div class="form-group">
+                      <label for="posTempoDpInput">DP / Uang Muka (Rp)</label>
+                      <input type="text" inputmode="decimal" id="posTempoDpInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+                    </div>
+                    <div class="form-group">
+                      <label for="posTempoDpMethodSelect">Metode DP</label>
+                      <select id="posTempoDpMethodSelect">
+                        <option value="TUNAI">Tunai (Cash)</option>
+                        <option value="QRIS">QRIS</option>
+                        <option value="TRANSFER">Transfer Bank</option>
+                        <option value="DEBIT">Kartu Debit</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
                 <div class="pos-quick-cash" id="posQuickCashBar" aria-label="Nominal cepat pembayaran">
@@ -268,8 +302,8 @@
                   <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="CLEAR" title="Kembali ke mode otomatis pas">Reset</button>
                 </div>
                 <div class="pos-change-bar">
-                  <span>Kembalian:</span>
-                  <strong id="posChangeVal">Rp 0,00</strong>
+                  <span id="posChangeLabel">Kembalian:</span>
+                  <strong id="posChangeVal" class="tabular-nums">Rp 0,00</strong>
                 </div>
                 <div class="pos-action-buttons">
                   <button type="button" class="btn btn-outline" id="btnPosHold">F8: Hold</button>
@@ -830,6 +864,52 @@
                   </tr>
                 </thead>
                 <tbody id="suppliersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 7B: DAFTAR PIUTANG / TEMPO ==================== -->
+        <section class="tab-panel" id="tab-receivables">
+          <div class="receivables-overdue-alert" id="receivablesOverdueAlert" hidden></div>
+          <div class="kpi-grid receivables-kpi-grid" id="receivablesKpis"></div>
+
+          <div class="card">
+            <div class="toolbar" style="flex-wrap:wrap;gap:0.65rem;">
+              <div class="toolbar-left" style="flex-wrap:wrap;gap:0.5rem;">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="receivablesSearch" placeholder="Cari No. Nota (INV-...) atau Nama Pelanggan / Reseller..." />
+                </div>
+                <div class="shift-filter-bar" id="recStatusFilterBar" role="group" aria-label="Filter Status Piutang">
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter active" data-rec-filter="ALL">Semua</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="OPEN">Belum Lunas</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="OVERDUE">Jatuh Tempo <span class="badge badge-critical" id="recOverdueBadge" hidden>0</span></button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="PAID">Lunas</button>
+                </div>
+              </div>
+              <div class="toolbar-right">
+                <span class="muted tabular-nums" id="receivablesListMeta">0 nota tempo</span>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>No. Transaksi</th>
+                    <th>Tgl Transaksi</th>
+                    <th>Pelanggan / Reseller</th>
+                    <th class="num tabular-nums">Total Tagihan</th>
+                    <th class="num tabular-nums">Sudah Dibayar / DP</th>
+                    <th class="num tabular-nums">Sisa Piutang</th>
+                    <th>Jatuh Tempo</th>
+                    <th>Sisa Hari / Tempo</th>
+                    <th>Status</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="receivablesTableBody"></tbody>
               </table>
             </div>
           </div>
@@ -2755,6 +2835,97 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="expenseModal">Batal</button>
           <button type="submit" class="btn btn-primary" id="btnSaveExpense">💾 Simpan Pengeluaran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Pelunasan Piutang & Split Metode Pembayaran -->
+  <div class="modal-backdrop" id="receivablePayModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="recPayModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="recPayModalTitle">💳 Pelunasan Piutang Nota Tempo</h3>
+          <p class="muted" id="recPayMeta">-</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="receivablePayModal">✕</button>
+      </div>
+      <form id="receivablePayForm">
+        <input type="hidden" id="recPayTxId" />
+        <div class="modal-body">
+          <div class="shift-summary-grid" style="margin-bottom:0.85rem;">
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Total Tagihan</span>
+              <strong class="shift-stat-val tabular-nums" id="recPayGrandTotal">Rp 0,00</strong>
+            </div>
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Sudah Dibayar / DP</span>
+              <strong class="shift-stat-val tabular-nums" id="recPayAlreadyPaid">Rp 0,00</strong>
+            </div>
+            <div class="shift-stat-card is-expected">
+              <span class="shift-stat-label">Sisa Piutang Saat Ini</span>
+              <strong class="shift-stat-val tabular-nums" id="recPayBalanceDue">Rp 0,00</strong>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Pilih Metode Pembayaran (Centang satu atau lebih untuk pembagian nominal) *</label>
+            <div class="rec-pay-methods" id="recPayMethodList">
+              <div class="rec-pay-method-row" data-method="TUNAI">
+                <label class="rec-pay-check-label">
+                  <input type="checkbox" class="rec-pay-check" data-method="TUNAI" checked />
+                  <span>💵 Tunai (Cash)</span>
+                </label>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="TUNAI" placeholder="Rp 0,00" autocomplete="off" />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="TUNAI" title="Isi sisa piutang ke metode ini">Pas</button>
+              </div>
+              <div class="rec-pay-method-row" data-method="QRIS">
+                <label class="rec-pay-check-label">
+                  <input type="checkbox" class="rec-pay-check" data-method="QRIS" />
+                  <span>📱 QRIS</span>
+                </label>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="QRIS" placeholder="Rp 0,00" autocomplete="off" disabled />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="QRIS" title="Isi sisa piutang ke metode ini">Pas</button>
+              </div>
+              <div class="rec-pay-method-row" data-method="TRANSFER">
+                <label class="rec-pay-check-label">
+                  <input type="checkbox" class="rec-pay-check" data-method="TRANSFER" />
+                  <span>🏦 Transfer Bank</span>
+                </label>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="TRANSFER" placeholder="Rp 0,00" autocomplete="off" disabled />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="TRANSFER" title="Isi sisa piutang ke metode ini">Pas</button>
+              </div>
+              <div class="rec-pay-method-row" data-method="DEBIT">
+                <label class="rec-pay-check-label">
+                  <input type="checkbox" class="rec-pay-check" data-method="DEBIT" />
+                  <span>💳 Kartu Debit</span>
+                </label>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="DEBIT" placeholder="Rp 0,00" autocomplete="off" disabled />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="DEBIT" title="Isi sisa piutang ke metode ini">Pas</button>
+              </div>
+            </div>
+            <div class="shift-meta-notice tabular-nums" id="recPayLiveTotalsBox">
+              Total Dibayar: <strong id="recPayTotalEntered">Rp 0,00</strong> &bull; Sisa Setelah Bayar: <strong id="recPayRemainingAfter">Rp 0,00</strong>
+            </div>
+            <div class="shift-meta-notice" id="recPayShiftNotice" hidden></div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="recPayDateInput">Tanggal Pelunasan *</label>
+              <input type="date" id="recPayDateInput" class="tabular-nums" required />
+            </div>
+            <div class="form-group">
+              <label for="recPayNoteInput">Catatan Pelunasan (Opsional)</label>
+              <input type="text" id="recPayNoteInput" placeholder="Mis. Bukti transfer BCA / cicilan ke-1..." autocomplete="off" />
+            </div>
+          </div>
+
+          <div id="recPayHistoryBox" class="rec-pay-history-box" hidden></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="receivablePayModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmReceivablePay">✅ Simpan Pelunasan</button>
         </div>
       </form>
     </div>
