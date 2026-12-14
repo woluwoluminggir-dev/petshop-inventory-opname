@@ -5,6 +5,57 @@
   const STORAGE_KEY = 'petstock_pro_db_v1';
 
   const CASH_DENOMINATIONS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+  const DEFAULT_EXPENSE_CATEGORIES = [
+    'Listrik & Air',
+    'Plastik & Kemasan',
+    'Gaji Karyawan',
+    'Transportasi/Bensin',
+    'Sewa',
+    'Lain-lain',
+  ];
+
+  function normalizeExpenseCategories(rawCategories, expenses = []) {
+    const out = [];
+    const seen = new Set();
+    const pushCat = (name) => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(clean);
+    };
+    const baseList = Array.isArray(rawCategories) && rawCategories.length ? rawCategories : DEFAULT_EXPENSE_CATEGORIES;
+    baseList.forEach(pushCat);
+    DEFAULT_EXPENSE_CATEGORIES.forEach(pushCat);
+    (expenses || []).forEach((ex) => pushCat(ex?.category));
+    return out;
+  }
+
+  function normalizeExpenseRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const rawSource = String(raw.fundingSource || '').trim().toUpperCase();
+    const fundingSource = rawSource === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+    const amount = Math.max(0, Math.round((Number(raw.amount) || 0) * 100) / 100);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim())
+      ? String(raw.date).trim()
+      : todayIso();
+    const category = String(raw.category || '').trim() || 'Lain-lain';
+    return {
+      id: String(raw.id || uid('exp')),
+      date,
+      category,
+      note: String(raw.note || '').trim(),
+      amount,
+      fundingSource,
+      shiftId: fundingSource === 'POS_DRAWER' ? String(raw.shiftId || '') : '',
+      shiftNo: fundingSource === 'POS_DRAWER' ? String(raw.shiftNo || '') : '',
+      createdBy: String(raw.createdBy || 'Kasir'),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      updatedBy: String(raw.updatedBy || ''),
+      updatedAt: raw.updatedAt ? String(raw.updatedAt) : null,
+    };
+  }
 
   function normalizeDenomBreakdown(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -859,6 +910,8 @@
       transactions: [],
       heldTransactions: [],
       shifts: [],
+      expenses: [],
+      expenseCategories: DEFAULT_EXPENSE_CATEGORIES.slice(),
       purchases: createDemoPurchases(),
       supplierPrices: createDemoSupplierPrices(),
       opnameDraft: {
@@ -1078,6 +1131,7 @@
               txCount: Math.max(0, Number(s.txCount) || 0),
               cashSalesTotal: Number(s.cashSalesTotal) || 0,
               nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
+              cashExpenseTotal: Math.max(0, Number(s.cashExpenseTotal) || 0),
               totalSales: Number(s.totalSales) || 0,
               expectedCash: Number(s.expectedCash) || Math.max(0, Number(s.openingCash) || 0),
               closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
@@ -1098,6 +1152,11 @@
           })
       : [];
 
+    const expenses = Array.isArray(parsed.expenses)
+      ? parsed.expenses.map(normalizeExpenseRecord).filter(Boolean)
+      : [];
+    const expenseCategories = normalizeExpenseCategories(parsed.expenseCategories, expenses);
+
     const loadedState = {
       settings,
       suppliers,
@@ -1110,6 +1169,8 @@
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
       heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
       shifts,
+      expenses,
+      expenseCategories,
       purchases,
       supplierPrices: Array.isArray(parsed.supplierPrices)
         ? parsed.supplierPrices
@@ -1443,7 +1504,10 @@
     todayIso,
     roundQty,
     DEFAULT_MASTER_UNITS,
+    DEFAULT_EXPENSE_CATEGORIES,
     CASH_DENOMINATIONS,
+    normalizeExpenseCategories,
+    normalizeExpenseRecord,
     normalizeDenomBreakdown,
     normalizeDenomAmounts,
     normalizeDenomValidation,

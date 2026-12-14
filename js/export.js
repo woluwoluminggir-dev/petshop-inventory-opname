@@ -651,6 +651,9 @@
       pushLine(padLineTwoCol('Jml Transaksi', `${Number(shift.txCount) || 0} trx`, cols));
       pushLine(padLineTwoCol('Jual Tunai', formatRupiah(shift.cashSalesTotal || 0), cols));
       pushLine(padLineTwoCol('Jual Non-Tunai', formatRupiah(shift.nonCashSalesTotal || 0), cols));
+      if ((Number(shift.cashExpenseTotal) || 0) > 0) {
+        pushLine(padLineTwoCol('Keluar Kas Laci', `-${formatRupiah(shift.cashExpenseTotal)}`, cols));
+      }
       pushLine(padLineTwoCol('Total Omzet', formatRupiah(shift.totalSales || 0), cols));
       pushLine(divider);
       pushBytes([0x1b, 0x45, 0x01]);
@@ -694,6 +697,7 @@
           <div class="receipt-total-row"><span>Jumlah Transaksi</span><span>${Number(shift.txCount) || 0} trx</span></div>
           <div class="receipt-total-row"><span>Penjualan Tunai</span><span>${formatRupiah(shift.cashSalesTotal || 0)}</span></div>
           <div class="receipt-total-row"><span>Penjualan Non-Tunai</span><span>${formatRupiah(shift.nonCashSalesTotal || 0)}</span></div>
+          ${(Number(shift.cashExpenseTotal) || 0) > 0 ? `<div class="receipt-total-row"><span>Pengeluaran Kas Laci</span><span>-${formatRupiah(shift.cashExpenseTotal)}</span></div>` : ''}
           <div class="receipt-total-row"><span>Total Omzet Shift</span><strong>${formatRupiah(shift.totalSales || 0)}</strong></div>
           <div class="receipt-divider"></div>
           <div class="receipt-total-row"><span>Estimasi Kas Laci</span><strong>${formatRupiah(shift.expectedCash || 0)}</strong></div>

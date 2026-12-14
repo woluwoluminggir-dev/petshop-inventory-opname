@@ -4578,3 +4578,147 @@ tr.is-denom-warn-row td {
   border-color: #6ee7b7;
   color: #065f46;
 }
+
+/* ==================== LAPORAN KEUANGAN & BEBAN OPERASIONAL ==================== */
+.finance-filter-card {
+  padding: 0.85rem 1.05rem;
+}
+
+.finance-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 0.9rem;
+}
+
+.finance-period-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-fin-period.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.finance-date-range {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.finance-date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.finance-date-field input[type="date"] {
+  width: auto;
+  padding: 0.32rem 0.5rem;
+  font-size: 12.5px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.finance-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.finance-kpi-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.finance-kpi-grid .kpi-value,
+.finance-kpi-grid .kpi-sub {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.finance-kpi-grid .kpi-card.is-profit .kpi-value {
+  color: #047857;
+}
+
+.finance-kpi-grid .kpi-card.is-loss .kpi-value {
+  color: #dc2626;
+}
+
+.finance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(290px, 1fr);
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.finance-cat-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+}
+
+.finance-cat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.finance-cat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 12.5px;
+}
+
+.finance-cat-track {
+  height: 7px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.finance-cat-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--accent-amber));
+  border-radius: 999px;
+}
+
+.finance-new-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.finance-new-cat-row[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1120px) {
+  .finance-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .finance-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .finance-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

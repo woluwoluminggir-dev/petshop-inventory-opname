@@ -66,7 +66,11 @@
         </button>
         <button class="nav-item" data-tab="history">
           <span class="nav-icon">🗂️</span>
-          <span class="nav-label">Riwayat &amp; Laba</span>
+          <span class="nav-label">Riwayat &amp; Audit</span>
+        </button>
+        <button class="nav-item" data-tab="finance">
+          <span class="nav-icon">💰</span>
+          <span class="nav-label">Laporan Keuangan</span>
         </button>
         <button class="nav-item" data-tab="settings">
           <span class="nav-icon">⚙️</span>
@@ -831,10 +835,8 @@
           </div>
         </section>
 
-        <!-- ==================== TAB 8: RIWAYAT & LABA ==================== -->
+        <!-- ==================== TAB 8: RIWAYAT & AUDIT ==================== -->
         <section class="tab-panel" id="tab-history">
-          <div class="kpi-grid" id="historyProfitKpis"></div>
-
           <div class="card" id="shiftHistoryCard" style="margin-bottom: 1.25rem;">
             <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
               <div>
@@ -904,6 +906,77 @@
                 </thead>
                 <tbody id="stockMovementsBody"></tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 8B: LAPORAN KEUANGAN ==================== -->
+        <section class="tab-panel" id="tab-finance">
+          <div class="card finance-filter-card" style="margin-bottom: 1.15rem;">
+            <div class="finance-toolbar">
+              <div class="finance-period-group" id="finPeriodBar" role="group" aria-label="Filter Periode Global Laporan Keuangan">
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="TODAY">Hari Ini</button>
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="WEEK">7 Hari Terakhir</button>
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period active" data-fin-period="MONTH">Bulan Ini</button>
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="CUSTOM">Periode Kustom</button>
+              </div>
+              <div class="finance-date-range">
+                <label class="finance-date-field">
+                  <span>Dari</span>
+                  <input type="date" id="finDateFrom" aria-label="Dari Tanggal Laporan Keuangan" />
+                </label>
+                <label class="finance-date-field">
+                  <span>s/d</span>
+                  <input type="date" id="finDateTo" aria-label="Sampai Tanggal Laporan Keuangan" />
+                </label>
+                <span class="badge badge-neutral tabular-nums" id="finActivePeriodLabel">Bulan Ini</span>
+              </div>
+              <div class="finance-toolbar-actions">
+                <button type="button" class="btn btn-primary" id="btnAddExpense">＋ Catat Pengeluaran</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid finance-kpi-grid" id="financeKpis"></div>
+
+          <div class="finance-grid">
+            <div class="card">
+              <div class="card-header" style="flex-wrap:wrap;gap:0.65rem;">
+                <div>
+                  <h3>🧾 Riwayat Pengeluaran / Beban Operasional</h3>
+                  <p class="muted" id="finExpenseListMeta">Biaya operasional di luar pembelian stok pada periode terpilih</p>
+                </div>
+                <select id="finExpenseCategoryFilter" aria-label="Filter Kategori Beban" style="width:auto;min-width:170px;">
+                  <option value="ALL">Semua Kategori Beban</option>
+                </select>
+              </div>
+              <div class="shift-role-notice is-locked" id="expenseRoleNotice">🔒 Edit &amp; Hapus pengeluaran khusus Admin / Owner (Mode saat ini: Kasir).</div>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Tanggal</th>
+                      <th>Kategori</th>
+                      <th>Keterangan</th>
+                      <th>Sumber Dana</th>
+                      <th class="num tabular-nums">Nominal (Rp)</th>
+                      <th>User</th>
+                      <th class="col-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="expenseTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>📊 Ringkasan Beban per Kategori</h3>
+                  <p class="muted">Distribusi pengeluaran operasional pada periode terpilih</p>
+                </div>
+              </div>
+              <div id="expenseCategorySummaryBody" class="finance-cat-summary tabular-nums"></div>
             </div>
           </div>
         </section>
@@ -2461,11 +2534,15 @@
             </div>
             <div class="shift-stat-card">
               <span class="shift-stat-label">Non-Tunai (QRIS/TF/Debit)</span>
-              <strong class="shift-stat-val" id="closeShiftNonCashSales">Rp 0,00</strong>
+              <strong class="shift-stat-val tabular-nums" id="closeShiftNonCashSales">Rp 0,00</strong>
+            </div>
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Pengeluaran Kas Laci POS</span>
+              <strong class="shift-stat-val tabular-nums" id="closeShiftCashExpenses">Rp 0,00</strong>
             </div>
             <div class="shift-stat-card is-expected">
-              <span class="shift-stat-label">Estimasi Kas Seharusnya (Modal Awal + Tunai)</span>
-              <strong class="shift-stat-val" id="closeShiftExpectedCash">Rp 0,00</strong>
+              <span class="shift-stat-label">Estimasi Kas Seharusnya (Modal + Tunai − Pengeluaran Laci)</span>
+              <strong class="shift-stat-val tabular-nums" id="closeShiftExpectedCash">Rp 0,00</strong>
             </div>
           </div>
 
@@ -2625,6 +2702,61 @@
           <button type="button" class="btn btn-primary" id="btnShiftReqOpenNow">🔓 Buka Shift Sekarang</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Catat / Edit Pengeluaran Operasional -->
+  <div class="modal-backdrop" id="expenseModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
+      <div class="modal-header">
+        <h3 id="expenseModalTitle">＋ Catat Pengeluaran Operasional</h3>
+        <button type="button" class="btn-icon modal-close" data-close="expenseModal">✕</button>
+      </div>
+      <form id="expenseForm">
+        <input type="hidden" id="expenseId" />
+        <div class="modal-body">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="expenseDateInput">Tanggal *</label>
+              <input type="date" id="expenseDateInput" required />
+            </div>
+            <div class="form-group">
+              <label for="expenseAmountInput">Nominal (Rp) *</label>
+              <input type="text" inputmode="decimal" id="expenseAmountInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="expenseCategorySelect">Kategori Beban *</label>
+            <div class="base-unit-row">
+              <select id="expenseCategorySelect" required></select>
+              <button type="button" class="btn btn-sm btn-outline" id="btnToggleAddExpenseCat">+ Kategori Baru</button>
+            </div>
+            <div id="expenseNewCatRow" class="finance-new-cat-row" hidden>
+              <input type="text" id="expenseNewCatInput" placeholder="Nama kategori baru (mis. Internet / Packing)" autocomplete="off" />
+              <button type="button" class="btn btn-sm btn-primary" id="btnSaveExpenseCat">Tambah</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="expenseFundingSelect">Sumber Dana *</label>
+            <select id="expenseFundingSelect" required>
+              <option value="STORE_OWNER">Kas Toko / Owner (Di luar laci kasir)</option>
+              <option value="POS_DRAWER">Kas Laci POS (Potong Estimasi Kas Shift Aktif)</option>
+            </select>
+            <div class="shift-meta-notice" id="expenseShiftNotice" hidden></div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="expenseNoteInput">Keterangan / Catatan</label>
+            <textarea id="expenseNoteInput" rows="2" placeholder="Contoh: Beli plastik kresek HD, bayar tagihan listrik bulan ini..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="expenseModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveExpense">💾 Simpan Pengeluaran</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -40,6 +40,10 @@
   let shiftOpenResumeCheckout = false;
   let shiftHistoryFilter = 'ALL';
   let activeReviewShiftId = null;
+  let financePeriodMode = 'MONTH';
+  let financeDateFrom = '';
+  let financeDateTo = '';
+  let financeCategoryFilter = 'ALL';
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -344,8 +348,12 @@
       subtitle: 'Kelola distributor beserta kontak WhatsApp, termin pembayaran, dan lead time.',
     },
     history: {
-      title: 'Riwayat Transaksi, Laba & Kartu Stok',
-      subtitle: 'Pantau omzet & laba kotor POS, arsip opname, dan log audit mutasi stok.',
+      title: 'Riwayat & Audit Operasional',
+      subtitle: 'Pantau riwayat shift kasir & rekonsiliasi kas, arsip stok opname, dan log kartu stok.',
+    },
+    finance: {
+      title: 'Laporan Keuangan & Laba Bersih',
+      subtitle: 'Analisis nilai persediaan real-time, omzet, HPP, laba kotor, beban operasional, dan laba bersih.',
     },
     settings: {
       title: 'Pengaturan Toko, Kasir & Gemini AI',
@@ -823,6 +831,7 @@
         txCount: 0,
         cashSalesTotal: 0,
         nonCashSalesTotal: 0,
+        cashExpenseTotal: 0,
         totalSales: 0,
         expectedCash: 0,
       };
@@ -846,16 +855,39 @@
         nonCashSalesTotal += amt;
       }
     });
-    const totalSales = cashSalesTotal + nonCashSalesTotal;
-    const expectedCash = openingCash + cashSalesTotal;
+    const cashExpenseTotal = (state.expenses || []).reduce((sum, exp) => {
+      if (!exp || exp.fundingSource !== 'POS_DRAWER') return sum;
+      if (exp.shiftId !== shift.id) return sum;
+      return sum + (Math.max(0, Number(exp.amount) || 0));
+    }, 0);
+    const totalSales = Planner.roundCurrency(cashSalesTotal + nonCashSalesTotal);
+    const expectedCash = Planner.roundCurrency(openingCash + cashSalesTotal - cashExpenseTotal);
     return {
       openingCash,
       txCount: txs.length,
-      cashSalesTotal,
-      nonCashSalesTotal,
+      cashSalesTotal: Planner.roundCurrency(cashSalesTotal),
+      nonCashSalesTotal: Planner.roundCurrency(nonCashSalesTotal),
+      cashExpenseTotal: Planner.roundCurrency(cashExpenseTotal),
       totalSales,
       expectedCash,
     };
+  }
+
+  function recomputeClosedShiftCash(shiftId) {
+    if (!shiftId) return;
+    const shift = (state.shifts || []).find((s) => s && s.id === shiftId);
+    if (!shift) return;
+    const sum = computeShiftSummary(shift);
+    shift.cashExpenseTotal = sum.cashExpenseTotal;
+    shift.expectedCash = sum.expectedCash;
+    if (shift.status === 'closed' && shift.closingCashActual !== null && shift.closingCashActual !== undefined) {
+      shift.variance = Planner.roundCurrency((Number(shift.closingCashActual) || 0) - sum.expectedCash);
+      if (shift.variance === 0 && shift.approvalStatus === 'pending_review') {
+        shift.approvalStatus = 'not_required';
+      } else if (shift.variance !== 0 && shift.approvalStatus === 'not_required') {
+        shift.approvalStatus = 'pending_review';
+      }
+    }
   }
 
   function renderShiftStatusBanner() {
@@ -1095,6 +1127,7 @@
     else if (activeTab === 'customers') renderCustomers();
     else if (activeTab === 'suppliers') renderSuppliers(enriched);
     else if (activeTab === 'history') renderHistory();
+    else if (activeTab === 'finance') renderFinance(enriched);
     else if (activeTab === 'settings') renderSettings();
 
     const posHistoryModalEl = document.getElementById('posHistoryModal');
@@ -3790,26 +3823,6 @@
   }
 
   function renderHistory() {
-    const txs = state.transactions || [];
-    let totalOmzet = 0;
-    let totalHpp = 0;
-    let totalDisc = 0;
-    txs.forEach((t) => {
-      totalOmzet += Number(t.grandTotal) || 0;
-      totalDisc += Number(t.resellerDiscountTotal) || 0;
-      (t.items || []).forEach((it) => {
-        totalHpp += it.totalCost !== undefined ? Number(it.totalCost) || 0 : (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0);
-      });
-    });
-    const grossProfit = totalOmzet - totalHpp;
-
-    document.getElementById('historyProfitKpis').innerHTML = `
-      <div class="kpi-card"><div class="kpi-label">Total Struk POS</div><div class="kpi-value">${txs.length}</div><div class="kpi-sub">Transaksi selesai</div></div>
-      <div class="kpi-card success"><div class="kpi-label">Total Omzet Penjualan</div><div class="kpi-value">${formatRupiah(totalOmzet)}</div><div class="kpi-sub">Diskon tengkulak: ${formatRupiah(totalDisc)}</div></div>
-      <div class="kpi-card warning"><div class="kpi-label">Total HPP (Snapshot)</div><div class="kpi-value">${formatRupiah(totalHpp)}</div><div class="kpi-sub">Dikunci sesuai batch/metode HPP</div></div>
-      <div class="kpi-card"><div class="kpi-label">Laba Kotor</div><div class="kpi-value">${formatRupiah(grossProfit)}</div><div class="kpi-sub">${totalOmzet > 0 ? Math.round((grossProfit / totalOmzet) * 100) : 0}% margin rata-rata</div></div>
-    `;
-
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
       const canApproveVariance = isAdminOrOwnerRole();
@@ -3864,16 +3877,7 @@
         shiftBody.innerHTML = shifts
           .map((s) => {
             const isOpen = s.status === 'open';
-            const sum = isOpen
-              ? computeShiftSummary(s)
-              : {
-                  openingCash: Number(s.openingCash) || 0,
-                  txCount: Number(s.txCount) || 0,
-                  cashSalesTotal: Number(s.cashSalesTotal) || 0,
-                  nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
-                  totalSales: Number(s.totalSales) || 0,
-                  expectedCash: Number(s.expectedCash) || (Number(s.openingCash) || 0) + (Number(s.cashSalesTotal) || 0),
-                };
+            const sum = computeShiftSummary(s);
             const actualCash = !isOpen && s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null;
             const variance = actualCash !== null ? actualCash - sum.expectedCash : 0;
             const approvalSt = getResolvedApprovalStatus(Object.assign({}, s, { variance }));
@@ -3988,7 +3992,10 @@
                   ${formatRupiah(sum.openingCash)}
                   ${openBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
                 </td>
-                <td class="num"><strong>${formatRupiah(sum.expectedCash)}</strong></td>
+                <td class="num tabular-nums">
+                  <strong>${formatRupiah(sum.expectedCash)}</strong>
+                  ${sum.cashExpenseTotal > 0 ? `<div class="prod-sub diff-neg">Keluar Laci: -${formatRupiah(sum.cashExpenseTotal)}</div>` : ''}
+                </td>
                 <td class="num">
                   ${actualCash !== null ? `<strong>${formatRupiah(actualCash)}</strong>` : '<span class="muted">-</span>'}
                   ${closeBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
@@ -4060,6 +4067,370 @@
             </tr>`;
         })
         .join('');
+    }
+  }
+
+  // ==================== TAB 8B: LAPORAN KEUANGAN & BEBAN OPERASIONAL ====================
+  function toLocalIsoDate(val) {
+    if (!val) return '';
+    const raw = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function shiftIsoDateDays(baseIso, deltaDays) {
+    const clean = /^\d{4}-\d{2}-\d{2}$/.test(String(baseIso || '')) ? baseIso : Store.todayIso();
+    const d = new Date(clean + 'T00:00:00');
+    d.setDate(d.getDate() + deltaDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function resolveFinanceDateRange() {
+    const today = Store.todayIso();
+    if (financePeriodMode === 'TODAY') {
+      return { mode: 'TODAY', from: today, to: today, label: `Hari Ini (${today})` };
+    }
+    if (financePeriodMode === 'WEEK') {
+      const from = shiftIsoDateDays(today, -6);
+      return { mode: 'WEEK', from, to: today, label: `7 Hari Terakhir (${from} s/d ${today})` };
+    }
+    if (financePeriodMode === 'CUSTOM') {
+      let from = financeDateFrom || today.slice(0, 7) + '-01';
+      let to = financeDateTo || today;
+      if (from && to && from > to) {
+        const tmp = from;
+        from = to;
+        to = tmp;
+      }
+      return { mode: 'CUSTOM', from, to, label: `Kustom (${from} s/d ${to})` };
+    }
+    const monthStart = today.slice(0, 7) + '-01';
+    const [yStr, mStr] = today.split('-');
+    const lastDay = new Date(Number(yStr), Number(mStr), 0).getDate();
+    const monthEnd = `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+    return { mode: 'MONTH', from: monthStart, to: monthEnd, label: `Bulan Ini (${monthStart} s/d ${monthEnd})` };
+  }
+
+  function getExpenseCategoriesList() {
+    if (typeof Store.normalizeExpenseCategories === 'function') {
+      state.expenseCategories = Store.normalizeExpenseCategories(state.expenseCategories, state.expenses);
+      return state.expenseCategories;
+    }
+    return ['Listrik & Air', 'Plastik & Kemasan', 'Gaji Karyawan', 'Transportasi/Bensin', 'Sewa', 'Lain-lain'];
+  }
+
+  function computeRealtimeInventoryValuation() {
+    let totalValue = 0;
+    let totalUnits = 0;
+    let activeSkuCount = 0;
+    (state.products || []).forEach((p) => {
+      const stock = Math.max(0, Number(p?.stock) || 0);
+      if (stock <= 0) return;
+      activeSkuCount += 1;
+      totalUnits += stock;
+
+      const batches = (state.productBatches || []).filter((b) => b && b.productId === p.id && (Number(b.remainingQty) || 0) > 0);
+      let coveredQty = 0;
+      let prodVal = 0;
+      batches.forEach((b) => {
+        if (coveredQty >= stock) return;
+        const avail = Math.max(0, Number(b.remainingQty) || 0);
+        const take = Math.min(avail, stock - coveredQty);
+        const unitCost = Math.max(0, Number(b.unitCost ?? b.buyPrice) || 0);
+        prodVal += take * unitCost;
+        coveredQty += take;
+      });
+      if (coveredQty < stock) {
+        prodVal += (stock - coveredQty) * Math.max(0, Number(p.costPrice) || 0);
+      }
+      totalValue += prodVal;
+    });
+    return {
+      totalValue: Planner.roundCurrency(totalValue),
+      totalUnits: Store.roundQty(totalUnits),
+      activeSkuCount,
+    };
+  }
+
+  function updateExpenseShiftNotice() {
+    const fundingSel = document.getElementById('expenseFundingSelect');
+    const noticeEl = document.getElementById('expenseShiftNotice');
+    if (!fundingSel || !noticeEl) return;
+    if (fundingSel.value !== 'POS_DRAWER') {
+      noticeEl.hidden = true;
+      noticeEl.textContent = '';
+      return;
+    }
+    const activeShift = getActiveShift();
+    noticeEl.hidden = false;
+    if (activeShift) {
+      const sum = computeShiftSummary(activeShift);
+      noticeEl.className = 'shift-meta-notice';
+      noticeEl.innerHTML = `✓ Shift aktif: <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}) &bull; Estimasi kas laci saat ini: <strong class="tabular-nums">${formatRupiah(sum.expectedCash)}</strong> (otomatis terpotong setelah disimpan).`;
+    } else {
+      noticeEl.className = 'shift-meta-notice';
+      noticeEl.innerHTML = '⚠️ Belum ada shift kasir aktif. Pengeluaran tetap dicatat sebagai sumber <strong>Kas Laci POS</strong> tanpa memotong shift aktif.';
+    }
+  }
+
+  function populateExpenseCategoryControls(selectedCat = '') {
+    const cats = getExpenseCategoriesList();
+    const modalSel = document.getElementById('expenseCategorySelect');
+    if (modalSel) {
+      const prev = selectedCat || modalSel.value || cats[0] || 'Lain-lain';
+      modalSel.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      if (cats.includes(prev)) modalSel.value = prev;
+      else if (cats.length) modalSel.value = cats[0];
+    }
+    const filterSel = document.getElementById('finExpenseCategoryFilter');
+    if (filterSel) {
+      filterSel.innerHTML =
+        '<option value="ALL">Semua Kategori Beban</option>' +
+        cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      filterSel.value = financeCategoryFilter === 'ALL' || cats.includes(financeCategoryFilter) ? financeCategoryFilter : 'ALL';
+      financeCategoryFilter = filterSel.value;
+    }
+  }
+
+  function openExpenseModal(expenseId = null) {
+    const modal = document.getElementById('expenseModal');
+    const form = document.getElementById('expenseForm');
+    if (!modal || !form) return;
+    const isEdit = Boolean(expenseId);
+    if (isEdit && !isAdminOrOwnerRole()) {
+      showToast('Edit pengeluaran hanya diizinkan pada mode Admin atau Owner.', 'warning');
+      return;
+    }
+    const existing = isEdit ? (state.expenses || []).find((x) => x.id === expenseId) : null;
+    if (isEdit && !existing) return;
+
+    form.reset();
+    document.getElementById('expenseId').value = existing ? existing.id : '';
+    document.getElementById('expenseModalTitle').textContent = existing ? '✏️ Edit Pengeluaran Operasional' : '＋ Catat Pengeluaran Operasional';
+    document.getElementById('expenseDateInput').value = existing?.date || Store.todayIso();
+    document.getElementById('expenseAmountInput').value = existing ? formatRupiahInput(existing.amount) : '';
+    document.getElementById('expenseFundingSelect').value = existing?.fundingSource || 'STORE_OWNER';
+    document.getElementById('expenseNoteInput').value = existing?.note || '';
+
+    const newCatRow = document.getElementById('expenseNewCatRow');
+    const newCatIn = document.getElementById('expenseNewCatInput');
+    if (newCatRow) newCatRow.hidden = true;
+    if (newCatIn) newCatIn.value = '';
+
+    populateExpenseCategoryControls(existing?.category || '');
+    updateExpenseShiftNotice();
+    openModal('expenseModal');
+  }
+
+  function renderFinance() {
+    const kpiContainer = document.getElementById('financeKpis');
+    if (!kpiContainer) return;
+
+    const range = resolveFinanceDateRange();
+    const fromInput = document.getElementById('finDateFrom');
+    const toInput = document.getElementById('finDateTo');
+    if (fromInput && fromInput.value !== range.from) fromInput.value = range.from;
+    if (toInput && toInput.value !== range.to) toInput.value = range.to;
+    financeDateFrom = range.from;
+    financeDateTo = range.to;
+
+    const labelEl = document.getElementById('finActivePeriodLabel');
+    if (labelEl) labelEl.textContent = range.label;
+
+    const periodBar = document.getElementById('finPeriodBar');
+    if (periodBar && typeof periodBar.querySelectorAll === 'function') {
+      periodBar.querySelectorAll('.btn-fin-period').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.finPeriod === range.mode);
+      });
+    }
+
+    populateExpenseCategoryControls();
+
+    const inPeriod = (dateStr) => {
+      const d = toLocalIsoDate(dateStr);
+      if (!d) return false;
+      if (range.from && d < range.from) return false;
+      if (range.to && d > range.to) return false;
+      return true;
+    };
+
+    const periodTxs = (state.transactions || []).filter((t) => t && inPeriod(t.timestamp));
+    let totalSales = 0;
+    let cashSales = 0;
+    let nonCashSales = 0;
+    let totalHpp = 0;
+    let totalSoldItems = 0;
+
+    periodTxs.forEach((t) => {
+      const grand = Number(t.grandTotal) || 0;
+      totalSales += grand;
+      const method = String(t.paymentMethod || 'TUNAI').trim().toUpperCase();
+      if (method === 'TUNAI' || method === 'CASH') {
+        cashSales += grand;
+      } else {
+        nonCashSales += grand;
+      }
+      (t.items || []).forEach((it) => {
+        totalSoldItems += 1;
+        totalHpp += it.totalCost !== undefined ? Number(it.totalCost) || 0 : (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0);
+      });
+    });
+
+    totalSales = Planner.roundCurrency(totalSales);
+    cashSales = Planner.roundCurrency(cashSales);
+    nonCashSales = Planner.roundCurrency(nonCashSales);
+    totalHpp = Planner.roundCurrency(totalHpp);
+
+    const grossProfit = Planner.roundCurrency(totalSales - totalHpp);
+    const grossMarginPct = totalSales > 0 ? (grossProfit / totalSales) * 100 : 0;
+
+    const periodExpenses = (state.expenses || []).filter((e) => e && inPeriod(e.date));
+    let totalExpenses = 0;
+    let posDrawerExpenses = 0;
+    let storeOwnerExpenses = 0;
+    periodExpenses.forEach((ex) => {
+      const amt = Math.max(0, Number(ex.amount) || 0);
+      totalExpenses += amt;
+      if (ex.fundingSource === 'POS_DRAWER') posDrawerExpenses += amt;
+      else storeOwnerExpenses += amt;
+    });
+    totalExpenses = Planner.roundCurrency(totalExpenses);
+    posDrawerExpenses = Planner.roundCurrency(posDrawerExpenses);
+    storeOwnerExpenses = Planner.roundCurrency(storeOwnerExpenses);
+
+    const netProfit = Planner.roundCurrency(grossProfit - totalExpenses);
+    const invVal = computeRealtimeInventoryValuation();
+
+    kpiContainer.innerHTML = `
+      <div class="kpi-card info">
+        <div class="kpi-label">Nilai Persediaan Barang (Real-time)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(invVal.totalValue)}</div>
+        <div class="kpi-sub tabular-nums">${invVal.activeSkuCount} SKU tersedia &bull; ${formatQty(invVal.totalUnits)} unit modal HPP</div>
+      </div>
+      <div class="kpi-card success">
+        <div class="kpi-label">Total Penjualan (Omzet / Uang Masuk)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(totalSales)}</div>
+        <div class="kpi-sub tabular-nums">Tunai: ${formatRupiah(cashSales)} &bull; Non-Tunai: ${formatRupiah(nonCashSales)}</div>
+      </div>
+      <div class="kpi-card warning">
+        <div class="kpi-label">Total HPP (Modal Barang Terjual)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(totalHpp)}</div>
+        <div class="kpi-sub tabular-nums">${periodTxs.length} transaksi &bull; ${totalSoldItems} item terjual</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Laba Kotor (Gross Profit)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(grossProfit)}</div>
+        <div class="kpi-sub tabular-nums">Margin kotor: ${formatNumber(grossMarginPct, 1)}% (Penjualan &minus; HPP)</div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-label">Total Beban / Pengeluaran Operasional</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(totalExpenses)}</div>
+        <div class="kpi-sub tabular-nums">Laci POS: ${formatRupiah(posDrawerExpenses)} &bull; Kas Toko: ${formatRupiah(storeOwnerExpenses)}</div>
+      </div>
+      <div class="kpi-card ${netProfit >= 0 ? 'success is-profit' : 'danger is-loss'}">
+        <div class="kpi-label">Laba Bersih (Net Profit)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(netProfit)}</div>
+        <div class="kpi-sub tabular-nums">${netProfit >= 0 ? 'Status: Untung Bersih' : 'Status: Rugi Bersih'} (Laba Kotor &minus; Beban)</div>
+      </div>
+    `;
+
+    const canManageExpenses = isAdminOrOwnerRole();
+    const roleLabel = getActiveUserRole() === 'owner' ? 'Owner' : getActiveUserRole() === 'admin' ? 'Admin' : 'Kasir';
+    const roleNotice = document.getElementById('expenseRoleNotice');
+    if (roleNotice) {
+      if (canManageExpenses) {
+        roleNotice.className = 'shift-role-notice is-unlocked';
+        roleNotice.textContent = `🔓 Mode ${roleLabel} Aktif — Dapat mengedit atau menghapus catatan pengeluaran.`;
+      } else {
+        roleNotice.className = 'shift-role-notice is-locked';
+        roleNotice.textContent = '🔒 Edit & Hapus pengeluaran khusus Admin / Owner (Mode saat ini: Kasir).';
+      }
+    }
+
+    const filteredExpenses = periodExpenses
+      .filter((ex) => financeCategoryFilter === 'ALL' || ex.category === financeCategoryFilter)
+      .slice()
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    const listMeta = document.getElementById('finExpenseListMeta');
+    if (listMeta) {
+      listMeta.textContent = `${filteredExpenses.length} catatan pengeluaran pada periode terpilih`;
+    }
+
+    const expTbody = document.getElementById('expenseTableBody');
+    if (expTbody) {
+      if (!filteredExpenses.length) {
+        expTbody.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada catatan pengeluaran operasional pada periode ini.</td></tr>';
+      } else {
+        expTbody.innerHTML = filteredExpenses
+          .map((ex) => {
+            const fundBadge =
+              ex.fundingSource === 'POS_DRAWER'
+                ? `<span class="badge badge-reorder">Kas Laci POS</span>${ex.shiftNo ? `<div class="prod-sub">${escapeHtml(ex.shiftNo)}</div>` : ''}`
+                : '<span class="badge badge-neutral">Kas Toko / Owner</span>';
+            const userInfo = `<strong>${escapeHtml(ex.createdBy || '-')}</strong>${ex.updatedBy ? `<div class="prod-sub">Ubah: ${escapeHtml(ex.updatedBy)}</div>` : ''}`;
+            const actionsHtml = canManageExpenses
+              ? `<button type="button" class="btn btn-sm btn-outline btn-edit-expense" data-id="${ex.id}" title="Edit pengeluaran">✏️</button> <button type="button" class="btn btn-sm btn-danger-outline btn-del-expense" data-id="${ex.id}" title="Hapus pengeluaran">🗑️</button>`
+              : '<button type="button" class="btn btn-sm btn-outline btn-edit-expense" disabled title="Khusus Admin / Owner">🔒</button>';
+            return `
+              <tr>
+                <td class="tabular-nums">${escapeHtml(ex.date)}</td>
+                <td><span class="badge badge-compact badge-info">${escapeHtml(ex.category)}</span></td>
+                <td>${escapeHtml(ex.note || '-')}</td>
+                <td>${fundBadge}</td>
+                <td class="num tabular-nums"><strong>${formatRupiah(ex.amount)}</strong></td>
+                <td>${userInfo}</td>
+                <td class="col-center">${actionsHtml}</td>
+              </tr>`;
+          })
+          .join('');
+      }
+    }
+
+    const catSumEl = document.getElementById('expenseCategorySummaryBody');
+    if (catSumEl) {
+      if (!periodExpenses.length) {
+        catSumEl.innerHTML = '<div class="empty-state">Belum ada beban operasional pada periode terpilih.</div>';
+      } else {
+        const grouped = {};
+        periodExpenses.forEach((ex) => {
+          const cat = ex.category || 'Lain-lain';
+          if (!grouped[cat]) grouped[cat] = { category: cat, count: 0, total: 0 };
+          grouped[cat].count += 1;
+          grouped[cat].total += Math.max(0, Number(ex.amount) || 0);
+        });
+        const rows = Object.values(grouped).sort((a, b) => b.total - a.total);
+        const maxCat = Math.max(1, ...rows.map((r) => r.total));
+        catSumEl.innerHTML =
+          rows
+            .map((r) => {
+              const sharePct = totalExpenses > 0 ? (r.total / totalExpenses) * 100 : 0;
+              const barPct = (r.total / maxCat) * 100;
+              return `
+                <div class="finance-cat-row">
+                  <div class="finance-cat-head">
+                    <span><strong>${escapeHtml(r.category)}</strong> <span class="muted">(${r.count}x)</span></span>
+                    <span class="tabular-nums"><strong>${formatRupiah(r.total)}</strong> <span class="muted">(${formatNumber(sharePct, 1)}%)</span></span>
+                  </div>
+                  <div class="finance-cat-track">
+                    <div class="finance-cat-fill" style="width:${barPct.toFixed(1)}%"></div>
+                  </div>
+                </div>`;
+            })
+            .join('') +
+          `<div class="pos-summary-row" style="border-top:1px solid var(--border);padding-top:0.55rem;margin-top:0.25rem;font-weight:700;">
+            <span>Total Beban Periode</span>
+            <span class="tabular-nums">${formatRupiah(totalExpenses)}</span>
+          </div>`;
+      }
     }
   }
 
@@ -4534,6 +4905,7 @@
     setText('closeShiftTxCount', `${summary.txCount} transaksi`);
     setText('closeShiftCashSales', formatRupiah(summary.cashSalesTotal));
     setText('closeShiftNonCashSales', formatRupiah(summary.nonCashSalesTotal));
+    setText('closeShiftCashExpenses', summary.cashExpenseTotal > 0 ? `-${formatRupiah(summary.cashExpenseTotal)}` : formatRupiah(0));
     setText('closeShiftExpectedCash', formatRupiah(summary.expectedCash));
 
     const noteIn = document.getElementById('shiftCloseNoteInput');
@@ -6951,6 +7323,7 @@
         txCount: 0,
         cashSalesTotal: 0,
         nonCashSalesTotal: 0,
+        cashExpenseTotal: 0,
         totalSales: 0,
         expectedCash: openingCash,
         closingCashActual: null,
@@ -10074,6 +10447,9 @@
           repackRecords: [],
           transactions: [],
           heldTransactions: [],
+          shifts: [],
+          expenses: [],
+          expenseCategories: (Store.DEFAULT_EXPENSE_CATEGORIES || []).slice(),
           purchases: [],
           supplierPrices: [],
           opnameDraft: { date: Store.todayIso(), officer: state.settings.defaultOfficer || '', note: '', items: {} },
@@ -10179,6 +10555,185 @@
         unitModalContext = null;
       });
     }
+
+    // Laporan Keuangan & Pencatatan Pengeluaran Operasional
+    document.getElementById('finPeriodBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-fin-period') : null;
+      if (!btn || !btn.dataset?.finPeriod) return;
+      financePeriodMode = btn.dataset.finPeriod;
+      if (financePeriodMode === 'CUSTOM') {
+        const fromEl = document.getElementById('finDateFrom');
+        const toEl = document.getElementById('finDateTo');
+        if (fromEl?.value) financeDateFrom = fromEl.value;
+        if (toEl?.value) financeDateTo = toEl.value;
+      }
+      renderFinance();
+    });
+
+    const handleCustomFinanceDateChange = () => {
+      financePeriodMode = 'CUSTOM';
+      financeDateFrom = document.getElementById('finDateFrom')?.value || '';
+      financeDateTo = document.getElementById('finDateTo')?.value || '';
+      renderFinance();
+    };
+    document.getElementById('finDateFrom')?.addEventListener('change', handleCustomFinanceDateChange);
+    document.getElementById('finDateTo')?.addEventListener('change', handleCustomFinanceDateChange);
+    document.getElementById('finExpenseCategoryFilter')?.addEventListener('change', (e) => {
+      financeCategoryFilter = e.target.value || 'ALL';
+      renderFinance();
+    });
+
+    document.getElementById('btnAddExpense')?.addEventListener('click', () => openExpenseModal(null));
+    document.getElementById('expenseFundingSelect')?.addEventListener('change', updateExpenseShiftNotice);
+    document.getElementById('btnToggleAddExpenseCat')?.addEventListener('click', () => {
+      const row = document.getElementById('expenseNewCatRow');
+      const inp = document.getElementById('expenseNewCatInput');
+      if (!row) return;
+      row.hidden = !row.hidden;
+      if (!row.hidden && inp) inp.focus();
+    });
+    document.getElementById('btnSaveExpenseCat')?.addEventListener('click', () => {
+      const inp = document.getElementById('expenseNewCatInput');
+      const rawName = String(inp?.value || '').trim();
+      if (!rawName) {
+        showToast('Masukkan nama kategori beban terlebih dahulu.', 'warning');
+        return;
+      }
+      const cats = getExpenseCategoriesList();
+      const existingMatch = cats.find((c) => c.toLowerCase() === rawName.toLowerCase());
+      const finalName = existingMatch || rawName;
+      if (!existingMatch) {
+        cats.push(finalName);
+        state.expenseCategories = cats;
+        persist();
+      }
+      populateExpenseCategoryControls(finalName);
+      const row = document.getElementById('expenseNewCatRow');
+      if (row) row.hidden = true;
+      if (inp) inp.value = '';
+      showToast(`Kategori beban "${finalName}" ditambahkan.`);
+    });
+
+    document.getElementById('expenseForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('expenseId')?.value.trim() || '';
+      if (editId && !isAdminOrOwnerRole()) {
+        showToast('Edit pengeluaran hanya diizinkan pada mode Admin atau Owner.', 'warning');
+        return;
+      }
+      const dateVal = document.getElementById('expenseDateInput')?.value || Store.todayIso();
+      const categoryVal = String(document.getElementById('expenseCategorySelect')?.value || '').trim() || 'Lain-lain';
+      const fundingVal = document.getElementById('expenseFundingSelect')?.value === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+      const noteVal = document.getElementById('expenseNoteInput')?.value.trim() || '';
+      const amountVal = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('expenseAmountInput')?.value || 0)));
+      if (amountVal <= 0) {
+        showToast('Nominal pengeluaran harus lebih dari Rp 0,00.', 'warning');
+        return;
+      }
+
+      state.expenses = state.expenses || [];
+      const cats = getExpenseCategoriesList();
+      if (!cats.some((c) => c.toLowerCase() === categoryVal.toLowerCase())) {
+        cats.push(categoryVal);
+        state.expenseCategories = cats;
+      }
+
+      const actorName = getActiveCashierName();
+      const nowIso = new Date().toISOString();
+      const activeShift = getActiveShift();
+      const affectedShiftIds = new Set();
+
+      if (editId) {
+        const idx = state.expenses.findIndex((x) => x.id === editId);
+        if (idx === -1) return;
+        const prev = state.expenses[idx];
+        if (prev.shiftId) affectedShiftIds.add(prev.shiftId);
+
+        let nextShiftId = '';
+        let nextShiftNo = '';
+        if (fundingVal === 'POS_DRAWER') {
+          if (prev.fundingSource === 'POS_DRAWER' && prev.shiftId) {
+            nextShiftId = prev.shiftId;
+            nextShiftNo = prev.shiftNo || '';
+          } else if (activeShift) {
+            nextShiftId = activeShift.id;
+            nextShiftNo = activeShift.shiftNo || '';
+          }
+          if (nextShiftId) affectedShiftIds.add(nextShiftId);
+        }
+
+        state.expenses[idx] = Object.assign({}, prev, {
+          date: dateVal,
+          category: categoryVal,
+          note: noteVal,
+          amount: amountVal,
+          fundingSource: fundingVal,
+          shiftId: nextShiftId,
+          shiftNo: nextShiftNo,
+          updatedBy: actorName,
+          updatedAt: nowIso,
+        });
+        affectedShiftIds.forEach((sid) => recomputeClosedShiftCash(sid));
+        persist();
+        closeModal('expenseModal');
+        renderActiveTab();
+        showToast(`Pengeluaran ${categoryVal} (${formatRupiah(amountVal)}) diperbarui.`);
+      } else {
+        const linkedShift = fundingVal === 'POS_DRAWER' ? activeShift : null;
+        if (linkedShift) affectedShiftIds.add(linkedShift.id);
+        const rec = {
+          id: Store.uid('exp'),
+          date: dateVal,
+          category: categoryVal,
+          note: noteVal,
+          amount: amountVal,
+          fundingSource: fundingVal,
+          shiftId: linkedShift ? linkedShift.id : '',
+          shiftNo: linkedShift ? (linkedShift.shiftNo || '') : '',
+          createdBy: actorName,
+          createdAt: nowIso,
+          updatedBy: '',
+          updatedAt: null,
+        };
+        state.expenses.push(rec);
+        affectedShiftIds.forEach((sid) => recomputeClosedShiftCash(sid));
+        persist();
+        closeModal('expenseModal');
+        renderActiveTab();
+        if (linkedShift) {
+          showToast(`Pengeluaran ${formatRupiah(amountVal)} dicatat & memotong estimasi kas shift ${linkedShift.shiftNo || linkedShift.cashierName}.`);
+        } else {
+          showToast(`Pengeluaran ${categoryVal} (${formatRupiah(amountVal)}) berhasil dicatat.`);
+        }
+      }
+    });
+
+    document.getElementById('expenseTableBody')?.addEventListener('click', (e) => {
+      const editBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-edit-expense') : null;
+      if (editBtn) {
+        if (!isAdminOrOwnerRole()) {
+          showToast('Edit pengeluaran hanya diizinkan pada mode Admin atau Owner.', 'warning');
+          return;
+        }
+        openExpenseModal(editBtn.dataset.id);
+        return;
+      }
+      const delBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-del-expense') : null;
+      if (delBtn) {
+        if (!isAdminOrOwnerRole()) {
+          showToast('Hapus pengeluaran hanya diizinkan pada mode Admin atau Owner.', 'warning');
+          return;
+        }
+        const ex = (state.expenses || []).find((x) => x.id === delBtn.dataset.id);
+        if (!ex) return;
+        if (!confirm(`Hapus catatan pengeluaran "${ex.category}" sebesar ${formatRupiah(ex.amount)}?`)) return;
+        state.expenses = (state.expenses || []).filter((x) => x.id !== ex.id);
+        if (ex.shiftId) recomputeClosedShiftCash(ex.shiftId);
+        persist();
+        renderActiveTab();
+        showToast(`Pengeluaran ${ex.category} (${formatRupiah(ex.amount)}) dihapus.`);
+      }
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
