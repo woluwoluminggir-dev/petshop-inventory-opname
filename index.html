@@ -56,10 +56,6 @@
           <span class="nav-icon">🧾</span>
           <span class="nav-label">Daftar Pembelian</span>
         </button>
-        <button class="nav-item" data-tab="customers">
-          <span class="nav-icon">👥</span>
-          <span class="nav-label">Pelanggan</span>
-        </button>
         <button class="nav-item" data-tab="receivables">
           <span class="nav-icon">📒</span>
           <span class="nav-label">Daftar Piutang</span>
@@ -68,6 +64,10 @@
         <button class="nav-item" data-tab="suppliers">
           <span class="nav-icon">🏭</span>
           <span class="nav-label">Daftar Supplier</span>
+        </button>
+        <button class="nav-item" data-tab="customers">
+          <span class="nav-icon">👥</span>
+          <span class="nav-label">Daftar Pelanggan</span>
         </button>
         <button class="nav-item" data-tab="history">
           <span class="nav-icon">🗂️</span>
@@ -795,21 +795,29 @@
           </div>
         </section>
 
-        <!-- ==================== TAB 6: PELANGGAN & TENGKULAK ==================== -->
+        <!-- ==================== TAB 6: DAFTAR PELANGGAN ==================== -->
         <section class="tab-panel" id="tab-customers">
           <div class="kpi-grid" id="customerKpis"></div>
           <div class="card">
+            <div class="customer-filter-tabs" id="customerCategoryTabs" role="tablist" aria-label="Kelompok Pelanggan">
+              <button type="button" class="btn btn-sm btn-cust-tab active" data-cust-type="ALL">Semua</button>
+              <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="UMUM">Pelanggan Umum</button>
+              <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="TENGKULAK">Pelanggan Tengkulak</button>
+              <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="MEMBER">Pelanggan Member</button>
+              <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="KHUSUS">Pelanggan Khusus</button>
+            </div>
             <div class="toolbar">
               <div class="toolbar-left">
                 <div class="search-box">
                   <span class="search-icon">🔍</span>
                   <input type="text" id="customerSearch" placeholder="Cari nama pelanggan, nama toko, atau HP..." />
                 </div>
-                <select id="customerTypeFilter">
-                  <option value="ALL">Semua Kategori</option>
-                  <option value="UMUM">Umum</option>
-                  <option value="MEMBER">Member</option>
-                  <option value="TENGKULAK">Tengkulak / Reseller</option>
+                <select id="customerTypeFilter" aria-label="Filter Kelompok Pelanggan">
+                  <option value="ALL">Semua Kelompok</option>
+                  <option value="UMUM">Pelanggan Umum</option>
+                  <option value="TENGKULAK">Pelanggan Tengkulak</option>
+                  <option value="MEMBER">Pelanggan Member</option>
+                  <option value="KHUSUS">Pelanggan Khusus</option>
                 </select>
               </div>
               <div class="toolbar-right">
@@ -1982,11 +1990,15 @@
             <div class="form-group">
               <label for="custType">Kategori Pelanggan *</label>
               <select id="custType" required>
-                <option value="UMUM">Umum</option>
-                <option value="MEMBER">Member</option>
-                <option value="TENGKULAK">Tengkulak / Reseller</option>
+                <option value="UMUM">Pelanggan Umum</option>
+                <option value="TENGKULAK">Pelanggan Tengkulak</option>
+                <option value="MEMBER">Pelanggan Member</option>
+                <option value="KHUSUS">Pelanggan Khusus</option>
               </select>
             </div>
+          </div>
+          <div class="hint" id="custSpecialHint" hidden style="margin-bottom:0.75rem;">
+            ⭐ <strong>Pelanggan Khusus:</strong> Kolom Harga pada Kasir (POS) dapat diubah manual dan otomatis menyimpan/memuat harga terakhir per item untuk pelanggan ini.
           </div>
           <div class="form-group" style="margin-bottom:0.85rem;">
             <label for="custShopName">Nama Toko <span id="custShopReqMark" style="color:var(--danger);" hidden>(Wajib untuk Tengkulak *)</span></label>
@@ -2012,6 +2024,37 @@
           <button type="submit" class="btn btn-primary">💾 Simpan Pelanggan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Riwayat Transaksi Pelanggan -->
+  <div class="modal-backdrop" id="customerHistoryModal" hidden>
+    <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="custHistoryModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="custHistoryModalTitle">📜 Riwayat Transaksi Pelanggan</h3>
+          <p class="muted" id="custHistoryModalMeta">-</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="customerHistoryModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="kpi-grid cust-history-kpi-grid" id="custHistorySummary"></div>
+        <div class="toolbar" style="margin-bottom:0.75rem;">
+          <div class="toolbar-left">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input type="text" id="custHistorySearchInput" placeholder="Cari No. Invoice atau nama item..." />
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <span class="muted tabular-nums" id="custHistoryCountMeta">0 transaksi</span>
+          </div>
+        </div>
+        <div id="custHistoryListBody" class="cust-history-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="customerHistoryModal">Tutup</button>
+      </div>
     </div>
   </div>
 

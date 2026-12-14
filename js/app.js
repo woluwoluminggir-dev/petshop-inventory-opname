@@ -45,6 +45,7 @@
   let financeDateTo = '';
   let financeCategoryFilter = 'ALL';
   let receivablesStatusFilter = 'ALL';
+  let activeHistoryCustomerId = null;
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -341,8 +342,8 @@
       subtitle: 'Catat faktur barang masuk, perbarui batch kedaluwarsa, HPP, serta jejak user buat/ubah.',
     },
     customers: {
-      title: 'Master Pelanggan & Tengkulak Terdaftar',
-      subtitle: 'Kelola pelanggan Umum, Member, dan Tengkulak (wajib Nama Toko untuk promo kulakan).',
+      title: 'Daftar Pelanggan',
+      subtitle: 'Kelola Pelanggan Umum, Pelanggan Tengkulak, Pelanggan Member, dan Pelanggan Khusus beserta riwayat transaksi.',
     },
     receivables: {
       title: 'Daftar Piutang & Nota Tempo',
@@ -1211,6 +1212,22 @@
   }
 
   // ==================== TAB 0: KASIR (POS) ====================
+  function getCustomerTypeLabel(customerType) {
+    const t = String(customerType || 'UMUM').trim().toUpperCase();
+    if (t === 'TENGKULAK') return 'Pelanggan Tengkulak';
+    if (t === 'MEMBER') return 'Pelanggan Member';
+    if (t === 'KHUSUS') return 'Pelanggan Khusus';
+    return 'Pelanggan Umum';
+  }
+
+  function getCustomerBadgeClass(customerType) {
+    const t = String(customerType || 'UMUM').trim().toUpperCase();
+    if (t === 'TENGKULAK') return 'badge-reorder';
+    if (t === 'MEMBER') return 'badge-optimal';
+    if (t === 'KHUSUS') return 'badge-info';
+    return 'badge-neutral';
+  }
+
   function populatePosCustomerSelect() {
     const sel = document.getElementById('posCustomerSelect');
     const customers = state.customers || [];
@@ -1222,7 +1239,7 @@
         const tag =
           c.customerType === 'TENGKULAK'
             ? `[TENGKULAK${c.shopName ? ' - ' + c.shopName : ''}]`
-            : `[${c.customerType}]`;
+            : `[${getCustomerTypeLabel(c.customerType)}]`;
         return `<option value="${c.id}">${escapeHtml(c.name)} ${escapeHtml(tag)} (${c.pointsBalance || 0} poin)</option>`;
       })
       .join('');
@@ -1233,6 +1250,7 @@
     return {
       orderDiscount: Math.max(0, Number(posOrderDiscount) || 0),
       taxFee: Math.max(0, Number(posTaxFee) || 0),
+      customerCustomPrices: state.customerCustomPrices || {},
     };
   }
 
@@ -1567,9 +1585,12 @@
     const v = evalRes.validation;
 
     const statusEl = document.getElementById('posTengkulakStatus');
-    if (!customer || customer.customerType !== 'TENGKULAK') {
+    if (customer?.customerType === 'KHUSUS') {
+      statusEl.className = 'tengkulak-banner active';
+      statusEl.textContent = `⭐ Pelanggan Khusus (${customer.name}) — Kolom Harga dapat diketik manual & otomatis menyimpan/memuat harga terakhir per item.`;
+    } else if (!customer || customer.customerType !== 'TENGKULAK') {
       statusEl.className = 'tengkulak-banner neutral';
-      statusEl.textContent = `Pelanggan ${customer?.customerType || 'UMUM'} — Pilih pelanggan Tengkulak terdaftar untuk promo grosir.`;
+      statusEl.textContent = `${getCustomerTypeLabel(customer?.customerType || 'UMUM')} — Pilih Pelanggan Tengkulak terdaftar untuk promo grosir.`;
     } else if (!v.isRegisteredTengkulak) {
       statusEl.className = 'tengkulak-banner pending';
       statusEl.textContent = '⚠️ Pelanggan Tengkulak wajib memiliki Nama Toko terdaftar di Master Pelanggan.';
@@ -1628,9 +1649,18 @@
                 `<option value="${escapeHtml(u.unitName)}" ${u.unitName === line.unitName ? 'selected' : ''}>${escapeHtml(u.unitName)}</option>`
             )
             .join('');
-          const priceDisplayHtml = line.product.flexiblePrice
-            ? `<input type="text" inputmode="decimal" class="pos-line-price-input rupiah-input rupiah-live" data-line-id="${line.cartLineId}" value="${escapeHtml(formatRupiahInput(line.appliedUnitPrice))}" title="Harga jual fleksibel (ubah manual)" />`
-            : `<span class="num">${formatRupiah(line.appliedUnitPrice)}</span>`;
+          const isSpecialCustomer = customer?.customerType === 'KHUSUS';
+          const priceEditable = Boolean(line.isPriceEditable || line.product.flexiblePrice || isSpecialCustomer);
+          const cartRawLine = posCart.find((x) => x.cartLineId === line.cartLineId);
+          const hasManualOverride = cartRawLine && cartRawLine.manualUnitPrice !== undefined && cartRawLine.manualUnitPrice !== null;
+          const specialHintBadge = isSpecialCustomer
+            ? (line.hasHistoricalCustomPrice && !hasManualOverride
+              ? '<div class="pos-special-price-badge">⭐ Harga Sebelumnya</div>'
+              : '<div class="pos-special-price-badge">✏️ Harga Khusus</div>')
+            : '';
+          const priceDisplayHtml = priceEditable
+            ? `<input type="text" inputmode="decimal" class="pos-line-price-input rupiah-input rupiah-live tabular-nums" data-line-id="${line.cartLineId}" value="${escapeHtml(formatRupiahInput(line.appliedUnitPrice))}" title="${isSpecialCustomer ? 'Harga khusus pelanggan (ketik manual & tersimpan otomatis)' : 'Harga jual fleksibel (ubah manual)'}" />${specialHintBadge}`
+            : `<span class="num tabular-nums">${formatRupiah(line.appliedUnitPrice)}</span>`;
           const discValueStr = line.manualDiscount > 0 ? formatRupiahInput(line.manualDiscount) : '';
           const isSel = line.cartLineId === activePosCartLineId;
 
@@ -1921,15 +1951,29 @@
       });
     }
 
-    // Tambah poin loyalitas (1 poin per Rp 10.000) untuk Member/Tengkulak
+    // Tambah poin loyalitas (1 poin per Rp 10.000) untuk non-Umum
     if (customer && customer.customerType !== 'UMUM') {
       customer.pointsBalance = (Number(customer.pointsBalance) || 0) + Math.floor(evalRes.grandTotal / 10000);
+    }
+
+    // Simpan harga historis per customer_id dan item_id untuk Pelanggan Khusus
+    const txTimestamp = new Date().toISOString();
+    if (customer && customer.customerType === 'KHUSUS') {
+      evalRes.lines.forEach((line) => {
+        Store.recordCustomerCustomPrice(state, customer.id, line.productId, {
+          unitName: line.unitName,
+          unitPrice: line.appliedUnitPrice,
+          conversionQty: line.conversionQty,
+          invoiceNo,
+          updatedAt: txTimestamp,
+        });
+      });
     }
 
     const tx = {
       id: Store.uid('tx'),
       invoiceNo,
-      timestamp: new Date().toISOString(),
+      timestamp: txTimestamp,
       shiftId: activeShift ? activeShift.id : 'NONE',
       cashier,
       createdBy: cashier,
@@ -3448,45 +3492,65 @@
     return true;
   }
 
-  // ==================== PELANGGAN ====================
+  // ==================== DAFTAR PELANGGAN ====================
   function renderCustomers() {
     const customers = state.customers || [];
     const q = document.getElementById('customerSearch').value.trim().toLowerCase();
-    const tFilter = document.getElementById('customerTypeFilter').value;
+    const filterEl = document.getElementById('customerTypeFilter');
+    const tFilter = filterEl ? filterEl.value : 'ALL';
 
+    const tabsWrap = document.getElementById('customerCategoryTabs');
+    if (tabsWrap && typeof tabsWrap.querySelectorAll === 'function') {
+      tabsWrap.querySelectorAll('.btn-cust-tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.custType === tFilter);
+      });
+    }
+
+    const umumCount = customers.filter((c) => (c.customerType || 'UMUM') === 'UMUM').length;
     const tengkulakCount = customers.filter((c) => c.customerType === 'TENGKULAK').length;
     const memberCount = customers.filter((c) => c.customerType === 'MEMBER').length;
+    const khususCount = customers.filter((c) => c.customerType === 'KHUSUS').length;
     document.getElementById('customerKpis').innerHTML = `
-      <div class="kpi-card"><div class="kpi-label">Total Pelanggan</div><div class="kpi-value">${customers.length}</div><div class="kpi-sub">Terdaftar di sistem</div></div>
-      <div class="kpi-card success"><div class="kpi-label">Member</div><div class="kpi-value">${memberCount}</div><div class="kpi-sub">Mendapat level harga Member &amp; poin</div></div>
-      <div class="kpi-card warning"><div class="kpi-label">Tengkulak / Reseller</div><div class="kpi-value">${tengkulakCount}</div><div class="kpi-sub">Wajib Nama Toko untuk promo -Rp 500/pcs</div></div>
+      <div class="kpi-card"><div class="kpi-label">Total Pelanggan</div><div class="kpi-value tabular-nums">${customers.length}</div><div class="kpi-sub">Semua kelompok terdaftar</div></div>
+      <div class="kpi-card"><div class="kpi-label">Pelanggan Umum</div><div class="kpi-value tabular-nums">${umumCount}</div><div class="kpi-sub">Harga reguler / standar</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Pelanggan Tengkulak</div><div class="kpi-value tabular-nums">${tengkulakCount}</div><div class="kpi-sub">Wajib Nama Toko untuk promo grosir</div></div>
+      <div class="kpi-card success"><div class="kpi-label">Pelanggan Member</div><div class="kpi-value tabular-nums">${memberCount}</div><div class="kpi-sub">Level harga Member &amp; poin</div></div>
+      <div class="kpi-card"><div class="kpi-label">Pelanggan Khusus</div><div class="kpi-value tabular-nums">${khususCount}</div><div class="kpi-sub">Harga manual &amp; auto-load riwayat harga</div></div>
     `;
 
     const filtered = customers.filter((c) => {
-      if (tFilter !== 'ALL' && c.customerType !== tFilter) return false;
-      if (q && !`${c.name} ${c.shopName || ''} ${c.phone || ''} ${c.shopAddress || ''}`.toLowerCase().includes(q)) return false;
+      const cType = c.customerType || 'UMUM';
+      if (tFilter !== 'ALL' && cType !== tFilter) return false;
+      if (q && !`${c.name} ${c.shopName || ''} ${c.phone || ''} ${c.shopAddress || ''} ${getCustomerTypeLabel(cType)}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
     const tbody = document.getElementById('customersTableBody');
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak ada pelanggan yang cocok.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak ada pelanggan yang cocok pada kelompok ini.</td></tr>';
       return;
     }
 
     tbody.innerHTML = filtered
       .map((c) => {
-        const badgeCls = c.customerType === 'TENGKULAK' ? 'badge-reorder' : c.customerType === 'MEMBER' ? 'badge-optimal' : 'badge-neutral';
+        const cType = c.customerType || 'UMUM';
+        const badgeCls = getCustomerBadgeClass(cType);
+        const typeLabel = getCustomerTypeLabel(cType);
+        const savedPriceCount = cType === 'KHUSUS' ? Object.keys(state.customerCustomPrices?.[c.id] || {}).length : 0;
+        const customPriceNote = cType === 'KHUSUS' && savedPriceCount > 0
+          ? `<div class="prod-sub">${savedPriceCount} harga item tersimpan</div>`
+          : '';
         return `
           <tr>
-            <td><strong>${escapeHtml(c.name)}</strong></td>
-            <td><span class="badge ${badgeCls}">${escapeHtml(c.customerType)}</span></td>
+            <td><strong>${escapeHtml(c.name)}</strong>${customPriceNote}</td>
+            <td><span class="badge ${badgeCls}">${escapeHtml(typeLabel)}</span></td>
             <td>${c.shopName ? `<strong>${escapeHtml(c.shopName)}</strong>` : '<span class="muted">-</span>'}</td>
             <td>${escapeHtml(c.phone || '-')}</td>
-            <td class="num"><strong>${c.pointsBalance || 0}</strong></td>
+            <td class="num tabular-nums"><strong>${c.pointsBalance || 0}</strong></td>
             <td>${escapeHtml(c.shopAddress || '-')}</td>
             <td>
-              <div style="display:flex;gap:0.35rem;">
+              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-outline btn-customer-history" data-id="${c.id}">📜 Riwayat Transaksi</button>
                 <button type="button" class="btn btn-sm btn-outline btn-edit-customer" data-id="${c.id}">Edit</button>
                 ${c.id !== 'cust_umum' ? `<button type="button" class="btn btn-sm btn-outline btn-del-customer" data-id="${c.id}" style="color:var(--danger);">Hapus</button>` : ''}
               </div>
@@ -3494,6 +3558,164 @@
           </tr>`;
       })
       .join('');
+  }
+
+  function renderCustomerHistoryModal() {
+    if (!activeHistoryCustomerId) return;
+    const customer = (state.customers || []).find((c) => c.id === activeHistoryCustomerId);
+    if (!customer) return;
+
+    const allTxs = (state.transactions || [])
+      .filter((tx) => {
+        if (!tx) return false;
+        if (tx.customerId && tx.customerId === customer.id) return true;
+        if (customer.id === 'cust_umum' && !tx.customerId && String(tx.customerType || 'UMUM').toUpperCase() === 'UMUM') {
+          return true;
+        }
+        return false;
+      })
+      .slice()
+      .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+    let totalSpend = 0;
+    let totalPaid = 0;
+    let totalDebt = 0;
+    allTxs.forEach((rawTx) => {
+      const tx = rawTx.isCredit || String(rawTx.paymentMethod || '').toUpperCase() === 'TEMPO'
+        ? Store.normalizeTransactionCreditFields(rawTx)
+        : rawTx;
+      const grand = Math.max(0, Number(tx.grandTotal) || 0);
+      totalSpend = Planner.roundCurrency(totalSpend + grand);
+      if (tx.isCredit || String(rawTx.paymentMethod || '').toUpperCase() === 'TEMPO') {
+        const paid = Math.max(0, Number(tx.paidTotal) || 0);
+        const rem = Math.max(0, Number(tx.remainingBalance) || 0);
+        totalPaid = Planner.roundCurrency(totalPaid + paid);
+        totalDebt = Planner.roundCurrency(totalDebt + rem);
+      } else {
+        totalPaid = Planner.roundCurrency(totalPaid + grand);
+      }
+    });
+
+    const summaryEl = document.getElementById('custHistorySummary');
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Total Transaksi</div><div class="kpi-value tabular-nums">${allTxs.length}</div><div class="kpi-sub">Nota pembelian tercatat</div></div>
+        <div class="kpi-card success"><div class="kpi-label">Total Nilai Belanja</div><div class="kpi-value tabular-nums">${formatRupiah(totalSpend)}</div><div class="kpi-sub">Akumulasi semua transaksi</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Sudah Dibayar</div><div class="kpi-value tabular-nums">${formatRupiah(totalPaid)}</div><div class="kpi-sub">Tunai, Non-Tunai, DP &amp; Pelunasan</div></div>
+        <div class="kpi-card ${totalDebt > 0 ? 'warning' : 'success'}"><div class="kpi-label">Sisa Piutang / Tempo</div><div class="kpi-value tabular-nums">${formatRupiah(totalDebt)}</div><div class="kpi-sub">${totalDebt > 0 ? 'Menunggu pelunasan tempo' : 'Tidak ada tunggakan'}</div></div>
+      `;
+    }
+
+    const q = String(document.getElementById('custHistorySearchInput')?.value || '').trim().toLowerCase();
+    const filteredTxs = allTxs.filter((tx) => {
+      if (!q) return true;
+      const itemsHay = (tx.items || []).map((it) => `${it.sku || ''} ${it.name || ''} ${it.unitName || ''}`).join(' ');
+      return `${tx.invoiceNo || ''} ${tx.timestamp || ''} ${tx.paymentMethod || ''} ${itemsHay}`.toLowerCase().includes(q);
+    });
+
+    const countEl = document.getElementById('custHistoryCountMeta');
+    if (countEl) {
+      countEl.textContent = `Menampilkan ${filteredTxs.length} dari ${allTxs.length} transaksi`;
+    }
+
+    const bodyEl = document.getElementById('custHistoryListBody');
+    if (!bodyEl) return;
+    if (!filteredTxs.length) {
+      bodyEl.innerHTML = `<div class="empty-state">${allTxs.length ? 'Tidak ada transaksi yang cocok dengan pencarian.' : 'Pelanggan ini belum memiliki riwayat transaksi.'}</div>`;
+      return;
+    }
+
+    bodyEl.innerHTML = filteredTxs
+      .map((rawTx) => {
+        const isCredit = Boolean(rawTx.isCredit || String(rawTx.paymentMethod || '').toUpperCase() === 'TEMPO');
+        const tx = isCredit ? Store.normalizeTransactionCreditFields(rawTx) : rawTx;
+        const dateFormatted = new Date(tx.timestamp).toLocaleString('id-ID', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        });
+
+        let payStatusBadge = `<span class="badge badge-optimal">✅ Lunas (${escapeHtml(tx.paymentMethod || 'TUNAI')})</span>`;
+        if (isCredit) {
+          const rem = Math.max(0, Number(tx.remainingBalance) || 0);
+          if (rem <= 0.005) {
+            payStatusBadge = '<span class="badge badge-optimal">✅ Lunas (Tempo)</span>';
+          } else if ((Number(tx.paidTotal) || 0) > 0) {
+            payStatusBadge = `<span class="badge badge-reorder">⏳ Tempo • Sebagian (Sisa ${formatRupiah(rem)})</span>`;
+          } else {
+            payStatusBadge = `<span class="badge badge-critical">❌ Tempo • Belum Lunas (${formatRupiah(rem)})</span>`;
+          }
+        }
+
+        const itemsRowsHtml = (tx.items || [])
+          .map((it, idx) => {
+            const unitPrice = Number(it.finalUnitPrice ?? it.baseSellingPrice ?? 0) || 0;
+            const lineDisc = Number(it.lineDiscount ?? it.manualDiscount ?? 0) || 0;
+            const sub = Number(it.subtotal) || Planner.roundCurrency((Number(it.qty) || 0) * unitPrice - lineDisc);
+            return `
+              <tr>
+                <td class="col-center">${idx + 1}</td>
+                <td><strong>${escapeHtml(it.name || '-')}</strong>${it.sku ? `<div class="prod-sub">${escapeHtml(it.sku)}</div>` : ''}</td>
+                <td class="num tabular-nums"><strong>${formatQty(it.qty)}</strong> ${escapeHtml(it.unitName || '')}</td>
+                <td class="num tabular-nums">${formatRupiah(unitPrice)}</td>
+                <td class="num tabular-nums">${lineDisc > 0 ? `-${formatRupiah(lineDisc)}` : '-'}</td>
+                <td class="num tabular-nums"><strong>${formatRupiah(sub)}</strong></td>
+              </tr>`;
+          })
+          .join('');
+
+        return `
+          <div class="cust-history-card">
+            <div class="cust-history-card-head">
+              <div class="cust-history-card-title">
+                <strong>${escapeHtml(tx.invoiceNo)}</strong>
+                <span class="muted">&bull; ${escapeHtml(dateFormatted)}</span>
+                <span class="muted">&bull; Kasir: ${escapeHtml(tx.cashier || tx.createdBy || '-')}</span>
+                ${isCredit && tx.dueDate ? `<span class="muted">&bull; Jatuh Tempo: ${escapeHtml(tx.dueDate)}</span>` : ''}
+              </div>
+              <div class="cust-history-card-total">
+                ${payStatusBadge}
+                <strong class="tabular-nums" style="color:var(--primary);font-size:14.5px;">Total: ${formatRupiah(tx.grandTotal)}</strong>
+              </div>
+            </div>
+            <div class="cust-history-items-wrap">
+              <table class="data-table compact cust-history-items-table">
+                <thead>
+                  <tr>
+                    <th class="col-center" style="width:36px;">No</th>
+                    <th>Nama Item</th>
+                    <th class="num">Qty &amp; Satuan</th>
+                    <th class="num">Harga Satuan</th>
+                    <th class="num">Potongan</th>
+                    <th class="num">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>${itemsRowsHtml || '<tr><td colspan="6" class="empty-state">Tidak ada rincian item.</td></tr>'}</tbody>
+              </table>
+            </div>
+          </div>`;
+      })
+      .join('');
+  }
+
+  function openCustomerHistoryModal(customerId) {
+    const customer = (state.customers || []).find((c) => c.id === customerId);
+    if (!customer) return;
+    activeHistoryCustomerId = customer.id;
+    const typeLabel = getCustomerTypeLabel(customer.customerType);
+    const titleEl = document.getElementById('custHistoryModalTitle');
+    const metaEl = document.getElementById('custHistoryModalMeta');
+    const searchEl = document.getElementById('custHistorySearchInput');
+    if (titleEl) titleEl.textContent = `📜 Riwayat Transaksi — ${customer.name}`;
+    if (metaEl) {
+      const parts = [typeLabel];
+      if (customer.shopName) parts.push(`Toko: ${customer.shopName}`);
+      if (customer.phone) parts.push(`HP: ${customer.phone}`);
+      if (customer.shopAddress) parts.push(customer.shopAddress);
+      metaEl.textContent = parts.join(' • ');
+    }
+    if (searchEl) searchEl.value = '';
+    renderCustomerHistoryModal();
+    openModal('customerHistoryModal');
   }
 
   // ==================== DAFTAR SUPPLIER ====================
@@ -4542,6 +4764,18 @@
       updatedAt: nowIso,
       editLogs,
     });
+
+    if (customer && customer.customerType === 'KHUSUS') {
+      newTxItems.forEach((it) => {
+        Store.recordCustomerCustomPrice(state, customer.id, it.productId, {
+          unitName: it.unitName,
+          unitPrice: it.finalUnitPrice,
+          conversionQty: it.conversionQty,
+          invoiceNo: oldTx.invoiceNo,
+          updatedAt: nowIso,
+        });
+      });
+    }
 
     persist();
     posTxEditDraft = null;
@@ -7851,7 +8085,10 @@
       document.getElementById('customerModalTitle').textContent = 'Tambah Pelanggan Baru';
       document.getElementById('custType').value = 'MEMBER';
     }
-    document.getElementById('custShopReqMark').hidden = document.getElementById('custType').value !== 'TENGKULAK';
+    const selCustType = document.getElementById('custType').value;
+    document.getElementById('custShopReqMark').hidden = selCustType !== 'TENGKULAK';
+    const specialHint = document.getElementById('custSpecialHint');
+    if (specialHint) specialHint.hidden = selCustType !== 'KHUSUS';
     openModal('customerModal');
   }
 
@@ -8333,6 +8570,11 @@
 
     document.getElementById('posCustomerSelect').addEventListener('change', (e) => {
       posCustomerId = e.target.value;
+      posCart.forEach((line) => {
+        if (line && Object.prototype.hasOwnProperty.call(line, 'manualUnitPrice')) {
+          delete line.manualUnitPrice;
+        }
+      });
       renderPos(getEnrichedProducts());
     });
     document.getElementById('btnPosAddCustomer').addEventListener('click', () => openCustomerModal(null));
@@ -8368,6 +8610,30 @@
         const hintEl = document.getElementById('posSelectedLineHint');
         if (hintEl && selLine && selProd) {
           hintEl.textContent = `Baris aktif: ${selProd.name} (${formatQty(selLine.qty)} ${selLine.unitName})`;
+        }
+      }
+    });
+    posCartEl.addEventListener('input', (e) => {
+      const priceIn = e.target.closest('.pos-line-price-input');
+      if (!priceIn) return;
+      const caretBefore = priceIn.selectionStart;
+      const { formatted, caret } = formatLiveRupiahTyping(priceIn.value, caretBefore);
+      if (priceIn.value !== formatted) {
+        priceIn.value = formatted;
+        if (typeof priceIn.setSelectionRange === 'function') {
+          priceIn.setSelectionRange(caret, caret);
+        }
+      }
+      const line = posCart.find((x) => x.cartLineId === priceIn.dataset.lineId);
+      if (line) {
+        line.manualUnitPrice = Math.max(0, parseRupiah(priceIn.value));
+        activePosCartLineId = line.cartLineId;
+        const evalRes = refreshPosTotalsOnly();
+        const evalLine = (evalRes.lines || []).find((l) => l.cartLineId === line.cartLineId);
+        const tr = priceIn.closest('tr');
+        const subEl = tr ? tr.querySelector('.pos-line-subtotal') : null;
+        if (evalLine && subEl) {
+          subEl.textContent = formatRupiah(evalLine.subtotal);
         }
       }
     });
@@ -10333,10 +10599,25 @@
 
     // Customers Events
     document.getElementById('btnAddCustomer').addEventListener('click', () => openCustomerModal(null));
-    ['customerSearch', 'customerTypeFilter'].forEach((id) => document.getElementById(id).addEventListener('input', renderCustomers));
+    ['customerSearch', 'customerTypeFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderCustomers);
+      if (id === 'customerTypeFilter') el.addEventListener('change', renderCustomers);
+    });
+    document.getElementById('customerCategoryTabs')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
+      if (!btn || !btn.dataset?.custType) return;
+      const filterEl = document.getElementById('customerTypeFilter');
+      if (filterEl) filterEl.value = btn.dataset.custType;
+      renderCustomers();
+    });
     document.getElementById('custType').addEventListener('change', (e) => {
       document.getElementById('custShopReqMark').hidden = e.target.value !== 'TENGKULAK';
+      const specialHint = document.getElementById('custSpecialHint');
+      if (specialHint) specialHint.hidden = e.target.value !== 'KHUSUS';
     });
+    document.getElementById('custHistorySearchInput')?.addEventListener('input', renderCustomerHistoryModal);
     document.getElementById('customerForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const id = document.getElementById('custId').value;
@@ -10370,9 +10651,11 @@
       renderActiveTab();
     });
     document.getElementById('customersTableBody').addEventListener('click', (e) => {
+      const histBtn = e.target.closest('.btn-customer-history');
       const editBtn = e.target.closest('.btn-edit-customer');
       const delBtn = e.target.closest('.btn-del-customer');
-      if (editBtn) openCustomerModal(editBtn.dataset.id);
+      if (histBtn) openCustomerHistoryModal(histBtn.dataset.id);
+      else if (editBtn) openCustomerModal(editBtn.dataset.id);
       else if (delBtn && confirm('Hapus pelanggan ini?')) {
         state.customers = state.customers.filter((c) => c.id !== delBtn.dataset.id);
         persist();

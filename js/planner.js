@@ -698,6 +698,28 @@
     return roundCurrency((Number(product.sellPrice) || 0) * conv);
   }
 
+  function resolveCustomerCustomUnitPrice(customPricesMap, customerId, productId, unitName, conv = 1) {
+    if (!customPricesMap || !customerId || !productId) return null;
+    if (PetStock.Store && typeof PetStock.Store.getCustomerCustomPrice === 'function') {
+      return PetStock.Store.getCustomerCustomPrice(customPricesMap, customerId, productId, unitName, conv);
+    }
+    const entry = customPricesMap?.[customerId]?.[productId];
+    if (entry === undefined || entry === null) return null;
+    if (typeof entry === 'number') return roundCurrency(Math.max(0, entry) * conv);
+    const unitKey = String(unitName || '').trim().toLowerCase();
+    if (unitKey && entry.byUnit && entry.byUnit[unitKey] && Number.isFinite(Number(entry.byUnit[unitKey].unitPrice))) {
+      return roundCurrency(Math.max(0, Number(entry.byUnit[unitKey].unitPrice)));
+    }
+    if (entry.lastUnitPrice !== undefined && entry.lastUnitPrice !== null && Number.isFinite(Number(entry.lastUnitPrice))) {
+      const savedConv = Math.max(0.001, Number(entry.conversionQty) || 1);
+      if (!unitKey || !entry.lastUnitName || unitKey === String(entry.lastUnitName).trim().toLowerCase()) {
+        return roundCurrency(Math.max(0, Number(entry.lastUnitPrice)));
+      }
+      return roundCurrency(Math.max(0, (Number(entry.lastUnitPrice) / savedConv) * conv));
+    }
+    return null;
+  }
+
   /**
    * Evaluasi keranjang POS + validasi 4 aturan harga Tengkulak secara bersamaan:
    * 1. Pelanggan terdaftar bertipe TENGKULAK dan memiliki shopName terisi
@@ -712,6 +734,8 @@
 
     const distinctProductIds = new Set(cartItems.map((it) => it.productId));
     const distinctCount = distinctProductIds.size;
+    const isSpecialCustomer = customer?.customerType === 'KHUSUS';
+    const customPricesMap = extraOptions?.customerCustomPrices || null;
 
     const lines = cartItems.map((item) => {
       const product = products.find((p) => p.id === item.productId);
@@ -728,14 +752,20 @@
         };
       const conv = Math.max(0.001, Number(unitObj.conversionQty) || 1);
       const qty = Math.max(0, Number(item.qty) || 0);
+      const allowManualPrice = Boolean(product.flexiblePrice) || isSpecialCustomer;
       const hasManualPrice =
-        Boolean(product.flexiblePrice) &&
+        allowManualPrice &&
         item.manualUnitPrice !== undefined &&
         item.manualUnitPrice !== null &&
         Number.isFinite(Number(item.manualUnitPrice));
+      const historicalCustomPrice = isSpecialCustomer
+        ? resolveCustomerCustomUnitPrice(customPricesMap, customer.id, product.id, unitObj.unitName, conv)
+        : null;
       const regularUnitPrice = hasManualPrice
         ? roundCurrency(Math.max(0, Number(item.manualUnitPrice)))
-        : resolveRegularUnitPrice(product, unitObj, qty, customer);
+        : historicalCustomPrice !== null
+          ? historicalCustomPrice
+          : resolveRegularUnitPrice(product, unitObj, qty, customer);
       const lowestPerPcs = getLowestPricePerBaseUnit(product);
       const tengkulakUnitPrice = roundCurrency(Math.max(0, lowestPerPcs - discPerPcs) * conv);
       const grossSubtotal = roundCurrency(qty * regularUnitPrice);
@@ -758,6 +788,9 @@
         tengkulakUnitPrice: Math.min(regularUnitPrice, tengkulakUnitPrice),
         appliedUnitPrice: regularUnitPrice,
         isTengkulakPrice: false,
+        isPriceEditable: allowManualPrice,
+        isCustomCustomerPrice: isSpecialCustomer && (hasManualPrice || historicalCustomPrice !== null),
+        hasHistoricalCustomPrice: isSpecialCustomer && historicalCustomPrice !== null,
         grossSubtotal,
         tengkulakDiscount: 0,
         manualDiscount,
@@ -845,6 +878,7 @@
   PetStock.Pricing = {
     getLowestPricePerBaseUnit,
     resolveRegularUnitPrice,
+    resolveCustomerCustomUnitPrice,
     evaluatePosCart,
   };
 })(window);

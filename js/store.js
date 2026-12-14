@@ -109,6 +109,143 @@
     });
   }
 
+  const CUSTOMER_TYPES = ['UMUM', 'TENGKULAK', 'MEMBER', 'KHUSUS'];
+
+  function normalizeCustomerRecord(c) {
+    if (!c || typeof c !== 'object') return null;
+    const rawType = String(c.customerType || 'UMUM').trim().toUpperCase();
+    const customerType = CUSTOMER_TYPES.includes(rawType) ? rawType : 'UMUM';
+    return Object.assign({}, c, {
+      id: String(c.id || uid('cust')),
+      name: String(c.name || 'Pelanggan').trim() || 'Pelanggan',
+      customerType,
+      shopName: String(c.shopName || '').trim(),
+      shopAddress: String(c.shopAddress || '').trim(),
+      phone: String(c.phone || '').trim(),
+      pointsBalance: Math.max(0, Number(c.pointsBalance) || 0),
+    });
+  }
+
+  function normalizeCustomerCustomPrices(rawMap) {
+    const out = {};
+    if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return out;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    Object.entries(rawMap).forEach(([custId, itemsMap]) => {
+      if (!custId || !itemsMap || typeof itemsMap !== 'object') return;
+      const cleanItems = {};
+      Object.entries(itemsMap).forEach(([prodId, val]) => {
+        if (!prodId || val === null || val === undefined) return;
+        if (typeof val === 'number') {
+          const p = Math.max(0, round2(val));
+          cleanItems[prodId] = {
+            lastUnitName: '',
+            lastUnitPrice: p,
+            conversionQty: 1,
+            updatedAt: new Date().toISOString(),
+            invoiceNo: '',
+            byUnit: {},
+          };
+          return;
+        }
+        if (typeof val !== 'object') return;
+        const lastUnitName = String(val.lastUnitName || val.unitName || '').trim();
+        const lastUnitPrice = Math.max(0, round2(val.lastUnitPrice ?? val.unitPrice ?? 0));
+        const conversionQty = Math.max(0.001, Number(val.conversionQty) || 1);
+        const byUnit = {};
+        if (val.byUnit && typeof val.byUnit === 'object') {
+          Object.entries(val.byUnit).forEach(([uKey, uEntry]) => {
+            if (!uKey || !uEntry || typeof uEntry !== 'object') return;
+            const unitName = String(uEntry.unitName || uKey).trim();
+            if (!unitName) return;
+            byUnit[unitName.toLowerCase()] = {
+              unitName,
+              unitPrice: Math.max(0, round2(uEntry.unitPrice ?? 0)),
+              conversionQty: Math.max(0.001, Number(uEntry.conversionQty) || 1),
+              updatedAt: String(uEntry.updatedAt || val.updatedAt || new Date().toISOString()),
+              invoiceNo: String(uEntry.invoiceNo || val.invoiceNo || ''),
+            };
+          });
+        }
+        if (lastUnitName && !byUnit[lastUnitName.toLowerCase()]) {
+          byUnit[lastUnitName.toLowerCase()] = {
+            unitName: lastUnitName,
+            unitPrice: lastUnitPrice,
+            conversionQty,
+            updatedAt: String(val.updatedAt || new Date().toISOString()),
+            invoiceNo: String(val.invoiceNo || ''),
+          };
+        }
+        cleanItems[prodId] = {
+          lastUnitName,
+          lastUnitPrice,
+          conversionQty,
+          updatedAt: String(val.updatedAt || new Date().toISOString()),
+          invoiceNo: String(val.invoiceNo || ''),
+          byUnit,
+        };
+      });
+      if (Object.keys(cleanItems).length) out[custId] = cleanItems;
+    });
+    return out;
+  }
+
+  function recordCustomerCustomPrice(targetState, customerId, productId, info = {}) {
+    if (!targetState || !customerId || !productId) return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const unitPrice = Math.max(0, round2(info.unitPrice));
+    const unitName = String(info.unitName || '').trim();
+    const conversionQty = Math.max(0.001, Number(info.conversionQty) || 1);
+    const updatedAt = String(info.updatedAt || new Date().toISOString());
+    const invoiceNo = String(info.invoiceNo || '');
+    targetState.customerCustomPrices = targetState.customerCustomPrices || {};
+    const custMap = (targetState.customerCustomPrices[customerId] = targetState.customerCustomPrices[customerId] || {});
+    const prev = custMap[productId] && typeof custMap[productId] === 'object' ? custMap[productId] : {};
+    const byUnit = Object.assign({}, prev.byUnit || {});
+    if (unitName) {
+      byUnit[unitName.toLowerCase()] = {
+        unitName,
+        unitPrice,
+        conversionQty,
+        updatedAt,
+        invoiceNo,
+      };
+    }
+    custMap[productId] = {
+      lastUnitName: unitName || prev.lastUnitName || '',
+      lastUnitPrice: unitPrice,
+      conversionQty,
+      updatedAt,
+      invoiceNo,
+      byUnit,
+    };
+    return custMap[productId];
+  }
+
+  function getCustomerCustomPrice(source, customerId, productId, unitName = '', conversionQty = 1) {
+    if (!source || !customerId || !productId) return null;
+    const map = source.customerCustomPrices !== undefined ? source.customerCustomPrices : source;
+    const entry = map?.[customerId]?.[productId];
+    if (entry === undefined || entry === null) return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    if (typeof entry === 'number') {
+      const conv = Math.max(0.001, Number(conversionQty) || 1);
+      return round2(Math.max(0, entry) * conv);
+    }
+    const unitKey = String(unitName || '').trim().toLowerCase();
+    if (unitKey && entry.byUnit && entry.byUnit[unitKey] && Number.isFinite(Number(entry.byUnit[unitKey].unitPrice))) {
+      return round2(Math.max(0, Number(entry.byUnit[unitKey].unitPrice)));
+    }
+    if (entry.lastUnitPrice !== undefined && entry.lastUnitPrice !== null && Number.isFinite(Number(entry.lastUnitPrice))) {
+      const savedConv = Math.max(0.001, Number(entry.conversionQty) || 1);
+      const targetConv = Math.max(0.001, Number(conversionQty) || 1);
+      if (!unitKey || !entry.lastUnitName || unitKey === String(entry.lastUnitName).trim().toLowerCase()) {
+        return round2(Math.max(0, Number(entry.lastUnitPrice)));
+      }
+      return round2(Math.max(0, (Number(entry.lastUnitPrice) / savedConv) * targetConv));
+    }
+    return null;
+  }
+
   function normalizePurchaseOrderPaymentFields(po) {
     if (!po || typeof po !== 'object') return po;
     const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
@@ -1086,6 +1223,7 @@
         settings: getDefaultSettings(),
         suppliers: createDemoSuppliers(),
         customers: createDemoCustomers(),
+        customerCustomPrices: {},
         migrations,
         units,
         products,
@@ -1249,8 +1387,9 @@
       : deriveSuppliersFromProducts(products);
     const customers =
       Array.isArray(parsed.customers) && parsed.customers.length
-        ? parsed.customers
+        ? parsed.customers.map(normalizeCustomerRecord).filter(Boolean)
         : createDemoCustomers();
+    const customerCustomPrices = normalizeCustomerCustomPrices(parsed.customerCustomPrices);
 
     let productBatches = Array.isArray(parsed.productBatches) ? parsed.productBatches : null;
     if (!productBatches) {
@@ -1345,6 +1484,7 @@
       settings,
       suppliers,
       customers,
+      customerCustomPrices,
       migrations,
       units,
       products,
@@ -1692,6 +1832,11 @@
     DEFAULT_MASTER_UNITS,
     DEFAULT_EXPENSE_CATEGORIES,
     CASH_DENOMINATIONS,
+    CUSTOMER_TYPES,
+    normalizeCustomerRecord,
+    normalizeCustomerCustomPrices,
+    recordCustomerCustomPrice,
+    getCustomerCustomPrice,
     normalizeExpenseCategories,
     normalizeExpenseRecord,
     normalizeTransactionCreditFields,

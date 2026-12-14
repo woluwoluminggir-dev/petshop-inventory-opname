@@ -4967,3 +4967,99 @@ tr.is-denom-warn-row td {
     grid-template-columns: 1fr;
   }
 }
+
+/* Customer Category Filter Tabs, Special Price Badge & Customer History Modal */
+.customer-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.btn-cust-tab {
+  background: var(--bg-soft, #fffbeb);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.36rem 0.82rem;
+}
+
+.btn-cust-tab:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-cust-tab.active {
+  background: linear-gradient(90deg, #ef4423, #c8161d);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.pos-special-price-badge {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.cust-history-kpi-grid {
+  margin-bottom: 0.85rem;
+}
+
+.cust-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.cust-history-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.cust-history-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  background: #fffbeb;
+  border-bottom: 1px solid var(--border);
+}
+
+.cust-history-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.cust-history-card-total {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.cust-history-items-wrap {
+  overflow-x: auto;
+}
+
+.cust-history-items-table th,
+.cust-history-items-table td {
+  font-size: 12.5px;
+  padding: 0.42rem 0.7rem;
+}
