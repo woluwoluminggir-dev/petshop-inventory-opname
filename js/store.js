@@ -109,6 +109,113 @@
     });
   }
 
+  function normalizePurchaseOrderPaymentFields(po) {
+    if (!po || typeof po !== 'object') return po;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const paymentType = String(po.paymentType || '').trim().toUpperCase() === 'TEMPO' ? 'TEMPO' : 'CASH';
+    const totalCost = Math.max(0, round2(po.totalCost));
+    if (paymentType === 'CASH') {
+      return Object.assign({}, po, {
+        paymentType: 'CASH',
+        creditTermDays: 0,
+        dueDate: '',
+        downPaymentAmount: 0,
+        downPaymentMethod: '',
+        downPaymentFundingSource: '',
+      });
+    }
+    const creditTermDays = Math.max(0, Math.round(Number(po.creditTermDays) || 0));
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(po.dueDate || '').trim()) ? String(po.dueDate).trim() : '';
+    const downPaymentAmount = Math.min(totalCost, Math.max(0, round2(po.downPaymentAmount || 0)));
+    const dpMethodRaw = String(po.downPaymentMethod || 'TRANSFER').trim().toUpperCase();
+    const downPaymentMethod = ['TUNAI', 'TRANSFER', 'QRIS', 'DEBIT'].includes(dpMethodRaw) ? dpMethodRaw : 'TRANSFER';
+    const downPaymentFundingSource = String(po.downPaymentFundingSource || '').trim().toUpperCase() === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+    return Object.assign({}, po, {
+      paymentType: 'TEMPO',
+      creditTermDays,
+      dueDate,
+      downPaymentAmount,
+      downPaymentMethod,
+      downPaymentFundingSource,
+    });
+  }
+
+  function normalizePurchasePaymentFields(pur) {
+    if (!pur || typeof pur !== 'object') return pur;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const grandTotal = Math.max(0, round2(pur.grandTotal));
+    const paymentType = String(pur.paymentType || '').trim().toUpperCase() === 'TEMPO' ? 'TEMPO' : 'CASH';
+
+    if (paymentType === 'CASH') {
+      return Object.assign({}, pur, {
+        paymentType: 'CASH',
+        creditTermDays: 0,
+        dueDate: '',
+        downPaymentAmount: 0,
+        downPaymentMethod: '',
+        downPaymentFundingSource: '',
+        downPaymentShiftId: '',
+        paymentLogs: Array.isArray(pur.paymentLogs) ? pur.paymentLogs : [],
+        paidTotal: grandTotal,
+        remainingBalance: 0,
+        paymentStatus: 'PAID',
+        settledAt: pur.settledAt || pur.purchaseDate || null,
+      });
+    }
+
+    const creditTermDays = Math.max(0, Math.round(Number(pur.creditTermDays) || 0));
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(pur.dueDate || '').trim()) ? String(pur.dueDate).trim() : '';
+    const downPaymentAmount = Math.min(grandTotal, Math.max(0, round2(pur.downPaymentAmount || 0)));
+    const dpMethodRaw = String(pur.downPaymentMethod || 'TRANSFER').trim().toUpperCase();
+    const downPaymentMethod = ['TUNAI', 'TRANSFER', 'QRIS', 'DEBIT'].includes(dpMethodRaw) ? dpMethodRaw : 'TRANSFER';
+    const downPaymentFundingSource = String(pur.downPaymentFundingSource || '').trim().toUpperCase() === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+    const downPaymentShiftId = downPaymentFundingSource === 'POS_DRAWER' ? String(pur.downPaymentShiftId || '') : '';
+
+    const rawLogs = Array.isArray(pur.paymentLogs) ? pur.paymentLogs : [];
+    const paymentLogs = rawLogs
+      .filter((l) => l && typeof l === 'object')
+      .map((l) => {
+        const amt = Math.max(0, round2(l.amount));
+        const methodRaw = String(l.method || 'TRANSFER').trim().toUpperCase();
+        const method = ['TUNAI', 'TRANSFER', 'QRIS', 'DEBIT'].includes(methodRaw) ? methodRaw : 'TRANSFER';
+        const fundingSource = String(l.fundingSource || '').trim().toUpperCase() === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+        return {
+          id: String(l.id || uid('ppay')),
+          paidAt: String(l.paidAt || new Date().toISOString()),
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || '')) ? String(l.date).trim() : todayIso(),
+          amount: amt,
+          method,
+          fundingSource,
+          shiftId: fundingSource === 'POS_DRAWER' ? String(l.shiftId || '') : '',
+          shiftNo: fundingSource === 'POS_DRAWER' ? String(l.shiftNo || '') : '',
+          note: String(l.note || '').trim(),
+          recordedBy: String(l.recordedBy || 'Admin'),
+        };
+      })
+      .filter((l) => l.amount > 0);
+
+    const logsSum = round2(paymentLogs.reduce((s, l) => s + l.amount, 0));
+    const paidTotal = Math.min(grandTotal, round2(downPaymentAmount + logsSum));
+    let remainingBalance = Math.max(0, round2(grandTotal - paidTotal));
+    if (remainingBalance <= 0.005) remainingBalance = 0;
+    const paymentStatus = remainingBalance === 0 ? 'PAID' : paidTotal > 0 ? 'PARTIAL' : 'UNPAID';
+
+    return Object.assign({}, pur, {
+      paymentType: 'TEMPO',
+      creditTermDays,
+      dueDate,
+      downPaymentAmount,
+      downPaymentMethod,
+      downPaymentFundingSource,
+      downPaymentShiftId,
+      paymentLogs,
+      paidTotal,
+      remainingBalance,
+      paymentStatus,
+      settledAt: remainingBalance === 0 ? (pur.settledAt || paymentLogs[paymentLogs.length - 1]?.paidAt || new Date().toISOString()) : null,
+    });
+  }
+
   function normalizeExpenseRecord(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const rawSource = String(raw.fundingSource || '').trim().toUpperCase();
@@ -1150,7 +1257,7 @@
       productBatches = createDemoBatches(products);
     }
     const units = normalizeMasterUnits(parsed.units, products);
-    const purchases = Array.isArray(parsed.purchases) ? parsed.purchases : [];
+    const purchases = Array.isArray(parsed.purchases) ? parsed.purchases.map(normalizePurchasePaymentFields) : [];
     const migrations = Object.assign({}, parsed.migrations || {});
     let migratedNow = false;
 
@@ -1259,7 +1366,9 @@
         items: {},
       },
       opnameHistory: Array.isArray(parsed.opnameHistory) ? parsed.opnameHistory : [],
-      purchaseOrders: Array.isArray(parsed.purchaseOrders) ? parsed.purchaseOrders : [],
+      purchaseOrders: Array.isArray(parsed.purchaseOrders)
+        ? parsed.purchaseOrders.map(normalizePurchaseOrderPaymentFields)
+        : [],
       movements: Array.isArray(parsed.movements) ? parsed.movements : [],
     };
     products.forEach((p) => {
@@ -1586,6 +1695,8 @@
     normalizeExpenseCategories,
     normalizeExpenseRecord,
     normalizeTransactionCreditFields,
+    normalizePurchaseOrderPaymentFields,
+    normalizePurchasePaymentFields,
     normalizeDenomBreakdown,
     normalizeDenomAmounts,
     normalizeDenomValidation,

@@ -729,6 +729,7 @@
                   <option value="PENDING">Menunggu Kedatangan</option>
                   <option value="PARTIAL">Diterima Sebagian (Backorder)</option>
                   <option value="RECEIVED">Selesai Diterima</option>
+                  <option value="TEMPO">PO Tempo / Hutang</option>
                 </select>
               </div>
               <div class="toolbar-right">
@@ -742,10 +743,11 @@
 
         <!-- ==================== TAB 5: DAFTAR PEMBELIAN (FAKTUR MASUK) ==================== -->
         <section class="tab-panel" id="tab-purchases">
-          <div class="kpi-grid" id="purchaseKpis"></div>
+          <div class="receivables-overdue-alert" id="purchaseOverdueAlert" hidden></div>
+          <div class="kpi-grid receivables-kpi-grid" id="purchaseKpis"></div>
           <div class="card">
             <div class="toolbar">
-              <div class="toolbar-left">
+              <div class="toolbar-left" style="flex-wrap:wrap;gap:0.5rem;">
                 <div class="search-box">
                   <span class="search-icon">🔍</span>
                   <input type="text" id="purchaseSearch" placeholder="Cari No. Transaksi, No. Nota, atau Supplier..." />
@@ -760,6 +762,12 @@
                 </select>
                 <input type="date" id="purchaseDateFrom" style="width:auto;" hidden />
                 <input type="date" id="purchaseDateTo" style="width:auto;" hidden />
+                <select id="purchasePayStatusFilter" aria-label="Filter Status Pembayaran Faktur">
+                  <option value="ALL">Semua Status Bayar</option>
+                  <option value="PAID">Lunas</option>
+                  <option value="UNPAID_TEMPO">Tempo / Belum Lunas</option>
+                  <option value="OVERDUE">Jatuh Tempo</option>
+                </select>
               </div>
               <div class="toolbar-right">
                 <button type="button" class="btn btn-primary" id="btnAddPurchase">＋ Tambah Pembelian (Faktur)</button>
@@ -775,9 +783,10 @@
                     <th>Supplier</th>
                     <th>No. Nota</th>
                     <th>Keterangan</th>
-                    <th class="num">Total</th>
+                    <th class="num tabular-nums">Total Faktur</th>
+                    <th>Status &amp; Jatuh Tempo</th>
                     <th>User Buat / Ubah</th>
-                    <th>Aksi</th>
+                    <th class="col-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="purchasesTableBody"></tbody>
@@ -1773,6 +1782,49 @@
               <tbody id="poCreateItemsBody"></tbody>
             </table>
           </div>
+
+          <div class="subpanel-box po-payment-box" style="margin-top:0.75rem;">
+            <div class="po-payment-head">
+              <div class="form-group" style="margin-bottom:0;min-width:210px;">
+                <label for="poCreatePaymentType">Metode Pembayaran PO</label>
+                <select id="poCreatePaymentType">
+                  <option value="CASH">Tunai / Lunas</option>
+                  <option value="TEMPO">Tempo (Hutang Supplier)</option>
+                </select>
+              </div>
+              <div id="poCreateBalancePreview" class="po-balance-pill tabular-nums" hidden>Sisa Kewajiban: Rp 0,00</div>
+            </div>
+            <div class="po-tempo-fields" id="poCreateTempoFields" hidden>
+              <div class="form-group">
+                <label for="poCreateTempoDays">Jangka Tempo (Hari)</label>
+                <input type="number" id="poCreateTempoDays" class="tabular-nums" min="0" step="1" value="14" />
+              </div>
+              <div class="form-group">
+                <label for="poCreateDueDate">Jatuh Tempo</label>
+                <input type="date" id="poCreateDueDate" class="tabular-nums" />
+              </div>
+              <div class="form-group">
+                <label for="poCreateDpAmount">DP / Pembayaran Awal (Rp)</label>
+                <input type="text" inputmode="decimal" id="poCreateDpAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="poCreateDpMethod">Metode DP</label>
+                <select id="poCreateDpMethod">
+                  <option value="TRANSFER">Transfer Bank</option>
+                  <option value="TUNAI">Tunai (Cash)</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="DEBIT">Kartu Debit</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="poCreateDpFunding">Sumber Dana DP</label>
+                <select id="poCreateDpFunding">
+                  <option value="STORE_OWNER">Kas Toko / Owner</option>
+                  <option value="POS_DRAWER">Kas Laci POS</option>
+                </select>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="modal-footer modal-footer-split">
           <div class="po-rec-footer-summary" id="poCreateGroupingPreview">0 PO siap diterbitkan</div>
@@ -1798,7 +1850,7 @@
       <form id="poReceiveForm" novalidate>
         <input type="hidden" id="poRecId" />
         <div class="modal-body">
-          <div class="form-row-4" style="margin-bottom:0.85rem;">
+          <div class="form-row-4" style="margin-bottom:0.65rem;">
             <div class="form-group">
               <label for="poRecDate">Tanggal Terima / Faktur *</label>
               <input type="date" id="poRecDate" required />
@@ -1814,6 +1866,49 @@
             <div class="form-group">
               <label for="poRecNotes">Catatan Penerimaan</label>
               <input type="text" id="poRecNotes" placeholder="Keterangan kedatangan barang..." />
+            </div>
+          </div>
+
+          <div class="subpanel-box po-payment-box" style="margin-bottom:0.75rem;">
+            <div class="po-payment-head">
+              <div class="form-group" style="margin-bottom:0;min-width:210px;">
+                <label for="poRecPaymentType">Metode Pembayaran Penerimaan</label>
+                <select id="poRecPaymentType">
+                  <option value="CASH">Tunai / Lunas</option>
+                  <option value="TEMPO">Tempo (Hutang Supplier)</option>
+                </select>
+              </div>
+              <div id="poRecBalancePill" class="po-balance-pill tabular-nums" hidden>Sisa Kewajiban: Rp 0,00</div>
+            </div>
+            <div class="po-tempo-fields" id="poRecTempoFields" hidden>
+              <div class="form-group">
+                <label for="poRecTempoDays">Jangka Tempo (Hari)</label>
+                <input type="number" id="poRecTempoDays" class="tabular-nums" min="0" step="1" value="14" />
+              </div>
+              <div class="form-group">
+                <label for="poRecDueDate">Jatuh Tempo</label>
+                <input type="date" id="poRecDueDate" class="tabular-nums" />
+              </div>
+              <div class="form-group">
+                <label for="poRecDpAmount">DP / Pembayaran Awal (Rp)</label>
+                <input type="text" inputmode="decimal" id="poRecDpAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="poRecDpMethod">Metode DP</label>
+                <select id="poRecDpMethod">
+                  <option value="TRANSFER">Transfer Bank</option>
+                  <option value="TUNAI">Tunai (Cash)</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="DEBIT">Kartu Debit</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="poRecDpFunding">Sumber Dana DP</label>
+                <select id="poRecDpFunding">
+                  <option value="STORE_OWNER">Kas Toko / Owner</option>
+                  <option value="POS_DRAWER">Kas Laci POS</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -1843,7 +1938,8 @@
         <div class="modal-footer modal-footer-split">
           <div class="po-rec-footer-summary">
             <span class="muted" id="poRecSummaryMeta">0 item diterima</span>
-            <strong>Total Faktur Masuk: <span id="poRecGrandTotal" style="color:var(--primary);">Rp 0,00</span></strong>
+            <strong>Total Faktur Masuk: <span id="poRecGrandTotal" class="tabular-nums" style="color:var(--primary);">Rp 0,00</span></strong>
+            <span class="muted tabular-nums" id="poRecBalanceSummary" hidden>Sisa Kewajiban: <strong id="poRecBalanceVal">Rp 0,00</strong></span>
           </div>
           <div class="prod-footer-actions">
             <button type="button" class="btn btn-outline" data-close="poReceiveModal">Batal</button>
@@ -1948,6 +2044,49 @@
             </div>
           </div>
 
+          <div class="subpanel-box po-payment-box" style="margin-top:0.5rem;">
+            <div class="po-payment-head">
+              <div class="form-group" style="margin-bottom:0;min-width:210px;">
+                <label for="purPaymentType">Metode Pembayaran Faktur</label>
+                <select id="purPaymentType">
+                  <option value="CASH">Tunai / Lunas</option>
+                  <option value="TEMPO">Tempo (Hutang Supplier)</option>
+                </select>
+              </div>
+              <div id="purBalancePill" class="po-balance-pill tabular-nums" hidden>Sisa Kewajiban: Rp 0,00</div>
+            </div>
+            <div class="po-tempo-fields" id="purTempoFields" hidden>
+              <div class="form-group">
+                <label for="purTempoDays">Jangka Tempo (Hari)</label>
+                <input type="number" id="purTempoDays" class="tabular-nums" min="0" step="1" value="14" />
+              </div>
+              <div class="form-group">
+                <label for="purDueDate">Jatuh Tempo</label>
+                <input type="date" id="purDueDate" class="tabular-nums" />
+              </div>
+              <div class="form-group">
+                <label for="purDpAmount">DP / Pembayaran Awal (Rp)</label>
+                <input type="text" inputmode="decimal" id="purDpAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="purDpMethod">Metode DP</label>
+                <select id="purDpMethod">
+                  <option value="TRANSFER">Transfer Bank</option>
+                  <option value="TUNAI">Tunai (Cash)</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="DEBIT">Kartu Debit</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="purDpFunding">Sumber Dana DP</label>
+                <select id="purDpFunding">
+                  <option value="STORE_OWNER">Kas Toko / Owner</option>
+                  <option value="POS_DRAWER">Kas Laci POS</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           <div class="table-responsive" style="margin-top:0.5rem;">
             <table class="data-table compact">
               <thead>
@@ -1965,9 +2104,12 @@
               <tbody id="purchaseItemsBody"></tbody>
             </table>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.75rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.75rem;flex-wrap:wrap;gap:0.5rem;">
             <button type="button" class="btn btn-sm btn-outline" id="btnAddPurchaseRow">＋ Tambah Baris Item</button>
-            <div>Total Faktur: <strong id="purGrandTotalDisplay" style="font-size:16px;">Rp 0,00</strong></div>
+            <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+              <span class="muted tabular-nums" id="purBalanceWrap" hidden>Sisa Kewajiban: <strong id="purBalanceDisplay">Rp 0,00</strong></span>
+              <div>Total Faktur: <strong id="purGrandTotalDisplay" class="tabular-nums" style="font-size:16px;">Rp 0,00</strong></div>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -2926,6 +3068,83 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="receivablePayModal">Batal</button>
           <button type="submit" class="btn btn-primary" id="btnConfirmReceivablePay">✅ Simpan Pelunasan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Bayar / Lunasi Tempo Supplier (Hutang Pembelian) -->
+  <div class="modal-backdrop" id="purchasePayModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="purPayModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="purPayModalTitle">💳 Pembayaran / Pelunasan Tempo Supplier</h3>
+          <p class="muted" id="purPayMeta">-</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="purchasePayModal">✕</button>
+      </div>
+      <form id="purchasePayForm">
+        <input type="hidden" id="purPayId" />
+        <div class="modal-body">
+          <div class="shift-summary-grid" style="margin-bottom:0.85rem;">
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Total Faktur</span>
+              <strong class="shift-stat-val tabular-nums" id="purPayGrandTotal">Rp 0,00</strong>
+            </div>
+            <div class="shift-stat-card">
+              <span class="shift-stat-label">Sudah Dibayar / DP</span>
+              <strong class="shift-stat-val tabular-nums" id="purPayAlreadyPaid">Rp 0,00</strong>
+            </div>
+            <div class="shift-stat-card is-expected">
+              <span class="shift-stat-label">Sisa Kewajiban Supplier</span>
+              <strong class="shift-stat-val tabular-nums" id="purPayBalanceDue">Rp 0,00</strong>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="purPayDateInput">Tanggal Bayar *</label>
+              <input type="date" id="purPayDateInput" class="tabular-nums" required />
+            </div>
+            <div class="form-group">
+              <label for="purPayAmountInput">Nominal Bayar (Rp) *</label>
+              <div class="base-unit-row">
+                <input type="text" inputmode="decimal" id="purPayAmountInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required autocomplete="off" />
+                <button type="button" class="btn btn-sm btn-outline" id="btnPurPayFull">Lunasi Penuh</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="purPayMethodSelect">Metode Pembayaran *</label>
+              <select id="purPayMethodSelect" required>
+                <option value="TRANSFER">Transfer Bank</option>
+                <option value="TUNAI">Tunai (Cash)</option>
+                <option value="QRIS">QRIS</option>
+                <option value="DEBIT">Kartu Debit</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="purPayFundingSelect">Sumber Dana *</label>
+              <select id="purPayFundingSelect" required>
+                <option value="STORE_OWNER">Kas Toko / Owner</option>
+                <option value="POS_DRAWER">Kas Laci POS (Potong Estimasi Shift Aktif)</option>
+              </select>
+            </div>
+          </div>
+          <div class="shift-meta-notice" id="purPayShiftNotice" hidden></div>
+
+          <div class="form-group" style="margin-top:0.5rem;">
+            <label for="purPayNoteInput">Catatan Pembayaran (Opsional)</label>
+            <input type="text" id="purPayNoteInput" placeholder="Mis. Transfer BCA ke distributor / cicilan tahap 1..." autocomplete="off" />
+          </div>
+
+          <div id="purPayHistoryBox" class="rec-pay-history-box" hidden></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="purchasePayModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmPurchasePay">✅ Simpan Pembayaran Supplier</button>
         </div>
       </form>
     </div>

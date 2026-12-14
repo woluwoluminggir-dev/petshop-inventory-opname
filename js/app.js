@@ -887,11 +887,27 @@
         });
       });
     });
-    const cashExpenseTotal = (state.expenses || []).reduce((sum, exp) => {
+    const expenseCashOutTotal = (state.expenses || []).reduce((sum, exp) => {
       if (!exp || exp.fundingSource !== 'POS_DRAWER') return sum;
       if (exp.shiftId !== shift.id) return sum;
       return sum + (Math.max(0, Number(exp.amount) || 0));
     }, 0);
+    const purchaseDrawerOutTotal = (state.purchases || []).reduce((sum, pur) => {
+      if (!pur) return sum;
+      let sub = 0;
+      if (pur.paymentType === 'TEMPO' && pur.downPaymentFundingSource === 'POS_DRAWER' && pur.downPaymentShiftId === shift.id) {
+        sub += Math.max(0, Number(pur.downPaymentAmount) || 0);
+      }
+      if (Array.isArray(pur.paymentLogs)) {
+        pur.paymentLogs.forEach((log) => {
+          if (log && log.fundingSource === 'POS_DRAWER' && log.shiftId === shift.id) {
+            sub += Math.max(0, Number(log.amount) || 0);
+          }
+        });
+      }
+      return sum + sub;
+    }, 0);
+    const cashExpenseTotal = Planner.roundCurrency(expenseCashOutTotal + purchaseDrawerOutTotal);
     const totalSales = Planner.roundCurrency(cashSalesTotal + nonCashSalesTotal);
     const expectedCash = Planner.roundCurrency(openingCash + cashSalesTotal - cashExpenseTotal);
     return {
@@ -2890,51 +2906,546 @@
     });
   }
 
+  function diffIsoDays(baseIso, targetIso) {
+    const cleanBase = /^\d{4}-\d{2}-\d{2}$/.test(String(baseIso || '').trim()) ? String(baseIso).trim() : '';
+    const cleanTarget = /^\d{4}-\d{2}-\d{2}$/.test(String(targetIso || '').trim()) ? String(targetIso).trim() : '';
+    if (!cleanBase || !cleanTarget) return null;
+    const d1 = new Date(cleanBase + 'T00:00:00');
+    const d2 = new Date(cleanTarget + 'T00:00:00');
+    if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime())) return null;
+    return Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
+  }
+
+  function getFundingSourceLabel(code) {
+    return String(code || '').trim().toUpperCase() === 'POS_DRAWER' ? 'Kas Laci POS' : 'Kas Toko / Owner';
+  }
+
+  function getSupplierPayMethodLabel(code) {
+    const c = String(code || 'TRANSFER').trim().toUpperCase();
+    if (c === 'TUNAI' || c === 'CASH') return 'Tunai (Cash)';
+    if (c === 'QRIS') return 'QRIS';
+    if (c === 'DEBIT') return 'Kartu Debit';
+    return 'Transfer Bank';
+  }
+
+  const PO_CREATE_TEMPO_CFG = {
+    paymentTypeId: 'poCreatePaymentType',
+    tempoFieldsId: 'poCreateTempoFields',
+    balancePillId: 'poCreateBalancePreview',
+    daysId: 'poCreateTempoDays',
+    dueDateId: 'poCreateDueDate',
+    dpAmountId: 'poCreateDpAmount',
+    dpMethodId: 'poCreateDpMethod',
+    dpFundingId: 'poCreateDpFunding',
+    getBaseDate: () => Store.todayIso(),
+    getTotal: () => {
+      let total = 0;
+      document.querySelectorAll('#poCreateItemsBody tr[data-product-id]').forEach((tr) => {
+        const cb = tr.querySelector('.po-create-check');
+        if (!cb || !cb.checked) return;
+        const qty = Math.max(0, Number(tr.querySelector('.po-create-qty')?.value) || 0);
+        const price = Math.max(0, parseRupiah(tr.querySelector('.po-create-price')?.value || 0));
+        if (qty > 0) total = Planner.roundCurrency(total + Planner.roundCurrency(qty * price));
+      });
+      return total;
+    },
+  };
+
+  const PO_REC_TEMPO_CFG = {
+    paymentTypeId: 'poRecPaymentType',
+    tempoFieldsId: 'poRecTempoFields',
+    balancePillId: 'poRecBalancePill',
+    balanceSummaryId: 'poRecBalanceSummary',
+    balanceValId: 'poRecBalanceVal',
+    daysId: 'poRecTempoDays',
+    dueDateId: 'poRecDueDate',
+    dpAmountId: 'poRecDpAmount',
+    dpMethodId: 'poRecDpMethod',
+    dpFundingId: 'poRecDpFunding',
+    getBaseDate: () => document.getElementById('poRecDate')?.value || Store.todayIso(),
+    getTotal: () => {
+      let total = 0;
+      document.querySelectorAll('#poReceiveItemsBody tr[data-po-idx]').forEach((tr) => {
+        const cb = tr.querySelector('.po-rec-check');
+        if (!cb || !cb.checked) return;
+        const qty = Math.max(0, Number(tr.querySelector('.po-rec-qty')?.value) || 0);
+        const price = Math.max(0, parseRupiah(tr.querySelector('.po-rec-price')?.value || 0));
+        total = Planner.roundCurrency(total + Planner.roundCurrency(qty * price));
+      });
+      return total;
+    },
+  };
+
+  const PUR_MODAL_TEMPO_CFG = {
+    paymentTypeId: 'purPaymentType',
+    tempoFieldsId: 'purTempoFields',
+    balancePillId: 'purBalancePill',
+    balanceSummaryId: 'purBalanceWrap',
+    balanceValId: 'purBalanceDisplay',
+    daysId: 'purTempoDays',
+    dueDateId: 'purDueDate',
+    dpAmountId: 'purDpAmount',
+    dpMethodId: 'purDpMethod',
+    dpFundingId: 'purDpFunding',
+    getBaseDate: () => document.getElementById('purDate')?.value || Store.todayIso(),
+    getTotal: () => {
+      let total = 0;
+      document.querySelectorAll('#purchaseItemsBody tr').forEach((tr) => {
+        const qty = Number(tr.querySelector('.pur-item-qty')?.value) || 0;
+        const price = Number(tr.querySelector('.pur-item-price')?.value) || 0;
+        total = Planner.roundCurrency(total + Planner.roundCurrency(qty * price));
+      });
+      return total;
+    },
+  };
+
+  function syncTempoPaymentFormUi(cfg, explicitTotal = null) {
+    if (!cfg) return;
+    const payTypeEl = document.getElementById(cfg.paymentTypeId);
+    const fieldsEl = document.getElementById(cfg.tempoFieldsId);
+    const pillEl = document.getElementById(cfg.balancePillId);
+    const summaryEl = cfg.balanceSummaryId ? document.getElementById(cfg.balanceSummaryId) : null;
+    const summaryValEl = cfg.balanceValId ? document.getElementById(cfg.balanceValId) : null;
+    const dpEl = document.getElementById(cfg.dpAmountId);
+
+    const isTempo = String(payTypeEl?.value || 'CASH').toUpperCase() === 'TEMPO';
+    if (fieldsEl) fieldsEl.hidden = !isTempo;
+    if (pillEl) pillEl.hidden = !isTempo;
+    if (summaryEl) summaryEl.hidden = !isTempo;
+
+    const total = explicitTotal !== null ? Math.max(0, Number(explicitTotal) || 0) : Math.max(0, cfg.getTotal ? cfg.getTotal() : 0);
+    const dp = isTempo ? Math.max(0, parseRupiah(dpEl?.value || 0)) : 0;
+    const rem = Planner.roundCurrency(Math.max(0, total - dp));
+    const isOver = isTempo && dp > total + 0.005;
+
+    if (pillEl) {
+      pillEl.textContent = isOver
+        ? `DP melebihi total (${formatRupiah(dp)} > ${formatRupiah(total)})`
+        : `Sisa Kewajiban: ${formatRupiah(rem)}`;
+      if (pillEl.classList) pillEl.classList.toggle('is-danger', isOver);
+    }
+    if (summaryValEl) {
+      summaryValEl.textContent = formatRupiah(rem);
+    }
+  }
+
+  function populateTempoPaymentControls(cfg, data = {}) {
+    if (!cfg) return;
+    const payType = String(data.paymentType || '').toUpperCase() === 'TEMPO' ? 'TEMPO' : 'CASH';
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.baseDate || '').trim())
+      ? String(data.baseDate).trim()
+      : (cfg.getBaseDate ? cfg.getBaseDate() : Store.todayIso());
+    const days = data.creditTermDays !== undefined && data.creditTermDays !== null && payType === 'TEMPO'
+      ? Math.max(0, Math.round(Number(data.creditTermDays) || 0))
+      : (Number(data.creditTermDays) > 0 ? Math.round(Number(data.creditTermDays)) : 14);
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.dueDate || '').trim())
+      ? String(data.dueDate).trim()
+      : shiftIsoDateDays(baseDate, days);
+    const dp = Math.max(0, Number(data.downPaymentAmount) || 0);
+
+    const payTypeEl = document.getElementById(cfg.paymentTypeId);
+    const daysEl = document.getElementById(cfg.daysId);
+    const dueEl = document.getElementById(cfg.dueDateId);
+    const dpEl = document.getElementById(cfg.dpAmountId);
+    const methodEl = document.getElementById(cfg.dpMethodId);
+    const fundingEl = document.getElementById(cfg.dpFundingId);
+
+    if (payTypeEl) payTypeEl.value = payType;
+    if (daysEl) daysEl.value = String(days);
+    if (dueEl) dueEl.value = dueDate;
+    if (dpEl) dpEl.value = dp > 0 ? formatRupiahInput(dp) : '';
+    if (methodEl) methodEl.value = data.downPaymentMethod || 'TRANSFER';
+    if (fundingEl) fundingEl.value = data.downPaymentFundingSource || 'STORE_OWNER';
+    syncTempoPaymentFormUi(cfg);
+  }
+
+  function readTempoPaymentPayload(cfg, grandTotal) {
+    const total = Math.max(0, Planner.roundCurrency(grandTotal));
+    const payType = String(document.getElementById(cfg.paymentTypeId)?.value || 'CASH').toUpperCase() === 'TEMPO' ? 'TEMPO' : 'CASH';
+    if (payType === 'CASH') {
+      return {
+        ok: true,
+        paymentType: 'CASH',
+        creditTermDays: 0,
+        dueDate: '',
+        downPaymentAmount: 0,
+        downPaymentMethod: '',
+        downPaymentFundingSource: '',
+        downPaymentShiftId: '',
+      };
+    }
+
+    const baseDate = cfg.getBaseDate ? cfg.getBaseDate() : Store.todayIso();
+    const rawDays = Math.max(0, Math.round(Number(document.getElementById(cfg.daysId)?.value) || 0));
+    const rawDue = String(document.getElementById(cfg.dueDateId)?.value || '').trim();
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDue) ? rawDue : shiftIsoDateDays(baseDate, rawDays);
+    const dp = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById(cfg.dpAmountId)?.value || 0)));
+    if (dp > total + 0.005) {
+      return {
+        ok: false,
+        error: `Nominal DP (${formatRupiah(dp)}) tidak boleh melebihi total faktur (${formatRupiah(total)})!`,
+      };
+    }
+    const dpMethod = document.getElementById(cfg.dpMethodId)?.value || 'TRANSFER';
+    const dpFunding = document.getElementById(cfg.dpFundingId)?.value || 'STORE_OWNER';
+    return {
+      ok: true,
+      paymentType: 'TEMPO',
+      creditTermDays: rawDays,
+      dueDate,
+      downPaymentAmount: dp,
+      downPaymentMethod: dpMethod,
+      downPaymentFundingSource: dpFunding,
+    };
+  }
+
+  function bindTempoPaymentEvents(cfg, baseDateInputId = '') {
+    if (!cfg) return;
+    const payTypeEl = document.getElementById(cfg.paymentTypeId);
+    const daysEl = document.getElementById(cfg.daysId);
+    const dueEl = document.getElementById(cfg.dueDateId);
+    const dpEl = document.getElementById(cfg.dpAmountId);
+    const baseEl = baseDateInputId ? document.getElementById(baseDateInputId) : null;
+
+    payTypeEl?.addEventListener('change', () => {
+      if (String(payTypeEl.value || '').toUpperCase() === 'TEMPO' && dueEl && !dueEl.value) {
+        const base = cfg.getBaseDate ? cfg.getBaseDate() : Store.todayIso();
+        const days = Math.max(0, Math.round(Number(daysEl?.value) || 14));
+        dueEl.value = shiftIsoDateDays(base, days);
+      }
+      syncTempoPaymentFormUi(cfg);
+    });
+
+    baseEl?.addEventListener('change', () => {
+      if (!dueEl || !daysEl) return;
+      const base = cfg.getBaseDate ? cfg.getBaseDate() : Store.todayIso();
+      const days = Math.max(0, Math.round(Number(daysEl.value) || 0));
+      dueEl.value = shiftIsoDateDays(base, days);
+    });
+
+    daysEl?.addEventListener('input', () => {
+      const base = cfg.getBaseDate ? cfg.getBaseDate() : Store.todayIso();
+      const days = Math.max(0, Math.round(Number(daysEl.value) || 0));
+      if (dueEl) dueEl.value = shiftIsoDateDays(base, days);
+      syncTempoPaymentFormUi(cfg);
+    });
+
+    dueEl?.addEventListener('change', () => {
+      const base = cfg.getBaseDate ? cfg.getBaseDate() : Store.todayIso();
+      const diff = diffIsoDays(base, dueEl.value);
+      if (diff !== null && daysEl) daysEl.value = String(Math.max(0, diff));
+      syncTempoPaymentFormUi(cfg);
+    });
+
+    dpEl?.addEventListener('input', () => {
+      const caretBefore = dpEl.selectionStart;
+      const { formatted, caret } = formatLiveRupiahTyping(dpEl.value, caretBefore);
+      if (dpEl.value !== formatted) {
+        dpEl.value = formatted;
+        if (typeof dpEl.setSelectionRange === 'function') {
+          dpEl.setSelectionRange(caret, caret);
+        }
+      }
+      syncTempoPaymentFormUi(cfg);
+    });
+  }
+
+  function buildDueCountdownBadge(dueDate, isPaid, settledAt = null) {
+    if (isPaid) {
+      return `<span class="badge badge-optimal">✓ Lunas${settledAt ? ` (${escapeHtml(toLocalIsoDate(settledAt))})` : ''}</span>`;
+    }
+    if (!dueDate) return '<span class="muted">-</span>';
+    const diffDays = Planner.daysBetweenToday(dueDate);
+    if (diffDays === null) return '<span class="muted">-</span>';
+    if (diffDays < 0) return `<span class="badge badge-critical">Terlambat ${Math.abs(diffDays)} hari</span>`;
+    if (diffDays === 0) return '<span class="badge badge-reorder">Jatuh tempo hari ini</span>';
+    return `<span class="badge badge-info">Sisa ${diffDays} hari</span>`;
+  }
+
   function renderPurchases() {
     const period = document.getElementById('purchasePeriodFilter').value;
     document.getElementById('purchaseDateFrom').hidden = period !== 'CUSTOM';
     document.getElementById('purchaseDateTo').hidden = period !== 'CUSTOM';
 
+    const todayStr = Store.todayIso();
+    const allNormalized = (state.purchases || []).map((p) => Store.normalizePurchasePaymentFields(p));
+    let tempoCount = 0;
+    let unpaidCount = 0;
+    let totalPayable = 0;
+    let overdueCount = 0;
+    let overdueTotal = 0;
+
+    allNormalized.forEach((pur) => {
+      if (pur.paymentType === 'TEMPO') tempoCount += 1;
+      const rem = Math.max(0, Number(pur.remainingBalance) || 0);
+      if (pur.paymentType === 'TEMPO' && rem > 0.005) {
+        unpaidCount += 1;
+        totalPayable = Planner.roundCurrency(totalPayable + rem);
+        if (pur.dueDate && String(pur.dueDate) < todayStr) {
+          overdueCount += 1;
+          overdueTotal = Planner.roundCurrency(overdueTotal + rem);
+        }
+      }
+    });
+
+    const alertEl = document.getElementById('purchaseOverdueAlert');
+    if (alertEl) {
+      if (overdueCount > 0) {
+        alertEl.hidden = false;
+        alertEl.innerHTML = `
+          <span>⚠️ <strong>Jatuh Tempo Supplier:</strong> Ada <strong>${overdueCount} faktur pembelian tempo</strong> melewati tanggal jatuh tempo (Total sisa: <strong class="tabular-nums">${formatRupiah(overdueTotal)}</strong>).</span>
+          <button type="button" class="btn btn-sm btn-danger btn-pur-show-overdue">Lihat Jatuh Tempo</button>
+        `;
+      } else {
+        alertEl.hidden = true;
+        alertEl.innerHTML = '';
+      }
+    }
+
     const q = document.getElementById('purchaseSearch').value.trim().toLowerCase();
-    const list = filterPurchasesByPeriod(state.purchases || []).filter((pur) => {
+    const payFilter = document.getElementById('purchasePayStatusFilter')?.value || 'ALL';
+    const list = filterPurchasesByPeriod(allNormalized).filter((pur) => {
+      const rem = Math.max(0, Number(pur.remainingBalance) || 0);
+      const isPaid = rem <= 0.005 || pur.paymentStatus === 'PAID';
+      const isTempoOpen = pur.paymentType === 'TEMPO' && !isPaid;
+      const isOverdue = isTempoOpen && Boolean(pur.dueDate) && String(pur.dueDate) < todayStr;
+      if (payFilter === 'PAID' && !isPaid) return false;
+      if (payFilter === 'UNPAID_TEMPO' && !isTempoOpen) return false;
+      if (payFilter === 'OVERDUE' && !isOverdue) return false;
       if (!q) return true;
-      return `${pur.transactionNo} ${pur.supplierName} ${pur.invoiceNoteNo || ''} ${pur.notes || ''}`.toLowerCase().includes(q);
+      return `${pur.transactionNo} ${pur.supplierName} ${pur.invoiceNoteNo || ''} ${pur.notes || ''} ${pur.dueDate || ''}`
+        .toLowerCase()
+        .includes(q);
     });
 
     const totalVal = list.reduce((s, x) => s + (Number(x.grandTotal) || 0), 0);
     document.getElementById('purchaseKpis').innerHTML = `
-      <div class="kpi-card"><div class="kpi-label">Faktur Pembelian (Filter)</div><div class="kpi-value">${list.length}</div><div class="kpi-sub">Transaksi barang masuk</div></div>
-      <div class="kpi-card warning"><div class="kpi-label">Total Nilai Belanja</div><div class="kpi-value">${formatRupiah(totalVal)}</div><div class="kpi-sub">Memperbarui batch FEFO &amp; HPP</div></div>
+      <div class="kpi-card">
+        <div class="kpi-label">Faktur Pembelian (Filter)</div>
+        <div class="kpi-value tabular-nums">${list.length}</div>
+        <div class="kpi-sub tabular-nums">Total nilai belanja: ${formatRupiah(totalVal)}</div>
+      </div>
+      <div class="kpi-card warning">
+        <div class="kpi-label">Tempo / Belum Lunas</div>
+        <div class="kpi-value tabular-nums">${unpaidCount}</div>
+        <div class="kpi-sub tabular-nums">Dari total ${tempoCount} faktur tempo</div>
+      </div>
+      <div class="kpi-card ${totalPayable > 0 ? 'warning' : 'success'}">
+        <div class="kpi-label">Total Sisa Hutang Supplier</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(totalPayable)}</div>
+        <div class="kpi-sub">Kewajiban pembayaran ke distributor</div>
+      </div>
+      <div class="kpi-card ${overdueCount > 0 ? 'danger' : 'success'}">
+        <div class="kpi-label">Jatuh Tempo Terlewati</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(overdueTotal)}</div>
+        <div class="kpi-sub tabular-nums">${overdueCount} faktur melewati jatuh tempo</div>
+      </div>
     `;
 
     const tbody = document.getElementById('purchasesTableBody');
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada transaksi pembelian pada periode ini.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-state">Belum ada transaksi pembelian pada filter ini.</td></tr>';
       return;
     }
 
     tbody.innerHTML = list
       .slice()
       .reverse()
-      .map(
-        (pur) => `
+      .map((pur) => {
+        const isTempo = pur.paymentType === 'TEMPO';
+        const grand = Math.max(0, Number(pur.grandTotal) || 0);
+        const paid = Math.max(0, Number(pur.paidTotal) || 0);
+        const rem = Math.max(0, Number(pur.remainingBalance) || 0);
+        const isPaid = !isTempo || rem <= 0.005;
+
+        let payStatusHtml = '<span class="badge badge-optimal">✓ Tunai / Lunas</span>';
+        if (isTempo) {
+          const statusBadge = isPaid
+            ? '<span class="badge badge-optimal">✅ Lunas (Tempo)</span>'
+            : paid > 0
+              ? '<span class="badge badge-reorder">Tempo • Sebagian</span>'
+              : '<span class="badge badge-critical">Tempo • Belum Lunas</span>';
+          const dueLine = pur.dueDate
+            ? `<div class="prod-sub">J. Tempo: <strong>${escapeHtml(pur.dueDate)}</strong> ${buildDueCountdownBadge(pur.dueDate, isPaid, pur.settledAt)}</div>`
+            : '';
+          const balLine = isPaid
+            ? `<div class="prod-sub tabular-nums">Terbayar penuh: ${formatRupiah(grand)}</div>`
+            : `<div class="prod-sub tabular-nums">Terbayar: ${formatRupiah(paid)} &bull; Sisa: <strong>${formatRupiah(rem)}</strong></div>`;
+          payStatusHtml = `<div style="display:flex;flex-direction:column;gap:0.18rem;"><div>${statusBadge}</div>${dueLine}${balLine}</div>`;
+        }
+
+        const payActionBtn = isTempo
+          ? rem > 0.005
+            ? `<button type="button" class="btn btn-sm btn-primary btn-pay-purchase" data-id="${pur.id}">💳 Bayar / Lunasi</button>`
+            : `<button type="button" class="btn btn-sm btn-outline btn-pay-purchase" data-id="${pur.id}" title="Lihat riwayat pelunasan">📜 Riwayat</button>`
+          : '';
+
+        return `
         <tr>
-          <td><strong>${escapeHtml(pur.transactionNo)}</strong></td>
+          <td><strong>${escapeHtml(pur.transactionNo)}</strong>${pur.poNumber ? `<div class="prod-sub">${escapeHtml(pur.poNumber)}</div>` : ''}</td>
           <td>${escapeHtml(pur.purchaseDate)}</td>
           <td>${escapeHtml(pur.supplierName)}</td>
           <td>${escapeHtml(pur.invoiceNoteNo || '-')}</td>
           <td>${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></td>
-          <td class="num"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
+          <td class="num tabular-nums"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
+          <td>${payStatusHtml}</td>
           <td class="prod-sub">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
           <td>
-            <div style="display:flex;gap:0.35rem;">
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;justify-content:center;">
+              ${payActionBtn}
               <button type="button" class="btn btn-sm btn-outline btn-edit-purchase" data-id="${pur.id}">Edit</button>
               <button type="button" class="btn btn-sm btn-outline btn-del-purchase" data-id="${pur.id}" style="color:var(--danger);">Hapus</button>
             </div>
           </td>
-        </tr>`
-      )
+        </tr>`;
+      })
       .join('');
+  }
+
+  function updatePurchasePayShiftNotice() {
+    const noticeEl = document.getElementById('purPayShiftNotice');
+    if (!noticeEl) return;
+    const funding = document.getElementById('purPayFundingSelect')?.value || 'STORE_OWNER';
+    const amt = Math.max(0, parseRupiah(document.getElementById('purPayAmountInput')?.value || 0));
+    if (funding !== 'POS_DRAWER') {
+      noticeEl.hidden = true;
+      noticeEl.textContent = '';
+      return;
+    }
+    const activeShift = getActiveShift();
+    noticeEl.hidden = false;
+    if (activeShift) {
+      noticeEl.innerHTML = `✓ Dana <strong>Kas Laci POS (${formatRupiah(amt)})</strong> otomatis mengurangi estimasi kas laci shift aktif <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}).`;
+    } else {
+      noticeEl.innerHTML = `⚠️ Belum ada shift kasir aktif. Pembayaran tetap dicatat sebagai pengeluaran Kas Laci POS tanpa memotong shift aktif.`;
+    }
+  }
+
+  function openPurchasePayModal(purId) {
+    const rawPur = (state.purchases || []).find((x) => x.id === purId);
+    if (!rawPur) return;
+    const pur = Store.normalizePurchasePaymentFields(rawPur);
+    const grand = Math.max(0, Number(pur.grandTotal) || 0);
+    const paid = Math.max(0, Number(pur.paidTotal) || 0);
+    const rem = Math.max(0, Number(pur.remainingBalance) || 0);
+
+    document.getElementById('purPayId').value = pur.id;
+    document.getElementById('purPayModalTitle').textContent =
+      rem <= 0.005 ? '📜 Riwayat Pembayaran Tempo Supplier' : '💳 Pembayaran / Pelunasan Tempo Supplier';
+    document.getElementById('purPayMeta').textContent =
+      `${pur.transactionNo} • ${pur.supplierName || 'Tanpa Supplier'} • Jatuh Tempo: ${pur.dueDate || '-'}`;
+    document.getElementById('purPayGrandTotal').textContent = formatRupiah(grand);
+    document.getElementById('purPayAlreadyPaid').textContent = formatRupiah(paid);
+    document.getElementById('purPayBalanceDue').textContent = formatRupiah(rem);
+
+    const dateEl = document.getElementById('purPayDateInput');
+    const amtEl = document.getElementById('purPayAmountInput');
+    const methodEl = document.getElementById('purPayMethodSelect');
+    const fundingEl = document.getElementById('purPayFundingSelect');
+    const noteEl = document.getElementById('purPayNoteInput');
+    const fullBtn = document.getElementById('btnPurPayFull');
+    const submitBtn = document.getElementById('btnConfirmPurchasePay');
+
+    if (dateEl) dateEl.value = Store.todayIso();
+    if (amtEl) amtEl.value = rem > 0.005 ? formatRupiahInput(rem) : '';
+    if (methodEl) methodEl.value = 'TRANSFER';
+    if (fundingEl) fundingEl.value = 'STORE_OWNER';
+    if (noteEl) noteEl.value = '';
+
+    const isLocked = rem <= 0.005;
+    [dateEl, amtEl, methodEl, fundingEl, noteEl, fullBtn].forEach((el) => {
+      if (el) el.disabled = isLocked;
+    });
+    if (submitBtn) submitBtn.hidden = isLocked;
+
+    const histBox = document.getElementById('purPayHistoryBox');
+    const logs = Array.isArray(pur.paymentLogs) ? pur.paymentLogs : [];
+    if (histBox) {
+      if (logs.length || (Number(pur.downPaymentAmount) || 0) > 0) {
+        histBox.hidden = false;
+        const dpLine = (Number(pur.downPaymentAmount) || 0) > 0
+          ? `<li><strong>DP Awal (${escapeHtml(pur.purchaseDate)}):</strong> <span class="tabular-nums">${formatRupiah(pur.downPaymentAmount)}</span> via ${escapeHtml(getSupplierPayMethodLabel(pur.downPaymentMethod))} &bull; ${escapeHtml(getFundingSourceLabel(pur.downPaymentFundingSource))}</li>`
+          : '';
+        const logLines = logs
+          .map((l) => `<li><strong>${escapeHtml(l.date)}:</strong> <span class="tabular-nums">${formatRupiah(l.amount)}</span> via ${escapeHtml(getSupplierPayMethodLabel(l.method))} &bull; ${escapeHtml(getFundingSourceLabel(l.fundingSource))}${l.note ? ` — ${escapeHtml(l.note)}` : ''} <span class="muted">(${escapeHtml(l.recordedBy || 'Admin')})</span></li>`)
+          .join('');
+        histBox.innerHTML = `<strong>Riwayat Pembayaran ke Supplier:</strong><ul style="margin:0.3rem 0 0 1.1rem;">${dpLine}${logLines}</ul>`;
+      } else {
+        histBox.hidden = true;
+        histBox.innerHTML = '';
+      }
+    }
+
+    updatePurchasePayShiftNotice();
+    openModal('purchasePayModal');
+  }
+
+  function submitPurchasePayment() {
+    const purId = document.getElementById('purPayId')?.value || '';
+    const idx = (state.purchases || []).findIndex((x) => x.id === purId);
+    if (idx === -1) return false;
+
+    const currentPur = Store.normalizePurchasePaymentFields(state.purchases[idx]);
+    const balanceDue = Math.max(0, Number(currentPur.remainingBalance) || 0);
+    if (balanceDue <= 0.005) {
+      showToast('Faktur pembelian ini sudah berstatus Lunas.', 'info');
+      closeModal('purchasePayModal');
+      return false;
+    }
+
+    const payAmount = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('purPayAmountInput')?.value || 0)));
+    if (payAmount <= 0) {
+      showToast('Masukkan nominal pembayaran supplier lebih dari Rp 0,00.', 'warning');
+      return false;
+    }
+    if (payAmount > balanceDue + 0.005) {
+      showToast(`Nominal bayar (${formatRupiah(payAmount)}) melebihi sisa kewajiban (${formatRupiah(balanceDue)})!`, 'error');
+      return false;
+    }
+
+    const payDate = document.getElementById('purPayDateInput')?.value || Store.todayIso();
+    const method = document.getElementById('purPayMethodSelect')?.value || 'TRANSFER';
+    const fundingSource = document.getElementById('purPayFundingSelect')?.value === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+    const note = document.getElementById('purPayNoteInput')?.value.trim() || '';
+    const actor = getActiveCashierName();
+    const nowIso = new Date().toISOString();
+    const activeShift = getActiveShift();
+
+    const nextLogs = Array.isArray(currentPur.paymentLogs) ? currentPur.paymentLogs.slice() : [];
+    nextLogs.push({
+      id: Store.uid('ppay'),
+      paidAt: nowIso,
+      date: payDate,
+      amount: payAmount,
+      method,
+      fundingSource,
+      shiftId: fundingSource === 'POS_DRAWER' && activeShift ? activeShift.id : '',
+      shiftNo: fundingSource === 'POS_DRAWER' && activeShift ? (activeShift.shiftNo || '') : '',
+      note,
+      recordedBy: actor,
+    });
+
+    const updated = Store.normalizePurchasePaymentFields(
+      Object.assign({}, currentPur, {
+        paymentLogs: nextLogs,
+        updatedBy: actor,
+      })
+    );
+    state.purchases[idx] = updated;
+    if (fundingSource === 'POS_DRAWER' && activeShift) {
+      recomputeClosedShiftCash(activeShift.id);
+    }
+
+    persist();
+    closeModal('purchasePayModal');
+    renderActiveTab();
+    renderShiftStatusBanner();
+    showToast(
+      updated.remainingBalance <= 0.005
+        ? `Faktur ${updated.transactionNo} (${updated.supplierName}) LUNAS dibayar ${formatRupiah(payAmount)}!`
+        : `Cicilan ${formatRupiah(payAmount)} untuk ${updated.transactionNo} dicatat. Sisa kewajiban: ${formatRupiah(updated.remainingBalance)}.`
+    );
+    return true;
   }
 
   // ==================== PELANGGAN ====================
@@ -3092,13 +3603,16 @@
         return sum + remVal;
       }, 0);
 
+    const tempoOpenPos = pos.filter((p) => (p.status === 'PENDING' || p.status === 'PARTIAL') && p.paymentType === 'TEMPO');
+    const tempoOpenCount = tempoOpenPos.length;
+
     const kpiEl = document.getElementById('poKpis');
     if (kpiEl) {
       kpiEl.innerHTML = `
-        <div class="kpi-card warning"><div class="kpi-label">Menunggu Kedatangan</div><div class="kpi-value">${pendingCount} PO</div><div class="kpi-sub">Belum ada barang masuk</div></div>
-        <div class="kpi-card"><div class="kpi-label">Diterima Sebagian</div><div class="kpi-value">${partialCount} PO</div><div class="kpi-sub">Sebagian item masih backorder</div></div>
-        <div class="kpi-card success"><div class="kpi-label">Selesai Diterima</div><div class="kpi-value">${receivedCount} PO</div><div class="kpi-sub">Sudah tercatat ke Pembelian</div></div>
-        <div class="kpi-card"><div class="kpi-label">Estimasi Sisa PO Terbuka</div><div class="kpi-value">${formatRupiah(openTotal)}</div><div class="kpi-sub">Nilai barang belum tiba</div></div>
+        <div class="kpi-card warning"><div class="kpi-label">Menunggu Kedatangan</div><div class="kpi-value tabular-nums">${pendingCount} PO</div><div class="kpi-sub">Belum ada barang masuk</div></div>
+        <div class="kpi-card"><div class="kpi-label">Diterima Sebagian</div><div class="kpi-value tabular-nums">${partialCount} PO</div><div class="kpi-sub">Sebagian item masih backorder</div></div>
+        <div class="kpi-card success"><div class="kpi-label">Selesai Diterima</div><div class="kpi-value tabular-nums">${receivedCount} PO</div><div class="kpi-sub">Sudah tercatat ke Pembelian</div></div>
+        <div class="kpi-card"><div class="kpi-label">Estimasi Sisa PO Terbuka</div><div class="kpi-value tabular-nums">${formatRupiah(openTotal)}</div><div class="kpi-sub tabular-nums">${tempoOpenCount ? `${tempoOpenCount} PO bertempo aktif` : 'Nilai barang belum tiba'}</div></div>
       `;
     }
 
@@ -3106,7 +3620,8 @@
     const statusFilter = document.getElementById('poStatusFilter')?.value || 'OPEN';
     const filtered = pos.filter((po) => {
       if (statusFilter === 'OPEN' && po.status !== 'PENDING' && po.status !== 'PARTIAL') return false;
-      if (statusFilter !== 'ALL' && statusFilter !== 'OPEN' && po.status !== statusFilter) return false;
+      if (statusFilter === 'TEMPO' && po.paymentType !== 'TEMPO') return false;
+      if (statusFilter !== 'ALL' && statusFilter !== 'OPEN' && statusFilter !== 'TEMPO' && po.status !== statusFilter) return false;
       if (q) {
         const itemNames = (po.items || []).map((it) => `${it.sku} ${it.name}`).join(' ');
         if (!`${po.poNumber} ${po.supplier} ${itemNames}`.toLowerCase().includes(q)) return false;
@@ -3194,6 +3709,16 @@
               </div>
             </div>`;
         }
+        const normPo = Store.normalizePurchaseOrderPaymentFields(po);
+        const isPoTempo = normPo.paymentType === 'TEMPO';
+        const poDp = Math.max(0, Number(normPo.downPaymentAmount) || 0);
+        const poBal = Planner.roundCurrency(Math.max(0, (Number(normPo.totalCost) || 0) - poDp));
+        const payTermBadge = isPoTempo
+          ? `<span class="badge badge-reorder">⏱️ Tempo ${normPo.creditTermDays || 0} hari</span>${normPo.dueDate && isOpen ? ` ${buildDueCountdownBadge(normPo.dueDate, false)}` : ''}`
+          : '<span class="badge badge-optimal">✓ Tunai / Lunas</span>';
+        const tempoMetaLine = isPoTempo
+          ? `<div class="prod-sub tabular-nums">Jatuh Tempo PO: <strong>${escapeHtml(normPo.dueDate || '-')}</strong>${poDp > 0 ? ` &bull; Rencana DP: ${formatRupiah(poDp)} (${escapeHtml(getSupplierPayMethodLabel(normPo.downPaymentMethod))})` : ''} &bull; Sisa Kewajiban: <strong>${formatRupiah(poBal)}</strong></div>`
+          : '';
         return `
           <div class="history-item po-card-item">
             <div class="po-card-top">
@@ -3201,9 +3726,11 @@
                 <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.2rem;flex-wrap:wrap;">
                   <strong>${escapeHtml(po.poNumber)}</strong>
                   <span class="badge ${badgeCls}">${statusText}</span>
+                  ${payTermBadge}
                   <span class="badge badge-neutral">${itemCount} item</span>
                 </div>
-                <div class="prod-sub"><strong>${escapeHtml(po.supplier)}</strong> &bull; Tgl PO: ${escapeHtml(po.createdAt)} &bull; Nilai PO: <strong>${formatRupiah(po.totalCost)}</strong></div>
+                <div class="prod-sub tabular-nums"><strong>${escapeHtml(po.supplier)}</strong> &bull; Tgl PO: ${escapeHtml(po.createdAt)} &bull; Nilai PO: <strong>${formatRupiah(po.totalCost)}</strong></div>
+                ${tempoMetaLine}
                 ${receiptsNote}
               </div>
               <div class="po-card-actions">
@@ -3219,13 +3746,34 @@
       .join('');
   }
 
-  function recordNewPurchaseTransaction({ supplierId = '', supplierName = 'Tanpa Supplier', purchaseDate, invoiceNoteNo = '', notes = '', items = [], poId = '', poNumber = '' }) {
+  function recordNewPurchaseTransaction({
+    supplierId = '',
+    supplierName = 'Tanpa Supplier',
+    purchaseDate,
+    invoiceNoteNo = '',
+    notes = '',
+    items = [],
+    poId = '',
+    poNumber = '',
+    paymentType = 'CASH',
+    creditTermDays = 0,
+    dueDate = '',
+    downPaymentAmount = 0,
+    downPaymentMethod = 'TRANSFER',
+    downPaymentFundingSource = 'STORE_OWNER',
+    downPaymentShiftId = '',
+  }) {
     const user = state.settings.cashierName || state.settings.defaultOfficer || 'Admin';
     const purDate = purchaseDate || Store.todayIso();
     const txNo = `BL-${purDate.slice(0, 7).replace('-', '')}-${String((state.purchases || []).length + 1).padStart(4, '0')}`;
     const grandTotal = Planner.roundCurrency(items.reduce((s, it) => s + (Number(it.subtotal) || 0), 0));
+    const activeShift = getActiveShift();
+    const resolvedDpShiftId =
+      paymentType === 'TEMPO' && Number(downPaymentAmount) > 0 && downPaymentFundingSource === 'POS_DRAWER'
+        ? (downPaymentShiftId || activeShift?.id || '')
+        : '';
 
-    const newPur = {
+    const newPur = Store.normalizePurchasePaymentFields({
       id: Store.uid('pur'),
       transactionNo: txNo,
       purchaseDate: purDate,
@@ -3236,10 +3784,18 @@
       poId,
       poNumber,
       grandTotal,
+      paymentType,
+      creditTermDays,
+      dueDate,
+      downPaymentAmount,
+      downPaymentMethod,
+      downPaymentFundingSource,
+      downPaymentShiftId: resolvedDpShiftId,
+      paymentLogs: [],
       createdBy: user,
       updatedBy: '-',
       items: [],
-    };
+    });
 
     items.forEach((it) => {
       const conv = Math.max(0.001, Number(it.conversionQty) || 1);
@@ -3404,6 +3960,7 @@
     const totalEl = document.getElementById('poRecGrandTotal');
     if (summaryEl) summaryEl.textContent = `${selectedCount} item diterima • ${backorderCount} item backorder`;
     if (totalEl) totalEl.textContent = formatRupiah(grandTotal);
+    syncTempoPaymentFormUi(PO_REC_TEMPO_CFG, grandTotal);
 
     const checkAllEl = document.getElementById('poRecCheckAll');
     if (checkAllEl) {
@@ -3422,6 +3979,17 @@
     populateSupplierSelect(document.getElementById('poRecSupplier'), po.supplier || '');
     document.getElementById('poRecInvoiceNo').value = '';
     document.getElementById('poRecNotes').value = `Penerimaan barang dari ${po.poNumber}`;
+    const normPo = Store.normalizePurchaseOrderPaymentFields(po);
+    const hasPrevReceipts = Array.isArray(po.receipts) && po.receipts.length > 0;
+    populateTempoPaymentControls(PO_REC_TEMPO_CFG, {
+      paymentType: normPo.paymentType,
+      creditTermDays: normPo.paymentType === 'TEMPO' ? (normPo.creditTermDays || 14) : 14,
+      dueDate: normPo.paymentType === 'TEMPO' ? normPo.dueDate : '',
+      downPaymentAmount: normPo.paymentType === 'TEMPO' && !hasPrevReceipts ? normPo.downPaymentAmount : 0,
+      downPaymentMethod: normPo.downPaymentMethod || 'TRANSFER',
+      downPaymentFundingSource: normPo.downPaymentFundingSource || 'STORE_OWNER',
+      baseDate: Store.todayIso(),
+    });
 
     const rowsHtml = (po.items || [])
       .map((it, idx) => {
@@ -7193,11 +7761,12 @@
     document.querySelectorAll('#purchaseItemsBody tr').forEach((tr) => {
       const q = Number(tr.querySelector('.pur-item-qty').value) || 0;
       const p = Number(tr.querySelector('.pur-item-price').value) || 0;
-      const sub = Math.round(q * p);
-      total += sub;
+      const sub = Planner.roundCurrency(q * p);
+      total = Planner.roundCurrency(total + sub);
       tr.querySelector('.pur-item-sub').textContent = formatRupiah(sub);
     });
     document.getElementById('purGrandTotalDisplay').textContent = formatRupiah(total);
+    syncTempoPaymentFormUi(PUR_MODAL_TEMPO_CFG, total);
   }
 
   function openPurchaseModal(purchaseId = null) {
@@ -7215,9 +7784,11 @@
     if (!supSel.options.length) supSel.innerHTML = '<option value="">Tanpa Supplier</option>';
 
     const tbody = document.getElementById('purchaseItemsBody');
+    let tempoSeed = { paymentType: 'CASH', creditTermDays: 14, baseDate: Store.todayIso() };
     if (purchaseId) {
-      const pur = (state.purchases || []).find((x) => x.id === purchaseId);
-      if (!pur) return;
+      const rawPur = (state.purchases || []).find((x) => x.id === purchaseId);
+      if (!rawPur) return;
+      const pur = Store.normalizePurchasePaymentFields(rawPur);
       document.getElementById('purchaseModalTitle').textContent = `Edit Pembelian ${pur.transactionNo}`;
       document.getElementById('purId').value = pur.id;
       document.getElementById('purDate').value = pur.purchaseDate;
@@ -7240,12 +7811,22 @@
       document.getElementById('purInvoiceNote').value = pur.invoiceNoteNo || '';
       document.getElementById('purNotes').value = pur.notes || '';
       tbody.innerHTML = (pur.items || []).map(createPurchaseRowHtml).join('');
+      tempoSeed = {
+        paymentType: pur.paymentType,
+        creditTermDays: pur.paymentType === 'TEMPO' ? (pur.creditTermDays || 14) : 14,
+        dueDate: pur.paymentType === 'TEMPO' ? pur.dueDate : '',
+        downPaymentAmount: pur.paymentType === 'TEMPO' ? pur.downPaymentAmount : 0,
+        downPaymentMethod: pur.downPaymentMethod || 'TRANSFER',
+        downPaymentFundingSource: pur.downPaymentFundingSource || 'STORE_OWNER',
+        baseDate: pur.purchaseDate || Store.todayIso(),
+      };
     } else {
       document.getElementById('purchaseModalTitle').textContent = 'Catat Pembelian Barang Masuk (Faktur)';
       document.getElementById('purDate').value = Store.todayIso();
       const firstProd = state.products[0];
       tbody.innerHTML = createPurchaseRowHtml({ productId: firstProd?.id, qty: 1, buyPrice: firstProd?.costPrice || 0 });
     }
+    populateTempoPaymentControls(PUR_MODAL_TEMPO_CFG, tempoSeed);
     updatePurchaseTotalPreview();
     openModal('purchaseModal');
   }
@@ -9427,6 +10008,45 @@
     ['purchaseSearch', 'purchasePeriodFilter', 'purchaseDateFrom', 'purchaseDateTo'].forEach((id) =>
       document.getElementById(id).addEventListener('input', renderPurchases)
     );
+    document.getElementById('purchasePayStatusFilter')?.addEventListener('change', renderPurchases);
+    document.getElementById('purchaseOverdueAlert')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-pur-show-overdue') : null;
+      if (btn) {
+        const sel = document.getElementById('purchasePayStatusFilter');
+        if (sel) sel.value = 'OVERDUE';
+        renderPurchases();
+      }
+    });
+    bindTempoPaymentEvents(PUR_MODAL_TEMPO_CFG, 'purDate');
+
+    const purPayAmtEl = document.getElementById('purPayAmountInput');
+    if (purPayAmtEl) {
+      purPayAmtEl.addEventListener('input', () => {
+        const caretBefore = purPayAmtEl.selectionStart;
+        const { formatted, caret } = formatLiveRupiahTyping(purPayAmtEl.value, caretBefore);
+        if (purPayAmtEl.value !== formatted) {
+          purPayAmtEl.value = formatted;
+          if (typeof purPayAmtEl.setSelectionRange === 'function') {
+            purPayAmtEl.setSelectionRange(caret, caret);
+          }
+        }
+        updatePurchasePayShiftNotice();
+      });
+    }
+    document.getElementById('purPayFundingSelect')?.addEventListener('change', updatePurchasePayShiftNotice);
+    document.getElementById('btnPurPayFull')?.addEventListener('click', () => {
+      const purId = document.getElementById('purPayId')?.value || '';
+      const pur = (state.purchases || []).find((x) => x.id === purId);
+      if (!pur) return;
+      const norm = Store.normalizePurchasePaymentFields(pur);
+      const amtEl = document.getElementById('purPayAmountInput');
+      if (amtEl) amtEl.value = formatRupiahInput(norm.remainingBalance || 0);
+      updatePurchasePayShiftNotice();
+    });
+    document.getElementById('purchasePayForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitPurchasePayment();
+    });
     document.getElementById('btnAddPurchaseRow').addEventListener('click', () => {
       const first = state.products[0];
       document.getElementById('purchaseItemsBody').insertAdjacentHTML(
@@ -9518,18 +10138,25 @@
             buyPrice,
             batchCode,
             expiryDate,
-            subtotal: Math.round(qty * buyPrice),
+            subtotal: Planner.roundCurrency(qty * buyPrice),
           });
         }
       });
 
       if (!items.length) return;
-      const grandTotal = items.reduce((s, it) => s + it.subtotal, 0);
+      const grandTotal = Planner.roundCurrency(items.reduce((s, it) => s + it.subtotal, 0));
       const purDate = document.getElementById('purDate').value || Store.todayIso();
+      const payTerms = readTempoPaymentPayload(PUR_MODAL_TEMPO_CFG, grandTotal);
+      if (!payTerms.ok) {
+        showToast(payTerms.error, 'warning');
+        return;
+      }
 
       if (purId) {
         const idx = (state.purchases || []).findIndex((x) => x.id === purId);
         if (idx !== -1) {
+          const existingPur = state.purchases[idx];
+          const prevShiftId = existingPur.downPaymentShiftId || '';
           const resolvedSupName = supObj?.name || fallbackSupName;
           const resolvedSupId = supObj?.id || supId || '';
           const linkedBatches = (state.productBatches || []).filter((b) => b.purchaseId === purId);
@@ -9586,16 +10213,36 @@
             return sold > 0;
           });
 
-          state.purchases[idx] = Object.assign({}, state.purchases[idx], {
-            purchaseDate: purDate,
-            supplierId: resolvedSupId,
-            supplierName: resolvedSupName,
-            invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
-            notes: document.getElementById('purNotes').value.trim(),
-            grandTotal,
-            updatedBy: user,
-            items,
-          });
+          const activeShift = getActiveShift();
+          const nextDpShiftId =
+            payTerms.paymentType === 'TEMPO' &&
+            payTerms.downPaymentAmount > 0 &&
+            payTerms.downPaymentFundingSource === 'POS_DRAWER'
+              ? (prevShiftId || activeShift?.id || '')
+              : '';
+
+          state.purchases[idx] = Store.normalizePurchasePaymentFields(
+            Object.assign({}, existingPur, {
+              purchaseDate: purDate,
+              supplierId: resolvedSupId,
+              supplierName: resolvedSupName,
+              invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
+              notes: document.getElementById('purNotes').value.trim(),
+              grandTotal,
+              paymentType: payTerms.paymentType,
+              creditTermDays: payTerms.creditTermDays,
+              dueDate: payTerms.dueDate,
+              downPaymentAmount: payTerms.downPaymentAmount,
+              downPaymentMethod: payTerms.downPaymentMethod,
+              downPaymentFundingSource: payTerms.downPaymentFundingSource,
+              downPaymentShiftId: nextDpShiftId,
+              paymentLogs: Array.isArray(existingPur.paymentLogs) ? existingPur.paymentLogs : [],
+              updatedBy: user,
+              items,
+            })
+          );
+          if (prevShiftId) recomputeClosedShiftCash(prevShiftId);
+          if (nextDpShiftId && nextDpShiftId !== prevShiftId) recomputeClosedShiftCash(nextDpShiftId);
 
           affectedProds.forEach((pid) => {
             const prod = state.products.find((p) => p.id === pid);
@@ -9616,7 +10263,7 @@
               updateProductSupplierFromPurchase(prod, resolvedSupId, resolvedSupName);
             }
           });
-          showToast('Faktur pembelian, batch FIFO & HPP berhasil diperbarui.');
+          showToast('Faktur pembelian, syarat pembayaran, batch FIFO & HPP berhasil diperbarui.');
         }
       } else {
         const resolvedSupName = supObj?.name || fallbackSupName;
@@ -9627,20 +10274,35 @@
           invoiceNoteNo: document.getElementById('purInvoiceNote').value.trim(),
           notes: document.getElementById('purNotes').value.trim(),
           items,
+          paymentType: payTerms.paymentType,
+          creditTermDays: payTerms.creditTermDays,
+          dueDate: payTerms.dueDate,
+          downPaymentAmount: payTerms.downPaymentAmount,
+          downPaymentMethod: payTerms.downPaymentMethod,
+          downPaymentFundingSource: payTerms.downPaymentFundingSource,
         });
-        showToast(`Pembelian ${newPur.transactionNo} disimpan & batch FEFO ditambahkan!`);
+        if (newPur.downPaymentShiftId) recomputeClosedShiftCash(newPur.downPaymentShiftId);
+        showToast(
+          newPur.paymentType === 'TEMPO'
+            ? `Pembelian tempo ${newPur.transactionNo} disimpan (Sisa kewajiban: ${formatRupiah(newPur.remainingBalance)})!`
+            : `Pembelian ${newPur.transactionNo} disimpan & batch FEFO ditambahkan!`
+        );
       }
 
       persist();
       closeModal('purchaseModal');
       renderActiveTab();
+      renderShiftStatusBanner();
       renderProducts(getEnrichedProducts());
     });
 
     document.getElementById('purchasesTableBody').addEventListener('click', (e) => {
+      const payBtn = e.target.closest('.btn-pay-purchase');
       const editBtn = e.target.closest('.btn-edit-purchase');
       const delBtn = e.target.closest('.btn-del-purchase');
-      if (editBtn) {
+      if (payBtn) {
+        openPurchasePayModal(payBtn.dataset.id);
+      } else if (editBtn) {
         openPurchaseModal(editBtn.dataset.id);
       } else if (delBtn) {
         const pur = (state.purchases || []).find((x) => x.id === delBtn.dataset.id);
@@ -9652,12 +10314,19 @@
           return;
         }
         if (!confirm(`Hapus faktur ${pur.transactionNo} dan batalkan stok batch yang masuk?`)) return;
+        const affectedShifts = new Set();
+        if (pur.downPaymentShiftId) affectedShifts.add(pur.downPaymentShiftId);
+        (pur.paymentLogs || []).forEach((l) => {
+          if (l && l.shiftId) affectedShifts.add(l.shiftId);
+        });
         const affectedProds = new Set(linkedBatches.map((b) => b.productId));
         state.productBatches = (state.productBatches || []).filter((b) => b.purchaseId !== pur.id);
         affectedProds.forEach((pid) => Store.syncProductFromBatches(state, pid));
         state.purchases = state.purchases.filter((x) => x.id !== pur.id);
+        affectedShifts.forEach((sid) => recomputeClosedShiftCash(sid));
         persist();
         renderActiveTab();
+        renderShiftStatusBanner();
         showToast(`Faktur ${pur.transactionNo} dihapus.`);
       }
     });
@@ -10259,6 +10928,8 @@
         const allCbs = [...tbody.querySelectorAll('.po-create-check')];
         checkAll.checked = allCbs.length > 0 && allCbs.every((c) => c.checked);
       }
+      const checkedGrandTotal = Object.values(bySup).reduce((s, info) => Planner.roundCurrency(s + info.total), 0);
+      syncTempoPaymentFormUi(PO_CREATE_TEMPO_CFG, checkedGrandTotal);
     }
 
     function openPoCreateModal(filterSupplierName = null) {
@@ -10334,6 +11005,14 @@
           .join('');
       }
 
+      populateTempoPaymentControls(PO_CREATE_TEMPO_CFG, {
+        paymentType: 'CASH',
+        creditTermDays: 14,
+        downPaymentAmount: 0,
+        downPaymentMethod: 'TRANSFER',
+        downPaymentFundingSource: 'STORE_OWNER',
+        baseDate: Store.todayIso(),
+      });
       updatePoCreatePreview();
       openModal('poCreateModal');
     }
@@ -10440,32 +11119,62 @@
           return;
         }
 
+        const allPoTotal = Planner.roundCurrency(
+          supGroups.reduce(
+            (sum, [, grp]) => sum + grp.reduce((s, it) => s + it.qty * it.costPrice, 0),
+            0
+          )
+        );
+        const poPayTerms = readTempoPaymentPayload(PO_CREATE_TEMPO_CFG, allPoTotal);
+        if (!poPayTerms.ok) {
+          showToast(poPayTerms.error, 'warning');
+          return;
+        }
+
         const createdPoNumbers = [];
-        supGroups.forEach(([supplierName, groupItems]) => {
+        let remainingDpToAllocate = poPayTerms.downPaymentAmount;
+        supGroups.forEach(([supplierName, groupItems], grpIdx) => {
           const totalCost = Planner.roundCurrency(
             groupItems.reduce((s, it) => s + it.qty * it.costPrice, 0)
           );
+          let groupDp = 0;
+          if (poPayTerms.paymentType === 'TEMPO' && remainingDpToAllocate > 0 && allPoTotal > 0) {
+            if (grpIdx === supGroups.length - 1) {
+              groupDp = Math.min(totalCost, Planner.roundCurrency(remainingDpToAllocate));
+            } else {
+              groupDp = Math.min(totalCost, Planner.roundCurrency((totalCost / allPoTotal) * poPayTerms.downPaymentAmount));
+              remainingDpToAllocate = Math.max(0, Planner.roundCurrency(remainingDpToAllocate - groupDp));
+            }
+          }
           const poNum = `PO-${Store.todayIso().replace(/-/g, '')}-${String(state.purchaseOrders.length + 1).padStart(2, '0')}`;
           createdPoNumbers.push(poNum);
-          state.purchaseOrders.push({
-            id: Store.uid('po'),
-            poNumber: poNum,
-            createdAt: Store.todayIso(),
-            supplier: supplierName,
-            status: 'PENDING',
-            totalCost,
-            receipts: [],
-            items: groupItems.map((it) => ({
-              productId: it.prod.id,
-              sku: it.prod.sku,
-              name: it.prod.name,
-              unit: it.unit,
-              conversionQty: it.conversionQty || 1,
-              qty: it.qty,
-              receivedQty: 0,
-              costPrice: it.costPrice,
-            })),
-          });
+          state.purchaseOrders.push(
+            Store.normalizePurchaseOrderPaymentFields({
+              id: Store.uid('po'),
+              poNumber: poNum,
+              createdAt: Store.todayIso(),
+              supplier: supplierName,
+              status: 'PENDING',
+              totalCost,
+              paymentType: poPayTerms.paymentType,
+              creditTermDays: poPayTerms.creditTermDays,
+              dueDate: poPayTerms.dueDate,
+              downPaymentAmount: groupDp,
+              downPaymentMethod: poPayTerms.downPaymentMethod,
+              downPaymentFundingSource: poPayTerms.downPaymentFundingSource,
+              receipts: [],
+              items: groupItems.map((it) => ({
+                productId: it.prod.id,
+                sku: it.prod.sku,
+                name: it.prod.name,
+                unit: it.unit,
+                conversionQty: it.conversionQty || 1,
+                qty: it.qty,
+                receivedQty: 0,
+                costPrice: it.costPrice,
+              })),
+            })
+          );
           groupItems.forEach((it) => {
             logMovement('PO_CREATE', it.prod, 0, `Dibuat ${poNum} (${it.qty} ${it.unit}) ke ${supplierName}`, { refNo: poNum });
             if (plannerSelection[it.prod.id]) {
@@ -10526,9 +11235,14 @@
     });
 
     // PO Page & Goods Receipt Events
+    bindTempoPaymentEvents(PO_CREATE_TEMPO_CFG);
+    bindTempoPaymentEvents(PO_REC_TEMPO_CFG, 'poRecDate');
     ['poSearch', 'poStatusFilter'].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.addEventListener('input', renderPurchaseOrders);
+      if (el) {
+        el.addEventListener('input', renderPurchaseOrders);
+        if (id === 'poStatusFilter') el.addEventListener('change', renderPurchaseOrders);
+      }
     });
 
     document.getElementById('poListContainer').addEventListener('click', (e) => {
@@ -10662,6 +11376,13 @@
           return;
         }
 
+        const recGrandTotal = Planner.roundCurrency(purchaseItems.reduce((s, it) => s + (Number(it.subtotal) || 0), 0));
+        const recPayTerms = readTempoPaymentPayload(PO_REC_TEMPO_CFG, recGrandTotal);
+        if (!recPayTerms.ok) {
+          showToast(recPayTerms.error, 'warning');
+          return;
+        }
+
         const recDate = document.getElementById('poRecDate').value || Store.todayIso();
         const recSupInput = (document.getElementById('poRecSupplier')?.value || '').trim();
         const resolvedSupplierName =
@@ -10684,7 +11405,14 @@
           items: purchaseItems,
           poId: po.id,
           poNumber: po.poNumber,
+          paymentType: recPayTerms.paymentType,
+          creditTermDays: recPayTerms.creditTermDays,
+          dueDate: recPayTerms.dueDate,
+          downPaymentAmount: recPayTerms.downPaymentAmount,
+          downPaymentMethod: recPayTerms.downPaymentMethod,
+          downPaymentFundingSource: recPayTerms.downPaymentFundingSource,
         });
+        if (newPur.downPaymentShiftId) recomputeClosedShiftCash(newPur.downPaymentShiftId);
 
         updatesByPoIdx.forEach(({ poItem, receivedInPoUnit, unitName, buyPrice, recConv, poConv }) => {
           poItem.receivedQty = Store.roundQty((Number(poItem.receivedQty) || 0) + receivedInPoUnit);
@@ -10707,6 +11435,7 @@
 
         persist();
         closeModal('poReceiveModal');
+        renderShiftStatusBanner();
         showToast(
           allFulfilled
             ? `${po.poNumber} selesai diterima & masuk ke Daftar Pembelian (${newPur.transactionNo})!`
