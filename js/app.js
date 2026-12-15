@@ -49,6 +49,7 @@
   let cashierSubView = 'master';
   let activeClosingShiftId = null;
   let pendingSupervisorAuth = null;
+  let loginRoleFilter = 'ALL';
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -920,10 +921,34 @@
     return list;
   }
 
-  function syncPrimaryActiveSession(preferredSession = null) {
+  function closeAllOverlaysForAuthTransition({ exceptModalId = '' } = {}) {
+    pendingSupervisorAuth = null;
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.modal-backdrop').forEach((m) => {
+        if (m && m.id && m.id !== exceptModalId) {
+          m.hidden = true;
+        }
+      });
+    }
+    const pop = document.getElementById('topbarProfilePopover');
+    if (pop) pop.hidden = true;
+    const statusPill = document.getElementById('onlineStatusPill');
+    if (statusPill && typeof statusPill.setAttribute === 'function') {
+      statusPill.setAttribute('aria-expanded', 'false');
+    }
+    closeMobileSidebar();
+  }
+
+  function syncPrimaryActiveSession(preferredSession = null, { clearAuthSettings = false } = {}) {
     const sessions = getActiveCashierSessions();
     if (!sessions.length) {
       state.activeCashierSession = null;
+      if (clearAuthSettings) {
+        state.settings.activeCashierId = '';
+        state.settings.activeUsername = '';
+        state.settings.activeJabatan = 'Belum Login';
+        state.settings.activeRole = 'cashier';
+      }
       return null;
     }
     let primary = null;
@@ -1119,7 +1144,7 @@
       sessionPill.classList.toggle('is-logged-in', sessions.length > 0);
     }
     if (jabatanChipEl) {
-      jabatanChipEl.textContent = actor.jabatan || actor.role;
+      jabatanChipEl.textContent = sessions.length > 0 ? (actor.jabatan || actor.role) : (actor.appRole !== 'cashier' ? actor.jabatan : 'Belum Login');
     }
     if (cashierNameEl) {
       if (sessions.length > 1) {
@@ -1131,7 +1156,7 @@
       } else if (activeShift) {
         cashierNameEl.textContent = activeShift.cashierName;
       } else {
-        cashierNameEl.textContent = getActiveCashierName();
+        cashierNameEl.textContent = actor.appRole !== 'cashier' ? `Mode ${actor.role}` : 'Belum Login';
       }
     }
     if (shiftMetaEl) {
@@ -1159,11 +1184,12 @@
           ? `${sessions.length} Kasir Aktif: ${sessions.map((s) => `${s.cashierName} (${formatShiftCodeShort(s.shiftType)})`).join(' & ')}`
           : sess
             ? `${sess.cashierName} (${sess.role || 'Kasir'}) • Masuk ${sess.clockInLocalTime}`
-            : `${getActiveCashierName()} (Mode ${actor.role})`;
+            : `Belum Login (${actor.appRole !== 'cashier' ? `Mode ${actor.role}` : 'Tampilan Awal'})`;
     }
     if (popoverUserDetailEl) {
-      const unamePart = actor.username ? `@${actor.username}` : 'Mode Cepat';
-      popoverUserDetailEl.textContent = `${unamePart} • Role: ${actor.role} • Jabatan: ${actor.jabatan}`;
+      const unamePart = sess && actor.username ? `@${actor.username}` : 'Sesi Publik';
+      const jabPart = sessions.length > 0 ? actor.jabatan : 'Belum Login';
+      popoverUserDetailEl.textContent = `${unamePart} • Role: ${actor.role} • Jabatan: ${jabPart}`;
     }
     if (popoverShiftEl) {
       popoverShiftEl.textContent = activeShift
@@ -1734,6 +1760,10 @@
   }
 
   function renderActiveTab() {
+    if (!canAccessTab(activeTab)) {
+      switchTab('pos');
+      return;
+    }
     const enriched = getEnrichedProducts();
     syncMasterUnitDatalist();
     syncPlannerSelection(enriched);
@@ -4710,7 +4740,7 @@
       if (state.activeCashierSession && !remaining.some((s) => isSameCashierSession(s, state.activeCashierSession))) {
         state.activeCashierSession = null;
       }
-      syncPrimaryActiveSession(remaining[remaining.length - 1] || null);
+      syncPrimaryActiveSession(remaining[remaining.length - 1] || null, { clearAuthSettings: remaining.length === 0 });
       recordAuditLog({
         module: 'AUTH',
         action: 'LOGOUT',
@@ -5394,6 +5424,63 @@
     }
   }
 
+  function renderLoginRoleAccounts({ preferredId = '', ignoreExistingSelect = false } = {}) {
+    const allActive = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
+    const roleBar = document.getElementById('loginRoleFilterBar');
+    if (roleBar && typeof roleBar.querySelectorAll === 'function') {
+      roleBar.querySelectorAll('.auth-role-tab').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset?.loginRole || 'ALL') === loginRoleFilter);
+      });
+    }
+    const filtered = loginRoleFilter === 'ALL'
+      ? allActive
+      : allActive.filter((c) => Store.normalizeCashierRole(c.role) === loginRoleFilter);
+
+    const selEl = document.getElementById('loginCashierSelect');
+    const quickBar = document.getElementById('loginQuickAccountBar');
+    const currSel = preferredId || (!ignoreExistingSelect ? (selEl?.value || '') : '');
+    const selectedTarget =
+      (currSel && filtered.find((c) => c.id === currSel)) ||
+      filtered.find((c) => c.id !== state.activeCashierSession?.cashierId) ||
+      filtered[0] ||
+      null;
+
+    if (selEl) {
+      if (filtered.length) {
+        selEl.innerHTML = filtered
+          .map((c) => {
+            const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+            return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}) — ${escapeHtml(c.role)} • ${escapeHtml(jab)}</option>`;
+          })
+          .join('');
+        if (selectedTarget) selEl.value = selectedTarget.id;
+      } else {
+        selEl.innerHTML = `<option value="">Belum ada akun aktif untuk role ${escapeHtml(loginRoleFilter)}</option>`;
+        selEl.value = '';
+      }
+    }
+
+    if (quickBar) {
+      if (filtered.length) {
+        quickBar.innerHTML = filtered
+          .map((c) => {
+            const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+            const isSel = selectedTarget && selectedTarget.id === c.id;
+            return `
+              <button type="button" class="login-quick-chip ${isSel ? 'is-selected' : ''}" data-id="${escapeHtml(c.id)}">
+                <span><strong>${escapeHtml(c.nama)}</strong> <span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></span>
+                <span class="login-quick-chip-meta">${escapeHtml(jab)} &bull; @${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</span>
+              </button>
+            `;
+          })
+          .join('');
+      } else {
+        quickBar.innerHTML = `<div class="muted" style="font-size:12px;">Belum ada akun aktif untuk role <strong>${escapeHtml(loginRoleFilter)}</strong>. Owner dapat menambah akun baru di menu <strong>Akun, Shift &amp; RJAB</strong>.</div>`;
+      }
+    }
+    return selectedTarget;
+  }
+
   function openCashierLoginModal({ cashierId = '', alsoOpenShift = false } = {}) {
     const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
     if (!activeCashiers.length) {
@@ -5402,44 +5489,22 @@
       return;
     }
 
-    const selEl = document.getElementById('loginCashierSelect');
-    let selectedTarget = activeCashiers[0];
-    if (selEl) {
-      selEl.innerHTML = activeCashiers
-        .map((c) => {
-          const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
-          return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}) — ${escapeHtml(c.role)} • ${escapeHtml(jab)}</option>`;
-        })
-        .join('');
-      selectedTarget =
-        (cashierId && activeCashiers.find((c) => c.id === cashierId)) ||
-        activeCashiers.find((c) => c.id !== state.activeCashierSession?.cashierId) ||
-        activeCashiers[0];
-      if (selectedTarget) selEl.value = selectedTarget.id;
-    }
+    closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
+    loginRoleFilter = 'ALL';
+    const selectedTarget = renderLoginRoleAccounts({ preferredId: cashierId, ignoreExistingSelect: true });
 
-    const quickBar = document.getElementById('loginQuickAccountBar');
-    if (quickBar) {
-      quickBar.innerHTML = activeCashiers
-        .map((c) => {
-          const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
-          const isSel = selectedTarget && selectedTarget.id === c.id;
-          return `
-            <button type="button" class="login-quick-chip ${isSel ? 'is-selected' : ''}" data-id="${escapeHtml(c.id)}">
-              <span><strong>${escapeHtml(c.nama)}</strong> <span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></span>
-              <span class="login-quick-chip-meta">${escapeHtml(jab)} &bull; @${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</span>
-            </button>
-          `;
-        })
-        .join('');
-    }
     const unameEl = document.getElementById('loginUsernameInput');
     if (unameEl) unameEl.value = '';
 
     const shiftSelEl = document.getElementById('loginShiftTypeSelect');
     if (shiftSelEl) shiftSelEl.value = 'AUTO';
     const pinEl = document.getElementById('loginCashierPinInput');
-    if (pinEl) pinEl.value = '';
+    if (pinEl) {
+      pinEl.type = 'password';
+      pinEl.value = '';
+    }
+    const pinToggle = document.getElementById('btnToggleLoginPin');
+    if (pinToggle) pinToggle.textContent = '👁️';
     const noteEl = document.getElementById('loginNoteInput');
     if (noteEl) noteEl.value = '';
     const earlyCheckEl = document.getElementById('loginEarlyConfirmCheck');
@@ -16021,7 +16086,7 @@
         if (state.activeCashierSession?.cashierId === c.id) {
           state.activeCashierSession = null;
         }
-        syncPrimaryActiveSession();
+        syncPrimaryActiveSession(null, { clearAuthSettings: getActiveCashierSessions().length === 0 });
         recordAuditLog({
           module: 'RJAB',
           action: 'RJAB_ACCOUNT_DELETE',
@@ -16033,6 +16098,29 @@
         renderActiveTab();
         showToast(`Akun "${c.nama}" dihapus.`);
       }
+    });
+
+    document.getElementById('loginRoleFilterBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.auth-role-tab') : null;
+      if (!btn || !btn.dataset?.loginRole) return;
+      loginRoleFilter = btn.dataset.loginRole;
+      const picked = renderLoginRoleAccounts();
+      const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
+      if (openShiftCheck && picked) {
+        const isMgr = ['Owner', 'Admin'].includes(picked.role);
+        openShiftCheck.checked = !isMgr && getOpenShifts().length === 0;
+      }
+      updateLoginAttendancePreview(new Date());
+    });
+
+    document.getElementById('btnToggleLoginPin')?.addEventListener('click', () => {
+      const pinEl = document.getElementById('loginCashierPinInput');
+      const btnEl = document.getElementById('btnToggleLoginPin');
+      if (!pinEl) return;
+      const show = pinEl.type === 'password';
+      pinEl.type = show ? 'text' : 'password';
+      if (btnEl) btnEl.textContent = show ? '🙈' : '👁️';
+      focusNoScroll(pinEl);
     });
 
     document.getElementById('loginQuickAccountBar')?.addEventListener('click', (e) => {
@@ -16150,9 +16238,13 @@
       }
 
       persist();
-      closeModal('cashierLoginModal');
-      renderActiveTab();
-      renderGlobalBadges(getEnrichedProducts());
+      closeAllOverlaysForAuthTransition();
+      if (!alsoOpenShift) {
+        switchTab('pos');
+      } else {
+        renderActiveTab();
+        renderGlobalBadges(getEnrichedProducts());
+      }
       const stLabel =
         res.evalIn.status === 'Terlambat'
           ? `Terlambat +${res.evalIn.lateMinutes} menit`
@@ -16160,7 +16252,7 @@
             ? `Masuk Awal (-${res.evalIn.earlyMinutes} menit)`
             : 'Tepat Waktu';
       showToast(
-        `Login ${res.session.cashierName} (${res.evalIn.shiftType}) berhasil • Masuk ${res.evalIn.localTime} (${stLabel}).`
+        `Selamat datang, ${res.session.cashierName} (${res.session.role} • ${res.session.jabatan}) — Masuk ${res.evalIn.localTime} (${stLabel}).`
       );
 
       if (alsoOpenShift) {
@@ -16214,16 +16306,25 @@
         return;
       }
 
-      persist();
-      closeModal('cashierLogoutModal');
-      renderActiveTab();
-      renderGlobalBadges(getEnrichedProducts());
       const remainingList = getActiveCashierSessions();
+      if (remainingList.length === 0) {
+        selectedPosHistoryTxId = null;
+        posTxEditDraft = null;
+        cashierSubView = 'master';
+        closeAllOverlaysForAuthTransition();
+        persist();
+        switchTab('pos');
+      } else {
+        closeAllOverlaysForAuthTransition();
+        persist();
+        renderActiveTab();
+      }
+      renderGlobalBadges(getEnrichedProducts());
       const remainingMsg = remainingList.length
         ? ` • ${remainingList.map((s) => `${s.cashierName} (${s.shiftType})`).join(' & ')} tetap aktif.`
-        : '';
+        : ' • Sesi dikembalikan ke tampilan awal website.';
       showToast(
-        `Logout ${sess.cashierName} dicatat • Jam Keluar ${res.evalOut.localTime} (${res.evalOut.status})${remainingMsg}`
+        `Logout ${sess.cashierName} berhasil • Jam Keluar ${res.evalOut.localTime} (${res.evalOut.status})${remainingMsg}`
       );
     });
   }

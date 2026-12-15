@@ -4213,88 +4213,119 @@
     </div>
   </div>
 
-  <!-- Modal: Login Kasir & Absen Masuk Otomatis -->
-  <div class="modal-backdrop" id="cashierLoginModal" hidden>
-    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="cashierLoginModalTitle">
-      <div class="modal-header">
-        <div>
-          <h3 id="cashierLoginModalTitle">🔐 Login Pengguna (Owner / Admin / Kasir)</h3>
-          <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Jam Operasional: 07:00 – 22:00 • Pilih akun
-            atau ketik username/ID lalu masukkan PIN</p>
+  <!-- Layar / Halaman Login Bergaya Website Modern (Owner / Admin / Kasir) -->
+  <div class="modal-backdrop auth-screen-backdrop" id="cashierLoginModal" hidden>
+    <div class="modal auth-login-card" role="dialog" aria-modal="true" aria-labelledby="cashierLoginModalTitle">
+      <div class="auth-card-topbar">
+        <div class="auth-brand-row">
+          <div class="auth-logo-box">
+            <img src="assets/wolu-wolu-logo.png" alt="Logo Wolu Wolu Petstore" class="auth-logo-img" />
+          </div>
+          <div>
+            <div class="auth-brand-eyebrow">WOLU WOLU PET STORE</div>
+            <h3 id="cashierLoginModalTitle">Masuk ke Aplikasi POS</h3>
+            <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Pilih role (Owner / Admin / Kasir) dan
+              masukkan akun serta PIN / password Anda.</p>
+          </div>
         </div>
-        <button type="button" class="btn-icon modal-close" data-close="cashierLoginModal">✕</button>
+        <div class="auth-topbar-actions">
+          <button type="button" class="btn btn-sm btn-outline" id="btnLoginBackToApp" data-close="cashierLoginModal">←
+            Kembali</button>
+          <button type="button" class="btn-icon modal-close" data-close="cashierLoginModal"
+            aria-label="Tutup Halaman Login">✕</button>
+        </div>
       </div>
-      <form id="cashierLoginForm">
-        <div class="modal-body">
+
+      <form id="cashierLoginForm" class="auth-login-form">
+        <div class="modal-body auth-card-body">
           <div class="shift-meta-notice is-handover" id="loginHandoverNotice" hidden
-            style="margin-top:0;margin-bottom:0.65rem;"></div>
+            style="margin-top:0;margin-bottom:0.7rem;"></div>
+
+          <div class="auth-role-switch-bar" id="loginRoleFilterBar" role="tablist"
+            aria-label="Filter Role Login (RJAB)">
+            <button type="button" class="btn btn-sm auth-role-tab active" data-login-role="ALL">Semua Role</button>
+            <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Owner">Owner</button>
+            <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Admin">Admin</button>
+            <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Kasir">Kasir</button>
+          </div>
+
           <div class="login-quick-switch-wrap">
-            <div class="login-quick-label">Pilih Cepat Akun (Owner / Admin / Kasir)</div>
+            <div class="login-quick-label">Pilih Akun Terdaftar (RJAB)</div>
             <div id="loginQuickAccountBar" class="login-quick-account-bar"></div>
           </div>
+
           <div class="form-row-2">
             <div class="form-group">
-              <label for="loginUsernameInput">Username / ID / Nama Akun</label>
-              <input type="text" id="loginUsernameInput" placeholder="Ketik @username / ID / pilih di kanan..."
+              <label for="loginUsernameInput">Username / ID Akun</label>
+              <input type="text" id="loginUsernameInput" placeholder="Ketik @username / ID / nama..."
                 autocomplete="username" />
             </div>
             <div class="form-group">
-              <label for="loginCashierSelect">Pilih Akun Pengguna *</label>
+              <label for="loginCashierSelect">Akun Pengguna *</label>
               <select id="loginCashierSelect" required></select>
             </div>
           </div>
+
           <div class="form-row-2">
             <div class="form-group">
               <label for="loginCashierPinInput">PIN / Password *</label>
-              <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN / password..."
-                autocomplete="current-password" />
+              <div class="auth-pin-wrap">
+                <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN / password..."
+                  autocomplete="current-password" />
+                <button type="button" class="btn btn-sm btn-outline auth-pin-toggle" id="btnToggleLoginPin"
+                  title="Tampilkan / Sembunyikan PIN" aria-label="Tampilkan PIN">👁️</button>
+              </div>
             </div>
             <div class="form-group">
-              <label>Role &amp; Jabatan Terpilih</label>
+              <label>Role &amp; Jabatan Aktif</label>
               <div class="shift-meta-notice" id="loginSelectedRoleBadge" style="margin-top:0;">-</div>
             </div>
           </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="loginShiftTypeSelect">Shift Masuk *</label>
-              <select id="loginShiftTypeSelect" required>
-                <option value="AUTO">Otomatis (Sesuai Jam &amp; Default Kasir)</option>
-                <option value="Shift 1">Shift 1 (07:00 – 15:00)</option>
-                <option value="Shift 2">Shift 2 (14:00 – 22:00)</option>
-                <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
-              </select>
+
+          <div class="auth-shift-box">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="loginShiftTypeSelect">Shift Masuk *</label>
+                <select id="loginShiftTypeSelect" required>
+                  <option value="AUTO">Otomatis (Sesuai Jam &amp; Default Akun)</option>
+                  <option value="Shift 1">Shift 1 (07:00 – 15:00)</option>
+                  <option value="Shift 2">Shift 2 (14:00 – 22:00)</option>
+                  <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Waktu Perangkat Lokal</label>
+                <div class="shift-meta-notice" id="loginCurrentTimeBox" style="margin-top:0;">-</div>
+              </div>
             </div>
-            <div class="form-group">
-              <label>Waktu Perangkat Lokal</label>
-              <div class="shift-meta-notice" id="loginCurrentTimeBox" style="margin-top:0;">-</div>
+
+            <div class="attendance-eval-box" id="loginAttendancePreview"></div>
+
+            <label class="printer-check-card is-highlight" id="loginEarlyConfirmWrap" for="loginEarlyConfirmCheck" hidden
+              style="margin-top:0.55rem;">
+              <input type="checkbox" id="loginEarlyConfirmCheck" />
+              <span id="loginEarlyConfirmLabel">Konfirmasi tetap login &amp; catat absen masuk lebih awal sebelum
+                window normal.</span>
+            </label>
+
+            <div class="form-group" style="margin-top:0.55rem;margin-bottom:0.45rem;">
+              <label for="loginNoteInput">Catatan Masuk / Oper Shift (Opsional)</label>
+              <input type="text" id="loginNoteInput" placeholder="Mis. Oper shift pagi, persiapan buka toko..."
+                autocomplete="off" />
             </div>
+
+            <label class="printer-check-card" id="loginAlsoOpenShiftWrap" for="loginAlsoOpenShiftCheck"
+              style="margin-top:0;">
+              <input type="checkbox" id="loginAlsoOpenShiftCheck" />
+              <span>🔓 Setelah login berhasil, langsung buka modal <strong>Buka Shift Laci Kas</strong></span>
+            </label>
           </div>
-
-          <div class="attendance-eval-box" id="loginAttendancePreview"></div>
-
-          <label class="printer-check-card is-highlight" id="loginEarlyConfirmWrap" for="loginEarlyConfirmCheck" hidden
-            style="margin-top:0.55rem;">
-            <input type="checkbox" id="loginEarlyConfirmCheck" />
-            <span id="loginEarlyConfirmLabel">Konfirmasi tetap login &amp; catat absen masuk lebih awal sebelum window
-              normal.</span>
-          </label>
-
-          <div class="form-group" style="margin-top:0.55rem;">
-            <label for="loginNoteInput">Catatan Masuk / Oper Shift (Opsional)</label>
-            <input type="text" id="loginNoteInput" placeholder="Mis. Oper shift pagi, persiapan buka toko..."
-              autocomplete="off" />
-          </div>
-
-          <label class="printer-check-card" id="loginAlsoOpenShiftWrap" for="loginAlsoOpenShiftCheck"
-            style="margin-top:0.45rem;">
-            <input type="checkbox" id="loginAlsoOpenShiftCheck" />
-            <span>🔓 Setelah Login berhasil, langsung buka modal <strong>Buka Shift Laci Kas</strong></span>
-          </label>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" data-close="cashierLoginModal">Batal</button>
-          <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogin">🔐 Login &amp; Catat Absen
-            Masuk</button>
+        <div class="modal-footer auth-card-footer">
+          <button type="button" class="btn btn-outline" data-close="cashierLoginModal">← Kembali ke Tampilan
+            Website</button>
+          <button type="submit" class="btn btn-primary auth-submit-btn" id="btnConfirmCashierLogin">🔐 Masuk ke
+            Aplikasi</button>
         </div>
       </form>
     </div>
@@ -4340,8 +4371,8 @@
             Kas Dulu</button>
           <div style="display:flex;gap:0.5rem;margin-left:auto;">
             <button type="button" class="btn btn-outline" data-close="cashierLogoutModal">Batal</button>
-            <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogout">🚪 Logout &amp; Catat Absen
-              Keluar</button>
+            <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogout">🚪 Logout &amp; Kembali ke
+              Tampilan Awal</button>
           </div>
         </div>
       </form>
