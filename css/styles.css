@@ -5683,9 +5683,23 @@ tr.is-denom-warn-row td {
 
 #cashierHandoversPane[hidden],
 #operActiveCartNotice[hidden],
-#operOutgoingEarlyReasonGroup[hidden],
-#operEarlyConfirmWrap[hidden] {
+#operEarlyConfirmWrap[hidden],
+#btnOutgoingCashierLogout[hidden],
+#logoutTargetGroup[hidden] {
   display: none !important;
+}
+
+.btn-cashier-outgoing-logout {
+  white-space: nowrap;
+  font-weight: 700;
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.btn-cashier-outgoing-logout:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
 }
 
 .oper-active-cart-box {

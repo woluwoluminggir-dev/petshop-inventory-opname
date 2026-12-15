@@ -833,12 +833,16 @@
       outgoingCashierName: String(h.outgoingCashierName || '').trim(),
       outgoingShiftType: h.outgoingShiftType ? normalizeShiftType(h.outgoingShiftType) : 'Shift 1',
       outgoingClockInTime: String(h.outgoingClockInTime || '').trim(),
-      outgoingClockOutTime: String(h.outgoingClockOutTime || handoverLocalTime).trim(),
-      outgoingClockOutStatus: ['Normal', 'Pulang Awal', 'Lembur'].includes(String(h.outgoingClockOutStatus || ''))
+      outgoingClockOutTime:
+        String(h.outgoingClockOutStatus || '') === 'Aktif'
+          ? String(h.outgoingClockOutTime || '').trim()
+          : String(h.outgoingClockOutTime || handoverLocalTime).trim(),
+      outgoingClockOutStatus: ['Aktif', 'Normal', 'Pulang Awal', 'Lembur'].includes(String(h.outgoingClockOutStatus || ''))
         ? String(h.outgoingClockOutStatus)
         : 'Normal',
       outgoingEarlyLeaveMinutes: Math.max(0, Math.round(Number(h.outgoingEarlyLeaveMinutes) || 0)),
       outgoingEarlyReason: String(h.outgoingEarlyReason || '').trim(),
+      outgoingAttendanceLogId: String(h.outgoingAttendanceLogId || '').trim(),
       outgoingShiftId: String(h.outgoingShiftId || '').trim(),
       outgoingShiftNo: String(h.outgoingShiftNo || '').trim(),
       incomingCashierId: String(h.incomingCashierId || '').trim(),
@@ -1657,6 +1661,7 @@
         cashiers: createDemoCashiers(getDefaultSettings()),
         attendanceLogs: [],
         activeCashierSession: null,
+        activeCashierSessions: [],
         migrations,
         units,
         products,
@@ -1825,7 +1830,22 @@
     const attendanceLogs = Array.isArray(parsed.attendanceLogs)
       ? parsed.attendanceLogs.map(normalizeAttendanceRecord).filter(Boolean)
       : [];
-    const activeCashierSession = normalizeActiveCashierSession(parsed.activeCashierSession);
+    const rawActiveSessions = Array.isArray(parsed.activeCashierSessions)
+      ? parsed.activeCashierSessions.map(normalizeActiveCashierSession).filter(Boolean)
+      : [];
+    const rawActiveSession = normalizeActiveCashierSession(parsed.activeCashierSession);
+    const activeCashierSessions = [];
+    const seenSessionKeys = new Set();
+    const pushUniqueSession = (s) => {
+      if (!s) return;
+      const key = s.cashierId ? `id:${s.cashierId}` : `name:${String(s.cashierName || '').trim().toLowerCase()}`;
+      if (seenSessionKeys.has(key)) return;
+      seenSessionKeys.add(key);
+      activeCashierSessions.push(s);
+    };
+    rawActiveSessions.forEach(pushUniqueSession);
+    if (rawActiveSession) pushUniqueSession(rawActiveSession);
+    const activeCashierSession = rawActiveSession || activeCashierSessions[activeCashierSessions.length - 1] || null;
 
     const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
     const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));
@@ -1938,6 +1958,7 @@
       cashiers,
       attendanceLogs,
       activeCashierSession,
+      activeCashierSessions,
       migrations,
       units,
       products,

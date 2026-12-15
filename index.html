@@ -146,6 +146,9 @@
               title="Shift sebelumnya masih menunggu rekap kas akhir shift — klik untuk selesaikan rekap"></button>
 
             <div class="topbar-shift-actions">
+              <button type="button" class="btn btn-sm btn-outline btn-cashier-outgoing-logout"
+                id="btnOutgoingCashierLogout" hidden
+                title="Logout &amp; catat Absen Keluar kasir shift sebelumnya (mis. Shift 1 jam 15:00)">🚪 Logout Shift 1</button>
               <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction"
                 title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
               <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
@@ -3773,6 +3776,11 @@
       </div>
       <form id="cashierLogoutForm">
         <div class="modal-body">
+          <div class="form-group" id="logoutTargetGroup" hidden style="margin-bottom:0.55rem;">
+            <label for="logoutTargetCashierSelect">Pilih Kasir yang Akan Logout *</label>
+            <select id="logoutTargetCashierSelect"></select>
+          </div>
+
           <div class="attendance-eval-box" id="logoutAttendancePreview"></div>
 
           <div class="shift-meta-notice is-handover" id="logoutOpenShiftWarning" hidden style="margin-top:0.55rem;">
@@ -3837,16 +3845,12 @@
           </div>
 
           <div class="oper-grid-2">
-            <!-- Sisi Kiri: Kasir Sebelumnya (Absen Keluar) -->
+            <!-- Sisi Kiri: Kasir Sebelumnya (Tetap Aktif hingga Logout) -->
             <div class="oper-section-card">
-              <div class="oper-section-title">1. Kasir Sebelumnya (Absen Keluar)</div>
+              <div class="oper-section-title">1. Kasir Sebelumnya (Tetap Aktif s/d Logout)</div>
               <div class="attendance-eval-box" id="operOutgoingInfoBox"></div>
-              <div class="form-group" id="operOutgoingEarlyReasonGroup" hidden style="margin-top:0.55rem;">
-                <label for="operOutgoingEarlyReasonInput">Alasan Pulang Awal <span id="operOutgoingEarlyReqLabel"
-                    class="muted" style="font-weight:400;">(Opsional)</span></label>
-                <input type="text" id="operOutgoingEarlyReasonInput"
-                  placeholder="Mis. Oper shift ke Shift 2 / izin keperluan mendadak..." autocomplete="off" />
-              </div>
+              <small class="hint" style="display:block;margin-top:0.45rem;">Kasir sebelumnya tetap berstatus aktif
+                mendampingi serah terima hingga menekan tombol <strong>Logout</strong> (mis. pukul 15:00).</small>
             </div>
 
             <!-- Sisi Kanan: Kasir Pengganti (Login & Absen Masuk) -->
@@ -3959,7 +3963,9 @@
             </div>
 
             <div class="shift-meta-notice is-ontime" id="operAutoTransitionNotice" style="margin-top:0.45rem;">
-              ✓ Setelah dikonfirmasi: <strong>Kasir lama otomatis Logout/Absen Keluar</strong> &amp; <strong>Kasir pengganti langsung berstatus Shift Aktif</strong> (tanpa login atau Buka Shift ulang).
+              ✓ Setelah dikonfirmasi: <strong>Kedua kasir berstatus aktif bersamaan</strong> (kasir lama tetap aktif
+              hingga klik <strong>Logout</strong> jam 15:00 &amp; kasir pengganti langsung berstatus <strong>Shift
+                Aktif</strong> tanpa Buka Shift ulang).
             </div>
           </div>
         </div>

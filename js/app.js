@@ -862,9 +862,78 @@
     return null;
   }
 
+  function getSessionIdentityKey(sess) {
+    if (!sess) return '';
+    if (sess.cashierId) return `id:${sess.cashierId}`;
+    const cleanName = String(sess.cashierName || '').trim().toLowerCase();
+    return cleanName ? `name:${cleanName}` : '';
+  }
+
+  function isSameCashierSession(a, b) {
+    if (!a || !b) return false;
+    if (a.attendanceLogId && b.attendanceLogId && a.attendanceLogId === b.attendanceLogId) return true;
+    const ka = getSessionIdentityKey(a);
+    const kb = getSessionIdentityKey(b);
+    return Boolean(ka && kb && ka === kb);
+  }
+
+  function getActiveCashierSessions() {
+    const hasArray = Array.isArray(state.activeCashierSessions);
+    const raw = hasArray ? state.activeCashierSessions : [];
+    const list = [];
+    const seen = new Set();
+    const pushUnique = (s) => {
+      if (!s || !s.cashierName) return;
+      const key = getSessionIdentityKey(s);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push(s);
+    };
+    raw.forEach(pushUnique);
+    if (!hasArray && state.activeCashierSession) pushUnique(state.activeCashierSession);
+    state.activeCashierSessions = list;
+    return list;
+  }
+
+  function syncPrimaryActiveSession(preferredSession = null) {
+    const sessions = getActiveCashierSessions();
+    if (!sessions.length) {
+      state.activeCashierSession = null;
+      return null;
+    }
+    let primary = null;
+    if (preferredSession) {
+      primary = sessions.find((s) => isSameCashierSession(s, preferredSession)) || null;
+    }
+    if (!primary && state.activeCashierSession) {
+      primary = sessions.find((s) => isSameCashierSession(s, state.activeCashierSession)) || null;
+    }
+    if (!primary) {
+      primary = sessions[sessions.length - 1] || null;
+    }
+    state.activeCashierSession = primary;
+    if (primary) {
+      state.settings.cashierName = primary.cashierName;
+      state.settings.activeCashierId = primary.cashierId || '';
+      state.settings.activeRole = Store.toAppRole(primary.role);
+    }
+    return primary;
+  }
+
+  function formatShiftCodeShort(shiftType) {
+    const norm = Store.normalizeShiftType(shiftType);
+    if (norm === 'Shift 1') return 'S1';
+    if (norm === 'Shift 2') return 'S2';
+    return 'Flk';
+  }
+
   function getActiveCashierName() {
     if (state.activeCashierSession?.cashierName) {
       return state.activeCashierSession.cashierName;
+    }
+    const sessions = getActiveCashierSessions();
+    if (sessions.length) {
+      return sessions[sessions.length - 1].cashierName;
     }
     const activeShift = getActiveShift();
     return activeShift?.cashierName || state.settings?.cashierName || state.settings?.defaultOfficer || 'Kasir';
@@ -996,22 +1065,35 @@
 
   function renderShiftStatusBanner() {
     const activeShift = getActiveShift();
-    const sess = state.activeCashierSession;
+    const sessions = getActiveCashierSessions();
+    const sess = state.activeCashierSession || sessions[sessions.length - 1] || null;
+    const outgoingSessions = sess ? sessions.filter((s) => !isSameCashierSession(s, sess)) : [];
     const outgoing = getOutgoingOpenShifts();
     const pillEl = document.getElementById('posShiftStatusPill');
     const actionBtn = document.getElementById('btnPosShiftAction');
     const operBtn = document.getElementById('btnPosOperShift');
     const historyBtn = document.getElementById('btnHistoryShiftAction');
     const sessionPill = document.getElementById('onlineStatusPill');
+    const cashierNameEl = document.getElementById('topbarCashierName');
     const shiftMetaEl = document.getElementById('topbarCashierShiftMeta');
     const authBtn = document.getElementById('btnCashierAuthAction');
+    const outgoingLogoutBtn = document.getElementById('btnOutgoingCashierLogout');
     const handoverPill = document.getElementById('topbarHandoverPill');
 
     if (sessionPill) {
-      sessionPill.classList.toggle('is-logged-in', Boolean(sess));
+      sessionPill.classList.toggle('is-logged-in', sessions.length > 0);
+    }
+    if (cashierNameEl) {
+      cashierNameEl.textContent =
+        sessions.length > 1
+          ? sessions.map((s) => `${s.cashierName} (${formatShiftCodeShort(s.shiftType)})`).join(' & ')
+          : getActiveCashierName();
     }
     if (shiftMetaEl) {
-      if (sess) {
+      if (sess && sessions.length > 1) {
+        shiftMetaEl.hidden = false;
+        shiftMetaEl.textContent = `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime} • ${sessions.length} Aktif`;
+      } else if (sess) {
         shiftMetaEl.hidden = false;
         shiftMetaEl.textContent = `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime}`;
       } else if (activeShift) {
@@ -1022,10 +1104,24 @@
         shiftMetaEl.textContent = '';
       }
     }
+    if (outgoingLogoutBtn) {
+      if (outgoingSessions.length > 0) {
+        const outSess = outgoingSessions[0];
+        outgoingLogoutBtn.hidden = false;
+        outgoingLogoutBtn.dataset.cashierId = outSess.cashierId || '';
+        outgoingLogoutBtn.dataset.cashierName = outSess.cashierName || '';
+        outgoingLogoutBtn.textContent = `🚪 Logout ${outSess.cashierName} (${formatShiftCodeShort(outSess.shiftType)})`;
+        outgoingLogoutBtn.title = `Logout & catat Absen Keluar ${outSess.cashierName} (${outSess.shiftType})`;
+      } else {
+        outgoingLogoutBtn.hidden = true;
+        outgoingLogoutBtn.dataset.cashierId = '';
+        outgoingLogoutBtn.dataset.cashierName = '';
+      }
+    }
     if (authBtn) {
       if (sess) {
         authBtn.classList.add('is-logged-in');
-        authBtn.textContent = '🚪 Logout';
+        authBtn.textContent = sessions.length > 1 ? `🚪 Logout ${sess.cashierName}` : '🚪 Logout';
         authBtn.title = `Logout ${sess.cashierName} (${sess.shiftType}) & catat jam absen keluar`;
       } else {
         authBtn.classList.remove('is-logged-in');
@@ -1034,7 +1130,7 @@
       }
     }
     if (operBtn) {
-      operBtn.hidden = !sess && !activeShift;
+      operBtn.hidden = (!sess && !activeShift) || sessions.length >= 2;
     }
     if (handoverPill) {
       if (outgoing.length > 0) {
@@ -1053,7 +1149,11 @@
       if (activeShift) {
         pillEl.className = 'status-pill shift-status-pill topbar-unified-shift is-shift-open';
         const shiftPart = activeShift.shiftType ? `${activeShift.shiftType} • ` : '';
-        pillEl.textContent = `Shift Aktif: ${activeShift.cashierName} • ${shiftPart}Sejak ${formatShiftTimeShort(activeShift.openedAt)}`;
+        const dualSuffix =
+          sessions.length > 1
+            ? ` • ${sessions.length} Aktif (${sessions.map((s) => `${s.cashierName} ${formatShiftCodeShort(s.shiftType)}`).join(' & ')})`
+            : '';
+        pillEl.textContent = `Shift Aktif: ${activeShift.cashierName} • ${shiftPart}Sejak ${formatShiftTimeShort(activeShift.openedAt)}${dualSuffix}`;
       } else {
         pillEl.className = 'status-pill shift-status-pill topbar-unified-shift is-shift-closed';
         pillEl.textContent = 'Shift Belum Dibuka';
@@ -3747,6 +3847,7 @@
     allowBypassPin = false,
     allowEarlyWithoutConfirm = false,
     shiftId = '',
+    keepExistingActiveSessions = false,
   } = {}) {
     const targetCashier =
       cashier ||
@@ -3868,7 +3969,8 @@
       if (ownOpenShift) linkedShiftId = ownOpenShift.id;
     }
 
-    state.activeCashierSession = {
+    const prevSessList = keepExistingActiveSessions ? getActiveCashierSessions() : [];
+    const newSession = {
       cashierId: finalId,
       cashierName: finalName,
       role: finalRole,
@@ -3880,6 +3982,10 @@
       attendanceLogId: attLog.id,
       shiftId: linkedShiftId,
     };
+    const filteredPrev = prevSessList.filter((s) => !isSameCashierSession(s, newSession));
+    filteredPrev.push(newSession);
+    state.activeCashierSessions = filteredPrev;
+    state.activeCashierSession = newSession;
 
     state.settings.cashierName = finalName;
     state.settings.activeCashierId = finalId;
@@ -3890,6 +3996,7 @@
       evalIn,
       attendanceLog: attLog,
       session: state.activeCashierSession,
+      sessions: state.activeCashierSessions,
       isHandoverSwitch,
     };
   }
@@ -3907,11 +4014,24 @@
   } = {}) {
     const now = nowDate ? new Date(nowDate) : new Date();
     state.attendanceLogs = state.attendanceLogs || [];
-    const sess = state.activeCashierSession;
+    const activeSessions = getActiveCashierSessions();
+    const hasExplicitTarget = Boolean(attendanceLogId || shiftId || cashierId || cashierName);
+    const targetNameLower = String(cashierName || '').trim().toLowerCase();
+    const matchedSession = activeSessions.find(
+      (s) =>
+        (attendanceLogId && s.attendanceLogId === attendanceLogId) ||
+        (shiftId && s.shiftId === shiftId) ||
+        (cashierId && s.cashierId === cashierId) ||
+        (targetNameLower && String(s.cashierName || '').trim().toLowerCase() === targetNameLower)
+    );
+    const sess = matchedSession || (!hasExplicitTarget ? state.activeCashierSession : null);
 
     let targetLog = null;
     if (attendanceLogId) {
       targetLog = state.attendanceLogs.find((l) => l && l.id === attendanceLogId);
+    }
+    if (!targetLog && sess?.attendanceLogId) {
+      targetLog = state.attendanceLogs.find((l) => l && !l.clockOutAt && l.id === sess.attendanceLogId);
     }
     if (!targetLog && shiftId) {
       targetLog = state.attendanceLogs.find((l) => l && !l.clockOutAt && l.shiftId === shiftId);
@@ -4003,14 +4123,37 @@
       state.attendanceLogs.push(targetLog);
     }
 
-    if (logoutSession && sess) {
-      const matchesSess =
-        (targetLog && sess.attendanceLogId && sess.attendanceLogId === targetLog.id) ||
-        (lookupId && sess.cashierId && sess.cashierId === lookupId) ||
-        (lookupName && String(sess.cashierName || '').trim().toLowerCase() === lookupName);
-      if (matchesSess) {
+    // Sinkronkan riwayat oper shift bila kasir Shift 1 sebelumnya masih berstatus "Aktif"
+    if (Array.isArray(state.shiftHandovers)) {
+      state.shiftHandovers.forEach((h) => {
+        if (!h || h.outgoingClockOutStatus !== 'Aktif') return;
+        const matchHandover =
+          (targetLog && h.outgoingAttendanceLogId && h.outgoingAttendanceLogId === targetLog.id) ||
+          (shiftId && h.outgoingShiftId && h.outgoingShiftId === shiftId) ||
+          (lookupId && h.outgoingCashierId && h.outgoingCashierId === lookupId) ||
+          (lookupName && String(h.outgoingCashierName || '').trim().toLowerCase() === lookupName);
+        if (matchHandover) {
+          h.outgoingClockOutTime = evalOut.localTime;
+          h.outgoingClockOutStatus = evalOut.status;
+          h.outgoingEarlyLeaveMinutes = evalOut.earlyLeaveMinutes;
+          h.outgoingEarlyReason = cleanReason;
+        }
+      });
+    }
+
+    if (logoutSession) {
+      const remaining = activeSessions.filter((s) => {
+        if (sess && isSameCashierSession(s, sess)) return false;
+        if (targetLog && s.attendanceLogId && s.attendanceLogId === targetLog.id) return false;
+        if (lookupId && s.cashierId && s.cashierId === lookupId) return false;
+        if (lookupName && String(s.cashierName || '').trim().toLowerCase() === lookupName) return false;
+        return true;
+      });
+      state.activeCashierSessions = remaining;
+      if (state.activeCashierSession && !remaining.some((s) => isSameCashierSession(s, state.activeCashierSession))) {
         state.activeCashierSession = null;
       }
+      syncPrimaryActiveSession(remaining[remaining.length - 1] || null);
     }
 
     return {
@@ -4029,8 +4172,21 @@
     const onTimeToday = todayLogs.filter((l) => l.clockInStatus === 'Tepat Waktu').length;
     const lateToday = todayLogs.filter((l) => l.clockInStatus === 'Terlambat').length;
     const activeAttCount = logs.filter((l) => l && !l.clockOutAt).length;
-    const sess = state.activeCashierSession;
+    const sessions = getActiveCashierSessions();
+    const sess = state.activeCashierSession || sessions[sessions.length - 1] || null;
     const outgoing = getOutgoingOpenShifts();
+    const activeLoginValue =
+      sessions.length > 1
+        ? sessions.map((s) => escapeHtml(s.cashierName)).join(' &amp; ')
+        : sess
+          ? escapeHtml(sess.cashierName)
+          : 'Belum Login';
+    const activeLoginSub =
+      sessions.length > 1
+        ? `${sessions.length} aktif: ${sessions.map((s) => `${escapeHtml(s.cashierName)} (${escapeHtml(s.shiftType)})`).join(' • ')}`
+        : sess
+          ? `${escapeHtml(sess.shiftType)} • Masuk ${escapeHtml(sess.clockInLocalTime)}${outgoing.length ? ` • ⏳ ${outgoing.length} shift menunggu rekap` : ''}`
+          : 'Klik Login / Oper Shift untuk absen masuk';
 
     const kpiEl = document.getElementById('cashierKpis');
     if (kpiEl) {
@@ -4038,7 +4194,7 @@
         <div class="kpi-card"><div class="kpi-label">Total Kasir Aktif</div><div class="kpi-value tabular-nums">${activeCashiersCount} / ${cashiers.length}</div><div class="kpi-sub">Owner, Admin &amp; Kasir terdaftar</div></div>
         <div class="kpi-card success"><div class="kpi-label">Absen Masuk Hari Ini</div><div class="kpi-value tabular-nums">${todayLogs.length}</div><div class="kpi-sub">${activeAttCount} masih bertugas saat ini</div></div>
         <div class="kpi-card ${lateToday > 0 ? 'warning' : ''}"><div class="kpi-label">Kedisiplinan Hari Ini</div><div class="kpi-value tabular-nums">${onTimeToday} Tepat / ${lateToday} Telat</div><div class="kpi-sub">Shift 1 (06:45–07:00) • Shift 2 (13:45–14:00)</div></div>
-        <div class="kpi-card"><div class="kpi-label">Kasir Login Saat Ini</div><div class="kpi-value" style="font-size:16px;">${sess ? escapeHtml(sess.cashierName) : 'Belum Login'}</div><div class="kpi-sub">${sess ? `${escapeHtml(sess.shiftType)} • Masuk ${escapeHtml(sess.clockInLocalTime)}${outgoing.length ? ` • ⏳ ${outgoing.length} shift menunggu rekap` : ''}` : 'Klik Login / Oper Shift untuk absen masuk'}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Kasir Login Saat Ini</div><div class="kpi-value" style="font-size:16px;">${activeLoginValue}</div><div class="kpi-sub">${activeLoginSub}</div></div>
       `;
     }
 
@@ -4070,7 +4226,7 @@
 
     const panelLogoutBtn = document.getElementById('btnCashierPanelLogout');
     if (panelLogoutBtn) {
-      panelLogoutBtn.hidden = !sess;
+      panelLogoutBtn.hidden = sessions.length === 0;
     }
 
     renderCashiersMasterTable();
@@ -4098,11 +4254,17 @@
     tbody.innerHTML = list
       .map((h) => {
         const outBadge =
-          h.outgoingClockOutStatus === 'Pulang Awal'
-            ? `<span class="badge badge-reorder">⚠️ Pulang Awal${h.outgoingEarlyLeaveMinutes ? ` (-${h.outgoingEarlyLeaveMinutes} mnt)` : ''}</span>`
-            : h.outgoingClockOutStatus === 'Lembur'
-              ? `<span class="badge badge-info">🕒 Lembur</span>`
-              : `<span class="badge badge-optimal">✅ Normal</span>`;
+          h.outgoingClockOutStatus === 'Aktif'
+            ? '<span class="badge badge-info">🟢 Masih Aktif (Menunggu Logout)</span>'
+            : h.outgoingClockOutStatus === 'Pulang Awal'
+              ? `<span class="badge badge-reorder">⚠️ Pulang Awal${h.outgoingEarlyLeaveMinutes ? ` (-${h.outgoingEarlyLeaveMinutes} mnt)` : ''}</span>`
+              : h.outgoingClockOutStatus === 'Lembur'
+                ? `<span class="badge badge-info">🕒 Lembur</span>`
+                : `<span class="badge badge-optimal">✅ Normal</span>`;
+        const outTimeDesc =
+          h.outgoingClockOutStatus === 'Aktif'
+            ? `Masuk ${escapeHtml(h.outgoingClockInTime || '-')}`
+            : `Keluar ${escapeHtml(h.outgoingClockOutTime || '-')}`;
         const inBadge =
           h.incomingClockInStatus === 'Terlambat'
             ? `<span class="badge badge-critical">⚠️ Terlambat${h.incomingLateMinutes ? ` (+${h.incomingLateMinutes} mnt)` : ''}</span>`
@@ -4122,7 +4284,7 @@
             </td>
             <td>
               <strong>${escapeHtml(h.outgoingCashierName || '-')}</strong> (${escapeHtml(h.outgoingShiftType)})
-              <div class="prod-sub">Keluar ${escapeHtml(h.outgoingClockOutTime)} &bull; ${outBadge}</div>
+              <div class="prod-sub">${outTimeDesc} &bull; ${outBadge}</div>
             </td>
             <td>
               <strong>${escapeHtml(h.incomingCashierName || '-')}</strong> (${escapeHtml(h.incomingShiftType)})
@@ -4152,7 +4314,7 @@
     const q = (document.getElementById('cashierSearch')?.value || '').trim().toLowerCase();
     const roleFilter = document.getElementById('cashierRoleFilter')?.value || 'ALL';
     const statusFilter = document.getElementById('cashierStatusFilter')?.value || 'ALL';
-    const sess = state.activeCashierSession;
+    const sessions = getActiveCashierSessions();
 
     const filtered = cashiers.filter((c) => {
       if (!c) return false;
@@ -4169,8 +4331,8 @@
 
     tbody.innerHTML = filtered
       .map((c) => {
-        const isCurrent = Boolean(
-          sess && ((sess.cashierId && sess.cashierId === c.id) || sess.cashierName.toLowerCase() === c.nama.toLowerCase())
+        const isCurrent = sessions.some(
+          (s) => (s.cashierId && s.cashierId === c.id) || String(s.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()
         );
         const latestLog = [...logs]
           .reverse()
@@ -4500,8 +4662,21 @@
     if (pinEl) focusNoScroll(pinEl);
   }
 
+  function getSelectedLogoutSession() {
+    const sessions = getActiveCashierSessions();
+    if (!sessions.length) return null;
+    const selEl = document.getElementById('logoutTargetCashierSelect');
+    const selectedKey = selEl && !document.getElementById('logoutTargetGroup')?.hidden ? selEl.value : '';
+    if (selectedKey) {
+      const found = sessions.find((s) => getSessionIdentityKey(s) === selectedKey);
+      if (found) return found;
+    }
+    return state.activeCashierSession || sessions[sessions.length - 1] || null;
+  }
+
   function updateLogoutAttendancePreview(nowDate = new Date()) {
-    const sess = state.activeCashierSession;
+    const sess = getSelectedLogoutSession();
+    const metaEl = document.getElementById('logoutCashierMeta');
     const previewEl = document.getElementById('logoutAttendancePreview');
     const earlyGroupEl = document.getElementById('logoutEarlyReasonGroup');
     const earlyReqEl = document.getElementById('logoutEarlyReasonReqLabel');
@@ -4509,6 +4684,9 @@
     const closeFirstBtn = document.getElementById('btnLogoutCloseShiftFirst');
 
     if (!sess) return;
+    if (metaEl) {
+      metaEl.textContent = `${sess.cashierId || '-'} • ${sess.cashierName} (${sess.role}) • ${sess.shiftType} • Masuk ${sess.clockInLocalTime}`;
+    }
     const activeLog = (state.attendanceLogs || []).find((l) => l && l.id === sess.attendanceLogId);
     const evalOut = Store.evaluateClockOutTime(sess.shiftType, nowDate, {
       overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? 15,
@@ -4537,7 +4715,7 @@
     const ownOpenShift = getOpenShifts().find(
       (s) =>
         (sess.shiftId && s.id === sess.shiftId) ||
-        (sess.cashierId && s.cashierId === sess.cashierId) ||
+        (sess.cashierId && s.cashierId && s.cashierId === sess.cashierId) ||
         String(s.cashierName || '').trim().toLowerCase() === sess.cashierName.toLowerCase()
     );
     if (openShiftWarnEl) {
@@ -4554,16 +4732,37 @@
     }
   }
 
-  function openCashierLogoutModal() {
-    const sess = state.activeCashierSession;
-    if (!sess) {
+  function openCashierLogoutModal({ cashierId = '', cashierName = '' } = {}) {
+    const sessions = getActiveCashierSessions();
+    if (!sessions.length) {
       openCashierLoginModal();
       return;
     }
-    const metaEl = document.getElementById('logoutCashierMeta');
-    if (metaEl) {
-      metaEl.textContent = `${sess.cashierId || '-'} • ${sess.cashierName} (${sess.role}) • ${sess.shiftType} • Masuk ${sess.clockInLocalTime}`;
+    const cleanTargetName = String(cashierName || '').trim().toLowerCase();
+    const preselected =
+      sessions.find(
+        (s) =>
+          (cashierId && s.cashierId === cashierId) ||
+          (cleanTargetName && String(s.cashierName || '').trim().toLowerCase() === cleanTargetName)
+      ) ||
+      state.activeCashierSession ||
+      sessions[sessions.length - 1];
+
+    const targetGroup = document.getElementById('logoutTargetGroup');
+    const targetSel = document.getElementById('logoutTargetCashierSelect');
+    if (targetSel) {
+      targetSel.innerHTML = sessions
+        .map(
+          (s) =>
+            `<option value="${escapeHtml(getSessionIdentityKey(s))}">${escapeHtml(s.cashierName)} (${escapeHtml(s.shiftType)} • Masuk ${escapeHtml(s.clockInLocalTime)})</option>`
+        )
+        .join('');
+      if (preselected) targetSel.value = getSessionIdentityKey(preselected);
     }
+    if (targetGroup) {
+      targetGroup.hidden = sessions.length <= 1;
+    }
+
     const reasonEl = document.getElementById('logoutEarlyLeaveReasonInput');
     if (reasonEl) reasonEl.value = '';
     const noteEl = document.getElementById('logoutNoteInput');
@@ -4649,21 +4848,14 @@
     const outBox = document.getElementById('operOutgoingInfoBox');
     if (outBox) {
       outBox.classList.remove('is-ontime', 'is-early-leave', 'is-overtime');
-      if (ctx.evalOut.isEarlyLeave) outBox.classList.add('is-early-leave');
-      else if (ctx.evalOut.isOvertime) outBox.classList.add('is-overtime');
-      else outBox.classList.add('is-ontime');
+      outBox.classList.add('is-ontime');
       const clockInDisplay = ctx.sess?.clockInLocalTime || ctx.activeAttLog?.clockInLocalTime || (ctx.outgoingShift ? formatShiftTimeShort(ctx.outgoingShift.openedAt) : '-');
       outBox.innerHTML = `
-        <div><strong>Kasir Keluar:</strong> ${escapeHtml(ctx.outgoingName)} (${escapeHtml(ctx.outgoingShiftType)})</div>
-        <div><strong>Masuk:</strong> ${escapeHtml(clockInDisplay)} &rarr; <strong>Keluar:</strong> ${escapeHtml(ctx.evalOut.localTime)} WIB</div>
-        <div><strong>Status Keluar:</strong> ${escapeHtml(ctx.evalOut.status)}${ctx.evalOut.isEarlyLeave ? ` (-${ctx.evalOut.earlyLeaveMinutes} mnt sebelum ${ctx.evalOut.scheduledEnd})` : ctx.evalOut.isOvertime ? ` (+${ctx.evalOut.overtimeMinutes} mnt)` : ''}</div>
+        <div><strong>Kasir Bertugas:</strong> ${escapeHtml(ctx.outgoingName)} (${escapeHtml(ctx.outgoingShiftType)})</div>
+        <div><strong>Masuk:</strong> ${escapeHtml(clockInDisplay)} &bull; <strong>Oper Pukul:</strong> ${escapeHtml(ctx.evalOut.localTime)} WIB</div>
+        <div><strong>Status Setelah Oper:</strong> Tetap Aktif (2 kasir aktif hingga ${escapeHtml(ctx.outgoingName)} klik Logout)</div>
       `;
     }
-
-    const earlyGroup = document.getElementById('operOutgoingEarlyReasonGroup');
-    const earlyReqEl = document.getElementById('operOutgoingEarlyReqLabel');
-    if (earlyGroup) earlyGroup.hidden = !ctx.evalOut.isEarlyLeave;
-    if (earlyReqEl) earlyReqEl.textContent = state.settings?.requireEarlyLeaveReason ? '(Wajib)' : '(Opsional)';
 
     const inSel = document.getElementById('operIncomingCashierSelect');
     const inShiftSel = document.getElementById('operIncomingShiftSelect');
@@ -4778,8 +4970,6 @@
     if (earlyChk) earlyChk.checked = false;
     const holdChk = document.getElementById('operHoldActiveCartCheck');
     if (holdChk) holdChk.checked = true;
-    const reasonEl = document.getElementById('operOutgoingEarlyReasonInput');
-    if (reasonEl) reasonEl.value = '';
     const noteEl = document.getElementById('operHandoverNoteInput');
     if (noteEl) noteEl.value = '';
     const drawerIn = document.getElementById('operDrawerCashInput');
@@ -4838,13 +5028,6 @@
       }
     }
 
-    const earlyReason = document.getElementById('operOutgoingEarlyReasonInput')?.value.trim() || '';
-    if (ctx.evalOut.isEarlyLeave && state.settings?.requireEarlyLeaveReason && !earlyReason) {
-      showToast('Alasan pulang awal kasir sebelumnya wajib diisi sebelum Oper Shift.', 'warning');
-      focusNoScroll(document.getElementById('operOutgoingEarlyReasonInput'));
-      return false;
-    }
-
     const denomIssues = operShiftDenomCtrl ? operShiftDenomCtrl.getInvalidRows() : [];
     if (denomIssues.length > 0 && !confirmDenomMismatch) {
       openShiftDenomMismatchWarning('oper', denomIssues);
@@ -4901,21 +5084,32 @@
       autoHeldCart = true;
     }
 
-    // 2. Auto-Logout / Clock out outgoing cashier (Shift 1)
-    const clockOutRes = performCashierClockOut({
-      attendanceLogId: ctx.activeAttLog?.id || ctx.sess?.attendanceLogId || '',
-      cashierId: ctx.outgoingCashier?.id || ctx.sess?.cashierId || '',
-      cashierName: ctx.outgoingName,
-      shiftId: ctx.outgoingShift?.id || '',
-      shiftType: ctx.outgoingShiftType,
-      nowDate,
-      earlyLeaveReason: earlyReason,
-      note: `Oper Shift ke ${incomingCashier.nama}${handoverNote ? ` • ${handoverNote}` : ''}`,
-      logoutSession: true,
-    });
-    if (!clockOutRes.ok) {
-      showToast(clockOutRes.error || 'Gagal mencatat absen keluar kasir sebelumnya.', 'warning');
-      return false;
+    // 2. Keep outgoing cashier (Shift 1) active during handover until explicit Logout (e.g. at/after 15:00)
+    const handoverLocalTime = ctx.evalOut?.localTime || formatShiftTimeShort(nowIso);
+    if (ctx.activeAttLog && !ctx.activeAttLog.clockOutAt) {
+      const handoverAudit = `Oper Shift ke ${incomingCashier.nama} pkl ${handoverLocalTime}${handoverNote ? ` • ${handoverNote}` : ''}`;
+      ctx.activeAttLog.note = ctx.activeAttLog.note ? `${ctx.activeAttLog.note} • ${handoverAudit}` : handoverAudit;
+    }
+    const existingSessions = getActiveCashierSessions();
+    const hasOutgoingSession = existingSessions.some(
+      (s) =>
+        (ctx.outgoingCashier?.id && s.cashierId === ctx.outgoingCashier.id) ||
+        String(s.cashierName || '').trim().toLowerCase() === String(ctx.outgoingName || '').trim().toLowerCase()
+    );
+    if (!hasOutgoingSession && ctx.outgoingName) {
+      existingSessions.push({
+        cashierId: ctx.outgoingCashier?.id || '',
+        cashierName: ctx.outgoingName,
+        role: ctx.outgoingCashier?.role || 'Kasir',
+        shiftType: ctx.outgoingShiftType,
+        clockInAt: ctx.activeAttLog?.clockInAt || ctx.outgoingShift?.openedAt || nowIso,
+        clockInLocalTime: ctx.activeAttLog?.clockInLocalTime || (ctx.outgoingShift ? formatShiftTimeShort(ctx.outgoingShift.openedAt) : handoverLocalTime),
+        clockInStatus: ctx.activeAttLog?.clockInStatus || 'Tepat Waktu',
+        lateMinutes: ctx.activeAttLog?.lateMinutes || 0,
+        attendanceLogId: ctx.activeAttLog?.id || '',
+        shiftId: ctx.outgoingShift?.id || '',
+      });
+      state.activeCashierSessions = existingSessions;
     }
 
     // 3. Close outgoing open drawer shift cleanly
@@ -4927,7 +5121,6 @@
       const outNoteParts = [`Oper shift ke ${incomingCashier.nama}`];
       outNoteParts.push(`Laci serah: ${formatRupiah(handedDrawerCash)}`);
       if (depositAmount > 0) outNoteParts.push(`Setoran: ${formatRupiah(depositAmount)}`);
-      if (earlyReason) outNoteParts.push(`Pulang awal: ${earlyReason}`);
       if (handoverNote) outNoteParts.push(handoverNote);
 
       Object.assign(ctx.outgoingShift, summary, {
@@ -4949,7 +5142,7 @@
       outgoingShiftNo = ctx.outgoingShift.shiftNo || '';
     }
 
-    // 4. Auto-Login & Auto-Active Shift 2 for replacement cashier (no second login / Buka Shift needed)
+    // 4. Auto-Login & Auto-Active Shift 2 alongside Shift 1 (no second login / Buka Shift needed)
     const newShiftId = Store.uid('shf');
     const clockInRes = performCashierClockIn({
       cashier: incomingCashier,
@@ -4961,6 +5154,7 @@
       allowBypassPin: true,
       allowEarlyWithoutConfirm: true,
       shiftId: newShiftId,
+      keepExistingActiveSessions: true,
     });
     if (!clockInRes.ok) {
       showToast(clockInRes.error || 'Gagal mengaktifkan kasir pengganti.', 'error');
@@ -5004,6 +5198,8 @@
       closingDenominationValidation: null,
     });
     if (state.activeCashierSession) state.activeCashierSession.shiftId = newShiftId;
+    const inSessInList = getActiveCashierSessions().find((s) => isSameCashierSession(s, state.activeCashierSession));
+    if (inSessInList) inSessInList.shiftId = newShiftId;
     if (clockInRes.attendanceLog) clockInRes.attendanceLog.shiftId = newShiftId;
 
     // 5. Save Oper Shift history record
@@ -5026,10 +5222,11 @@
         outgoingCashierName: ctx.outgoingName,
         outgoingShiftType: ctx.outgoingShiftType,
         outgoingClockInTime: ctx.sess?.clockInLocalTime || ctx.activeAttLog?.clockInLocalTime || '',
-        outgoingClockOutTime: clockOutRes.evalOut.localTime,
-        outgoingClockOutStatus: clockOutRes.evalOut.status,
-        outgoingEarlyLeaveMinutes: clockOutRes.evalOut.earlyLeaveMinutes,
-        outgoingEarlyReason: earlyReason,
+        outgoingClockOutTime: '',
+        outgoingClockOutStatus: 'Aktif',
+        outgoingEarlyLeaveMinutes: 0,
+        outgoingEarlyReason: '',
+        outgoingAttendanceLogId: ctx.activeAttLog?.id || ctx.sess?.attendanceLogId || '',
         outgoingShiftId,
         outgoingShiftNo,
         incomingCashierId: incomingCashier.id,
@@ -5064,7 +5261,7 @@
       ? `Terlambat +${clockInRes.evalIn.lateMinutes} mnt`
       : clockInRes.evalIn.status;
     showToast(
-      `🔄 Oper Shift selesai: ${ctx.outgoingName} (${clockOutRes.evalOut.status}) → ${incomingCashier.nama} (${clockInRes.evalIn.shiftType}: ${inBadge}, Saldo Awal ${formatRupiah(handedDrawerCash)})${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
+      `🔄 Oper Shift: ${ctx.outgoingName} & ${incomingCashier.nama} kini aktif bersamaan (${clockInRes.evalIn.shiftType}: ${inBadge}, Saldo Awal ${formatRupiah(handedDrawerCash)}). ${ctx.outgoingName} tetap aktif hingga klik Logout.${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
     );
     return true;
   }
@@ -10494,6 +10691,8 @@
       state.shifts.push(newShift);
       if (state.activeCashierSession) {
         state.activeCashierSession.shiftId = newShift.id;
+        const sInList = getActiveCashierSessions().find((s) => isSameCashierSession(s, state.activeCashierSession));
+        if (sInList) sInList.shiftId = newShift.id;
       }
       persist();
       closeModal('openShiftModal');
@@ -13797,6 +13996,7 @@
           cashiers: Array.isArray(state.cashiers) && state.cashiers.length ? state.cashiers : Store.createDemoCashiers(state.settings),
           attendanceLogs: [],
           activeCashierSession: null,
+          activeCashierSessions: [],
           units: getMasterUnits(),
           products: [],
           productBatches: [],
@@ -14193,8 +14393,16 @@
     // Daftar Kasir & Absensi Otomatis Events
     document.getElementById('onlineStatusPill')?.addEventListener('click', () => openCashierLoginModal());
     document.getElementById('btnCashierAuthAction')?.addEventListener('click', () => {
-      if (state.activeCashierSession) openCashierLogoutModal();
+      const sessions = getActiveCashierSessions();
+      if (sessions.length) openCashierLogoutModal();
       else openCashierLoginModal();
+    });
+    document.getElementById('btnOutgoingCashierLogout')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      openCashierLogoutModal({
+        cashierId: btn?.dataset?.cashierId || '',
+        cashierName: btn?.dataset?.cashierName || '',
+      });
     });
     document.getElementById('topbarHandoverPill')?.addEventListener('click', (e) => {
       const shiftId = e.currentTarget?.dataset?.shiftId || '';
@@ -14318,14 +14526,14 @@
             }),
             idx
           );
-          if (state.activeCashierSession && state.activeCashierSession.cashierId === origId) {
-            state.activeCashierSession.cashierId = newId;
-            state.activeCashierSession.cashierName = nama;
-            state.activeCashierSession.role = role;
-            state.settings.cashierName = nama;
-            state.settings.activeCashierId = newId;
-            state.settings.activeRole = Store.toAppRole(role);
-          }
+          getActiveCashierSessions().forEach((s) => {
+            if (s.cashierId === origId) {
+              s.cashierId = newId;
+              s.cashierName = nama;
+              s.role = role;
+            }
+          });
+          syncPrimaryActiveSession();
           showToast(`Data kasir "${nama}" diperbarui.`);
         }
       } else {
@@ -14379,9 +14587,11 @@
         if (!c) return;
         if (!confirm(`Hapus data kasir "${c.nama}" (${c.id})? Riwayat absensi historis tetap dipertahankan.`)) return;
         state.cashiers = (state.cashiers || []).filter((x) => x && x.id !== c.id);
+        state.activeCashierSessions = getActiveCashierSessions().filter((s) => s.cashierId !== c.id);
         if (state.activeCashierSession?.cashierId === c.id) {
           state.activeCashierSession = null;
         }
+        syncPrimaryActiveSession();
         persist();
         renderActiveTab();
         showToast(`Kasir "${c.nama}" dihapus.`);
@@ -14458,9 +14668,11 @@
       }
     });
 
+    document.getElementById('logoutTargetCashierSelect')?.addEventListener('change', () => updateLogoutAttendancePreview(new Date()));
+
     document.getElementById('cashierLogoutForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const sess = state.activeCashierSession;
+      const sess = getSelectedLogoutSession();
       if (!sess) {
         closeModal('cashierLogoutModal');
         return;
@@ -14471,6 +14683,7 @@
         attendanceLogId: sess.attendanceLogId || '',
         cashierId: sess.cashierId || '',
         cashierName: sess.cashierName,
+        shiftId: sess.shiftId || '',
         shiftType: sess.shiftType,
         nowDate: new Date(),
         earlyLeaveReason: earlyReason,
@@ -14490,8 +14703,12 @@
       closeModal('cashierLogoutModal');
       renderActiveTab();
       renderGlobalBadges(getEnrichedProducts());
+      const remainingList = getActiveCashierSessions();
+      const remainingMsg = remainingList.length
+        ? ` • ${remainingList.map((s) => `${s.cashierName} (${s.shiftType})`).join(' & ')} tetap aktif.`
+        : '';
       showToast(
-        `Logout ${sess.cashierName} dicatat • Jam Keluar ${res.evalOut.localTime} (${res.evalOut.status}).`
+        `Logout ${sess.cashierName} dicatat • Jam Keluar ${res.evalOut.localTime} (${res.evalOut.status})${remainingMsg}`
       );
     });
   }
