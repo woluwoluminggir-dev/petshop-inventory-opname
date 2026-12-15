@@ -5193,16 +5193,18 @@ tr.is-denom-warn-row td {
 }
 
 .pur-col-sup {
-  min-width: 140px;
+  width: 16%;
+  min-width: 150px;
 }
 
 .pur-col-note {
-  min-width: 180px;
+  width: 30%;
+  min-width: 210px;
 }
 
 .pur-truncate-sup {
   display: block;
-  max-width: 240px;
+  max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5210,7 +5212,7 @@ tr.is-denom-warn-row td {
 
 .pur-truncate-note {
   display: block;
-  max-width: 340px;
+  max-width: 420px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
