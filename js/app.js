@@ -1000,6 +1000,7 @@
     const outgoing = getOutgoingOpenShifts();
     const pillEl = document.getElementById('posShiftStatusPill');
     const actionBtn = document.getElementById('btnPosShiftAction');
+    const operBtn = document.getElementById('btnPosOperShift');
     const historyBtn = document.getElementById('btnHistoryShiftAction');
     const sessionPill = document.getElementById('onlineStatusPill');
     const shiftMetaEl = document.getElementById('topbarCashierShiftMeta');
@@ -1024,13 +1025,16 @@
     if (authBtn) {
       if (sess) {
         authBtn.classList.add('is-logged-in');
-        authBtn.textContent = `🚪 Logout (${sess.cashierName})`;
+        authBtn.textContent = '🚪 Logout';
         authBtn.title = `Logout ${sess.cashierName} (${sess.shiftType}) & catat jam absen keluar`;
       } else {
         authBtn.classList.remove('is-logged-in');
-        authBtn.textContent = '🔐 Login Kasir';
+        authBtn.textContent = '🔐 Login';
         authBtn.title = 'Login Kasir (Absen Masuk) atau Oper Shift';
       }
+    }
+    if (operBtn) {
+      operBtn.hidden = !sess && !activeShift;
     }
     if (handoverPill) {
       if (outgoing.length > 0) {
@@ -1047,11 +1051,11 @@
     }
     if (pillEl) {
       if (activeShift) {
-        pillEl.className = 'status-pill shift-status-pill is-shift-open';
+        pillEl.className = 'status-pill shift-status-pill topbar-unified-shift is-shift-open';
         const shiftPart = activeShift.shiftType ? `${activeShift.shiftType} • ` : '';
         pillEl.textContent = `Shift Aktif: ${activeShift.cashierName} • ${shiftPart}Sejak ${formatShiftTimeShort(activeShift.openedAt)}`;
       } else {
-        pillEl.className = 'status-pill shift-status-pill is-shift-closed';
+        pillEl.className = 'status-pill shift-status-pill topbar-unified-shift is-shift-closed';
         pillEl.textContent = 'Shift Belum Dibuka';
       }
     }
