@@ -4318,6 +4318,8 @@ div.unit-row-grid {
 }
 
 .pos-history-modal {
+  max-width: min(1120px, calc(100vw - 2rem));
+  width: 100%;
   height: min(86vh, 740px);
 }
 
@@ -4346,7 +4348,11 @@ div.unit-row-grid {
 }
 
 .pos-history-table {
-  min-width: 900px;
+  width: 100%;
+  min-width: 840px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .pos-history-table thead th {
@@ -4354,6 +4360,95 @@ div.unit-row-grid {
   top: 0;
   z-index: 2;
   background: var(--surface-alt);
+  padding: 0.44rem 0.5rem;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.pos-history-table tbody td {
+  padding: 0.42rem 0.5rem;
+  font-size: 12px;
+  vertical-align: middle;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.pos-history-table .th-hist-inv { width: 158px; }
+.pos-history-table .th-hist-time { width: 108px; }
+.pos-history-table .th-hist-cust { width: auto; min-width: 145px; }
+.pos-history-table .th-hist-cashier { width: 84px; }
+.pos-history-table .th-hist-pay { width: 112px; }
+.pos-history-table .th-hist-total { width: 114px; }
+.pos-history-table .th-hist-audit { width: 132px; }
+.pos-history-table .th-hist-aksi { width: 122px; }
+
+.pos-history-table .col-hist-inv,
+.pos-history-table .col-hist-time,
+.pos-history-table .col-hist-total {
+  white-space: nowrap;
+}
+
+.pos-history-table .col-hist-cust-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.pos-history-table .col-hist-cust-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.pos-history-table .col-hist-cashier,
+.pos-history-table .col-hist-audit {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-history-table .col-hist-aksi {
+  width: 122px;
+  min-width: 122px;
+  white-space: nowrap;
+  overflow: visible;
+  text-align: center;
+}
+
+.pos-history-table .btn-reprint-tx {
+  white-space: nowrap;
+  padding: 0.22rem 0.55rem;
+  font-size: 11px;
+  height: 26px;
+  min-height: 26px;
+  line-height: 1;
+}
+
+.pos-history-table .badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  line-height: 1.35;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.pos-history-table .hist-audit-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+}
+
+.pos-history-table .hist-audit-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
 }
 
 .pos-history-row {

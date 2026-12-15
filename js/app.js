@@ -6029,7 +6029,7 @@
     }
 
     if (!filtered.length) {
-      txBody.innerHTML = '<tr><td colspan="9" class="empty-state">Tidak ada transaksi kasir POS yang cocok.</td></tr>';
+      txBody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada transaksi kasir POS yang cocok.</td></tr>';
       return;
     }
 
@@ -6043,26 +6043,26 @@
         const editedBadge = isEdited
           ? ` <span class="badge badge-reorder" title="${editCount > 0 ? `${editCount}x diedit` : 'Pernah diedit'}">Diedit${editCount > 1 ? ` (${editCount}x)` : ''}</span>`
           : '';
-        const updatedTimeStr =
-          isEdited && t.updatedAt
-            ? `<div class="prod-sub">Ubah: ${escapeHtml(formatSyncTimestamp(t.updatedAt))}</div>`
-            : '';
+        const updatedAtShort = isEdited && t.updatedAt ? formatSyncTimestamp(t.updatedAt) : '';
+        const auditHtml = isEdited
+          ? `<div class="hist-audit-line" title="Buat: ${escapeHtml(userBuat)}">Buat: <strong>${escapeHtml(userBuat)}</strong></div><div class="hist-audit-sub" title="Ubah: ${escapeHtml(userUbah)}${updatedAtShort ? ` • ${escapeHtml(updatedAtShort)}` : ''}">Ubah: <strong>${escapeHtml(userUbah)}</strong>${updatedAtShort ? ` • ${escapeHtml(updatedAtShort)}` : ''}</div>`
+          : `<div class="hist-audit-line" title="Dibuat oleh ${escapeHtml(userBuat)}">Buat: <strong>${escapeHtml(userBuat)}</strong></div>`;
         const payStatusPill = (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO')
           ? (Number(t.remainingBalance) || 0) <= 0.005
             ? '<span class="badge badge-optimal">TEMPO • LUNAS</span>'
-            : `<span class="badge badge-reorder">TEMPO • Sisa ${formatRupiah(t.remainingBalance || 0)}</span>`
+            : `<span class="badge badge-reorder">TEMPO</span><div class="hist-audit-sub tabular-nums">Sisa ${formatRupiah(t.remainingBalance || 0)}</div>`
           : `<span class="badge badge-info">${escapeHtml(t.paymentMethod || 'TUNAI')}</span>`;
+        const paperLabel = state.settings?.printerPaperSize === '80mm' ? '80mm' : state.settings?.printerPaperSize === 'a4' ? 'A4' : '58mm';
         return `
           <tr class="pos-history-row ${isSel ? 'is-selected' : ''}" data-tx-id="${t.id}">
-            <td><strong>${escapeHtml(t.invoiceNo)}</strong>${editedBadge}</td>
-            <td>${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
-            <td>${escapeHtml(t.customerName)} <span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></td>
-            <td>${escapeHtml(userBuat)}</td>
-            <td>${payStatusPill}</td>
-            <td class="num"><strong>${formatRupiah(t.grandTotal)}</strong></td>
-            <td>${escapeHtml(userBuat)}</td>
-            <td><strong>${escapeHtml(userUbah)}</strong>${updatedTimeStr}</td>
-            <td class="col-center"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}">🖨️ Struk ${state.settings?.printerPaperSize === '80mm' ? '80mm' : state.settings?.printerPaperSize === 'a4' ? 'A4' : '58mm'}</button></td>
+            <td class="col-hist-inv tabular-nums"><strong>${escapeHtml(t.invoiceNo)}</strong>${editedBadge}</td>
+            <td class="col-hist-time tabular-nums">${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
+            <td class="col-hist-cust"><div class="col-hist-cust-row"><span class="col-hist-cust-name" title="${escapeHtml(t.customerName)}">${escapeHtml(t.customerName)}</span><span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></div></td>
+            <td class="col-hist-cashier" title="${escapeHtml(t.cashier || userBuat)}">${escapeHtml(t.cashier || userBuat)}</td>
+            <td class="col-hist-pay">${payStatusPill}</td>
+            <td class="num col-hist-total tabular-nums"><strong>${formatRupiah(t.grandTotal)}</strong></td>
+            <td class="col-hist-audit">${auditHtml}</td>
+            <td class="col-center col-hist-aksi"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}" title="Cetak Ulang Struk ${paperLabel}">🖨️ Struk ${paperLabel}</button></td>
           </tr>`;
       })
       .join('');
