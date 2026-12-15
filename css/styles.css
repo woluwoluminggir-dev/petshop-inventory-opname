@@ -2632,7 +2632,7 @@ body.modal-open {
 
 .pos-cart-table {
   width: 100%;
-  min-width: 864px;
+  min-width: 880px;
   table-layout: fixed;
   margin: 0;
   font-size: 12px;
@@ -2666,10 +2666,10 @@ body.modal-open {
 .pos-th-type { width: 68px; }
 .pos-th-qty { width: 88px; }
 .pos-th-unit { width: 66px; }
-.pos-th-price { width: 112px; text-align: right; }
-.pos-th-disc { width: 76px; text-align: right; }
-.pos-th-total { width: 110px; text-align: right; padding-right: 0.55rem !important; }
-.pos-th-aksi { width: 40px; padding-left: 0.3rem !important; padding-right: 0.3rem !important; }
+.pos-th-price { width: 116px; text-align: center; padding-left: 0.35rem !important; padding-right: 0.35rem !important; }
+.pos-th-disc { width: 80px; text-align: right; padding-left: 0.35rem !important; padding-right: 0.45rem !important; }
+.pos-th-total { width: 114px; text-align: right; padding-left: 0.45rem !important; padding-right: 0.95rem !important; }
+.pos-th-aksi { width: 44px; padding-left: 0.35rem !important; padding-right: 0.35rem !important; }
 
 .pos-col-code,
 .pos-col-type {
@@ -2701,22 +2701,27 @@ body.modal-open {
 }
 
 .pos-col-price {
-  text-align: right;
+  text-align: center;
   vertical-align: middle;
   overflow: visible;
+  padding-left: 0.35rem !important;
+  padding-right: 0.35rem !important;
 }
 
 .pos-col-disc {
   text-align: right;
   vertical-align: middle;
   overflow: hidden;
+  padding-left: 0.35rem !important;
+  padding-right: 0.45rem !important;
 }
 
 .pos-col-total {
   text-align: right;
   vertical-align: middle;
   overflow: hidden;
-  padding-right: 0.55rem !important;
+  padding-left: 0.45rem !important;
+  padding-right: 0.95rem !important;
 }
 
 .pos-col-no,
@@ -2729,8 +2734,8 @@ body.modal-open {
 .pos-col-aksi {
   vertical-align: middle;
   text-align: center;
-  padding-left: 0.3rem !important;
-  padding-right: 0.3rem !important;
+  padding-left: 0.35rem !important;
+  padding-right: 0.35rem !important;
 }
 
 .pos-price-cell-wrap {
@@ -2739,10 +2744,11 @@ body.modal-open {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 100%;
+  width: 100px;
   max-width: 100%;
   height: 28px;
   min-width: 0;
+  margin: 0 auto;
 }
 
 .pos-price-static {
@@ -3429,7 +3435,7 @@ div.unit-row-grid {
   }
 
   .pos-cart-table {
-    min-width: 864px;
+    min-width: 880px;
   }
 }
 
@@ -5083,6 +5089,7 @@ tr.is-denom-warn-row td {
   top: calc(100% + 2px);
   left: 0;
   right: 0;
+  width: 100%;
   max-width: 100%;
   margin: 0;
   padding: 0;

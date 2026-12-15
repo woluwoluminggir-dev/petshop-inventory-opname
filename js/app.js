@@ -1691,7 +1691,7 @@
               <td class="col-center pos-col-unit">
                 ${unitOptions ? `<select class="pos-unit-select" data-line-id="${line.cartLineId}">${unitOptions}</select>` : `<span>${escapeHtml(line.unitName)}</span>`}
               </td>
-              <td class="num pos-col-price">${priceDisplayHtml}</td>
+              <td class="col-center pos-col-price">${priceDisplayHtml}</td>
               <td class="num pos-col-disc">
                 <input type="text" inputmode="decimal" class="pos-line-disc-input rupiah-input rupiah-live" data-line-id="${line.cartLineId}" value="${escapeHtml(discValueStr)}" placeholder="0" title="Potongan diskon baris (Rp)" />
                 ${line.tengkulakDiscount > 0 ? `<div class="prod-sub diff-zero">Tengkulak: -${formatRupiah(line.tengkulakDiscount)}</div>` : ''}
