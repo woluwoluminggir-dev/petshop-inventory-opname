@@ -802,6 +802,10 @@
     }
     document.getElementById('pageSubtitle').textContent = meta.subtitle;
     closeMobileSidebar();
+    const floatingBarEl = document.getElementById('productsFloatingBar');
+    if (floatingBarEl && tab !== 'products' && floatingBarEl.classList) {
+      floatingBarEl.classList.remove('is-visible');
+    }
     renderActiveTab();
     if (tab === 'pos' && !isPosPaymentOrProtectedFocus()) {
       focusNoScroll(document.getElementById('posSearchInput'));
@@ -3019,6 +3023,11 @@
     if (checkAll) {
       checkAll.checked = visibleIds.length > 0 && visibleIds.every((id) => selectedProductIds.has(id));
     }
+    const floatingBar = document.getElementById('productsFloatingBar');
+    if (floatingBar && floatingBar.classList) {
+      const hasRow = Boolean(activeProductId && state.products.some((p) => p.id === activeProductId));
+      floatingBar.classList.toggle('is-visible', activeTab === 'products' && (hasRow || count > 0));
+    }
   }
 
   function getPricingSchemeCompactLabel(p) {
@@ -3064,6 +3073,10 @@
       hintEl.innerHTML = activeProd
         ? `Item dipilih: <strong>[${escapeHtml(activeProd.sku)}] ${escapeHtml(activeProd.name)}</strong>`
         : 'Pilih satu item pada tabel untuk menjalankan aksi';
+    }
+    const floatingBar = document.getElementById('productsFloatingBar');
+    if (floatingBar && floatingBar.classList) {
+      floatingBar.classList.toggle('is-visible', activeTab === 'products' && Boolean(activeProd || selectedProductIds.size > 0));
     }
   }
 
@@ -12027,6 +12040,13 @@
         })
       );
     }
+    document.getElementById('btnClearProductSelection')?.addEventListener('click', () => {
+      activeProductId = null;
+      selectedProductIds.clear();
+      updateProductBulkUi([]);
+      syncActiveProductActionBar();
+      renderProducts(getEnrichedProducts());
+    });
 
     document.getElementById('productsTableBody').addEventListener('change', (e) => {
       const cb = e.target.closest('.prod-row-check');

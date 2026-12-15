@@ -844,23 +844,23 @@
             </div>
 
             <div class="products-bottom-bar" id="productsBottomBar">
-              <div class="products-action-bar">
-                <div class="products-action-buttons" role="toolbar" aria-label="Aksi item terpilih">
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionEdit" disabled>✏️ Edit</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionDuplicate" disabled>📄
-                    Duplikat</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionCard" disabled>📋 Kartu
-                    Stok</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionLabel" disabled>🏷️
-                    Label</button>
-                  <button type="button" class="btn btn-sm btn-danger-outline" id="btnProdActionDelete" disabled>🗑️
-                    Hapus</button>
-                </div>
-                <div class="products-active-hint" id="activeProductHint">Pilih satu item pada tabel untuk menjalankan
-                  aksi</div>
-              </div>
+              <div class="muted" style="font-size:12px;">Klik baris item atau centang kotak pilih untuk memunculkan menu aksi cepat.</div>
               <div class="products-summary-meta muted" id="productsSummaryMeta">0 item</div>
             </div>
+          </div>
+
+          <!-- Floating Action Bar (muncul halus saat ada item terpilih) -->
+          <div class="products-floating-bar" id="productsFloatingBar" role="toolbar" aria-label="Aksi item terpilih">
+            <div class="products-active-hint" id="activeProductHint">Pilih satu item pada tabel untuk menjalankan aksi</div>
+            <span class="products-floating-sep" aria-hidden="true"></span>
+            <div class="products-action-buttons">
+              <button type="button" class="btn btn-sm btn-outline" id="btnProdActionEdit" disabled>✏️ Edit</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnProdActionDuplicate" disabled>📄 Duplikat</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnProdActionCard" disabled>📋 Kartu Stok</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnProdActionLabel" disabled>🏷️ Label</button>
+              <button type="button" class="btn btn-sm btn-danger-outline" id="btnProdActionDelete" disabled>🗑️ Hapus</button>
+            </div>
+            <button type="button" class="btn-icon" id="btnClearProductSelection" title="Batalkan pilihan" aria-label="Batalkan pilihan">✕</button>
           </div>
         </section>
 
@@ -1733,7 +1733,10 @@
     <div class="modal modal-xl modal-product-tabbed" role="dialog" aria-modal="true"
       aria-labelledby="productModalTitle">
       <div class="modal-header">
-        <h3 id="productModalTitle">Tambah Item Baru</h3>
+        <div>
+          <h3 id="productModalTitle">Tambah Item Baru</h3>
+          <p class="muted" id="productModalSubtitle">Lengkapi identitas item, satuan, harga jual, dan pengaturan stok.</p>
+        </div>
         <button type="button" class="btn-icon modal-close" data-close="productModal">✕</button>
       </div>
       <form id="productForm" novalidate>
@@ -1763,82 +1766,91 @@
                 <h4>Informasi Umum &amp; Lokasi Item</h4>
                 <p class="muted">Identitas produk, barcode utama, kategori, distributor, dan sistem HPP.</p>
               </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="prodSku">Kode Item / SKU *</label>
-                  <input type="text" id="prodSku" required placeholder="Misal: ITM001" />
+              <div class="modal-section-card">
+                <div class="modal-section-title">Info Dasar &amp; Identitas</div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="prodSku">Kode Item / SKU *</label>
+                    <input type="text" id="prodSku" required placeholder="Misal: ITM001" />
+                  </div>
+                  <div class="form-group">
+                    <label for="prodBarcode">Barcode Utama (Scan / Internal)</label>
+                    <div class="input-with-btn">
+                      <input type="text" id="prodBarcode" placeholder="89912345..." />
+                      <button type="button" class="btn btn-outline btn-sm" id="btnGenProdBarcode"
+                        title="Buat barcode internal otomatis">Auto</button>
+                    </div>
+                  </div>
                 </div>
-                <div class="form-group">
-                  <label for="prodBarcode">Barcode Utama (Scan / Internal)</label>
-                  <div class="input-with-btn">
-                    <input type="text" id="prodBarcode" placeholder="89912345..." />
-                    <button type="button" class="btn btn-outline btn-sm" id="btnGenProdBarcode"
-                      title="Buat barcode internal otomatis">Auto</button>
+
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="prodName">Nama Item *</label>
+                  <input type="text" id="prodName" required placeholder="Misal: Bolt Tuna 1kg (Repack)" />
+                </div>
+              </div>
+
+              <div class="modal-section-card">
+                <div class="modal-section-title">Kategori, Supplier &amp; Penempatan</div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="prodCategory">Jenis / Kategori *</label>
+                    <input type="text" id="prodCategory" list="categorySuggestions" required placeholder="Dry Food" />
+                    <datalist id="categorySuggestions">
+                      <option value="Dry Food"></option>
+                      <option value="Wet Food"></option>
+                      <option value="Pasir &amp; Kebersihan"></option>
+                      <option value="Vitamin &amp; Obat"></option>
+                      <option value="Aksesoris"></option>
+                      <option value="Snack &amp; Treats"></option>
+                    </datalist>
+                    <datalist id="unitSuggestions"></datalist>
+                  </div>
+                  <div class="form-group">
+                    <label for="prodBrand">Merk</label>
+                    <input type="text" id="prodBrand" placeholder="Royal Canin / Bolt / Whiskas" />
+                  </div>
+                </div>
+
+                <div class="form-row-2" style="margin-bottom:0;">
+                  <div class="form-group">
+                    <label>Supplier Aktif (Otomatis dari Pembelian / FIFO)</label>
+                    <div class="input-with-btn">
+                      <input type="text" id="prodActiveSupplierDisplay" readonly
+                        value="Otomatis dari Daftar Pembelian / Batch FIFO"
+                        title="Supplier &amp; HPP item otomatis mengikuti riwayat Daftar Pembelian dan antrean batch FIFO aktif." />
+                    </div>
+                    <datalist id="supplierSuggestions"></datalist>
+                  </div>
+                  <div class="form-group">
+                    <label for="prodRack">Lokasi Rak</label>
+                    <input type="text" id="prodRack" placeholder="Misal: Rak A-01" />
                   </div>
                 </div>
               </div>
 
-              <div class="form-group" style="margin-bottom:0.85rem;">
-                <label for="prodName">Nama Item *</label>
-                <input type="text" id="prodName" required placeholder="Misal: Bolt Tuna 1kg (Repack)" />
-              </div>
-
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="prodCategory">Jenis / Kategori *</label>
-                  <input type="text" id="prodCategory" list="categorySuggestions" required placeholder="Dry Food" />
-                  <datalist id="categorySuggestions">
-                    <option value="Dry Food"></option>
-                    <option value="Wet Food"></option>
-                    <option value="Pasir &amp; Kebersihan"></option>
-                    <option value="Vitamin &amp; Obat"></option>
-                    <option value="Aksesoris"></option>
-                    <option value="Snack &amp; Treats"></option>
-                  </datalist>
-                  <datalist id="unitSuggestions"></datalist>
-                </div>
-                <div class="form-group">
-                  <label for="prodBrand">Merk</label>
-                  <input type="text" id="prodBrand" placeholder="Royal Canin / Bolt / Whiskas" />
-                </div>
-              </div>
-
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label>Supplier Aktif (Otomatis dari Pembelian / FIFO)</label>
-                  <div class="input-with-btn">
-                    <input type="text" id="prodActiveSupplierDisplay" readonly
-                      value="Otomatis dari Daftar Pembelian / Batch FIFO"
-                      title="Supplier &amp; HPP item otomatis mengikuti riwayat Daftar Pembelian dan antrean batch FIFO aktif." />
+              <div class="modal-section-card">
+                <div class="modal-section-title">Sistem HPP, AI &amp; Keterangan</div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="prodHppMethod">Sistem HPP</label>
+                    <select id="prodHppMethod">
+                      <option value="FIFO">FIFO (Masuk Pertama, Keluar Pertama)</option>
+                      <option value="LIFO">LIFO (Masuk Terakhir, Keluar Pertama)</option>
+                      <option value="AVERAGE">AVERAGE (Rata-Rata Tertimbang)</option>
+                      <option value="FEFO">FEFO (Expired Terdekat, Keluar Pertama)</option>
+                      <option value="LAST">Harga Beli Terakhir</option>
+                    </select>
                   </div>
-                  <datalist id="supplierSuggestions"></datalist>
+                  <div class="form-group">
+                    <label for="prodKeywordsAi">Kata Kunci / Singkatan AI</label>
+                    <input type="text" id="prodKeywordsAi" placeholder="Misal: rc, df, bolt, 1kg" />
+                  </div>
                 </div>
-                <div class="form-group">
-                  <label for="prodRack">Lokasi Rak</label>
-                  <input type="text" id="prodRack" placeholder="Misal: Rak A-01" />
-                </div>
-              </div>
 
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="prodHppMethod">Sistem HPP</label>
-                  <select id="prodHppMethod">
-                    <option value="FIFO">FIFO (Masuk Pertama, Keluar Pertama)</option>
-                    <option value="LIFO">LIFO (Masuk Terakhir, Keluar Pertama)</option>
-                    <option value="AVERAGE">AVERAGE (Rata-Rata Tertimbang)</option>
-                    <option value="FEFO">FEFO (Expired Terdekat, Keluar Pertama)</option>
-                    <option value="LAST">Harga Beli Terakhir</option>
-                  </select>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="prodNotes">Keterangan</label>
+                  <textarea id="prodNotes" rows="2" placeholder="Catatan item"></textarea>
                 </div>
-                <div class="form-group">
-                  <label for="prodKeywordsAi">Kata Kunci / Singkatan AI</label>
-                  <input type="text" id="prodKeywordsAi" placeholder="Misal: rc, df, bolt, 1kg" />
-                </div>
-              </div>
-
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="prodNotes">Keterangan</label>
-                <textarea id="prodNotes" rows="2" placeholder="Catatan item"></textarea>
               </div>
             </div>
 
@@ -2015,9 +2027,9 @@
 
         <div class="modal-footer modal-footer-split">
           <div class="prod-footer-actions">
-            <button type="submit" class="btn btn-primary">💾 Simpan Item</button>
-            <button type="button" class="btn btn-outline" id="btnSaveAndAddMore">＋ Simpan &amp; Tambah Lagi</button>
             <button type="button" class="btn btn-outline" data-close="productModal">Batal</button>
+            <button type="button" class="btn btn-outline" id="btnSaveAndAddMore">＋ Simpan &amp; Tambah Lagi</button>
+            <button type="submit" class="btn btn-primary">💾 Simpan Item</button>
           </div>
           <div class="live-planner-preview compact tabular-nums" id="modalPlannerPreview"></div>
         </div>
