@@ -944,6 +944,34 @@
     return getActiveCashierSessions().length > 0;
   }
 
+  function setLoginErrorBanner(msg = '') {
+    const errEl = document.getElementById('loginErrorBanner');
+    if (!errEl) return;
+    const clean = String(msg || '').trim();
+    errEl.textContent = clean;
+    errEl.hidden = !clean;
+  }
+
+  function setLoginPinVisibility(show) {
+    const pinEl = document.getElementById('loginCashierPinInput');
+    const btnEl = document.getElementById('btnToggleLoginPin');
+    const isShown = Boolean(show);
+    if (pinEl) pinEl.type = isShown ? 'text' : 'password';
+    if (btnEl) {
+      if (typeof btnEl.setAttribute === 'function') {
+        btnEl.setAttribute('aria-pressed', isShown ? 'true' : 'false');
+        btnEl.setAttribute('aria-label', isShown ? 'Sembunyikan Sandi' : 'Tampilkan Sandi');
+      }
+      const showIcon = typeof btnEl.querySelector === 'function' ? btnEl.querySelector('.auth-eye-icon-show') : null;
+      const hideIcon = typeof btnEl.querySelector === 'function' ? btnEl.querySelector('.auth-eye-icon-hide') : null;
+      if (showIcon) showIcon.hidden = isShown;
+      if (hideIcon) hideIcon.hidden = !isShown;
+      if (!showIcon && !hideIcon) {
+        btnEl.textContent = isShown ? '🙈' : '👁️';
+      }
+    }
+  }
+
   function syncAuthGateUi({ focusPin = false } = {}) {
     const authed = isUserAuthenticated();
     const appShell = document.getElementById('appShell');
@@ -961,40 +989,24 @@
 
     if (!authed) {
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
-      const helpBox = document.getElementById('loginHelpBox');
-      if (helpBox) helpBox.hidden = true;
+      setLoginErrorBanner('');
       loginRoleFilter = 'ALL';
       const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
       if (activeCashiers.length) {
-        const selectedTarget = renderLoginRoleAccounts({ ignoreExistingSelect: true });
+        renderLoginRoleAccounts({ ignoreExistingSelect: true });
         const unameEl = document.getElementById('loginUsernameInput');
         if (unameEl) unameEl.value = '';
-        const shiftSelEl = document.getElementById('loginShiftTypeSelect');
-        if (shiftSelEl) shiftSelEl.value = 'AUTO';
         const pinEl = document.getElementById('loginCashierPinInput');
-        if (pinEl) {
-          pinEl.type = 'password';
-          pinEl.value = '';
-        }
-        const pinToggle = document.getElementById('btnToggleLoginPin');
-        if (pinToggle) pinToggle.textContent = '👁️';
-        const noteEl = document.getElementById('loginNoteInput');
-        if (noteEl) noteEl.value = '';
-        const earlyCheckEl = document.getElementById('loginEarlyConfirmCheck');
-        if (earlyCheckEl) earlyCheckEl.checked = false;
-        const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
-        if (openShiftCheck) {
-          const targetIsMgr = selectedTarget && ['Owner', 'Admin'].includes(selectedTarget.role);
-          openShiftCheck.checked = Boolean(!targetIsMgr && getOpenShifts().length === 0);
-        }
-        updateLoginAttendancePreview(new Date());
+        if (pinEl) pinEl.value = '';
+        setLoginPinVisibility(false);
       }
       if (loginModal) {
         loginModal.hidden = false;
         syncBodyModalLock();
       }
       if (focusPin) {
-        focusNoScroll(document.getElementById('loginCashierPinInput'));
+        const unameEl = document.getElementById('loginUsernameInput');
+        focusNoScroll(unameEl || document.getElementById('loginCashierPinInput'));
       }
     } else if (loginModal && !loginModal.hidden) {
       syncBodyModalLock();
@@ -4550,7 +4562,8 @@
     const evalIn = Store.evaluateClockInTime(resolvedShift, now);
 
     if (evalIn.isTooEarly) {
-      if (state.settings?.strictShiftEntryRule) {
+      const prelimRole = Store.normalizeCashierRole(targetCashier?.role || cashierRole || 'Kasir');
+      if (state.settings?.strictShiftEntryRule && !['Owner', 'Admin'].includes(prelimRole)) {
         return {
           ok: false,
           blocked: true,
@@ -5581,7 +5594,7 @@
     return selectedTarget;
   }
 
-  function openCashierLoginModal({ cashierId = '', alsoOpenShift = false } = {}) {
+  function openCashierLoginModal({ cashierId = '' } = {}) {
     const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
     if (!activeCashiers.length) {
       showToast('Tidak ada akun pengguna berstatus Aktif. Tambahkan atau aktifkan akun terlebih dahulu.', 'warning');
@@ -5590,27 +5603,18 @@
     }
 
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
+    setLoginErrorBanner('');
     loginRoleFilter = 'ALL';
     const selectedTarget = renderLoginRoleAccounts({ preferredId: cashierId, ignoreExistingSelect: true });
 
     const unameEl = document.getElementById('loginUsernameInput');
-    if (unameEl) unameEl.value = '';
-
-    const shiftSelEl = document.getElementById('loginShiftTypeSelect');
-    if (shiftSelEl) shiftSelEl.value = 'AUTO';
-    const pinEl = document.getElementById('loginCashierPinInput');
-    if (pinEl) {
-      pinEl.type = 'password';
-      pinEl.value = '';
+    if (unameEl) {
+      unameEl.value = cashierId && selectedTarget ? (selectedTarget.username || selectedTarget.id) : '';
     }
-    const pinToggle = document.getElementById('btnToggleLoginPin');
-    if (pinToggle) pinToggle.textContent = '👁️';
-    const noteEl = document.getElementById('loginNoteInput');
-    if (noteEl) noteEl.value = '';
-    const earlyCheckEl = document.getElementById('loginEarlyConfirmCheck');
-    if (earlyCheckEl) earlyCheckEl.checked = false;
-    const helpBox = document.getElementById('loginHelpBox');
-    if (helpBox) helpBox.hidden = true;
+    const pinEl = document.getElementById('loginCashierPinInput');
+    if (pinEl) pinEl.value = '';
+    setLoginPinVisibility(false);
+
     const authed = isUserAuthenticated();
     const backBtn = document.getElementById('btnLoginBackToApp');
     const closeBtn = document.getElementById('btnCloseLoginModal');
@@ -5618,15 +5622,9 @@
     if (backBtn) backBtn.hidden = !authed;
     if (closeBtn) closeBtn.hidden = !authed;
     if (footerBackBtn) footerBackBtn.hidden = !authed;
-    const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
-    if (openShiftCheck) {
-      const targetIsMgr = selectedTarget && ['Owner', 'Admin'].includes(selectedTarget.role);
-      openShiftCheck.checked = Boolean(alsoOpenShift || (!targetIsMgr && getOpenShifts().length === 0));
-    }
 
-    updateLoginAttendancePreview(new Date());
     openModal('cashierLoginModal');
-    if (pinEl) focusNoScroll(pinEl);
+    focusNoScroll(cashierId ? pinEl : (unameEl || pinEl));
   }
 
   function getSelectedLogoutSession() {
@@ -16215,78 +16213,46 @@
       }
     });
 
-    document.getElementById('loginRoleFilterBar')?.addEventListener('click', (e) => {
-      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.auth-role-tab') : null;
-      if (!btn || !btn.dataset?.loginRole) return;
-      loginRoleFilter = btn.dataset.loginRole;
-      const picked = renderLoginRoleAccounts();
-      const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
-      if (openShiftCheck && picked) {
-        const isMgr = ['Owner', 'Admin'].includes(picked.role);
-        openShiftCheck.checked = !isMgr && getOpenShifts().length === 0;
-      }
-      updateLoginAttendancePreview(new Date());
-    });
-
     document.getElementById('btnToggleLoginPin')?.addEventListener('click', () => {
       const pinEl = document.getElementById('loginCashierPinInput');
-      const btnEl = document.getElementById('btnToggleLoginPin');
       if (!pinEl) return;
-      const show = pinEl.type === 'password';
-      pinEl.type = show ? 'text' : 'password';
-      if (btnEl) btnEl.textContent = show ? '🙈' : '👁️';
+      setLoginPinVisibility(pinEl.type === 'password');
       focusNoScroll(pinEl);
-    });
-
-    document.getElementById('btnToggleLoginHelp')?.addEventListener('click', () => {
-      const box = document.getElementById('loginHelpBox');
-      if (!box) return;
-      box.hidden = !box.hidden;
     });
 
     document.getElementById('btnSidebarLogout')?.addEventListener('click', () => {
       performDirectLogout();
     });
 
-    document.getElementById('loginQuickAccountBar')?.addEventListener('click', (e) => {
-      const chip = e.target.closest('.login-quick-chip');
-      if (!chip || !chip.dataset?.id) return;
-      const selEl = document.getElementById('loginCashierSelect');
-      const unameEl = document.getElementById('loginUsernameInput');
-      if (selEl) selEl.value = chip.dataset.id;
-      const c = findCashierByIdOrName({ cashierId: chip.dataset.id });
-      if (unameEl && c) unameEl.value = c.username || c.id;
-      const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
-      if (openShiftCheck && c) {
-        const isMgr = ['Owner', 'Admin'].includes(c.role);
-        openShiftCheck.checked = !isMgr && getOpenShifts().length === 0;
-      }
-      updateLoginAttendancePreview(new Date());
-      focusNoScroll(document.getElementById('loginCashierPinInput'));
-    });
-
     document.getElementById('loginUsernameInput')?.addEventListener('input', (e) => {
+      setLoginErrorBanner('');
       const q = String(e.target.value || '').trim();
       if (!q) return;
-      const matched = findCashierByIdOrName({ username: q, cashierName: q });
+      const matched = findCashierByIdOrName({
+        cashierId: q.replace(/^@+/, ''),
+        username: q,
+        cashierName: q,
+      });
       if (matched && matched.status === 'Aktif') {
         const selEl = document.getElementById('loginCashierSelect');
         if (selEl) selEl.value = matched.id;
-        updateLoginAttendancePreview(new Date());
       }
     });
 
     document.getElementById('loginCashierSelect')?.addEventListener('change', () => {
+      setLoginErrorBanner('');
       const selEl = document.getElementById('loginCashierSelect');
+      const unameEl = document.getElementById('loginUsernameInput');
       const c = findCashierByIdOrName({ cashierId: selEl?.value || '' });
-      const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
-      if (openShiftCheck && c) {
-        const isMgr = ['Owner', 'Admin'].includes(c.role);
-        openShiftCheck.checked = !isMgr && getOpenShifts().length === 0;
+      if (unameEl && c) {
+        unameEl.value = c.username || c.id || '';
       }
-      updateLoginAttendancePreview(new Date());
+      focusNoScroll(document.getElementById('loginCashierPinInput'));
     });
-    document.getElementById('loginShiftTypeSelect')?.addEventListener('change', () => updateLoginAttendancePreview(new Date()));
+
+    document.getElementById('loginCashierPinInput')?.addEventListener('input', () => {
+      setLoginErrorBanner('');
+    });
 
     document.getElementById('supervisorAuthForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -16331,46 +16297,71 @@
 
     document.getElementById('cashierLoginForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const cashierId = document.getElementById('loginCashierSelect')?.value || '';
-      const pin = document.getElementById('loginCashierPinInput')?.value || '';
-      const shiftType = document.getElementById('loginShiftTypeSelect')?.value || 'AUTO';
-      const note = document.getElementById('loginNoteInput')?.value.trim() || '';
-      const confirmEarly = Boolean(document.getElementById('loginEarlyConfirmCheck')?.checked);
-      const alsoOpenShift = Boolean(document.getElementById('loginAlsoOpenShiftCheck')?.checked);
+      setLoginErrorBanner('');
+      const rawUsername = String(document.getElementById('loginUsernameInput')?.value || '').trim();
+      const selectedId = document.getElementById('loginCashierSelect')?.value || '';
+      const pinEl = document.getElementById('loginCashierPinInput');
+      const pin = String(pinEl?.value || '');
 
-      const cashier = findCashierByIdOrName({ cashierId });
+      let cashier = null;
+      if (rawUsername) {
+        const cleanHandle = rawUsername.replace(/^@+/, '');
+        cashier = findCashierByIdOrName({
+          cashierId: cleanHandle,
+          username: cleanHandle,
+          cashierName: rawUsername,
+        });
+        if (!cashier) {
+          const msg = `Akun "${rawUsername}" tidak ditemukan.`;
+          setLoginErrorBanner(msg);
+          showToast(msg, 'error');
+          focusNoScroll(document.getElementById('loginUsernameInput'));
+          return;
+        }
+      } else {
+        cashier = findCashierByIdOrName({ cashierId: selectedId });
+      }
+
       if (!cashier) {
-        showToast('Pilih kasir terlebih dahulu.', 'error');
+        const msg = 'Pilih atau ketik akun terlebih dahulu.';
+        setLoginErrorBanner(msg);
+        showToast(msg, 'error');
+        focusNoScroll(document.getElementById('loginUsernameInput'));
+        return;
+      }
+
+      if (!pin.trim()) {
+        const msg = 'Masukkan PIN atau kata sandi.';
+        setLoginErrorBanner(msg);
+        showToast(msg, 'error');
+        focusNoScroll(pinEl);
         return;
       }
 
       const res = performCashierClockIn({
         cashier,
-        shiftType,
+        shiftType: 'AUTO',
         pin,
         nowDate: new Date(),
-        note,
-        confirmEarly,
+        note: '',
+        confirmEarly: true,
+        allowEarlyWithoutConfirm: true,
       });
 
       if (!res.ok) {
-        updateLoginAttendancePreview(new Date());
-        showToast(res.error || 'Login gagal.', res.needsEarlyConfirm ? 'warning' : 'error');
-        if (res.needsEarlyConfirm) {
-          focusNoScroll(document.getElementById('loginEarlyConfirmCheck'));
-        }
+        const msg = res.error || 'Login gagal.';
+        setLoginErrorBanner(msg);
+        showToast(msg, 'error');
+        focusNoScroll(pinEl);
         return;
       }
 
+      setLoginErrorBanner('');
       persist();
       closeAllOverlaysForAuthTransition();
       syncAuthGateUi();
-      if (!alsoOpenShift) {
-        switchTab('pos');
-      } else {
-        renderActiveTab();
-        renderGlobalBadges(getEnrichedProducts());
-      }
+      switchTab('pos');
+
       const stLabel =
         res.evalIn.status === 'Terlambat'
           ? `Terlambat +${res.evalIn.lateMinutes} menit`
@@ -16380,17 +16371,6 @@
       showToast(
         `Selamat datang, ${res.session.cashierName} (${res.session.role} • ${res.session.jabatan}) — Masuk ${res.evalIn.localTime} (${stLabel}).`
       );
-
-      if (alsoOpenShift) {
-        const ownOpenShift = getOpenShifts().find(
-          (s) =>
-            (res.session.cashierId && s.cashierId === res.session.cashierId) ||
-            String(s.cashierName || '').trim().toLowerCase() === res.session.cashierName.toLowerCase()
-        );
-        if (!ownOpenShift) {
-          openOpenShiftModal({ forceNew: true });
-        }
-      }
     });
 
     document.getElementById('btnLogoutCloseShiftFirst')?.addEventListener('click', (e) => {
