@@ -3327,7 +3327,7 @@
         const payActionBtn = isTempo
           ? rem > 0.005
             ? `<button type="button" class="btn btn-sm btn-primary btn-pay-purchase" data-id="${pur.id}">💳 Bayar / Lunasi</button>`
-            : `<button type="button" class="btn btn-sm btn-outline btn-pay-purchase" data-id="${pur.id}" title="Lihat riwayat pelunasan">📜 Riwayat</button>`
+            : `<button type="button" class="btn btn-sm btn-outline btn-pay-purchase" data-id="${pur.id}" title="Lihat riwayat pelunasan">Riwayat</button>`
           : '';
 
         const noteText = `${pur.notes || '-'} (${(pur.items || []).length} item)`;
@@ -3344,7 +3344,7 @@
           <td class="num tabular-nums pur-nowrap pur-fit"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
           <td class="col-center pur-nowrap pur-fit pur-status-td">${payStatusHtml}</td>
           <td class="prod-sub pur-nowrap pur-fit">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
-          <td class="pur-col-aksi pur-fit">
+          <td class="col-center pur-col-aksi pur-fit">
             <div class="pur-actions-inline">
               ${payActionBtn}
               <button type="button" class="btn btn-sm btn-outline btn-edit-purchase" data-id="${pur.id}">Edit</button>

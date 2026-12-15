@@ -5263,30 +5263,32 @@ tr.is-denom-warn-row td {
 .pur-th-aksi,
 .pur-col-aksi {
   width: 1%;
-  text-align: right;
+  text-align: center !important;
   white-space: nowrap;
-  padding-left: 0.4rem !important;
+  padding-left: 0.45rem !important;
   padding-right: 0.45rem !important;
 }
 
 .pur-actions-inline {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.32rem;
+  justify-content: center;
+  gap: 0.35rem;
   white-space: nowrap;
   flex-wrap: nowrap;
 }
 
 .pur-actions-inline .btn {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 0.55rem;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 0.5rem;
   font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 6px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
   white-space: nowrap;
 }
