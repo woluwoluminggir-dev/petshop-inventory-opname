@@ -106,26 +106,34 @@
         <!-- Bagian Atas: Status Kasir, Shift & Sinkronisasi -->
         <div class="topbar-row topbar-primary">
           <div class="topbar-left">
-            <button type="button" class="btn-icon mobile-menu-btn" id="mobileMenuBtn" aria-label="Sembunyikan Sidebar Menu" aria-controls="sidebar" aria-expanded="true" title="Tampilkan / Sembunyikan Sidebar (Ctrl+B / Cmd+B)">☰</button>
+            <button type="button" class="btn-icon mobile-menu-btn" id="mobileMenuBtn"
+              aria-label="Sembunyikan Sidebar Menu" aria-controls="sidebar" aria-expanded="true"
+              title="Tampilkan / Sembunyikan Sidebar (Ctrl+B / Cmd+B)">☰</button>
             <div class="topbar-heading">
-              <h2 class="page-title is-brand-title" id="pageTitle"><span class="brand-wordmark">WOLU WOLU</span> <span class="brand-pos-tag">POS</span></h2>
+              <h2 class="page-title is-brand-title" id="pageTitle"><span class="brand-wordmark">WOLU WOLU</span> <span
+                  class="brand-pos-tag">POS</span></h2>
               <p class="page-subtitle" id="pageSubtitle">Kasir Grosir &amp; Ecer • Scan Barcode &amp; Pakan Curah</p>
             </div>
           </div>
 
           <div class="topbar-session-cluster">
-            <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️ Sinkronisasi...</button>
+            <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill"
+              title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️
+              Sinkronisasi...</button>
 
             <div class="topbar-unified-badge" id="topbarUnifiedSessionBadge">
-              <button type="button" class="cashier-session-pill topbar-unified-cashier" id="onlineStatusPill" title="Klik untuk Login / Ganti Kasir / Oper Shift">
+              <button type="button" class="cashier-session-pill topbar-unified-cashier" id="onlineStatusPill"
+                title="Klik untuk Login / Ganti Kasir / Oper Shift">
                 <span class="cashier-dot" aria-hidden="true">●</span>
                 <strong id="topbarCashierName">Budi</strong>
                 <span id="topbarCashierShiftMeta" class="topbar-shift-meta" hidden></span>
               </button>
               <span class="unified-sep" aria-hidden="true"></span>
-              <span class="status-pill shift-status-pill is-shift-closed topbar-unified-shift" id="posShiftStatusPill" title="Status shift kasir saat ini">Shift Belum Dibuka</span>
+              <span class="status-pill shift-status-pill is-shift-closed topbar-unified-shift" id="posShiftStatusPill"
+                title="Status shift kasir saat ini">Shift Belum Dibuka</span>
               <span class="unified-sep" aria-hidden="true"></span>
-              <label class="role-switch-pill topbar-unified-role" for="activeRoleSelect" title="Mode peran aktif aplikasi (Admin / Owner untuk persetujuan selisih shift)">
+              <label class="role-switch-pill topbar-unified-role" for="activeRoleSelect"
+                title="Mode peran aktif aplikasi (Admin / Owner untuk persetujuan selisih shift)">
                 <select id="activeRoleSelect" aria-label="Mode Peran Aktif">
                   <option value="cashier">Kasir</option>
                   <option value="admin">Admin</option>
@@ -134,12 +142,16 @@
               </label>
             </div>
 
-            <button type="button" class="status-pill handover-alert-pill" id="topbarHandoverPill" hidden title="Shift sebelumnya masih menunggu rekap kas akhir shift — klik untuk selesaikan rekap"></button>
+            <button type="button" class="status-pill handover-alert-pill" id="topbarHandoverPill" hidden
+              title="Shift sebelumnya masih menunggu rekap kas akhir shift — klik untuk selesaikan rekap"></button>
 
             <div class="topbar-shift-actions">
-              <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction" title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
-              <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction" title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
-              <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper Shift</button>
+              <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction"
+                title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
+              <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
+                title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
+              <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
+                title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper Shift</button>
             </div>
           </div>
         </div>
@@ -148,16 +160,20 @@
         <div class="topbar-row topbar-secondary" aria-label="Akses Cepat POS">
           <span class="topbar-quick-label">Akses Cepat</span>
           <div class="topbar-quick-actions">
-            <button type="button" class="btn btn-sm btn-outline" id="btnPosHistory" title="Buka Riwayat Transaksi Kasir (POS)">
+            <button type="button" class="btn btn-sm btn-outline" id="btnPosHistory"
+              title="Buka Riwayat Transaksi Kasir (POS)">
               <span>🧾</span> Riwayat Transaksi
             </button>
-            <button type="button" class="btn btn-sm btn-outline btn-top-receivables" id="btnTopReceivables" title="Buka Daftar Piutang / Nota Tempo">
+            <button type="button" class="btn btn-sm btn-outline btn-top-receivables" id="btnTopReceivables"
+              title="Buka Daftar Piutang / Nota Tempo">
               <span>📒</span> Piutang <span class="badge badge-critical" id="topReceivablesBadge" hidden>0</span>
             </button>
-            <button type="button" class="btn btn-sm btn-outline" id="btnQuickSale" title="Catat barang rusak, expired, atau pemakaian internal">
+            <button type="button" class="btn btn-sm btn-outline" id="btnQuickSale"
+              title="Catat barang rusak, expired, atau pemakaian internal">
               <span>➖</span> Barang Keluar
             </button>
-            <button type="button" class="btn btn-sm btn-outline btn-fullscreen-toggle" id="btnPosFullscreen" aria-pressed="false" title="Masuk / Keluar Mode Layar Penuh (F10)">
+            <button type="button" class="btn btn-sm btn-outline btn-fullscreen-toggle" id="btnPosFullscreen"
+              aria-pressed="false" title="Masuk / Keluar Mode Layar Penuh (F10)">
               <span class="fs-icon" aria-hidden="true">⛶</span>
               <span class="fs-label">Full Screen</span>
             </button>
@@ -184,13 +200,17 @@
                   <label for="posCustomerSelect" class="pos-meta-label">Pelanggan (F2)</label>
                   <div class="pos-customer-select-wrap">
                     <select id="posCustomerSelect"></select>
-                    <button type="button" class="btn btn-sm btn-outline" id="btnPosAddCustomer" title="Daftar pelanggan baru">+ Baru</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btnPosAddCustomer"
+                      title="Daftar pelanggan baru">+ Baru</button>
                   </div>
                 </div>
                 <div class="pos-top-quick-tools">
-                  <button type="button" class="btn btn-sm btn-ai" id="btnOpenAiChatCart" title="Parse order WhatsApp via AI (F3)">✨ F3: AI WA</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnPosOpenBarcode" title="Cetak stiker barcode (F5)">🏷️ F5: Label</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnPosViewHeld" title="Lihat keranjang ditahan">⏸️ Hold (<span id="posHeldCount">0</span>)</button>
+                  <button type="button" class="btn btn-sm btn-ai" id="btnOpenAiChatCart"
+                    title="Parse order WhatsApp via AI (F3)">✨ F3: AI WA</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosOpenBarcode"
+                    title="Cetak stiker barcode (F5)">🏷️ F5: Label</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosViewHeld"
+                    title="Lihat keranjang ditahan">⏸️ Hold (<span id="posHeldCount">0</span>)</button>
                 </div>
               </div>
 
@@ -200,16 +220,20 @@
               <div class="pos-entry-bar">
                 <div class="pos-entry-qty">
                   <label for="posQuickQtyInput">Jumlah</label>
-                  <input type="number" id="posQuickQtyInput" min="0.01" step="any" value="1" title="Jumlah item yang akan ditambahkan saat scan/pilih item" />
+                  <input type="number" id="posQuickQtyInput" min="0.01" step="any" value="1"
+                    title="Jumlah item yang akan ditambahkan saat scan/pilih item" />
                 </div>
                 <div class="pos-entry-search">
                   <label for="posSearchInput">Kode Item / Scan Barcode / Pencarian (F1)</label>
                   <div class="pos-entry-search-wrap">
                     <div class="search-box" style="flex:1;">
                       <span class="search-icon">🔍</span>
-                      <input type="text" id="posSearchInput" placeholder="Scan Barcode atau ketik Kode / Nama Item untuk membuka Daftar Item... (F1)" autocomplete="off" />
+                      <input type="text" id="posSearchInput"
+                        placeholder="Scan Barcode atau ketik Kode / Nama Item untuk membuka Daftar Item... (F1)"
+                        autocomplete="off" />
                     </div>
-                    <button type="button" class="btn btn-primary" id="btnPosOpenItemPicker" title="Buka Pop-Up Daftar Item (F1)">📋 Daftar Item (F1)</button>
+                    <button type="button" class="btn btn-primary" id="btnPosOpenItemPicker"
+                      title="Buka Pop-Up Daftar Item (F1)">📋 Daftar Item (F1)</button>
                   </div>
                 </div>
               </div>
@@ -250,17 +274,25 @@
 
               <div class="pos-bottom-left">
                 <div class="pos-line-actions">
-                  <button type="button" class="btn btn-sm btn-outline" id="btnPosRemoveSelected" title="Hapus baris transaksi terpilih" disabled>🗑️ Hapus Detail</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnPosLineDetail" title="Lihat info stok, batch FEFO &amp; multi-satuan item terpilih" disabled>📋 Detail Item</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnPosCheckPrice" title="Lihat rincian harga jual &amp; grosir bertingkat item">💰 Lihat Harga</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosRemoveSelected"
+                    title="Hapus baris transaksi terpilih" disabled>🗑️ Hapus Detail</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosLineDetail"
+                    title="Lihat info stok, batch FEFO &amp; multi-satuan item terpilih" disabled>📋 Detail
+                    Item</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPosCheckPrice"
+                    title="Lihat rincian harga jual &amp; grosir bertingkat item">💰 Lihat Harga</button>
                 </div>
-                <div class="pos-selected-hint muted" id="posSelectedLineHint">Klik baris pada tabel untuk melihat Detail Item / Lihat Harga atau Hapus Detail.</div>
+                <div class="pos-selected-hint muted" id="posSelectedLineHint">Klik baris pada tabel untuk melihat Detail
+                  Item / Lihat Harga atau Hapus Detail.</div>
                 <div class="pos-note-field">
                   <label for="posTxNoteInput">Catatan Transaksi</label>
-                  <input type="text" id="posTxNoteInput" placeholder="Keterangan tambahan / catatan struk (opsional)..." autocomplete="off" />
+                  <input type="text" id="posTxNoteInput" placeholder="Keterangan tambahan / catatan struk (opsional)..."
+                    autocomplete="off" />
                 </div>
                 <div class="pos-shortcut-legend muted">
-                  Shortcut: <strong>F1</strong> Daftar Item &bull; <strong>F2</strong> Pelanggan &bull; <strong>F6</strong> Bayar &bull; <strong>F8</strong> Hold &bull; <strong>F9</strong> Batal &bull; <strong>F12</strong> Bayar &amp; Struk
+                  Shortcut: <strong>F1</strong> Daftar Item &bull; <strong>F2</strong> Pelanggan &bull;
+                  <strong>F6</strong> Bayar &bull; <strong>F8</strong> Hold &bull; <strong>F9</strong> Batal &bull;
+                  <strong>F12</strong> Bayar &amp; Struk
                 </div>
               </div>
 
@@ -275,11 +307,13 @@
                 </div>
                 <div class="pos-summary-input-row">
                   <label for="posOrderDiscountInput">Potongan Nota (Rp)</label>
-                  <input type="text" inputmode="decimal" id="posOrderDiscountInput" class="rupiah-input rupiah-live" placeholder="Rp 0,00" autocomplete="off" />
+                  <input type="text" inputmode="decimal" id="posOrderDiscountInput" class="rupiah-input rupiah-live"
+                    placeholder="Rp 0,00" autocomplete="off" />
                 </div>
                 <div class="pos-summary-input-row">
                   <label for="posTaxFeeInput">Pajak / Biaya (Rp)</label>
-                  <input type="text" inputmode="decimal" id="posTaxFeeInput" class="rupiah-input rupiah-live" placeholder="Rp 0,00" autocomplete="off" />
+                  <input type="text" inputmode="decimal" id="posTaxFeeInput" class="rupiah-input rupiah-live"
+                    placeholder="Rp 0,00" autocomplete="off" />
                 </div>
               </div>
 
@@ -297,7 +331,8 @@
                   </div>
                   <div class="form-group" id="posPaidGroup">
                     <label for="posPaidAmount">Jumlah Bayar (Rp) [F6]</label>
-                    <input type="text" inputmode="decimal" id="posPaidAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Otomatis pas" autocomplete="off" />
+                    <input type="text" inputmode="decimal" id="posPaidAmount"
+                      class="rupiah-input rupiah-live tabular-nums" placeholder="Otomatis pas" autocomplete="off" />
                   </div>
                 </div>
                 <div class="pos-tempo-box" id="posTempoBox" hidden>
@@ -312,7 +347,8 @@
                     </div>
                     <div class="form-group">
                       <label for="posTempoDpInput">DP / Uang Muka (Rp)</label>
-                      <input type="text" inputmode="decimal" id="posTempoDpInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+                      <input type="text" inputmode="decimal" id="posTempoDpInput"
+                        class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
                     </div>
                     <div class="form-group">
                       <label for="posTempoDpMethodSelect">Metode DP</label>
@@ -327,10 +363,14 @@
                 </div>
                 <div class="pos-quick-cash" id="posQuickCashBar" aria-label="Nominal cepat pembayaran">
                   <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="EXACT">Uang Pas</button>
-                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="50000">Rp 50.000,00</button>
-                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="100000">Rp 100.000,00</button>
-                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="200000">Rp 200.000,00</button>
-                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="CLEAR" title="Kembali ke mode otomatis pas">Reset</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="50000">Rp
+                    50.000,00</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="100000">Rp
+                    100.000,00</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="200000">Rp
+                    200.000,00</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="CLEAR"
+                    title="Kembali ke mode otomatis pas">Reset</button>
                 </div>
                 <div class="pos-change-bar">
                   <span id="posChangeLabel">Kembalian:</span>
@@ -339,7 +379,8 @@
                 <div class="pos-action-buttons">
                   <button type="button" class="btn btn-outline" id="btnPosHold">F8: Hold</button>
                   <button type="button" class="btn btn-danger-outline" id="btnPosClear">F9: Batal</button>
-                  <button type="button" class="btn btn-primary" id="btnPosCheckout" style="flex:1;">F12: BAYAR &amp; STRUK</button>
+                  <button type="button" class="btn btn-primary" id="btnPosCheckout" style="flex:1;">F12: BAYAR &amp;
+                    STRUK</button>
                 </div>
               </div>
             </div>
@@ -403,7 +444,8 @@
               <div class="card-header">
                 <div>
                   <h3>⚠️ Peringatan FEFO (&lt; 30–60 Hr) &amp; Dead Stock</h3>
-                  <p class="muted">Merah (&lt; 30 hari promo cuci gudang), Kuning (30–60 hari), &amp; stok lambat laku (&gt; 60 hari)</p>
+                  <p class="muted">Merah (&lt; 30 hari promo cuci gudang), Kuning (30–60 hari), &amp; stok lambat laku
+                    (&gt; 60 hari)</p>
                 </div>
               </div>
               <div class="table-responsive">
@@ -506,7 +548,8 @@
             <div>
               <h3>🎯 Smart Restock Planner &amp; AI Pembanding Harga Distributor</h3>
               <p>
-                Hitung otomatis <strong>ROP</strong>, <strong>Klasifikasi ABC</strong>, <strong>Dead Stock (&gt; 60 hr)</strong>,
+                Hitung otomatis <strong>ROP</strong>, <strong>Klasifikasi ABC</strong>, <strong>Dead Stock (&gt; 60
+                  hr)</strong>,
                 serta bandingkan harga efektif antar-agen (termasuk promo seperti <em>Beli 10 gratis 1</em>).
               </p>
             </div>
@@ -561,14 +604,16 @@
               <div class="planner-manual-head">
                 <div>
                   <strong>＋ Tambah Item Manual ke Draft PO</strong>
-                  <div class="hint">Tambahkan item apa saja (termasuk yang stoknya belum menipis) untuk digabungkan dalam order ke supplier.</div>
+                  <div class="hint">Tambahkan item apa saja (termasuk yang stoknya belum menipis) untuk digabungkan
+                    dalam order ke supplier.</div>
                 </div>
                 <button type="button" class="btn-icon" id="btnCloseManualPlannerAdd" title="Tutup panel">✕</button>
               </div>
               <div class="planner-manual-grid">
                 <div class="form-group">
                   <label for="plannerManualSearch">Cari Item</label>
-                  <input type="text" id="plannerManualSearch" placeholder="Ketik SKU atau nama item..." autocomplete="off" />
+                  <input type="text" id="plannerManualSearch" placeholder="Ketik SKU atau nama item..."
+                    autocomplete="off" />
                 </div>
                 <div class="form-group">
                   <label for="plannerManualProduct">Pilih Produk</label>
@@ -587,7 +632,8 @@
                   <select id="plannerManualSupplier"></select>
                 </div>
                 <div class="form-group" style="align-self:end;">
-                  <button type="button" class="btn btn-primary" id="btnConfirmManualPlannerAdd">＋ Masukkan ke Order</button>
+                  <button type="button" class="btn btn-primary" id="btnConfirmManualPlannerAdd">＋ Masukkan ke
+                    Order</button>
                 </div>
               </div>
             </div>
@@ -620,7 +666,8 @@
             <div class="card-header">
               <div>
                 <h3>🏷️ Daftar Penawaran &amp; Pembanding Harga Distributor</h3>
-                <p class="muted">Harga efektif bersih otomatis memperhitungkan promo gratis barang dari brosur/WhatsApp agen</p>
+                <p class="muted">Harga efektif bersih otomatis memperhitungkan promo gratis barang dari brosur/WhatsApp
+                  agen</p>
               </div>
             </div>
             <div class="table-responsive">
@@ -654,7 +701,8 @@
                   <span>Estimasi Total Belanja:</span>
                   <strong id="plannerTotalBudget">Rp 0,00</strong>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" id="btnOpenBatchPoModal" disabled>🚚 Buat PO Semua Terpilih</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnOpenBatchPoModal" disabled>🚚 Buat PO Semua
+                  Terpilih</button>
               </div>
             </div>
             <div id="supplierOrderGroups" class="supplier-groups"></div>
@@ -732,12 +780,17 @@
               <div class="products-action-bar">
                 <div class="products-action-buttons" role="toolbar" aria-label="Aksi item terpilih">
                   <button type="button" class="btn btn-sm btn-outline" id="btnProdActionEdit" disabled>✏️ Edit</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionDuplicate" disabled>📄 Duplikat</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionCard" disabled>📋 Kartu Stok</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionLabel" disabled>🏷️ Label</button>
-                  <button type="button" class="btn btn-sm btn-danger-outline" id="btnProdActionDelete" disabled>🗑️ Hapus</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionDuplicate" disabled>📄
+                    Duplikat</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionCard" disabled>📋 Kartu
+                    Stok</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnProdActionLabel" disabled>🏷️
+                    Label</button>
+                  <button type="button" class="btn btn-sm btn-danger-outline" id="btnProdActionDelete" disabled>🗑️
+                    Hapus</button>
                 </div>
-                <div class="products-active-hint" id="activeProductHint">Pilih satu item pada tabel untuk menjalankan aksi</div>
+                <div class="products-active-hint" id="activeProductHint">Pilih satu item pada tabel untuk menjalankan
+                  aksi</div>
               </div>
               <div class="products-summary-meta muted" id="productsSummaryMeta">0 item</div>
             </div>
@@ -833,7 +886,8 @@
             <div class="customer-filter-tabs" id="customerCategoryTabs" role="tablist" aria-label="Kelompok Pelanggan">
               <button type="button" class="btn btn-sm btn-cust-tab active" data-cust-type="ALL">Semua</button>
               <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="UMUM">Pelanggan Umum</button>
-              <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="TENGKULAK">Pelanggan Tengkulak</button>
+              <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="TENGKULAK">Pelanggan
+                Tengkulak</button>
               <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="MEMBER">Pelanggan Member</button>
               <button type="button" class="btn btn-sm btn-cust-tab" data-cust-type="KHUSUS">Pelanggan Khusus</button>
             </div>
@@ -878,24 +932,33 @@
         <section class="tab-panel" id="tab-cashiers">
           <div class="cashier-rules-strip" aria-label="Aturan Jam Operasional & Shift Toko">
             <span class="cashier-rule-chip"><strong>🏪 Jam Toko:</strong> 07:00 – 22:00</span>
-            <span class="cashier-rule-chip"><strong>🌅 Shift 1:</strong> 07:00 – 15:00 <small>(Absen Masuk: 06:45 – 07:00)</small></span>
-            <span class="cashier-rule-chip"><strong>🌆 Shift 2:</strong> 14:00 – 22:00 <small>(Absen Masuk: 13:45 – 14:00)</small></span>
-            <span class="cashier-rule-chip is-handover"><strong>🔄 Pergantian Shift:</strong> 13:45 – 15:00 <small>(Oper shift tanpa hentikan transaksi berjalan)</small></span>
+            <span class="cashier-rule-chip"><strong>🌅 Shift 1:</strong> 07:00 – 15:00 <small>(Absen Masuk: 06:45 –
+                07:00)</small></span>
+            <span class="cashier-rule-chip"><strong>🌆 Shift 2:</strong> 14:00 – 22:00 <small>(Absen Masuk: 13:45 –
+                14:00)</small></span>
+            <span class="cashier-rule-chip is-handover"><strong>🔄 Pergantian Shift:</strong> 13:45 – 15:00 <small>(Oper
+                shift tanpa hentikan transaksi berjalan)</small></span>
           </div>
 
           <div class="kpi-grid" id="cashierKpis"></div>
 
           <div class="card">
             <div class="cashier-panel-header">
-              <div class="customer-filter-tabs" id="cashierSubTabs" role="tablist" aria-label="Tampilan Daftar Kasir & Absensi">
-                <button type="button" class="btn btn-sm btn-cust-tab active" data-cashier-view="master">🧑‍💼 Daftar Kasir</button>
-                <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="attendance">🕒 Log Absensi Kasir <span class="badge badge-info" id="cashierActiveAttendanceBadge" hidden>0</span></button>
-                <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="handovers">🔄 Riwayat Oper Shift <span class="badge badge-neutral" id="cashierHandoversBadge" hidden>0</span></button>
+              <div class="customer-filter-tabs" id="cashierSubTabs" role="tablist"
+                aria-label="Tampilan Daftar Kasir & Absensi">
+                <button type="button" class="btn btn-sm btn-cust-tab active" data-cashier-view="master">🧑‍💼 Daftar
+                  Kasir</button>
+                <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="attendance">🕒 Log Absensi
+                  Kasir <span class="badge badge-info" id="cashierActiveAttendanceBadge" hidden>0</span></button>
+                <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="handovers">🔄 Riwayat Oper
+                  Shift <span class="badge badge-neutral" id="cashierHandoversBadge" hidden>0</span></button>
               </div>
               <div class="cashier-panel-actions">
-                <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelOperShift">🔄 Oper Shift</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelOperShift">🔄 Oper
+                  Shift</button>
                 <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelLogin">🔐 Login Kasir</button>
-                <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelLogout" hidden>🚪 Logout (Absen Keluar)</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelLogout" hidden>🚪 Logout (Absen
+                  Keluar)</button>
                 <button type="button" class="btn btn-sm btn-primary" id="btnAddCashier">＋ Tambah Kasir</button>
               </div>
             </div>
@@ -906,7 +969,8 @@
                 <div class="toolbar-left">
                   <div class="search-box">
                     <span class="search-icon">🔍</span>
-                    <input type="text" id="cashierSearch" placeholder="Cari ID/Kode, nama kasir, atau No. HP..." autocomplete="off" />
+                    <input type="text" id="cashierSearch" placeholder="Cari ID/Kode, nama kasir, atau No. HP..."
+                      autocomplete="off" />
                   </div>
                   <select id="cashierRoleFilter" aria-label="Filter Role Kasir">
                     <option value="ALL">Semua Role</option>
@@ -946,14 +1010,16 @@
                 <div class="toolbar-left" style="flex-wrap:wrap;gap:0.45rem;">
                   <div class="search-box" style="min-width:200px;">
                     <span class="search-icon">🔍</span>
-                    <input type="text" id="attendanceSearch" placeholder="Cari nama kasir, ID, atau catatan..." autocomplete="off" />
+                    <input type="text" id="attendanceSearch" placeholder="Cari nama kasir, ID, atau catatan..."
+                      autocomplete="off" />
                   </div>
                   <select id="attendanceDateQuick" aria-label="Filter Rentang Log Absensi">
                     <option value="ALL">Semua Tanggal</option>
                     <option value="TODAY">Hari Ini</option>
                     <option value="7D">7 Hari Terakhir</option>
                   </select>
-                  <input type="date" id="attendanceDateFilter" aria-label="Filter Tanggal Spesifik" title="Filter tanggal tertentu" />
+                  <input type="date" id="attendanceDateFilter" aria-label="Filter Tanggal Spesifik"
+                    title="Filter tanggal tertentu" />
                   <select id="attendanceCashierFilter" aria-label="Filter Nama Kasir">
                     <option value="ALL">Semua Kasir</option>
                   </select>
@@ -972,7 +1038,8 @@
                   </select>
                 </div>
                 <div class="toolbar-right">
-                  <button type="button" class="btn btn-sm btn-outline" id="btnExportAttendanceCsv">⬇️ Export Absensi CSV</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnExportAttendanceCsv">⬇️ Export Absensi
+                    CSV</button>
                 </div>
               </div>
               <div class="table-responsive">
@@ -1000,7 +1067,8 @@
                 <div class="toolbar-left">
                   <div class="search-box" style="min-width:220px;">
                     <span class="search-icon">🔍</span>
-                    <input type="text" id="handoverSearch" placeholder="Cari kasir keluar, kasir masuk, atau catatan oper shift..." autocomplete="off" />
+                    <input type="text" id="handoverSearch"
+                      placeholder="Cari kasir keluar, kasir masuk, atau catatan oper shift..." autocomplete="off" />
                   </div>
                 </div>
               </div>
@@ -1076,13 +1144,18 @@
               <div class="toolbar-left" style="flex-wrap:wrap;gap:0.5rem;">
                 <div class="search-box">
                   <span class="search-icon">🔍</span>
-                  <input type="text" id="receivablesSearch" placeholder="Cari No. Nota (INV-...) atau Nama Pelanggan / Reseller..." />
+                  <input type="text" id="receivablesSearch"
+                    placeholder="Cari No. Nota (INV-...) atau Nama Pelanggan / Reseller..." />
                 </div>
                 <div class="shift-filter-bar" id="recStatusFilterBar" role="group" aria-label="Filter Status Piutang">
-                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter active" data-rec-filter="ALL">Semua</button>
-                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="OPEN">Belum Lunas</button>
-                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="OVERDUE">Jatuh Tempo <span class="badge badge-critical" id="recOverdueBadge" hidden>0</span></button>
-                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="PAID">Lunas</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter active"
+                    data-rec-filter="ALL">Semua</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="OPEN">Belum
+                    Lunas</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter" data-rec-filter="OVERDUE">Jatuh
+                    Tempo <span class="badge badge-critical" id="recOverdueBadge" hidden>0</span></button>
+                  <button type="button" class="btn btn-sm btn-outline btn-rec-filter"
+                    data-rec-filter="PAID">Lunas</button>
                 </div>
               </div>
               <div class="toolbar-right">
@@ -1118,18 +1191,25 @@
             <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
               <div>
                 <h3>🕒 Riwayat Shift Kasir &amp; Rekonsiliasi Kas</h3>
-                <p class="muted">Histori buka/tutup shift kasir, total transaksi, selisih kas, dan review/persetujuan admin atau owner</p>
+                <p class="muted">Histori buka/tutup shift kasir, total transaksi, selisih kas, dan review/persetujuan
+                  admin atau owner</p>
               </div>
               <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
                 <div class="shift-filter-bar" id="shiftFilterBar" role="group" aria-label="Filter Riwayat Shift">
-                  <button type="button" class="btn btn-sm btn-outline btn-shift-filter active" data-shift-filter="ALL">Semua Shift</button>
-                  <button type="button" class="btn btn-sm btn-outline btn-shift-filter" data-shift-filter="HAS_VARIANCE">Ada Selisih</button>
-                  <button type="button" class="btn btn-sm btn-outline btn-shift-filter" data-shift-filter="PENDING_REVIEW">Menunggu Review <span class="badge badge-reorder" id="shiftPendingReviewBadge" hidden>0</span></button>
+                  <button type="button" class="btn btn-sm btn-outline btn-shift-filter active"
+                    data-shift-filter="ALL">Semua Shift</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-shift-filter"
+                    data-shift-filter="HAS_VARIANCE">Ada Selisih</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-shift-filter"
+                    data-shift-filter="PENDING_REVIEW">Menunggu Review <span class="badge badge-reorder"
+                      id="shiftPendingReviewBadge" hidden>0</span></button>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline" id="btnHistoryShiftAction">🔓 Buka / Kelola Shift</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnHistoryShiftAction">🔓 Buka / Kelola
+                  Shift</button>
               </div>
             </div>
-            <div class="shift-role-notice is-locked" id="shiftApprovalRoleNotice">🔒 Persetujuan selisih khusus Admin / Owner (Mode saat ini: Kasir)</div>
+            <div class="shift-role-notice is-locked" id="shiftApprovalRoleNotice">🔒 Persetujuan selisih khusus Admin /
+              Owner (Mode saat ini: Kasir)</div>
             <div class="table-responsive">
               <table class="data-table compact">
                 <thead>
@@ -1191,11 +1271,16 @@
         <section class="tab-panel" id="tab-finance">
           <div class="card finance-filter-card" style="margin-bottom: 1.15rem;">
             <div class="finance-toolbar">
-              <div class="finance-period-group" id="finPeriodBar" role="group" aria-label="Filter Periode Global Laporan Keuangan">
-                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="TODAY">Hari Ini</button>
-                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="WEEK">7 Hari Terakhir</button>
-                <button type="button" class="btn btn-sm btn-outline btn-fin-period active" data-fin-period="MONTH">Bulan Ini</button>
-                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="CUSTOM">Periode Kustom</button>
+              <div class="finance-period-group" id="finPeriodBar" role="group"
+                aria-label="Filter Periode Global Laporan Keuangan">
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="TODAY">Hari
+                  Ini</button>
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="WEEK">7 Hari
+                  Terakhir</button>
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period active" data-fin-period="MONTH">Bulan
+                  Ini</button>
+                <button type="button" class="btn btn-sm btn-outline btn-fin-period" data-fin-period="CUSTOM">Periode
+                  Kustom</button>
               </div>
               <div class="finance-date-range">
                 <label class="finance-date-field">
@@ -1221,13 +1306,16 @@
               <div class="card-header" style="flex-wrap:wrap;gap:0.65rem;">
                 <div>
                   <h3>🧾 Riwayat Pengeluaran / Beban Operasional</h3>
-                  <p class="muted" id="finExpenseListMeta">Biaya operasional di luar pembelian stok pada periode terpilih</p>
+                  <p class="muted" id="finExpenseListMeta">Biaya operasional di luar pembelian stok pada periode
+                    terpilih</p>
                 </div>
-                <select id="finExpenseCategoryFilter" aria-label="Filter Kategori Beban" style="width:auto;min-width:170px;">
+                <select id="finExpenseCategoryFilter" aria-label="Filter Kategori Beban"
+                  style="width:auto;min-width:170px;">
                   <option value="ALL">Semua Kategori Beban</option>
                 </select>
               </div>
-              <div class="shift-role-notice is-locked" id="expenseRoleNotice">🔒 Edit &amp; Hapus pengeluaran khusus Admin / Owner (Mode saat ini: Kasir).</div>
+              <div class="shift-role-notice is-locked" id="expenseRoleNotice">🔒 Edit &amp; Hapus pengeluaran khusus
+                Admin / Owner (Mode saat ini: Kasir).</div>
               <div class="table-responsive">
                 <table class="data-table compact">
                   <thead>
@@ -1265,7 +1353,8 @@
               <div class="card-header">
                 <div>
                   <h3>🏪 Identitas Toko, Kasir &amp; Asisten AI</h3>
-                  <p class="muted">Parameter operasional POS, aturan tengkulak, planner, dan integrasi Google Gemini API</p>
+                  <p class="muted">Parameter operasional POS, aturan tengkulak, planner, dan integrasi Google Gemini API
+                  </p>
                 </div>
               </div>
               <form id="settingsForm" class="settings-form">
@@ -1329,11 +1418,13 @@
                 </div>
 
                 <div class="ai-settings-box">
-                  <div style="font-weight:700;margin-bottom:0.4rem;">✨ Konfigurasi Google Gemini API (Opsional — Tersimpan Lokal di Browser)</div>
+                  <div style="font-weight:700;margin-bottom:0.4rem;">✨ Konfigurasi Google Gemini API (Opsional —
+                    Tersimpan Lokal di Browser)</div>
                   <div class="form-row-2">
                     <div class="form-group">
                       <label for="setGeminiApiKey">Google Gemini API Key</label>
-                      <input type="password" id="setGeminiApiKey" placeholder="AIza... (kosongkan untuk mode parser offline)" autocomplete="off" />
+                      <input type="password" id="setGeminiApiKey"
+                        placeholder="AIza... (kosongkan untuk mode parser offline)" autocomplete="off" />
                     </div>
                     <div class="form-group">
                       <label for="setGeminiModel">Model Gemini</label>
@@ -1344,11 +1435,14 @@
                       </select>
                     </div>
                   </div>
-                  <small class="hint">Tanpa API Key, fitur AI Chat-to-Cart dan pembanding harga teks WhatsApp tetap berjalan menggunakan parser pintar offline. Dengan API Key, mendukung pembacaan foto brosur / PDF pricelist (AI Vision).</small>
+                  <small class="hint">Tanpa API Key, fitur AI Chat-to-Cart dan pembanding harga teks WhatsApp tetap
+                    berjalan menggunakan parser pintar offline. Dengan API Key, mendukung pembacaan foto brosur / PDF
+                    pricelist (AI Vision).</small>
                 </div>
 
                 <div class="ai-settings-box" style="margin-top:0.75rem;">
-                  <div style="font-weight:700;margin-bottom:0.4rem;">🧑‍💼 Aturan Absensi &amp; Shift Kasir (Jam Toko 07:00 – 22:00)</div>
+                  <div style="font-weight:700;margin-bottom:0.4rem;">🧑‍💼 Aturan Absensi &amp; Shift Kasir (Jam Toko
+                    07:00 – 22:00)</div>
                   <div class="printer-toggles-grid">
                     <label class="printer-check-card" for="setStrictShiftEntryRule">
                       <input type="checkbox" id="setStrictShiftEntryRule" />
@@ -1371,7 +1465,8 @@
               <div class="card-header">
                 <div>
                   <h3>🖨️ Pengaturan Printer Struk &amp; Termal</h3>
-                  <p class="muted">Konfigurasi ukuran kertas thermal 58mm/80mm/A4, cetak otomatis kasir, tata letak struk, dan koneksi Direct ESC/POS (WebUSB / Web Serial).</p>
+                  <p class="muted">Konfigurasi ukuran kertas thermal 58mm/80mm/A4, cetak otomatis kasir, tata letak
+                    struk, dan koneksi Direct ESC/POS (WebUSB / Web Serial).</p>
                 </div>
                 <span class="badge badge-info" id="printerPaperBadge">Thermal 58mm</span>
               </div>
@@ -1397,9 +1492,11 @@
                 <div class="printer-connection-bar" id="printerEscposBar" hidden>
                   <div class="printer-conn-info">
                     <strong>🔌 Koneksi Direct ESC/POS (WebUSB / Web Serial)</strong>
-                    <span class="muted" id="printerUsbStatusText">Belum terhubung. Klik tombol untuk memilih printer thermal USB atau Serial/COM.</span>
+                    <span class="muted" id="printerUsbStatusText">Belum terhubung. Klik tombol untuk memilih printer
+                      thermal USB atau Serial/COM.</span>
                   </div>
-                  <button type="button" class="btn btn-outline" id="btnPrinterConnectUsb">🔌 Hubungkan / Uji Koneksi USB</button>
+                  <button type="button" class="btn btn-outline" id="btnPrinterConnectUsb">🔌 Hubungkan / Uji Koneksi
+                    USB</button>
                 </div>
 
                 <div class="form-row-2">
@@ -1408,7 +1505,8 @@
                       <input type="checkbox" id="setPrinterAutoPrint" />
                       <div>
                         <strong>Cetak Struk Otomatis Setelah Pembayaran Selesai</strong>
-                        <small class="hint" style="display:block;margin-top:2px;">Langsung mencetak struk begitu pembayaran F12 berhasil disimpan.</small>
+                        <small class="hint" style="display:block;margin-top:2px;">Langsung mencetak struk begitu
+                          pembayaran F12 berhasil disimpan.</small>
                       </div>
                     </label>
                   </div>
@@ -1424,7 +1522,8 @@
 
                 <div class="form-group">
                   <label for="setPrinterFooterText">Catatan Kaki / Footer Struk</label>
-                  <textarea id="setPrinterFooterText" rows="2" placeholder="Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar."></textarea>
+                  <textarea id="setPrinterFooterText" rows="2"
+                    placeholder="Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar."></textarea>
                 </div>
 
                 <div class="printer-options-box">
@@ -1452,7 +1551,8 @@
                 <div class="form-actions printer-form-actions">
                   <div class="printer-actions-left">
                     <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan Printer</button>
-                    <button type="button" class="btn btn-outline" id="btnPrinterTestPrint">🧾 Test Print Struk 58mm</button>
+                    <button type="button" class="btn btn-outline" id="btnPrinterTestPrint">🧾 Test Print Struk
+                      58mm</button>
                   </div>
                   <small class="hint">Tersimpan di browser &amp; tersinkron otomatis ke Cloud D1 + Backup JSON.</small>
                 </div>
@@ -1463,15 +1563,18 @@
               <div class="card-header">
                 <div>
                   <h3>☁️ Sinkronisasi Cloud Terpusat (Multi-Desktop)</h3>
-                  <p class="muted">Perubahan item, multi-satuan, stok, HPP, supplier, PO, pembelian, &amp; transaksi tersimpan otomatis ke database Cloudflare D1 agar sama di seluruh desktop.</p>
+                  <p class="muted">Perubahan item, multi-satuan, stok, HPP, supplier, PO, pembelian, &amp; transaksi
+                    tersimpan otomatis ke database Cloudflare D1 agar sama di seluruh desktop.</p>
                 </div>
                 <span class="badge badge-info" id="cloudSyncDetailBadge">Memeriksa...</span>
               </div>
               <div class="cloud-sync-box">
-                <div class="muted" id="cloudSyncDetailMeta" style="font-size:12.5px;">Menghubungkan ke server terpusat...</div>
+                <div class="muted" id="cloudSyncDetailMeta" style="font-size:12.5px;">Menghubungkan ke server
+                  terpusat...</div>
                 <div class="cloud-sync-actions">
                   <button type="button" class="btn btn-outline" id="btnCloudPullNow">🔄 Tarik Data dari Cloud</button>
-                  <button type="button" class="btn btn-primary" id="btnCloudPushForce">☁️ Sinkronkan / Timpa Cloud</button>
+                  <button type="button" class="btn btn-primary" id="btnCloudPushForce">☁️ Sinkronkan / Timpa
+                    Cloud</button>
                 </div>
               </div>
             </div>
@@ -1480,21 +1583,24 @@
               <div class="card-header">
                 <div>
                   <h3>💾 Backup, Restore &amp; Export Data Lengkap (.json)</h3>
-                  <p class="muted">Selain tersinkron otomatis ke Cloud D1, Anda dapat mengunduh &amp; memulihkan file JSON lengkap kapan saja sebagai backup portabel antar-desktop.</p>
+                  <p class="muted">Selain tersinkron otomatis ke Cloud D1, Anda dapat mengunduh &amp; memulihkan file
+                    JSON lengkap kapan saja sebagai backup portabel antar-desktop.</p>
                 </div>
               </div>
               <div class="backup-actions">
                 <div class="backup-item">
                   <div>
                     <strong>Export / Backup Data Lengkap (.json)</strong>
-                    <p class="muted">Berisi seluruh master item, konversi multi-satuan, batch HPP, supplier, pelanggan, transaksi kasir, pembelian, PO, opname &amp; pengaturan.</p>
+                    <p class="muted">Berisi seluruh master item, konversi multi-satuan, batch HPP, supplier, pelanggan,
+                      transaksi kasir, pembelian, PO, opname &amp; pengaturan.</p>
                   </div>
                   <button class="btn btn-outline" id="btnBackupJson">📥 Export Backup (.json)</button>
                 </div>
                 <div class="backup-item">
                   <div>
                     <strong>Import / Restore Data dari Backup (.json)</strong>
-                    <p class="muted">Pulihkan seluruh database toko dari file JSON dan langsung sinkronkan ke Cloud D1 untuk semua perangkat.</p>
+                    <p class="muted">Pulihkan seluruh database toko dari file JSON dan langsung sinkronkan ke Cloud D1
+                      untuk semua perangkat.</p>
                   </div>
                   <label class="btn btn-outline file-upload-btn">
                     📤 Import File JSON
@@ -1504,7 +1610,8 @@
                 <div class="backup-item">
                   <div>
                     <strong>Muat Ulang Data Contoh WOLU WOLU POS</strong>
-                    <p class="muted">Isi aplikasi dengan contoh item karung/repack/curah, batch FEFO, pelanggan tengkulak, dan pembanding harga agen.</p>
+                    <p class="muted">Isi aplikasi dengan contoh item karung/repack/curah, batch FEFO, pelanggan
+                      tengkulak, dan pembanding harga agen.</p>
                   </div>
                   <button class="btn btn-outline" id="btnResetDemoData">🐾 Muat Data Contoh</button>
                 </div>
@@ -1522,12 +1629,15 @@
               <div class="card-header">
                 <div>
                   <h3>📏 Kelola Master Satuan</h3>
-                  <p class="muted">Tambah, ubah penamaan/kode (mis. <code>Sak</code> &rarr; <code>SAK</code>), atau hapus satuan toko. Perubahan nama otomatis sinkron ke item, PO, &amp; form tanpa mengubah nilai konversi.</p>
+                  <p class="muted">Tambah, ubah penamaan/kode (mis. <code>Sak</code> &rarr; <code>SAK</code>), atau
+                    hapus satuan toko. Perubahan nama otomatis sinkron ke item, PO, &amp; form tanpa mengubah nilai
+                    konversi.</p>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm" id="btnAddMasterUnit">＋ Satuan Baru</button>
               </div>
               <div class="toolbar-row" style="margin-bottom:0.65rem;">
-                <input type="search" id="masterUnitSearch" class="search-input" placeholder="Cari satuan (mis. SAK, KALENG, PCS)..." />
+                <input type="search" id="masterUnitSearch" class="search-input"
+                  placeholder="Cari satuan (mis. SAK, KALENG, PCS)..." />
                 <span class="muted" id="masterUnitCountInfo" style="font-size:12px;"></span>
               </div>
               <div class="table-responsive">
@@ -1553,7 +1663,8 @@
   <!-- ==================== MODALS ==================== -->
   <!-- Modal: Add / Edit Product -->
   <div class="modal-backdrop" id="productModal" hidden>
-    <div class="modal modal-xl modal-product-tabbed" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+    <div class="modal modal-xl modal-product-tabbed" role="dialog" aria-modal="true"
+      aria-labelledby="productModalTitle">
       <div class="modal-header">
         <h3 id="productModalTitle">Tambah Item Baru</h3>
         <button type="button" class="btn-icon modal-close" data-close="productModal">✕</button>
@@ -1594,7 +1705,8 @@
                   <label for="prodBarcode">Barcode Utama (Scan / Internal)</label>
                   <div class="input-with-btn">
                     <input type="text" id="prodBarcode" placeholder="89912345..." />
-                    <button type="button" class="btn btn-outline btn-sm" id="btnGenProdBarcode" title="Buat barcode internal otomatis">Auto</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="btnGenProdBarcode"
+                      title="Buat barcode internal otomatis">Auto</button>
                   </div>
                 </div>
               </div>
@@ -1628,7 +1740,9 @@
                 <div class="form-group">
                   <label>Supplier Aktif (Otomatis dari Pembelian / FIFO)</label>
                   <div class="input-with-btn">
-                    <input type="text" id="prodActiveSupplierDisplay" readonly value="Otomatis dari Daftar Pembelian / Batch FIFO" title="Supplier &amp; HPP item otomatis mengikuti riwayat Daftar Pembelian dan antrean batch FIFO aktif." />
+                    <input type="text" id="prodActiveSupplierDisplay" readonly
+                      value="Otomatis dari Daftar Pembelian / Batch FIFO"
+                      title="Supplier &amp; HPP item otomatis mengikuti riwayat Daftar Pembelian dan antrean batch FIFO aktif." />
                   </div>
                   <datalist id="supplierSuggestions"></datalist>
                 </div>
@@ -1665,7 +1779,8 @@
             <div class="prod-tab-pane" data-prod-pane="pricing" role="tabpanel">
               <div class="prod-pane-head">
                 <h4>Satuan, Konversi Multi-Barcode &amp; Harga Jual</h4>
-                <p class="muted">Atur satuan terkecil stok, konversi karung/box/eceran, serta HPP dan harga jual per satuan dalam satu tabel.</p>
+                <p class="muted">Atur satuan terkecil stok, konversi karung/box/eceran, serta HPP dan harga jual per
+                  satuan dalam satu tabel.</p>
               </div>
 
               <!-- Bagian Atas: Pengaturan Global -->
@@ -1673,7 +1788,8 @@
                 <div class="unit-global-grid">
                   <div class="form-group" style="margin-bottom:0;">
                     <label>Pilihan Harga Jual</label>
-                    <div class="pricing-radio-group" id="prodPricingModeGroup" role="radiogroup" aria-label="Pilihan Harga Jual">
+                    <div class="pricing-radio-group" id="prodPricingModeGroup" role="radiogroup"
+                      aria-label="Pilihan Harga Jual">
                       <label class="pricing-radio-pill">
                         <input type="radio" name="prodPricingMode" value="SINGLE" checked />
                         <span>Satu Harga</span>
@@ -1692,9 +1808,12 @@
                     <label for="prodUnit">Satuan Dasar *</label>
                     <div class="base-unit-row">
                       <select id="prodUnit" required></select>
-                      <button type="button" class="btn btn-outline btn-sm" id="btnQuickEditBaseUnit" title="Edit satuan dasar yang dipilih">✏️</button>
-                      <button type="button" class="btn btn-outline btn-sm" id="btnQuickAddBaseUnit" title="Tambah satuan baru ke Master Satuan">+ Satuan Baru</button>
-                      <span class="hint base-unit-note">Satuan dasar adalah satuan terkecil untuk perhitungan stok.</span>
+                      <button type="button" class="btn btn-outline btn-sm" id="btnQuickEditBaseUnit"
+                        title="Edit satuan dasar yang dipilih">✏️</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="btnQuickAddBaseUnit"
+                        title="Tambah satuan baru ke Master Satuan">+ Satuan Baru</button>
+                      <span class="hint base-unit-note">Satuan dasar adalah satuan terkecil untuk perhitungan
+                        stok.</span>
                     </div>
                   </div>
                 </div>
@@ -1711,7 +1830,8 @@
                 <div class="unit-grid-header">
                   <div>
                     <strong>Tabel Konversi &amp; Harga Multi-Satuan</strong>
-                    <div class="hint">Ubah HPP Karung/Sak atau HPP Satuan Dasar — nilainya otomatis saling menghitung sesuai konversi.</div>
+                    <div class="hint">Ubah HPP Karung/Sak atau HPP Satuan Dasar — nilainya otomatis saling menghitung
+                      sesuai konversi.</div>
                   </div>
                 </div>
                 <div class="table-responsive unit-pricing-table-wrap">
@@ -1731,19 +1851,23 @@
                   </table>
                 </div>
                 <div class="unit-grid-actions">
-                  <button type="button" class="btn btn-sm btn-outline" id="btnAddProductUnitRow">+ Tambah Satuan Konversi</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnAddProductUnitRow">+ Tambah Satuan
+                    Konversi</button>
                   <button type="button" class="btn btn-sm btn-outline" id="btnQuickAddGridUnit">+ Satuan Baru</button>
                 </div>
               </div>
 
               <!-- Panel Grosir Bertingkat (Muncul saat mode Berdasarkan Jumlah / Grosir Qty) -->
               <div class="subpanel-box qty-tier-section" id="prodQtyTierPanel" hidden>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.55rem;flex-wrap:wrap;">
+                <div
+                  style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.55rem;flex-wrap:wrap;">
                   <div>
                     <strong>Harga Berdasarkan Jumlah (Grosir Bertingkat)</strong>
-                    <div class="hint">Atur harga grosir per satuan sesuai daftar satuan di Tabel Konversi (Satuan Dasar, Konversi 1, Konversi 2, dst.).</div>
+                    <div class="hint">Atur harga grosir per satuan sesuai daftar satuan di Tabel Konversi (Satuan Dasar,
+                      Konversi 1, Konversi 2, dst.).</div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnAddQtyTierRow">＋ Tambah Tier / Aturan Harga</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnAddQtyTierRow">＋ Tambah Tier / Aturan
+                    Harga</button>
                 </div>
                 <div id="prodQtyTiersList" class="qty-tier-groups"></div>
               </div>
@@ -1755,7 +1879,8 @@
                   <span>Izinkan fitur <strong>"Buka Karung / Repack"</strong> untuk item ini</span>
                 </label>
                 <div class="hint repack-auto-hint" id="prodAllowRepackHint">
-                  Tambahkan minimal 1 satuan konversi (misal SAK = 25) untuk mengaktifkan Buka Karung / Repack pada SKU ini.
+                  Tambahkan minimal 1 satuan konversi (misal SAK = 25) untuk mengaktifkan Buka Karung / Repack pada SKU
+                  ini.
                 </div>
                 <details class="prod-legacy-repack">
                   <summary>Opsi lanjutan: kaitkan sebagai item repack terpisah dari Produk Induk (opsional)</summary>
@@ -1779,11 +1904,13 @@
             <div class="prod-tab-pane" data-prod-pane="stock" role="tabpanel">
               <div class="prod-pane-head">
                 <h4>Stok Fisik, Expired &amp; Parameter Planner</h4>
-                <p class="muted">Atur stok berjalan dalam Satuan Dasar, tanggal kedaluwarsa terdekat, dan target ROP otomatis.</p>
+                <p class="muted">Atur stok berjalan dalam Satuan Dasar, tanggal kedaluwarsa terdekat, dan target ROP
+                  otomatis.</p>
               </div>
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="prodStock">Stok Sistem (Satuan Dasar: <strong id="prodStockUnitLabel">Pcs</strong>) *</label>
+                  <label for="prodStock">Stok Sistem (Satuan Dasar: <strong id="prodStockUnitLabel">Pcs</strong>)
+                    *</label>
                   <input type="number" id="prodStock" class="tabular-nums" min="0" step="any" required />
                 </div>
                 <div class="form-group">
@@ -1806,11 +1933,13 @@
               <div class="form-row-2">
                 <div class="form-group">
                   <label for="prodTargetDays">Target Cover (Hari)</label>
-                  <input type="number" id="prodTargetDays" class="tabular-nums" min="1" step="1" placeholder="Ikut Default" />
+                  <input type="number" id="prodTargetDays" class="tabular-nums" min="1" step="1"
+                    placeholder="Ikut Default" />
                 </div>
                 <div class="form-group">
                   <label for="prodSafetyStock">Safety Stock (Opsional)</label>
-                  <input type="number" id="prodSafetyStock" class="tabular-nums" min="0" step="1" placeholder="Otomatis" />
+                  <input type="number" id="prodSafetyStock" class="tabular-nums" min="0" step="1"
+                    placeholder="Otomatis" />
                 </div>
               </div>
             </div>
@@ -1839,7 +1968,8 @@
       <div class="modal-body">
         <div class="form-group" style="margin-bottom:0.75rem;">
           <label for="aiWaInput">Tempel Pesan Pesanan WhatsApp Pelanggan</label>
-          <textarea id="aiWaInput" rows="4" placeholder="Contoh: Kak pesan bolt tuna repack 2 kilo, wf whiskas tuna 3 pouch, pakan curah salmon 500 gr, sama pasir 1"></textarea>
+          <textarea id="aiWaInput" rows="4"
+            placeholder="Contoh: Kak pesan bolt tuna repack 2 kilo, wf whiskas tuna 3 pouch, pakan curah salmon 500 gr, sama pasir 1"></textarea>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.9rem;">
           <button type="button" class="btn btn-sm btn-outline" id="btnFillSampleWa">Isi Contoh Chat WA</button>
@@ -1849,7 +1979,8 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" data-close="aiChatCartModal">Tutup</button>
-        <button type="button" class="btn btn-primary" id="btnApplyAiCart" disabled>🛒 Masukkan ke Keranjang Kasir</button>
+        <button type="button" class="btn btn-primary" id="btnApplyAiCart" disabled>🛒 Masukkan ke Keranjang
+          Kasir</button>
       </div>
     </div>
   </div>
@@ -1950,7 +2081,8 @@
       <div class="modal-header">
         <div>
           <h3 id="poCreateModalTitle">🚚 Konfirmasi &amp; Pilih Agen Purchase Order (PO)</h3>
-          <div class="muted" id="poCreateSubInfo">Tinjau atau ubah pilihan agen/supplier per item sebelum menerbitkan PO.</div>
+          <div class="muted" id="poCreateSubInfo">Tinjau atau ubah pilihan agen/supplier per item sebelum menerbitkan
+            PO.</div>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="poCreateModal">✕</button>
       </div>
@@ -1960,9 +2092,11 @@
             <div class="po-create-bulk-wrap">
               <label for="poCreateBulkSupplier">Ganti Semua ke 1 Agen (Opsional):</label>
               <select id="poCreateBulkSupplier"></select>
-              <button type="button" class="btn btn-sm btn-outline" id="btnApplyPoBulkSupplier">Terapkan ke Semua</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnApplyPoBulkSupplier">Terapkan ke
+                Semua</button>
             </div>
-            <div class="hint">Jika item berasal dari beberapa agen berbeda, sistem otomatis menerbitkan <strong>PO terpisah per agen</strong> agar pesanan ke tiap distributor rapi.</div>
+            <div class="hint">Jika item berasal dari beberapa agen berbeda, sistem otomatis menerbitkan <strong>PO
+                terpisah per agen</strong> agar pesanan ke tiap distributor rapi.</div>
           </div>
 
           <div class="table-responsive po-receive-table-wrap">
@@ -2007,7 +2141,8 @@
               </div>
               <div class="form-group">
                 <label for="poCreateDpAmount">DP / Pembayaran Awal (Rp)</label>
-                <input type="text" inputmode="decimal" id="poCreateDpAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+                <input type="text" inputmode="decimal" id="poCreateDpAmount"
+                  class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
               </div>
               <div class="form-group">
                 <label for="poCreateDpMethod">Metode DP</label>
@@ -2045,7 +2180,8 @@
       <div class="modal-header">
         <div>
           <h3 id="poReceiveModalTitle">📦 Konfirmasi Penerimaan Barang (Terima PO)</h3>
-          <div class="muted" id="poReceiveSubInfo">Pilih item yang benar-benar datang dan sesuaikan qty/harga terbaru.</div>
+          <div class="muted" id="poReceiveSubInfo">Pilih item yang benar-benar datang dan sesuaikan qty/harga terbaru.
+          </div>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="poReceiveModal">✕</button>
       </div>
@@ -2093,7 +2229,8 @@
               </div>
               <div class="form-group">
                 <label for="poRecDpAmount">DP / Pembayaran Awal (Rp)</label>
-                <input type="text" inputmode="decimal" id="poRecDpAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+                <input type="text" inputmode="decimal" id="poRecDpAmount" class="rupiah-input rupiah-live tabular-nums"
+                  placeholder="Rp 0,00" autocomplete="off" />
               </div>
               <div class="form-group">
                 <label for="poRecDpMethod">Metode DP</label>
@@ -2134,14 +2271,18 @@
             </table>
           </div>
           <div class="hint" style="margin-top:0.55rem;">
-            Item yang <strong>tidak dicentang</strong> (atau diterima sebagian) tetap tersimpan sebagai sisa/backorder di Purchase Order, sedangkan item tercentang langsung tercatat ke <strong>Daftar Pembelian</strong> &amp; memperbarui stok/batch FEFO.
+            Item yang <strong>tidak dicentang</strong> (atau diterima sebagian) tetap tersimpan sebagai sisa/backorder
+            di Purchase Order, sedangkan item tercentang langsung tercatat ke <strong>Daftar Pembelian</strong> &amp;
+            memperbarui stok/batch FEFO.
           </div>
         </div>
         <div class="modal-footer modal-footer-split">
           <div class="po-rec-footer-summary">
             <span class="muted" id="poRecSummaryMeta">0 item diterima</span>
-            <strong>Total Faktur Masuk: <span id="poRecGrandTotal" class="tabular-nums" style="color:var(--primary);">Rp 0,00</span></strong>
-            <span class="muted tabular-nums" id="poRecBalanceSummary" hidden>Sisa Kewajiban: <strong id="poRecBalanceVal">Rp 0,00</strong></span>
+            <strong>Total Faktur Masuk: <span id="poRecGrandTotal" class="tabular-nums" style="color:var(--primary);">Rp
+                0,00</span></strong>
+            <span class="muted tabular-nums" id="poRecBalanceSummary" hidden>Sisa Kewajiban: <strong
+                id="poRecBalanceVal">Rp 0,00</strong></span>
           </div>
           <div class="prod-footer-actions">
             <button type="button" class="btn btn-outline" data-close="poReceiveModal">Batal</button>
@@ -2192,10 +2333,12 @@
             </div>
           </div>
           <div class="hint" id="custSpecialHint" hidden style="margin-bottom:0.75rem;">
-            ⭐ <strong>Pelanggan Khusus:</strong> Kolom Harga pada Kasir (POS) dapat diubah manual dan otomatis menyimpan/memuat harga terakhir per item untuk pelanggan ini.
+            ⭐ <strong>Pelanggan Khusus:</strong> Kolom Harga pada Kasir (POS) dapat diubah manual dan otomatis
+            menyimpan/memuat harga terakhir per item untuk pelanggan ini.
           </div>
           <div class="form-group" style="margin-bottom:0.85rem;">
-            <label for="custShopName">Nama Toko <span id="custShopReqMark" style="color:var(--danger);" hidden>(Wajib untuk Tengkulak *)</span></label>
+            <label for="custShopName">Nama Toko <span id="custShopReqMark" style="color:var(--danger);" hidden>(Wajib
+                untuk Tengkulak *)</span></label>
             <input type="text" id="custShopName" placeholder="Misal: Toko Berkah Petshop" />
           </div>
           <div class="form-row-2">
@@ -2303,7 +2446,8 @@
               </div>
               <div class="form-group">
                 <label for="purDpAmount">DP / Pembayaran Awal (Rp)</label>
-                <input type="text" inputmode="decimal" id="purDpAmount" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+                <input type="text" inputmode="decimal" id="purDpAmount" class="rupiah-input rupiah-live tabular-nums"
+                  placeholder="Rp 0,00" autocomplete="off" />
               </div>
               <div class="form-group">
                 <label for="purDpMethod">Metode DP</label>
@@ -2341,11 +2485,14 @@
               <tbody id="purchaseItemsBody"></tbody>
             </table>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.75rem;flex-wrap:wrap;gap:0.5rem;">
+          <div
+            style="display:flex;justify-content:space-between;align-items:center;margin-top:0.75rem;flex-wrap:wrap;gap:0.5rem;">
             <button type="button" class="btn btn-sm btn-outline" id="btnAddPurchaseRow">＋ Tambah Baris Item</button>
             <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
-              <span class="muted tabular-nums" id="purBalanceWrap" hidden>Sisa Kewajiban: <strong id="purBalanceDisplay">Rp 0,00</strong></span>
-              <div>Total Faktur: <strong id="purGrandTotalDisplay" class="tabular-nums" style="font-size:16px;">Rp 0,00</strong></div>
+              <span class="muted tabular-nums" id="purBalanceWrap" hidden>Sisa Kewajiban: <strong
+                  id="purBalanceDisplay">Rp 0,00</strong></span>
+              <div>Total Faktur: <strong id="purGrandTotalDisplay" class="tabular-nums" style="font-size:16px;">Rp
+                  0,00</strong></div>
             </div>
           </div>
         </div>
@@ -2372,12 +2519,14 @@
           </div>
           <div class="form-group">
             <label for="aiPriceSupplierOverride">Nama Agen / Supplier (Opsional)</label>
-            <input type="text" id="aiPriceSupplierOverride" list="supplierSuggestions" placeholder="Otomatis dari AI atau pilih" />
+            <input type="text" id="aiPriceSupplierOverride" list="supplierSuggestions"
+              placeholder="Otomatis dari AI atau pilih" />
           </div>
         </div>
         <div class="form-group" style="margin-bottom:0.75rem;">
           <label for="aiPriceTextInput">Atau Tempel Teks Pricelist WhatsApp</label>
-          <textarea id="aiPriceTextInput" rows="4" placeholder="Contoh:&#10;Supplier: Agen Sumber Rezeki&#10;Pasir Gumpal Kopi 10L Rp 37.500 beli 10 gratis 1&#10;Bolt Tuna 20kg Rp 365.000 min 5"></textarea>
+          <textarea id="aiPriceTextInput" rows="4"
+            placeholder="Contoh:&#10;Supplier: Agen Sumber Rezeki&#10;Pasir Gumpal Kopi 10L Rp 37.500 beli 10 gratis 1&#10;Bolt Tuna 20kg Rp 365.000 min 5"></textarea>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:0.9rem;">
           <button type="button" class="btn btn-sm btn-outline" id="btnSamplePricelist">Isi Contoh Teks Agen</button>
@@ -2387,7 +2536,8 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" data-close="aiPricelistModal">Tutup</button>
-        <button type="button" class="btn btn-primary" id="btnSaveAiPricelist" disabled>💾 Simpan ke Pembanding Harga</button>
+        <button type="button" class="btn btn-primary" id="btnSaveAiPricelist" disabled>💾 Simpan ke Pembanding
+          Harga</button>
       </div>
     </div>
   </div>
@@ -2516,7 +2666,8 @@
         <div class="modal-body">
           <div class="form-group" style="margin-bottom:0.8rem;">
             <label for="unitNameInput">Kode / Nama Satuan *</label>
-            <input type="text" id="unitNameInput" required maxlength="24" placeholder="Misal: KALENG, SACHET, PACK, PAIL" />
+            <input type="text" id="unitNameInput" required maxlength="24"
+              placeholder="Misal: KALENG, SACHET, PACK, PAIL" />
             <div class="hint">Contoh: PCS, BKS, SAK, KALENG, SACHET, PAIL.</div>
           </div>
           <div class="form-group" style="margin-bottom:0.45rem;">
@@ -2542,7 +2693,8 @@
       </div>
       <div class="modal-body">
         <p class="muted" style="margin-bottom:0.85rem;">
-          Isi beberapa baris sekaligus untuk menambahkan daftar barang dengan cepat. Baris dengan Nama Item kosong akan dilewati.
+          Isi beberapa baris sekaligus untuk menambahkan daftar barang dengan cepat. Baris dengan Nama Item kosong akan
+          dilewati.
         </p>
         <div class="table-responsive">
           <table class="data-table compact" id="bulkAddTable">
@@ -2638,7 +2790,8 @@
         <button class="btn-icon modal-close" data-close="waOrderModal">✕</button>
       </div>
       <div class="modal-body">
-        <p class="muted" style="margin-bottom: 0.75rem;">Salin pesan di bawah ini dan kirim langsung ke WhatsApp supplier:</p>
+        <p class="muted" style="margin-bottom: 0.75rem;">Salin pesan di bawah ini dan kirim langsung ke WhatsApp
+          supplier:</p>
         <textarea id="waOrderText" rows="12" readonly class="code-textarea"></textarea>
       </div>
       <div class="modal-footer">
@@ -2654,7 +2807,9 @@
       <div class="modal-header">
         <div>
           <h3 id="posItemPickerTitle">Daftar Item Kasir</h3>
-          <p class="muted" style="font-size:12px;">Gunakan panah <strong>↑ / ↓</strong> untuk memilih baris, <strong>Enter</strong> untuk langsung masuk transaksi, atau <strong>Esc</strong> untuk menutup.</p>
+          <p class="muted" style="font-size:12px;">Gunakan panah <strong>↑ / ↓</strong> untuk memilih baris,
+            <strong>Enter</strong> untuk langsung masuk transaksi, atau <strong>Esc</strong> untuk menutup.
+          </p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="posItemPickerModal">✕</button>
       </div>
@@ -2662,7 +2817,8 @@
         <div class="pos-picker-toolbar">
           <div class="search-box" style="flex:1;min-width:220px;">
             <span class="search-icon">🔍</span>
-            <input type="text" id="posPickerSearchInput" placeholder="Cari Kode Item, Barcode, Nama Item, Merk, atau Rak..." autocomplete="off" />
+            <input type="text" id="posPickerSearchInput"
+              placeholder="Cari Kode Item, Barcode, Nama Item, Merk, atau Rak..." autocomplete="off" />
           </div>
           <select id="posCategoryFilter" style="width:auto;min-width:150px;">
             <option value="ALL">Semua Jenis</option>
@@ -2723,11 +2879,13 @@
 
   <!-- Modal: Pop-Up Riwayat Transaksi Kasir (POS) -->
   <div class="modal-backdrop" id="posHistoryModal" hidden>
-    <div class="modal modal-xl pos-history-modal" role="dialog" aria-modal="true" aria-labelledby="posHistoryModalTitle">
+    <div class="modal modal-xl pos-history-modal" role="dialog" aria-modal="true"
+      aria-labelledby="posHistoryModalTitle">
       <div class="modal-header">
         <div>
           <h3 id="posHistoryModalTitle">🧾 Riwayat Transaksi Kasir (POS)</h3>
-          <p class="muted" style="font-size:12px;">Klik satu baris transaksi lalu tekan <strong>Edit</strong> untuk mengubah item/metode bayar, atau cetak ulang Struk Kasir.</p>
+          <p class="muted" style="font-size:12px;">Klik satu baris transaksi lalu tekan <strong>Edit</strong> untuk
+            mengubah item/metode bayar, atau cetak ulang Struk Kasir.</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="posHistoryModal">✕</button>
       </div>
@@ -2735,7 +2893,8 @@
         <div class="pos-history-toolbar">
           <div class="search-box" style="flex:1;min-width:220px;">
             <span class="search-icon">🔍</span>
-            <input type="text" id="posHistorySearchInput" placeholder="Cari No. Struk (INV-...), Pelanggan, Kasir, atau Metode Bayar..." autocomplete="off" />
+            <input type="text" id="posHistorySearchInput"
+              placeholder="Cari No. Struk (INV-...), Pelanggan, Kasir, atau Metode Bayar..." autocomplete="off" />
           </div>
           <select id="posHistoryDateFilter" style="width:auto;min-width:150px;">
             <option value="ALL">Semua Tanggal</option>
@@ -2777,7 +2936,8 @@
       <div class="modal-header">
         <div>
           <h3 id="posTxEditModalTitle">✏️ Edit Transaksi Selesai — <span id="txEditInvoiceTitle">#INV-</span></h3>
-          <p class="muted" style="font-size:12px;">Ubah item, jumlah, satuan, harga/potongan, atau metode bayar. Stok &amp; log perubahan tercatat otomatis.</p>
+          <p class="muted" style="font-size:12px;">Ubah item, jumlah, satuan, harga/potongan, atau metode bayar. Stok
+            &amp; log perubahan tercatat otomatis.</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="posTxEditModal">✕</button>
       </div>
@@ -2807,11 +2967,13 @@
 
         <div class="tx-edit-add-bar">
           <div style="flex:1;min-width:220px;">
-            <label for="txEditAddProductSelect" class="pos-meta-label" style="display:block;margin-bottom:0.2rem;">Tambah Item Baru ke Transaksi</label>
+            <label for="txEditAddProductSelect" class="pos-meta-label"
+              style="display:block;margin-bottom:0.2rem;">Tambah Item Baru ke Transaksi</label>
             <select id="txEditAddProductSelect"></select>
           </div>
           <div style="width:92px;">
-            <label for="txEditAddQtyInput" class="pos-meta-label" style="display:block;margin-bottom:0.2rem;">Qty</label>
+            <label for="txEditAddQtyInput" class="pos-meta-label"
+              style="display:block;margin-bottom:0.2rem;">Qty</label>
             <input type="number" id="txEditAddQtyInput" min="0.01" step="any" value="1" />
           </div>
           <button type="button" class="btn btn-outline" id="btnTxEditAddItem">＋ Tambah Item</button>
@@ -2851,11 +3013,13 @@
             </div>
             <div class="pos-summary-input-row">
               <label for="txEditOrderDiscountInput">Potongan Nota (Rp)</label>
-              <input type="text" inputmode="decimal" id="txEditOrderDiscountInput" class="rupiah-input rupiah-live" placeholder="0" autocomplete="off" />
+              <input type="text" inputmode="decimal" id="txEditOrderDiscountInput" class="rupiah-input rupiah-live"
+                placeholder="0" autocomplete="off" />
             </div>
             <div class="pos-summary-input-row">
               <label for="txEditTaxFeeInput">Pajak / Biaya (Rp)</label>
-              <input type="text" inputmode="decimal" id="txEditTaxFeeInput" class="rupiah-input rupiah-live" placeholder="0" autocomplete="off" />
+              <input type="text" inputmode="decimal" id="txEditTaxFeeInput" class="rupiah-input rupiah-live"
+                placeholder="0" autocomplete="off" />
             </div>
             <div class="pos-summary-row grand" style="margin-top:0.2rem;">
               <strong>TOTAL BAYAR</strong>
@@ -2875,8 +3039,10 @@
               <div class="form-group">
                 <label for="txEditPaidAmountInput">Jumlah Bayar (Rp)</label>
                 <div class="input-with-btn">
-                  <input type="text" inputmode="decimal" id="txEditPaidAmountInput" class="rupiah-input rupiah-live" placeholder="0" autocomplete="off" />
-                  <button type="button" class="btn btn-sm btn-outline" id="btnTxEditExactPaid" title="Samakan dengan Total Bayar">Pas</button>
+                  <input type="text" inputmode="decimal" id="txEditPaidAmountInput" class="rupiah-input rupiah-live"
+                    placeholder="0" autocomplete="off" />
+                  <button type="button" class="btn btn-sm btn-outline" id="btnTxEditExactPaid"
+                    title="Samakan dengan Total Bayar">Pas</button>
                 </div>
               </div>
             </div>
@@ -2888,7 +3054,8 @@
 
             <div class="form-group" style="margin-top:0.2rem;">
               <label for="txEditNoteInput">Catatan Transaksi</label>
-              <input type="text" id="txEditNoteInput" placeholder="Catatan transaksi / alasan perubahan..." autocomplete="off" />
+              <input type="text" id="txEditNoteInput" placeholder="Catatan transaksi / alasan perubahan..."
+                autocomplete="off" />
             </div>
           </div>
         </div>
@@ -2915,14 +3082,17 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="shiftOpeningCashInput">Modal Awal Laci Kas (Rp)</label>
-              <input type="text" id="shiftOpeningCashInput" class="rupiah-input shift-primary-cash-input shift-auto-total-input" value="Rp 0,00" readonly aria-readonly="true" />
+              <input type="text" id="shiftOpeningCashInput"
+                class="rupiah-input shift-primary-cash-input shift-auto-total-input" value="Rp 0,00" readonly
+                aria-readonly="true" />
               <small class="hint">Terjumlah otomatis dari total rincian pecahan di bawah.</small>
             </div>
             <div class="form-group">
               <label for="shiftCashierSelect">Pilih Kasir Terdaftar</label>
               <select id="shiftCashierSelect"></select>
               <label for="shiftCashierName" style="margin-top:0.4rem;">Nama Kasir Aktif</label>
-              <input type="text" id="shiftCashierName" placeholder="Masukkan nama kasir (mis. Indra)" required autocomplete="off" />
+              <input type="text" id="shiftCashierName" placeholder="Masukkan nama kasir (mis. Indra)" required
+                autocomplete="off" />
             </div>
           </div>
           <div class="form-row-2" style="margin-top:0.5rem;">
@@ -2936,7 +3106,8 @@
             </div>
             <div class="form-group">
               <label>Evaluasi Absen Masuk Otomatis</label>
-              <div class="shift-meta-notice" id="openShiftAttendancePreview" style="margin-top:0;">Memeriksa waktu absen...</div>
+              <div class="shift-meta-notice" id="openShiftAttendancePreview" style="margin-top:0;">Memeriksa waktu
+                absen...</div>
             </div>
           </div>
 
@@ -3024,7 +3195,9 @@
           <div class="form-row-2" style="margin-top:0.85rem;align-items:end;">
             <div class="form-group">
               <label for="shiftClosingActualInput">Uang Tunai Fisik di Laci (Rp)</label>
-              <input type="text" id="shiftClosingActualInput" class="rupiah-input shift-primary-cash-input shift-auto-total-input" value="Rp 0,00" readonly aria-readonly="true" />
+              <input type="text" id="shiftClosingActualInput"
+                class="rupiah-input shift-primary-cash-input shift-auto-total-input" value="Rp 0,00" readonly
+                aria-readonly="true" />
               <small class="hint">Terjumlah otomatis dari total rincian pecahan fisik di bawah.</small>
             </div>
             <div class="shift-variance-box is-match" id="closeShiftVarianceBox">
@@ -3068,16 +3241,20 @@
             </div>
           </div>
 
-          <div class="shift-meta-notice" id="closeShiftAttendancePreview" style="margin-top:0.65rem;">Evaluasi Absen Keluar: -</div>
+          <div class="shift-meta-notice" id="closeShiftAttendancePreview" style="margin-top:0.65rem;">Evaluasi Absen
+            Keluar: -</div>
 
           <div class="form-group" id="closeShiftEarlyReasonGroup" hidden style="margin-top:0.55rem;">
-            <label for="shiftEarlyLeaveReasonInput">Alasan Pulang Awal <span id="shiftEarlyReasonReqLabel" class="muted" style="font-weight:400;">(Opsional)</span></label>
-            <input type="text" id="shiftEarlyLeaveReasonInput" placeholder="Mis. Izin urusan keluarga / sakit / oper shift lebih awal..." autocomplete="off" />
+            <label for="shiftEarlyLeaveReasonInput">Alasan Pulang Awal <span id="shiftEarlyReasonReqLabel" class="muted"
+                style="font-weight:400;">(Opsional)</span></label>
+            <input type="text" id="shiftEarlyLeaveReasonInput"
+              placeholder="Mis. Izin urusan keluarga / sakit / oper shift lebih awal..." autocomplete="off" />
           </div>
 
           <div class="form-group" style="margin-top:0.65rem;">
             <label for="shiftCloseNoteInput">Catatan Tutup Shift (Opsional)</label>
-            <textarea id="shiftCloseNoteInput" rows="2" placeholder="Catatan serah terima shift, selisih kas, atau pengeluaran laci..."></textarea>
+            <textarea id="shiftCloseNoteInput" rows="2"
+              placeholder="Catatan serah terima shift, selisih kas, atau pengeluaran laci..."></textarea>
           </div>
 
           <label class="printer-check-card" for="closeShiftAlsoLogoutCheck" style="margin-top:0.4rem;">
@@ -3091,7 +3268,8 @@
           </label>
         </div>
         <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
-          <button type="button" class="btn btn-outline" id="btnCloseShiftPrintOnly">🖨️ Cetak Rekap Shift (58mm)</button>
+          <button type="button" class="btn btn-outline" id="btnCloseShiftPrintOnly">🖨️ Cetak Rekap Shift
+            (58mm)</button>
           <div style="display:flex;gap:0.5rem;">
             <button type="button" class="btn btn-outline" data-close="closeShiftModal">Batal</button>
             <button type="submit" class="btn btn-primary" id="btnConfirmCloseShift">🔒 Simpan &amp; Tutup Shift</button>
@@ -3102,23 +3280,27 @@
   </div>
 
   <!-- Modal: Konfirmasi Peringatan Pecahan Non-Kelipatan -->
-  <div class="modal-backdrop" id="shiftDenomWarningModal" hidden>
+  <div class="modal-backdrop modal-backdrop-top" id="shiftDenomWarningModal" hidden>
     <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="shiftDenomWarnTitle">
       <div class="modal-header">
         <h3 id="shiftDenomWarnTitle">⚠️ Pecahan Uang Bukan Kelipatan Valid</h3>
         <button type="button" class="btn-icon modal-close" data-close="shiftDenomWarningModal">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size:13px;line-height:1.45;margin-bottom:0.55rem;">Terdapat baris rincian pecahan yang nominalnya <strong>bukan kelipatan</strong> nilai pecahan baris tersebut:</p>
+        <p style="font-size:13px;line-height:1.45;margin-bottom:0.55rem;">Terdapat baris rincian pecahan yang nominalnya
+          <strong>bukan kelipatan</strong> nilai pecahan baris tersebut:
+        </p>
         <ul id="shiftDenomWarnList" class="denom-modal-warn-list"></ul>
         <div class="form-group" style="margin-top:0.65rem;">
           <label for="shiftDenomWarnNoteInput">Catatan Selisih / Alasan Pecahan (Opsional jika tetap simpan)</label>
-          <input type="text" id="shiftDenomWarnNoteInput" placeholder="Mis. Ada uang sobek / keping khusus / nominal langsung..." autocomplete="off" />
+          <input type="text" id="shiftDenomWarnNoteInput"
+            placeholder="Mis. Ada uang sobek / keping khusus / nominal langsung..." autocomplete="off" />
         </div>
       </div>
       <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
         <button type="button" class="btn btn-outline" id="btnShiftDenomWarnFix">✏️ Koreksi Pecahan</button>
-        <button type="button" class="btn btn-primary" id="btnShiftDenomWarnConfirmSave">✅ Tetap Simpan dengan Catatan Selisih/Pecahan</button>
+        <button type="button" class="btn btn-primary" id="btnShiftDenomWarnConfirmSave">✅ Tetap Simpan dengan Catatan
+          Selisih/Pecahan</button>
       </div>
     </div>
   </div>
@@ -3152,14 +3334,19 @@
           </div>
         </div>
         <div class="shift-meta-notice" id="shiftReviewCloseNote" style="margin-bottom:0.75rem;">Catatan Kasir: -</div>
-        <div class="shift-role-notice is-locked" id="shiftReviewRoleLockNotice" hidden style="margin-bottom:0.75rem;">🔒 Persetujuan selisih khusus Admin / Owner. Ubah mode di header atas menjadi Admin atau Owner untuk menyetujui/menolak.</div>
+        <div class="shift-role-notice is-locked" id="shiftReviewRoleLockNotice" hidden style="margin-bottom:0.75rem;">🔒
+          Persetujuan selisih khusus Admin / Owner. Ubah mode di header atas menjadi Admin atau Owner untuk
+          menyetujui/menolak.</div>
         <div class="form-group">
           <label for="shiftReviewerNameInput">Nama Peninjau / Admin / Owner</label>
-          <input type="text" id="shiftReviewerNameInput" placeholder="Masukkan nama admin / owner peninjau..." required autocomplete="off" />
+          <input type="text" id="shiftReviewerNameInput" placeholder="Masukkan nama admin / owner peninjau..." required
+            autocomplete="off" />
         </div>
         <div class="form-group" style="margin-top:0.5rem;">
-          <label for="shiftReviewNoteInput">Catatan Reviewer / Admin <span class="muted" style="font-weight:400;">(Wajib saat Tolak / Klarifikasi)</span></label>
-          <textarea id="shiftReviewNoteInput" rows="2" placeholder="Hasil pemeriksaan selisih kas, klarifikasi kasir, atau tindak lanjut..."></textarea>
+          <label for="shiftReviewNoteInput">Catatan Reviewer / Admin <span class="muted" style="font-weight:400;">(Wajib
+              saat Tolak / Klarifikasi)</span></label>
+          <textarea id="shiftReviewNoteInput" rows="2"
+            placeholder="Hasil pemeriksaan selisih kas, klarifikasi kasir, atau tindak lanjut..."></textarea>
         </div>
       </div>
       <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
@@ -3180,10 +3367,13 @@
         <button type="button" class="btn-icon modal-close" data-close="shiftRequiredModal">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size:13.5px;line-height:1.5;">Anda belum membuka shift kasir saat ini. Buka shift terlebih dahulu untuk mencatat <strong>Nama Kasir</strong> dan <strong>Modal Awal Laci Kas</strong> agar rekonsiliasi akhir shift akurat.</p>
+        <p style="font-size:13.5px;line-height:1.5;">Anda belum membuka shift kasir saat ini. Buka shift terlebih dahulu
+          untuk mencatat <strong>Nama Kasir</strong> dan <strong>Modal Awal Laci Kas</strong> agar rekonsiliasi akhir
+          shift akurat.</p>
       </div>
       <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
-        <button type="button" class="btn btn-outline" id="btnShiftReqContinueAnyway">Tetap Lanjutkan Tanpa Shift</button>
+        <button type="button" class="btn btn-outline" id="btnShiftReqContinueAnyway">Tetap Lanjutkan Tanpa
+          Shift</button>
         <div style="display:flex;gap:0.5rem;">
           <button type="button" class="btn btn-outline" data-close="shiftRequiredModal">Batal</button>
           <button type="button" class="btn btn-primary" id="btnShiftReqOpenNow">🔓 Buka Shift Sekarang</button>
@@ -3209,7 +3399,8 @@
             </div>
             <div class="form-group">
               <label for="expenseAmountInput">Nominal (Rp) *</label>
-              <input type="text" inputmode="decimal" id="expenseAmountInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required autocomplete="off" />
+              <input type="text" inputmode="decimal" id="expenseAmountInput"
+                class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required autocomplete="off" />
             </div>
           </div>
 
@@ -3220,7 +3411,8 @@
               <button type="button" class="btn btn-sm btn-outline" id="btnToggleAddExpenseCat">+ Kategori Baru</button>
             </div>
             <div id="expenseNewCatRow" class="finance-new-cat-row" hidden>
-              <input type="text" id="expenseNewCatInput" placeholder="Nama kategori baru (mis. Internet / Packing)" autocomplete="off" />
+              <input type="text" id="expenseNewCatInput" placeholder="Nama kategori baru (mis. Internet / Packing)"
+                autocomplete="off" />
               <button type="button" class="btn btn-sm btn-primary" id="btnSaveExpenseCat">Tambah</button>
             </div>
           </div>
@@ -3236,7 +3428,8 @@
 
           <div class="form-group" style="margin-bottom:0;">
             <label for="expenseNoteInput">Keterangan / Catatan</label>
-            <textarea id="expenseNoteInput" rows="2" placeholder="Contoh: Beli plastik kresek HD, bayar tagihan listrik bulan ini..."></textarea>
+            <textarea id="expenseNoteInput" rows="2"
+              placeholder="Contoh: Beli plastik kresek HD, bayar tagihan listrik bulan ini..."></textarea>
           </div>
         </div>
         <div class="modal-footer">
@@ -3283,36 +3476,45 @@
                   <input type="checkbox" class="rec-pay-check" data-method="TUNAI" checked />
                   <span>💵 Tunai (Cash)</span>
                 </label>
-                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="TUNAI" placeholder="Rp 0,00" autocomplete="off" />
-                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="TUNAI" title="Isi sisa piutang ke metode ini">Pas</button>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums"
+                  data-method="TUNAI" placeholder="Rp 0,00" autocomplete="off" />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="TUNAI"
+                  title="Isi sisa piutang ke metode ini">Pas</button>
               </div>
               <div class="rec-pay-method-row" data-method="QRIS">
                 <label class="rec-pay-check-label">
                   <input type="checkbox" class="rec-pay-check" data-method="QRIS" />
                   <span>📱 QRIS</span>
                 </label>
-                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="QRIS" placeholder="Rp 0,00" autocomplete="off" disabled />
-                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="QRIS" title="Isi sisa piutang ke metode ini">Pas</button>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums"
+                  data-method="QRIS" placeholder="Rp 0,00" autocomplete="off" disabled />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="QRIS"
+                  title="Isi sisa piutang ke metode ini">Pas</button>
               </div>
               <div class="rec-pay-method-row" data-method="TRANSFER">
                 <label class="rec-pay-check-label">
                   <input type="checkbox" class="rec-pay-check" data-method="TRANSFER" />
                   <span>🏦 Transfer Bank</span>
                 </label>
-                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="TRANSFER" placeholder="Rp 0,00" autocomplete="off" disabled />
-                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="TRANSFER" title="Isi sisa piutang ke metode ini">Pas</button>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums"
+                  data-method="TRANSFER" placeholder="Rp 0,00" autocomplete="off" disabled />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="TRANSFER"
+                  title="Isi sisa piutang ke metode ini">Pas</button>
               </div>
               <div class="rec-pay-method-row" data-method="DEBIT">
                 <label class="rec-pay-check-label">
                   <input type="checkbox" class="rec-pay-check" data-method="DEBIT" />
                   <span>💳 Kartu Debit</span>
                 </label>
-                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums" data-method="DEBIT" placeholder="Rp 0,00" autocomplete="off" disabled />
-                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="DEBIT" title="Isi sisa piutang ke metode ini">Pas</button>
+                <input type="text" inputmode="decimal" class="rec-pay-amount rupiah-input rupiah-live tabular-nums"
+                  data-method="DEBIT" placeholder="Rp 0,00" autocomplete="off" disabled />
+                <button type="button" class="btn btn-sm btn-outline btn-rec-fill-rem" data-method="DEBIT"
+                  title="Isi sisa piutang ke metode ini">Pas</button>
               </div>
             </div>
             <div class="shift-meta-notice tabular-nums" id="recPayLiveTotalsBox">
-              Total Dibayar: <strong id="recPayTotalEntered">Rp 0,00</strong> &bull; Sisa Setelah Bayar: <strong id="recPayRemainingAfter">Rp 0,00</strong>
+              Total Dibayar: <strong id="recPayTotalEntered">Rp 0,00</strong> &bull; Sisa Setelah Bayar: <strong
+                id="recPayRemainingAfter">Rp 0,00</strong>
             </div>
             <div class="shift-meta-notice" id="recPayShiftNotice" hidden></div>
           </div>
@@ -3324,7 +3526,8 @@
             </div>
             <div class="form-group">
               <label for="recPayNoteInput">Catatan Pelunasan (Opsional)</label>
-              <input type="text" id="recPayNoteInput" placeholder="Mis. Bukti transfer BCA / cicilan ke-1..." autocomplete="off" />
+              <input type="text" id="recPayNoteInput" placeholder="Mis. Bukti transfer BCA / cicilan ke-1..."
+                autocomplete="off" />
             </div>
           </div>
 
@@ -3374,7 +3577,8 @@
             <div class="form-group">
               <label for="purPayAmountInput">Nominal Bayar (Rp) *</label>
               <div class="base-unit-row">
-                <input type="text" inputmode="decimal" id="purPayAmountInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required autocomplete="off" />
+                <input type="text" inputmode="decimal" id="purPayAmountInput"
+                  class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required autocomplete="off" />
                 <button type="button" class="btn btn-sm btn-outline" id="btnPurPayFull">Lunasi Penuh</button>
               </div>
             </div>
@@ -3402,7 +3606,8 @@
 
           <div class="form-group" style="margin-top:0.5rem;">
             <label for="purPayNoteInput">Catatan Pembayaran (Opsional)</label>
-            <input type="text" id="purPayNoteInput" placeholder="Mis. Transfer BCA ke distributor / cicilan tahap 1..." autocomplete="off" />
+            <input type="text" id="purPayNoteInput" placeholder="Mis. Transfer BCA ke distributor / cicilan tahap 1..."
+              autocomplete="off" />
           </div>
 
           <div id="purPayHistoryBox" class="rec-pay-history-box" hidden></div>
@@ -3428,17 +3633,20 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="cashierIdInput">ID / Kode Kasir *</label>
-              <input type="text" id="cashierIdInput" required maxlength="24" placeholder="Misal: KSR-01" autocomplete="off" />
+              <input type="text" id="cashierIdInput" required maxlength="24" placeholder="Misal: KSR-01"
+                autocomplete="off" />
             </div>
             <div class="form-group">
               <label for="cashierNameInput">Nama Lengkap Kasir *</label>
-              <input type="text" id="cashierNameInput" required maxlength="60" placeholder="Misal: Budi" autocomplete="off" />
+              <input type="text" id="cashierNameInput" required maxlength="60" placeholder="Misal: Budi"
+                autocomplete="off" />
             </div>
           </div>
           <div class="form-row-2">
             <div class="form-group">
               <label for="cashierPhoneInput">No. HP / WhatsApp</label>
-              <input type="text" id="cashierPhoneInput" maxlength="30" placeholder="0812-3456-7890" autocomplete="off" />
+              <input type="text" id="cashierPhoneInput" maxlength="30" placeholder="0812-3456-7890"
+                autocomplete="off" />
             </div>
             <div class="form-group">
               <label for="cashierRoleInput">Role *</label>
@@ -3468,7 +3676,8 @@
           </div>
           <div class="form-group" style="margin-top:0.25rem;">
             <label for="cashierPinInput">PIN / Password Login *</label>
-            <input type="password" id="cashierPinInput" required maxlength="32" placeholder="Masukkan PIN/password (mis. 1234)" autocomplete="new-password" />
+            <input type="password" id="cashierPinInput" required maxlength="32"
+              placeholder="Masukkan PIN/password (mis. 1234)" autocomplete="new-password" />
             <small class="hint">Digunakan kasir saat Login (Absen Masuk) atau Oper Shift.</small>
           </div>
         </div>
@@ -3486,13 +3695,15 @@
       <div class="modal-header">
         <div>
           <h3 id="cashierLoginModalTitle">🔐 Login Kasir &amp; Absen Masuk</h3>
-          <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Jam Operasional: 07:00 – 22:00 • Login mencatat absen masuk otomatis</p>
+          <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Jam Operasional: 07:00 – 22:00 • Login
+            mencatat absen masuk otomatis</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="cashierLoginModal">✕</button>
       </div>
       <form id="cashierLoginForm">
         <div class="modal-body">
-          <div class="shift-meta-notice is-handover" id="loginHandoverNotice" hidden style="margin-top:0;margin-bottom:0.65rem;"></div>
+          <div class="shift-meta-notice is-handover" id="loginHandoverNotice" hidden
+            style="margin-top:0;margin-bottom:0.65rem;"></div>
           <div class="form-row-2">
             <div class="form-group">
               <label for="loginCashierSelect">Pilih Kasir Aktif *</label>
@@ -3500,7 +3711,8 @@
             </div>
             <div class="form-group">
               <label for="loginCashierPinInput">PIN / Password *</label>
-              <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN kasir..." autocomplete="current-password" />
+              <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN kasir..."
+                autocomplete="current-password" />
             </div>
           </div>
           <div class="form-row-2">
@@ -3521,24 +3733,29 @@
 
           <div class="attendance-eval-box" id="loginAttendancePreview"></div>
 
-          <label class="printer-check-card is-highlight" id="loginEarlyConfirmWrap" for="loginEarlyConfirmCheck" hidden style="margin-top:0.55rem;">
+          <label class="printer-check-card is-highlight" id="loginEarlyConfirmWrap" for="loginEarlyConfirmCheck" hidden
+            style="margin-top:0.55rem;">
             <input type="checkbox" id="loginEarlyConfirmCheck" />
-            <span id="loginEarlyConfirmLabel">Konfirmasi tetap login &amp; catat absen masuk lebih awal sebelum window normal.</span>
+            <span id="loginEarlyConfirmLabel">Konfirmasi tetap login &amp; catat absen masuk lebih awal sebelum window
+              normal.</span>
           </label>
 
           <div class="form-group" style="margin-top:0.55rem;">
             <label for="loginNoteInput">Catatan Masuk / Oper Shift (Opsional)</label>
-            <input type="text" id="loginNoteInput" placeholder="Mis. Oper shift pagi, persiapan buka toko..." autocomplete="off" />
+            <input type="text" id="loginNoteInput" placeholder="Mis. Oper shift pagi, persiapan buka toko..."
+              autocomplete="off" />
           </div>
 
-          <label class="printer-check-card" id="loginAlsoOpenShiftWrap" for="loginAlsoOpenShiftCheck" style="margin-top:0.45rem;">
+          <label class="printer-check-card" id="loginAlsoOpenShiftWrap" for="loginAlsoOpenShiftCheck"
+            style="margin-top:0.45rem;">
             <input type="checkbox" id="loginAlsoOpenShiftCheck" />
             <span>🔓 Setelah Login berhasil, langsung buka modal <strong>Buka Shift Laci Kas</strong></span>
           </label>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="cashierLoginModal">Batal</button>
-          <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogin">🔐 Login &amp; Catat Absen Masuk</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogin">🔐 Login &amp; Catat Absen
+            Masuk</button>
         </div>
       </form>
     </div>
@@ -3558,23 +3775,29 @@
         <div class="modal-body">
           <div class="attendance-eval-box" id="logoutAttendancePreview"></div>
 
-          <div class="shift-meta-notice is-handover" id="logoutOpenShiftWarning" hidden style="margin-top:0.55rem;"></div>
+          <div class="shift-meta-notice is-handover" id="logoutOpenShiftWarning" hidden style="margin-top:0.55rem;">
+          </div>
 
           <div class="form-group" id="logoutEarlyReasonGroup" hidden style="margin-top:0.65rem;">
-            <label for="logoutEarlyLeaveReasonInput">Alasan Pulang Awal <span id="logoutEarlyReasonReqLabel" class="muted" style="font-weight:400;">(Opsional)</span></label>
-            <input type="text" id="logoutEarlyLeaveReasonInput" placeholder="Mis. Urusan mendadak / pergantian shift / izin..." autocomplete="off" />
+            <label for="logoutEarlyLeaveReasonInput">Alasan Pulang Awal <span id="logoutEarlyReasonReqLabel"
+                class="muted" style="font-weight:400;">(Opsional)</span></label>
+            <input type="text" id="logoutEarlyLeaveReasonInput"
+              placeholder="Mis. Urusan mendadak / pergantian shift / izin..." autocomplete="off" />
           </div>
 
           <div class="form-group" style="margin-top:0.55rem;">
             <label for="logoutNoteInput">Catatan Absen Keluar (Opsional)</label>
-            <input type="text" id="logoutNoteInput" placeholder="Catatan tambahan akhir jam kerja..." autocomplete="off" />
+            <input type="text" id="logoutNoteInput" placeholder="Catatan tambahan akhir jam kerja..."
+              autocomplete="off" />
           </div>
         </div>
         <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
-          <button type="button" class="btn btn-outline" id="btnLogoutCloseShiftFirst" hidden>🔒 Tutup Shift &amp; Rekap Kas Dulu</button>
+          <button type="button" class="btn btn-outline" id="btnLogoutCloseShiftFirst" hidden>🔒 Tutup Shift &amp; Rekap
+            Kas Dulu</button>
           <div style="display:flex;gap:0.5rem;margin-left:auto;">
             <button type="button" class="btn btn-outline" data-close="cashierLogoutModal">Batal</button>
-            <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogout">🚪 Logout &amp; Catat Absen Keluar</button>
+            <button type="submit" class="btn btn-primary" id="btnConfirmCashierLogout">🚪 Logout &amp; Catat Absen
+              Keluar</button>
           </div>
         </div>
       </form>
@@ -3587,13 +3810,15 @@
       <div class="modal-header">
         <div>
           <h3 id="operShiftModalTitle">🔄 Oper Shift &amp; Serah Terima Kasir</h3>
-          <p class="muted" id="operShiftModalSub" style="font-size:12px;">Catat absen keluar kasir lama, serah terima kas/hold/piutang, dan login absen masuk kasir pengganti.</p>
+          <p class="muted" id="operShiftModalSub" style="font-size:12px;">Catat absen keluar kasir lama, serah terima
+            kas/hold/piutang, dan login absen masuk kasir pengganti.</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="operShiftModal">✕</button>
       </div>
       <form id="operShiftForm">
         <div class="modal-body">
-          <div class="shift-meta-notice is-handover" id="operShiftWindowBanner" style="margin-top:0;margin-bottom:0.65rem;">🔄 Pergantian Shift (13:45 – 15:00)</div>
+          <div class="shift-meta-notice is-handover" id="operShiftWindowBanner"
+            style="margin-top:0;margin-bottom:0.65rem;">🔄 Pergantian Shift (13:45 – 15:00)</div>
 
           <div class="oper-active-cart-box" id="operActiveCartNotice" hidden>
             <div class="oper-cart-head">
@@ -3601,11 +3826,13 @@
                 <strong>🛒 Ada Transaksi Aktif di Keranjang POS</strong>
                 <div id="operActiveCartSummaryText" style="font-size:12px;">0 item belum dibayar.</div>
               </div>
-              <button type="button" class="btn btn-sm btn-outline" id="btnOperReturnToCart">🛒 Selesaikan Dulu di POS</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnOperReturnToCart">🛒 Selesaikan Dulu di
+                POS</button>
             </div>
             <label class="printer-check-card is-highlight" for="operHoldActiveCartCheck" style="margin-top:0.45rem;">
               <input type="checkbox" id="operHoldActiveCartCheck" checked />
-              <span>⏸️ Otomatis <strong>Hold Transaksi Aktif</strong> ini ke daftar Hold sebelum ganti kasir (agar aman &amp; bisa dilanjutkan shift berikutnya)</span>
+              <span>⏸️ Otomatis <strong>Hold Transaksi Aktif</strong> ini ke daftar Hold sebelum ganti kasir (agar aman
+                &amp; bisa dilanjutkan shift berikutnya)</span>
             </label>
           </div>
 
@@ -3615,8 +3842,10 @@
               <div class="oper-section-title">1. Kasir Sebelumnya (Absen Keluar)</div>
               <div class="attendance-eval-box" id="operOutgoingInfoBox"></div>
               <div class="form-group" id="operOutgoingEarlyReasonGroup" hidden style="margin-top:0.55rem;">
-                <label for="operOutgoingEarlyReasonInput">Alasan Pulang Awal <span id="operOutgoingEarlyReqLabel" class="muted" style="font-weight:400;">(Opsional)</span></label>
-                <input type="text" id="operOutgoingEarlyReasonInput" placeholder="Mis. Oper shift ke Shift 2 / izin keperluan mendadak..." autocomplete="off" />
+                <label for="operOutgoingEarlyReasonInput">Alasan Pulang Awal <span id="operOutgoingEarlyReqLabel"
+                    class="muted" style="font-weight:400;">(Opsional)</span></label>
+                <input type="text" id="operOutgoingEarlyReasonInput"
+                  placeholder="Mis. Oper shift ke Shift 2 / izin keperluan mendadak..." autocomplete="off" />
               </div>
             </div>
 
@@ -3630,7 +3859,8 @@
               <div class="form-row-2" style="margin-top:0.45rem;">
                 <div class="form-group">
                   <label for="operIncomingPinInput">PIN / Password *</label>
-                  <input type="password" id="operIncomingPinInput" required placeholder="PIN kasir pengganti..." autocomplete="current-password" />
+                  <input type="password" id="operIncomingPinInput" required placeholder="PIN kasir pengganti..."
+                    autocomplete="current-password" />
                 </div>
                 <div class="form-group">
                   <label for="operIncomingShiftSelect">Shift Masuk *</label>
@@ -3643,7 +3873,8 @@
                 </div>
               </div>
               <div class="attendance-eval-box" id="operIncomingEvalBox" style="margin-top:0.5rem;"></div>
-              <label class="printer-check-card is-highlight" id="operEarlyConfirmWrap" for="operEarlyConfirmCheck" hidden style="margin-top:0.45rem;">
+              <label class="printer-check-card is-highlight" id="operEarlyConfirmWrap" for="operEarlyConfirmCheck"
+                hidden style="margin-top:0.45rem;">
                 <input type="checkbox" id="operEarlyConfirmCheck" />
                 <span id="operEarlyConfirmLabel">Konfirmasi login sebelum window normal.</span>
               </label>
@@ -3653,7 +3884,8 @@
           <!-- Serah Terima Singkat -->
           <div class="oper-section-card" style="margin-top:0.75rem;">
             <div class="oper-section-title">3. Form Serah Terima Kas Laci, Hold &amp; Piutang</div>
-            <div class="shift-summary-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr));margin-bottom:0.65rem;">
+            <div class="shift-summary-grid"
+              style="grid-template-columns:repeat(3, minmax(0, 1fr));margin-bottom:0.65rem;">
               <div class="shift-stat-card is-expected" style="grid-column:auto;">
                 <span class="shift-stat-label">Estimasi Kas Laci Saat Ini</span>
                 <strong class="shift-stat-val tabular-nums" id="operExpectedDrawerEl">Rp 0,00</strong>
@@ -3670,33 +3902,70 @@
 
             <div class="form-row-2">
               <div class="form-group">
-                <label for="operDrawerCashInput">Kas Laci Diserahterimakan (Rp)</label>
-                <input type="text" inputmode="decimal" id="operDrawerCashInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
-                <small class="hint">Uang modal laci yang ditinggalkan untuk kasir pengganti.</small>
+                <label for="operDrawerCashInput">Kas Laci Serah Terima / Saldo Awal Shift Baru (Rp)</label>
+                <input type="text" id="operDrawerCashInput"
+                  class="rupiah-input shift-primary-cash-input shift-auto-total-input" value="Rp 0,00" readonly
+                  aria-readonly="true" />
+                <small class="hint">Terjumlah otomatis dari rincian pecahan uang fisik di laci di bawah.</small>
               </div>
               <div class="form-group">
                 <label for="operDepositAmountInput">Setoran Sementara / Tarik Owner (Rp)</label>
-                <input type="text" inputmode="decimal" id="operDepositAmountInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
+                <input type="text" inputmode="decimal" id="operDepositAmountInput"
+                  class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
                 <small class="hint">Uang tunai yang disetor/diamankan saat pergantian shift (opsional).</small>
               </div>
             </div>
 
-            <div class="shift-meta-notice" id="operHandoverVarianceNotice" style="margin-top:0.4rem;">Perhitungan serah terima: -</div>
+            <div class="denom-accordion" id="operShiftDenomWrap" style="margin-top:0.55rem;">
+              <div class="denom-accordion-head">
+                <strong style="font-size:12.5px;">🧮 Hitung Uang Laci per Pecahan (Saldo Awal Shift Pengganti)</strong>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <span class="denom-head-total muted" id="operShiftDenomBadge">Total Pecahan: Rp 0,00</span>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnResetOperDenom">↺ Reset Pecahan</button>
+                </div>
+              </div>
+              <div class="denom-accordion-body" id="operShiftDenomBody">
+                <div class="denom-table-wrap">
+                  <table class="data-table compact denom-table">
+                    <thead>
+                      <tr>
+                        <th>Pecahan</th>
+                        <th class="num" style="width:185px;">Nominal (Rp)</th>
+                        <th class="col-center" style="width:125px;">Est. Keping / Lembar</th>
+                      </tr>
+                    </thead>
+                    <tbody id="operShiftDenomRows"></tbody>
+                    <tfoot>
+                      <tr>
+                        <td><strong>Total Rincian Pecahan Laci</strong></td>
+                        <td class="num"><strong id="operShiftDenomTotal">Rp 0,00</strong></td>
+                        <td class="col-center muted" style="font-size:11px;">Otomatis ke Kas Serah Terima</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+                <div class="denom-warn-banner" id="operShiftDenomWarnBanner" hidden></div>
+              </div>
+            </div>
+
+            <div class="shift-meta-notice" id="operHandoverVarianceNotice" style="margin-top:0.5rem;">Perhitungan serah
+              terima: -</div>
 
             <div class="form-group" style="margin-top:0.55rem;">
               <label for="operHandoverNoteInput">Catatan Oper Shift (Opsional)</label>
-              <input type="text" id="operHandoverNoteInput" placeholder="Mis. Laci pas Rp 350.000, stok uang receh cukup, 1 nota tempo ditagih sore..." autocomplete="off" />
+              <input type="text" id="operHandoverNoteInput"
+                placeholder="Mis. Laci pas sesuai pecahan, stok receh cukup, 1 nota tempo ditagih sore..."
+                autocomplete="off" />
             </div>
 
-            <label class="printer-check-card" id="operOpenNewDrawerWrap" for="operOpenNewDrawerCheck" style="margin-top:0.45rem;">
-              <input type="checkbox" id="operOpenNewDrawerCheck" checked />
-              <span>🔓 Tutup laci shift kasir lama &amp; buka laci shift baru otomatis untuk kasir pengganti (Modal Awal = Kas Laci Diserahterimakan)</span>
-            </label>
+            <div class="shift-meta-notice is-ontime" id="operAutoTransitionNotice" style="margin-top:0.45rem;">
+              ✓ Setelah dikonfirmasi: <strong>Kasir lama otomatis Logout/Absen Keluar</strong> &amp; <strong>Kasir pengganti langsung berstatus Shift Aktif</strong> (tanpa login atau Buka Shift ulang).
+            </div>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="operShiftModal">Batal</button>
-          <button type="submit" class="btn btn-primary" id="btnConfirmOperShift">🔄 Proses Oper Shift &amp; Catat Absensi</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmOperShift">🔄 Proses Oper Shift &amp; Aktifkan Shift Baru</button>
         </div>
       </form>
     </div>

@@ -4783,18 +4783,17 @@
     const noteEl = document.getElementById('operHandoverNoteInput');
     if (noteEl) noteEl.value = '';
     const drawerIn = document.getElementById('operDrawerCashInput');
-    if (drawerIn) drawerIn.value = formatRupiahInput(ctx.expectedDrawerCash);
+    if (drawerIn) drawerIn.value = 'Rp 0,00';
     const depositIn = document.getElementById('operDepositAmountInput');
     if (depositIn) depositIn.value = formatRupiahInput(0);
-    const openNewDrawerChk = document.getElementById('operOpenNewDrawerCheck');
-    if (openNewDrawerChk) openNewDrawerChk.checked = true;
+    if (operShiftDenomCtrl) operShiftDenomCtrl.reset();
 
     updateOperShiftPreview(nowDate);
     openModal('operShiftModal');
     if (pinEl) focusNoScroll(pinEl);
   }
 
-  function submitOperShift() {
+  function submitOperShift({ confirmDenomMismatch = false, mismatchNote = '' } = {}) {
     const nowDate = new Date();
     const nowIso = nowDate.toISOString();
     const ctx = getOperHandoverContext(nowDate);
@@ -4846,12 +4845,42 @@
       return false;
     }
 
-    const handedDrawerCash = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('operDrawerCashInput')?.value || '0')));
+    const denomIssues = operShiftDenomCtrl ? operShiftDenomCtrl.getInvalidRows() : [];
+    if (denomIssues.length > 0 && !confirmDenomMismatch) {
+      openShiftDenomMismatchWarning('oper', denomIssues);
+      return false;
+    }
+
+    const handedDrawerCash = Planner.roundCurrency(
+      Math.max(0, operShiftDenomCtrl ? operShiftDenomCtrl.getTotal() : parseRupiah(document.getElementById('operDrawerCashInput')?.value || '0'))
+    );
     const depositAmount = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('operDepositAmountInput')?.value || '0')));
     const totalAccounted = Planner.roundCurrency(handedDrawerCash + depositAmount);
     const drawerVariance = Planner.roundCurrency(totalAccounted - ctx.expectedDrawerCash);
-    const handoverNote = document.getElementById('operHandoverNoteInput')?.value.trim() || '';
-    const openNewDrawer = Boolean(document.getElementById('operOpenNewDrawerCheck')?.checked);
+    const baseHandoverNote = document.getElementById('operHandoverNoteInput')?.value.trim() || '';
+    const cleanMismatchNote = String(mismatchNote || '').trim();
+    const handoverNote = cleanMismatchNote
+      ? baseHandoverNote
+        ? `${baseHandoverNote} | Pecahan non-kelipatan: ${cleanMismatchNote}`
+        : `Pecahan non-kelipatan: ${cleanMismatchNote}`
+      : baseHandoverNote;
+
+    const denomBreakdown = operShiftDenomCtrl ? operShiftDenomCtrl.getBreakdown() : null;
+    const denomAmounts = operShiftDenomCtrl ? operShiftDenomCtrl.getAmounts() : null;
+    const validationMeta =
+      denomIssues.length > 0
+        ? {
+            hasNonMultiple: true,
+            status: 'NON_MULTIPLE_CONFIRMED',
+            confirmedAt: nowIso,
+            note: cleanMismatchNote,
+            issues: denomIssues.map((x) => ({
+              denom: x.denom,
+              enteredAmount: x.enteredAmount,
+              remainder: x.remainder,
+            })),
+          }
+        : null;
 
     // 1. Auto-hold active POS cart if present
     let autoHeldCart = false;
@@ -4872,7 +4901,7 @@
       autoHeldCart = true;
     }
 
-    // 2. Clock out outgoing cashier (tanpa hapus session dulu karena segera diganti incoming)
+    // 2. Auto-Logout / Clock out outgoing cashier (Shift 1)
     const clockOutRes = performCashierClockOut({
       attendanceLogId: ctx.activeAttLog?.id || ctx.sess?.attendanceLogId || '',
       cashierId: ctx.outgoingCashier?.id || ctx.sess?.cashierId || '',
@@ -4882,20 +4911,17 @@
       nowDate,
       earlyLeaveReason: earlyReason,
       note: `Oper Shift ke ${incomingCashier.nama}${handoverNote ? ` • ${handoverNote}` : ''}`,
-      logoutSession: false,
+      logoutSession: true,
     });
     if (!clockOutRes.ok) {
       showToast(clockOutRes.error || 'Gagal mencatat absen keluar kasir sebelumnya.', 'warning');
       return false;
     }
 
-    // 3. Close outgoing open drawer shift & open replacement drawer shift if enabled
+    // 3. Close outgoing open drawer shift cleanly
     let outgoingShiftId = '';
     let outgoingShiftNo = '';
-    let incomingShiftId = '';
-    let incomingShiftNo = '';
-
-    if (ctx.outgoingShift && openNewDrawer) {
+    if (ctx.outgoingShift) {
       const summary = computeShiftSummary(ctx.outgoingShift);
       const outVar = Planner.roundCurrency(totalAccounted - summary.expectedCash);
       const outNoteParts = [`Oper shift ke ${incomingCashier.nama}`];
@@ -4915,16 +4941,16 @@
         reviewerRole: '',
         reviewedAt: null,
         reviewNote: '',
+        closingDenominationBreakdown: denomBreakdown,
+        closingDenominationAmounts: denomAmounts,
+        closingDenominationValidation: validationMeta,
       });
-      outgoingShiftId = ctx.outgoingShift.id;
-      outgoingShiftNo = ctx.outgoingShift.shiftNo || '';
-    } else if (ctx.outgoingShift) {
       outgoingShiftId = ctx.outgoingShift.id;
       outgoingShiftNo = ctx.outgoingShift.shiftNo || '';
     }
 
-    // 4. Clock in incoming cashier
-    const newShiftId = openNewDrawer ? Store.uid('shf') : '';
+    // 4. Auto-Login & Auto-Active Shift 2 for replacement cashier (no second login / Buka Shift needed)
+    const newShiftId = Store.uid('shf');
     const clockInRes = performCashierClockIn({
       cashier: incomingCashier,
       shiftType: resolvedInShift,
@@ -4937,50 +4963,48 @@
       shiftId: newShiftId,
     });
     if (!clockInRes.ok) {
-      showToast(clockInRes.error || 'Gagal login kasir pengganti.', 'error');
+      showToast(clockInRes.error || 'Gagal mengaktifkan kasir pengganti.', 'error');
       return false;
     }
 
-    if (openNewDrawer) {
-      state.shifts = state.shifts || [];
-      incomingShiftNo = `SHF-${Store.todayIso().replace(/-/g, '')}-${String(state.shifts.length + 1).padStart(2, '0')}`;
-      incomingShiftId = newShiftId;
-      state.shifts.push({
-        id: newShiftId,
-        shiftNo: incomingShiftNo,
-        cashierId: incomingCashier.id,
-        cashierName: incomingCashier.nama,
-        shiftType: clockInRes.evalIn.shiftType,
-        attendanceLogId: clockInRes.attendanceLog?.id || '',
-        handoverFromShiftId: outgoingShiftId,
-        openingCash: handedDrawerCash,
-        openedAt: nowIso,
-        closedAt: null,
-        status: 'open',
-        txCount: 0,
-        cashSalesTotal: 0,
-        nonCashSalesTotal: 0,
-        cashExpenseTotal: 0,
-        totalSales: 0,
-        expectedCash: handedDrawerCash,
-        closingCashActual: null,
-        variance: 0,
-        closeNote: '',
-        approvalStatus: 'not_required',
-        reviewedBy: '',
-        reviewerRole: '',
-        reviewedAt: null,
-        reviewNote: '',
-        openingDenominationBreakdown: null,
-        openingDenominationAmounts: null,
-        openingDenominationValidation: null,
-        closingDenominationBreakdown: null,
-        closingDenominationAmounts: null,
-        closingDenominationValidation: null,
-      });
-      if (state.activeCashierSession) state.activeCashierSession.shiftId = newShiftId;
-      if (clockInRes.attendanceLog) clockInRes.attendanceLog.shiftId = newShiftId;
-    }
+    state.shifts = state.shifts || [];
+    const incomingShiftNo = `SHF-${Store.todayIso().replace(/-/g, '')}-${String(state.shifts.length + 1).padStart(2, '0')}`;
+    const incomingShiftId = newShiftId;
+    state.shifts.push({
+      id: newShiftId,
+      shiftNo: incomingShiftNo,
+      cashierId: incomingCashier.id,
+      cashierName: incomingCashier.nama,
+      shiftType: clockInRes.evalIn.shiftType,
+      attendanceLogId: clockInRes.attendanceLog?.id || '',
+      handoverFromShiftId: outgoingShiftId,
+      openingCash: handedDrawerCash,
+      openedAt: nowIso,
+      closedAt: null,
+      status: 'open',
+      txCount: 0,
+      cashSalesTotal: 0,
+      nonCashSalesTotal: 0,
+      cashExpenseTotal: 0,
+      totalSales: 0,
+      expectedCash: handedDrawerCash,
+      closingCashActual: null,
+      variance: 0,
+      closeNote: '',
+      approvalStatus: 'not_required',
+      reviewedBy: '',
+      reviewerRole: '',
+      reviewedAt: null,
+      reviewNote: '',
+      openingDenominationBreakdown: denomBreakdown,
+      openingDenominationAmounts: denomAmounts,
+      openingDenominationValidation: validationMeta,
+      closingDenominationBreakdown: null,
+      closingDenominationAmounts: null,
+      closingDenominationValidation: null,
+    });
+    if (state.activeCashierSession) state.activeCashierSession.shiftId = newShiftId;
+    if (clockInRes.attendanceLog) clockInRes.attendanceLog.shiftId = newShiftId;
 
     // 5. Save Oper Shift history record
     const unpaidCredit = (state.transactions || []).filter(
@@ -5020,6 +5044,9 @@
         handedDrawerCash,
         depositAmount,
         drawerVariance,
+        handedDenominationBreakdown: denomBreakdown,
+        handedDenominationAmounts: denomAmounts,
+        handedDenominationValidation: validationMeta,
         heldCount: (state.heldTransactions || []).length,
         autoHeldCart,
         receivablesCount: unpaidCredit.length,
@@ -5037,7 +5064,7 @@
       ? `Terlambat +${clockInRes.evalIn.lateMinutes} mnt`
       : clockInRes.evalIn.status;
     showToast(
-      `🔄 Oper Shift berhasil: ${ctx.outgoingName} (${clockOutRes.evalOut.status}) → ${incomingCashier.nama} (${clockInRes.evalIn.shiftType}: ${inBadge})${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
+      `🔄 Oper Shift selesai: ${ctx.outgoingName} (${clockOutRes.evalOut.status}) → ${incomingCashier.nama} (${clockInRes.evalIn.shiftType}: ${inBadge}, Saldo Awal ${formatRupiah(handedDrawerCash)})${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
     );
     return true;
   }
@@ -7755,7 +7782,24 @@
 
   let openShiftDenomCtrl = null;
   let closeShiftDenomCtrl = null;
+  let operShiftDenomCtrl = null;
   let pendingDenomWarnContext = null;
+
+  function openShiftDenomMismatchWarning(mode, issues) {
+    pendingDenomWarnContext = { mode, issues, firstInvalidDenom: issues[0]?.denom || 500 };
+    const listEl = document.getElementById('shiftDenomWarnList');
+    if (listEl) {
+      listEl.innerHTML = issues
+        .map(
+          (x) =>
+            `<li>Pecahan <strong>${formatRupiah(x.denom, { decimals: 2 })}</strong>: Nominal <strong>${formatRupiah(x.enteredAmount, { decimals: 2 })}</strong> (sisa ${formatRupiah(x.remainder, { decimals: 2 })})</li>`
+        )
+        .join('');
+    }
+    const noteEl = document.getElementById('shiftDenomWarnNoteInput');
+    if (noteEl) noteEl.value = '';
+    openModal('shiftDenomWarningModal');
+  }
 
   function updateCloseShiftVariancePreview() {
     const activeShift = activeClosingShiftId
@@ -10316,6 +10360,18 @@
     });
     closeShiftDenomCtrl.bind();
 
+    operShiftDenomCtrl = createShiftDenomController({
+      prefix: 'oper',
+      cashInputId: 'operDrawerCashInput',
+      rowsId: 'operShiftDenomRows',
+      totalId: 'operShiftDenomTotal',
+      badgeId: 'operShiftDenomBadge',
+      resetBtnId: 'btnResetOperDenom',
+      warnBannerId: 'operShiftDenomWarnBanner',
+      onCashSynced: () => updateOperHandoverVarianceNotice(),
+    });
+    operShiftDenomCtrl.bind();
+
     // Cashier Shift Events
     document.getElementById('btnPosShiftAction')?.addEventListener('click', () => {
       const activeShift = getActiveShift();
@@ -10347,21 +10403,6 @@
       closeModal('shiftRequiredModal');
       checkoutPos({ bypassShiftCheck: true });
     });
-    function openShiftDenomMismatchWarning(mode, issues) {
-      pendingDenomWarnContext = { mode, issues, firstInvalidDenom: issues[0]?.denom || 500 };
-      const listEl = document.getElementById('shiftDenomWarnList');
-      if (listEl) {
-        listEl.innerHTML = issues
-          .map(
-            (x) =>
-              `<li>Pecahan <strong>${formatRupiah(x.denom, { decimals: 2 })}</strong>: Nominal <strong>${formatRupiah(x.enteredAmount, { decimals: 2 })}</strong> (sisa ${formatRupiah(x.remainder, { decimals: 2 })})</li>`
-          )
-          .join('');
-      }
-      const noteEl = document.getElementById('shiftDenomWarnNoteInput');
-      if (noteEl) noteEl.value = '';
-      openModal('shiftDenomWarningModal');
-    }
 
     function submitOpenShift({ confirmDenomMismatch = false, mismatchNote = '' } = {}) {
       const issues = openShiftDenomCtrl ? openShiftDenomCtrl.getInvalidRows() : [];
@@ -10574,7 +10615,7 @@
       pendingDenomWarnContext = null;
       closeModal('shiftDenomWarningModal');
       if (!ctx) return;
-      const ctrl = ctx.mode === 'close' ? closeShiftDenomCtrl : openShiftDenomCtrl;
+      const ctrl = ctx.mode === 'close' ? closeShiftDenomCtrl : ctx.mode === 'oper' ? operShiftDenomCtrl : openShiftDenomCtrl;
       if (ctrl) ctrl.focusRow(ctx.firstInvalidDenom);
     });
     document.getElementById('btnShiftDenomWarnConfirmSave')?.addEventListener('click', () => {
@@ -10585,6 +10626,8 @@
       if (!ctx) return;
       if (ctx.mode === 'close') {
         submitCloseShift({ confirmDenomMismatch: true, mismatchNote: note });
+      } else if (ctx.mode === 'oper') {
+        submitOperShift({ confirmDenomMismatch: true, mismatchNote: note });
       } else {
         submitOpenShift({ confirmDenomMismatch: true, mismatchNote: note });
       }
@@ -14168,21 +14211,20 @@
       switchTab('pos');
       showToast('Silakan selesaikan pembayaran transaksi aktif terlebih dahulu sebelum Oper Shift.');
     });
-    ['operDrawerCashInput', 'operDepositAmountInput'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('input', () => {
-        const caretBefore = el.selectionStart;
-        const { formatted, caret } = formatLiveRupiahTyping(el.value, caretBefore);
-        if (el.value !== formatted) {
-          el.value = formatted;
-          if (typeof el.setSelectionRange === 'function') {
-            el.setSelectionRange(caret, caret);
+    const depositEl = document.getElementById('operDepositAmountInput');
+    if (depositEl) {
+      depositEl.addEventListener('input', () => {
+        const caretBefore = depositEl.selectionStart;
+        const { formatted, caret } = formatLiveRupiahTyping(depositEl.value, caretBefore);
+        if (depositEl.value !== formatted) {
+          depositEl.value = formatted;
+          if (typeof depositEl.setSelectionRange === 'function') {
+            depositEl.setSelectionRange(caret, caret);
           }
         }
         updateOperHandoverVarianceNotice();
       });
-    });
+    }
     document.getElementById('operShiftForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       submitOperShift();
