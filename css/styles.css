@@ -5296,3 +5296,187 @@ tr.is-denom-warn-row td {
   gap: 0.25rem;
   white-space: nowrap;
 }
+
+/* ==================== DAFTAR KASIR, ABSENSI & OPER SHIFT ==================== */
+.cashier-session-pill {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+  font-family: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cashier-session-pill:hover {
+  border-color: var(--primary);
+  background: #fffbeb;
+}
+
+.cashier-session-pill.is-logged-in {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #065f46;
+}
+
+.topbar-shift-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: #047857;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-cashier-auth {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.btn-cashier-auth.is-logged-in {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #065f46;
+}
+
+.handover-alert-pill {
+  cursor: pointer;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e40af;
+  font-weight: 700;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+.handover-alert-pill:hover {
+  background: #dbeafe;
+}
+
+.handover-alert-pill[hidden],
+.topbar-shift-meta[hidden],
+#btnCashierPanelLogout[hidden],
+#cashierAttendancePane[hidden],
+#cashierMasterPane[hidden],
+#loginHandoverNotice[hidden],
+#loginEarlyConfirmWrap[hidden],
+#logoutOpenShiftWarning[hidden],
+#logoutEarlyReasonGroup[hidden],
+#btnLogoutCloseShiftFirst[hidden],
+#closeShiftEarlyReasonGroup[hidden] {
+  display: none !important;
+}
+
+.cashier-rules-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.cashier-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  font-size: 12px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cashier-rule-chip small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.cashier-rule-chip.is-handover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+.cashier-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.cashier-panel-header .customer-filter-tabs {
+  margin-bottom: 0;
+}
+
+.cashier-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.attendance-eval-box {
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.attendance-eval-box.is-ontime {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.attendance-eval-box.is-late,
+.attendance-eval-box.is-early-leave {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.attendance-eval-box.is-too-early {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.attendance-eval-box.is-overtime {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.shift-meta-notice.is-handover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+  font-weight: 600;
+}
+
+.shift-meta-notice.is-warning {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+  font-weight: 600;
+}
+
+.shift-meta-notice.is-ontime {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+  font-weight: 600;
+}
+
+.shift-meta-notice.is-danger {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  font-weight: 600;
+}

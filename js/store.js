@@ -441,13 +441,389 @@
     return Math.round((Number(val) || 0) * 1000) / 1000;
   }
 
+  const CASHIER_ROLES = ['Owner', 'Admin', 'Kasir'];
+  const CASHIER_SHIFTS = ['Shift 1', 'Shift 2', 'Fleksibel'];
+  const SHOP_OPERATIONAL_HOURS = {
+    open: '07:00',
+    close: '22:00',
+    openMin: 7 * 60,
+    closeMin: 22 * 60,
+  };
+  const SHIFT_WINDOWS = {
+    'Shift 1': {
+      code: 'SHIFT_1',
+      label: 'Shift 1',
+      timeRange: '07:00 – 15:00',
+      windowRange: '06:45 – 07:00',
+      earlyWindowMin: 6 * 60 + 45, // 405 (06:45)
+      startMin: 7 * 60, // 420 (07:00)
+      endMin: 15 * 60, // 900 (15:00)
+      startStr: '07:00',
+      endStr: '15:00',
+    },
+    'Shift 2': {
+      code: 'SHIFT_2',
+      label: 'Shift 2',
+      timeRange: '14:00 – 22:00',
+      windowRange: '13:45 – 14:00',
+      earlyWindowMin: 13 * 60 + 45, // 825 (13:45)
+      startMin: 14 * 60, // 840 (14:00)
+      endMin: 22 * 60, // 1320 (22:00)
+      startStr: '14:00',
+      endStr: '22:00',
+    },
+    Fleksibel: {
+      code: 'FLEKSIBEL',
+      label: 'Fleksibel',
+      timeRange: '07:00 – 22:00',
+      windowRange: '06:45 – 22:00',
+      earlyWindowMin: 6 * 60 + 45, // 405 (06:45)
+      startMin: 7 * 60, // 420 (07:00)
+      endMin: 22 * 60, // 1320 (22:00)
+      startStr: '07:00',
+      endStr: '22:00',
+    },
+  };
+  const HANDOVER_WINDOW = {
+    startMin: 13 * 60 + 45, // 825 (13:45)
+    endMin: 15 * 60, // 900 (15:00)
+    label: '13:45 – 15:00',
+  };
+
+  function toValidDate(dateInput) {
+    if (dateInput instanceof Date && !Number.isNaN(dateInput.getTime())) return dateInput;
+    if (dateInput) {
+      const d = new Date(dateInput);
+      if (!Number.isNaN(d.getTime())) return d;
+    }
+    return new Date();
+  }
+
+  function localDateIso(dateInput) {
+    const d = toValidDate(dateInput);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatLocalHHmm(dateInput) {
+    const d = toValidDate(dateInput);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function normalizeCashierRole(raw) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (clean === 'owner') return 'Owner';
+    if (clean === 'admin') return 'Admin';
+    return 'Kasir';
+  }
+
+  function toAppRole(cashierRole) {
+    const clean = normalizeCashierRole(cashierRole);
+    if (clean === 'Owner') return 'owner';
+    if (clean === 'Admin') return 'admin';
+    return 'cashier';
+  }
+
+  function fromAppRole(appRole) {
+    const clean = String(appRole || '').trim().toLowerCase();
+    if (clean === 'owner') return 'Owner';
+    if (clean === 'admin') return 'Admin';
+    return 'Kasir';
+  }
+
+  function normalizeShiftType(raw) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (clean === 'shift 1' || clean === 'shift_1' || clean === '1' || clean === 'pagi') return 'Shift 1';
+    if (clean === 'shift 2' || clean === 'shift_2' || clean === '2' || clean === 'sore' || clean === 'siang') return 'Shift 2';
+    return 'Fleksibel';
+  }
+
+  function getShiftWindowConfig(shiftType) {
+    const norm = normalizeShiftType(shiftType);
+    return SHIFT_WINDOWS[norm] || SHIFT_WINDOWS.Fleksibel;
+  }
+
+  function isHandoverWindow(dateInput) {
+    const d = toValidDate(dateInput);
+    const mins = d.getHours() * 60 + d.getMinutes();
+    return mins >= HANDOVER_WINDOW.startMin && mins <= HANDOVER_WINDOW.endMin;
+  }
+
+  function detectShiftByTime(dateInput, preferredShift = '') {
+    const pref = String(preferredShift || '').trim();
+    if (pref === 'Shift 1' || pref === 'Shift 2') return pref;
+    const d = toValidDate(dateInput);
+    const mins = d.getHours() * 60 + d.getMinutes();
+    if (mins < SHIFT_WINDOWS['Shift 2'].earlyWindowMin) return 'Shift 1';
+    return 'Shift 2';
+  }
+
+  function evaluateClockInTime(shiftType, dateInput) {
+    const d = toValidDate(dateInput);
+    const normShift = normalizeShiftType(shiftType);
+    const cfg = getShiftWindowConfig(normShift);
+    const mins = d.getHours() * 60 + d.getMinutes();
+    const localTime = formatLocalHHmm(d);
+    const localDate = localDateIso(d);
+
+    let isTooEarly = false;
+    let earlyMinutes = 0;
+    let isLate = false;
+    let lateMinutes = 0;
+    let status = 'Tepat Waktu';
+    let message = '';
+
+    if (mins < cfg.earlyWindowMin) {
+      isTooEarly = true;
+      earlyMinutes = cfg.earlyWindowMin - mins;
+      status = 'Masuk Awal';
+      message = `Belum masuk window absen normal ${normShift} (${cfg.windowRange}). Lebih awal ${earlyMinutes} menit.`;
+    } else if (normShift === 'Fleksibel') {
+      if (mins > cfg.endMin) {
+        status = 'Tepat Waktu';
+        message = `Absen ${normShift} di luar jam tutup toko (${SHOP_OPERATIONAL_HOURS.close}) — tercatat ${localTime}.`;
+      } else {
+        status = 'Tepat Waktu';
+        message = `Dalam jam operasional toko (${SHOP_OPERATIONAL_HOURS.open}–${SHOP_OPERATIONAL_HOURS.close}) — Tepat Waktu.`;
+      }
+    } else if (mins <= cfg.startMin) {
+      status = 'Tepat Waktu';
+      message = `Dalam window absen normal ${normShift} (${cfg.windowRange}) — Tepat Waktu.`;
+    } else {
+      isLate = true;
+      lateMinutes = mins - cfg.startMin;
+      status = 'Terlambat';
+      message = `Melewati batas ${cfg.startStr} untuk ${normShift} — Terlambat ${lateMinutes} menit.`;
+    }
+
+    return {
+      shiftType: normShift,
+      localDate,
+      localTime,
+      minutes: mins,
+      scheduledStart: cfg.startStr,
+      scheduledEnd: cfg.endStr,
+      timeRange: cfg.timeRange,
+      windowRange: cfg.windowRange,
+      isTooEarly,
+      earlyMinutes,
+      isLate,
+      lateMinutes,
+      status,
+      message,
+    };
+  }
+
+  function evaluateClockOutTime(shiftType, dateInput, options = {}) {
+    const d = toValidDate(dateInput);
+    const normShift = normalizeShiftType(shiftType);
+    const cfg = getShiftWindowConfig(normShift);
+    const mins = d.getHours() * 60 + d.getMinutes();
+    const localTime = formatLocalHHmm(d);
+    const localDate = localDateIso(d);
+    const overtimeGrace = Math.max(1, Math.round(Number(options.overtimeGraceMinutes ?? 15) || 15));
+    const clockInDate = String(options.clockInDate || '').trim();
+    const crossedMidnight = Boolean(clockInDate && localDate > clockInDate);
+
+    let isEarlyLeave = false;
+    let earlyLeaveMinutes = 0;
+    let isOvertime = false;
+    let overtimeMinutes = 0;
+    let status = 'Normal';
+    let message = '';
+
+    if (crossedMidnight) {
+      isOvertime = true;
+      overtimeMinutes = Math.max(0, 24 * 60 - cfg.endMin + mins);
+      status = 'Lembur';
+      message = `Keluar melewati pergantian hari (${localTime}) — Lembur +${overtimeMinutes} menit.`;
+    } else if (normShift === 'Fleksibel') {
+      if (mins > cfg.endMin + overtimeGrace) {
+        isOvertime = true;
+        overtimeMinutes = mins - cfg.endMin;
+        status = 'Lembur';
+        message = `Melewati jam tutup toko ${cfg.endStr} — Lembur +${overtimeMinutes} menit.`;
+      } else {
+        status = 'Normal';
+        message = `Absen keluar ${normShift} pada ${localTime} — Normal.`;
+      }
+    } else if (mins < cfg.endMin) {
+      isEarlyLeave = true;
+      earlyLeaveMinutes = cfg.endMin - mins;
+      status = 'Pulang Awal';
+      message = `Keluar sebelum jam selesai ${normShift} (${cfg.endStr}) — Pulang Awal (${earlyLeaveMinutes} menit).`;
+    } else if (mins > cfg.endMin + overtimeGrace) {
+      isOvertime = true;
+      overtimeMinutes = mins - cfg.endMin;
+      status = 'Lembur';
+      message = `Melewati batas ${cfg.endStr} untuk ${normShift} — Lembur +${overtimeMinutes} menit.`;
+    } else {
+      status = 'Normal';
+      message = `Selesai ${normShift} (${cfg.endStr}) pada ${localTime} — Normal.`;
+    }
+
+    return {
+      shiftType: normShift,
+      localDate,
+      localTime,
+      minutes: mins,
+      scheduledStart: cfg.startStr,
+      scheduledEnd: cfg.endStr,
+      isEarlyLeave,
+      earlyLeaveMinutes,
+      isOvertime,
+      overtimeMinutes,
+      status,
+      message,
+    };
+  }
+
+  function normalizeCashierRecord(c, idx = 0) {
+    if (!c || typeof c !== 'object') return null;
+    const id = String(c.id || `KSR-${String(idx + 1).padStart(2, '0')}`).trim();
+    const nama = String(c.nama ?? c.name ?? '').trim();
+    if (!nama) return null;
+    const statusRaw = String(c.status || 'Aktif').trim().toLowerCase();
+    const status = statusRaw === 'nonaktif' || statusRaw === 'inactive' ? 'Nonaktif' : 'Aktif';
+    return {
+      id: id || `KSR-${String(idx + 1).padStart(2, '0')}`,
+      nama,
+      no_hp: String(c.no_hp ?? c.phone ?? '').trim(),
+      role: normalizeCashierRole(c.role),
+      shift_default: normalizeShiftType(c.shift_default ?? c.shiftDefault),
+      pin_or_password: String(c.pin_or_password ?? c.pin ?? '1234').trim() || '1234',
+      status,
+      createdAt: String(c.createdAt || new Date().toISOString()),
+      updatedAt: String(c.updatedAt || c.createdAt || new Date().toISOString()),
+    };
+  }
+
+  function createDemoCashiers(settings = {}) {
+    const primaryCashierName = String(settings?.cashierName || 'Budi').trim() || 'Budi';
+    const ownerName = String(settings?.defaultOfficer || 'Owner Wolu').trim() || 'Owner Wolu';
+    const nowIso = new Date().toISOString();
+    return [
+      {
+        id: 'KSR-01',
+        nama: primaryCashierName,
+        no_hp: '0812-3456-7801',
+        role: 'Kasir',
+        shift_default: 'Shift 1',
+        pin_or_password: '1234',
+        status: 'Aktif',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      {
+        id: 'KSR-02',
+        nama: 'Sinta',
+        no_hp: '0813-9876-5402',
+        role: 'Kasir',
+        shift_default: 'Shift 2',
+        pin_or_password: '1234',
+        status: 'Aktif',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      {
+        id: 'ADM-01',
+        nama: ownerName,
+        no_hp: '0811-2233-4400',
+        role: 'Owner',
+        shift_default: 'Fleksibel',
+        pin_or_password: '1234',
+        status: 'Aktif',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ];
+  }
+
+  function normalizeAttendanceRecord(log) {
+    if (!log || typeof log !== 'object') return null;
+    const shiftType = normalizeShiftType(log.shiftType ?? log.shift);
+    const cfg = getShiftWindowConfig(shiftType);
+    const clockInAt = String(log.clockInAt || new Date().toISOString());
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(log.date || '').trim())
+      ? String(log.date).trim()
+      : localDateIso(clockInAt);
+    const clockInLocalTime = /^\d{2}:\d{2}$/.test(String(log.clockInLocalTime || '').trim())
+      ? String(log.clockInLocalTime).trim()
+      : formatLocalHHmm(clockInAt);
+    const inStatusRaw = String(log.clockInStatus || 'Tepat Waktu').trim();
+    const clockInStatus = ['Tepat Waktu', 'Terlambat', 'Masuk Awal'].includes(inStatusRaw)
+      ? inStatusRaw
+      : 'Tepat Waktu';
+    const clockOutAt = log.clockOutAt ? String(log.clockOutAt) : null;
+    const clockOutLocalTime = clockOutAt
+      ? (/^\d{2}:\d{2}$/.test(String(log.clockOutLocalTime || '').trim()) ? String(log.clockOutLocalTime).trim() : formatLocalHHmm(clockOutAt))
+      : '';
+    const outStatusRaw = String(log.clockOutStatus || '').trim();
+    const clockOutStatus = clockOutAt
+      ? (['Normal', 'Pulang Awal', 'Lembur'].includes(outStatusRaw) ? outStatusRaw : 'Normal')
+      : '';
+    return {
+      id: String(log.id || uid('att')),
+      date,
+      cashierId: String(log.cashierId || '').trim(),
+      cashierName: String(log.cashierName || 'Kasir').trim() || 'Kasir',
+      role: normalizeCashierRole(log.role),
+      shiftType,
+      scheduledStart: String(log.scheduledStart || cfg.startStr),
+      scheduledEnd: String(log.scheduledEnd || cfg.endStr),
+      clockInAt,
+      clockInLocalTime,
+      clockInStatus,
+      lateMinutes: Math.max(0, Math.round(Number(log.lateMinutes) || 0)),
+      earlyMinutes: Math.max(0, Math.round(Number(log.earlyMinutes) || 0)),
+      clockOutAt,
+      clockOutLocalTime,
+      clockOutStatus,
+      earlyLeaveMinutes: Math.max(0, Math.round(Number(log.earlyLeaveMinutes) || 0)),
+      overtimeMinutes: Math.max(0, Math.round(Number(log.overtimeMinutes) || 0)),
+      earlyLeaveReason: String(log.earlyLeaveReason || '').trim(),
+      shiftId: String(log.shiftId || '').trim(),
+      note: String(log.note || '').trim(),
+      status: clockOutAt ? 'completed' : 'active',
+    };
+  }
+
+  function normalizeActiveCashierSession(sess) {
+    if (!sess || typeof sess !== 'object') return null;
+    const cashierName = String(sess.cashierName || '').trim();
+    if (!cashierName) return null;
+    const shiftType = normalizeShiftType(sess.shiftType);
+    return {
+      cashierId: String(sess.cashierId || '').trim(),
+      cashierName,
+      role: normalizeCashierRole(sess.role),
+      shiftType,
+      clockInAt: String(sess.clockInAt || new Date().toISOString()),
+      clockInLocalTime: /^\d{2}:\d{2}$/.test(String(sess.clockInLocalTime || '').trim())
+        ? String(sess.clockInLocalTime).trim()
+        : formatLocalHHmm(sess.clockInAt || new Date()),
+      clockInStatus: ['Tepat Waktu', 'Terlambat', 'Masuk Awal'].includes(String(sess.clockInStatus || '').trim())
+        ? String(sess.clockInStatus).trim()
+        : 'Tepat Waktu',
+      lateMinutes: Math.max(0, Math.round(Number(sess.lateMinutes) || 0)),
+      attendanceLogId: String(sess.attendanceLogId || '').trim(),
+      shiftId: String(sess.shiftId || '').trim(),
+    };
+  }
+
   function getDefaultSettings() {
     return {
       storeName: 'WOLU WOLU PET STORE',
       storeAddress: 'Wolu Wolu Pet Store (@woluwolupetindo)',
       defaultOfficer: 'Budi Santoso',
       cashierName: 'Budi',
+      activeCashierId: '',
       activeRole: 'cashier',
+      strictShiftEntryRule: false,
+      requireEarlyLeaveReason: false,
+      overtimeGraceMinutes: 15,
       targetCoverDays: 14,
       safetyBufferDays: 3,
       overstockThresholdPct: 115,
@@ -1224,6 +1600,9 @@
         suppliers: createDemoSuppliers(),
         customers: createDemoCustomers(),
         customerCustomPrices: {},
+        cashiers: createDemoCashiers(getDefaultSettings()),
+        attendanceLogs: [],
+        activeCashierSession: null,
         migrations,
         units,
         products,
@@ -1379,6 +1758,19 @@
     } else {
       settings.activeRole = String(settings.activeRole).toLowerCase();
     }
+    settings.strictShiftEntryRule = Boolean(settings.strictShiftEntryRule);
+    settings.requireEarlyLeaveReason = Boolean(settings.requireEarlyLeaveReason);
+    settings.overtimeGraceMinutes = Math.max(1, Math.round(Number(settings.overtimeGraceMinutes ?? 15) || 15));
+    settings.activeCashierId = String(settings.activeCashierId || '').trim();
+
+    const cashiers =
+      Array.isArray(parsed.cashiers) && parsed.cashiers.length
+        ? parsed.cashiers.map((c, idx) => normalizeCashierRecord(c, idx)).filter(Boolean)
+        : createDemoCashiers(settings);
+    const attendanceLogs = Array.isArray(parsed.attendanceLogs)
+      ? parsed.attendanceLogs.map(normalizeAttendanceRecord).filter(Boolean)
+      : [];
+    const activeCashierSession = normalizeActiveCashierSession(parsed.activeCashierSession);
 
     const rawProducts = Array.isArray(parsed.products) ? parsed.products : [];
     const products = rawProducts.map((p, idx) => normalizeProduct(p, idx));
@@ -1446,7 +1838,10 @@
             return {
               id: String(s.id || uid('shf')),
               shiftNo: String(s.shiftNo || ''),
+              cashierId: String(s.cashierId || '').trim(),
               cashierName: String(s.cashierName || settings.cashierName || 'Kasir'),
+              shiftType: s.shiftType ? normalizeShiftType(s.shiftType) : '',
+              attendanceLogId: String(s.attendanceLogId || '').trim(),
               openingCash: Math.max(0, Number(s.openingCash) || 0),
               openedAt: String(s.openedAt || new Date().toISOString()),
               closedAt: s.closedAt ? String(s.closedAt) : null,
@@ -1485,6 +1880,9 @@
       suppliers,
       customers,
       customerCustomPrices,
+      cashiers,
+      attendanceLogs,
+      activeCashierSession,
       migrations,
       units,
       products,
@@ -1833,6 +2231,26 @@
     DEFAULT_EXPENSE_CATEGORIES,
     CASH_DENOMINATIONS,
     CUSTOMER_TYPES,
+    CASHIER_ROLES,
+    CASHIER_SHIFTS,
+    SHOP_OPERATIONAL_HOURS,
+    SHIFT_WINDOWS,
+    HANDOVER_WINDOW,
+    localDateIso,
+    formatLocalHHmm,
+    normalizeCashierRole,
+    toAppRole,
+    fromAppRole,
+    normalizeShiftType,
+    getShiftWindowConfig,
+    isHandoverWindow,
+    detectShiftByTime,
+    evaluateClockInTime,
+    evaluateClockOutTime,
+    normalizeCashierRecord,
+    createDemoCashiers,
+    normalizeAttendanceRecord,
+    normalizeActiveCashierSession,
     normalizeCustomerRecord,
     normalizeCustomerCustomPrices,
     recordCustomerCustomPrice,
