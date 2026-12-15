@@ -407,31 +407,31 @@
     const statusMap = {
       synced: {
         pillCls: 'is-synced',
-        pillText: `☁️ Tersinkron (Rev #${cloudSync.revision || 1})`,
+        pillText: `☁️ Rev #${cloudSync.revision || 1}`,
         badgeCls: 'badge-optimal',
         badgeText: 'Tersinkron ke Cloud D1',
       },
       syncing: {
         pillCls: 'is-syncing',
-        pillText: '☁️ Menyinkronkan...',
+        pillText: '☁️ Sync...',
         badgeCls: 'badge-info',
         badgeText: 'Sedang Sinkronisasi...',
       },
       offline: {
         pillCls: 'is-offline',
-        pillText: cloudSync.pendingPush ? '⚠️ Offline (Menunggu Sync)' : '⚠️ Mode Offline / Lokal',
+        pillText: cloudSync.pendingPush ? '⚠️ Offline (Pending)' : '⚠️ Offline',
         badgeCls: 'badge-reorder',
         badgeText: 'Offline (Tersimpan Lokal)',
       },
       conflict: {
         pillCls: 'is-conflict',
-        pillText: '⚠️ Konflik Data Cloud',
+        pillText: '⚠️ Konflik',
         badgeCls: 'badge-critical',
         badgeText: 'Perlu Pilih Data Terbaru',
       },
       local: {
         pillCls: 'is-offline',
-        pillText: '💾 Penyimpanan Lokal',
+        pillText: '💾 Lokal',
         badgeCls: 'badge-neutral',
         badgeText: 'Lokal Browser',
       },
@@ -1080,29 +1080,56 @@
     const outgoingLogoutBtn = document.getElementById('btnOutgoingCashierLogout');
     const handoverPill = document.getElementById('topbarHandoverPill');
 
+    const popoverCashierEl = document.getElementById('popoverCashierSummary');
+    const popoverShiftEl = document.getElementById('popoverShiftSummary');
+
     if (sessionPill) {
       sessionPill.classList.toggle('is-logged-in', sessions.length > 0);
     }
     if (cashierNameEl) {
-      cashierNameEl.textContent =
-        sessions.length > 1
-          ? sessions.map((s) => `${s.cashierName} (${formatShiftCodeShort(s.shiftType)})`).join(' & ')
-          : getActiveCashierName();
+      if (sessions.length > 1) {
+        cashierNameEl.textContent = `${sessions.length} Aktif: ${sessions
+          .map((s) => `${s.cashierName} (${formatShiftCodeShort(s.shiftType)})`)
+          .join(' & ')}`;
+      } else if (sess) {
+        cashierNameEl.textContent = sess.cashierName;
+      } else if (activeShift) {
+        cashierNameEl.textContent = activeShift.cashierName;
+      } else {
+        cashierNameEl.textContent = getActiveCashierName();
+      }
     }
     if (shiftMetaEl) {
-      if (sess && sessions.length > 1) {
+      if (sessions.length > 1) {
         shiftMetaEl.hidden = false;
-        shiftMetaEl.textContent = `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime} • ${sessions.length} Aktif`;
+        shiftMetaEl.textContent = activeShift
+          ? `• ${activeShift.shiftType || 'Shift Aktif'} • ${formatShiftTimeShort(activeShift.openedAt)}`
+          : `• Masuk ${sess?.clockInLocalTime || '-'}`;
       } else if (sess) {
         shiftMetaEl.hidden = false;
-        shiftMetaEl.textContent = `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime}`;
+        shiftMetaEl.textContent = activeShift
+          ? `• ${activeShift.shiftType || sess.shiftType} • ${formatShiftTimeShort(activeShift.openedAt)}`
+          : `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime} (Belum Buka)`;
       } else if (activeShift) {
         shiftMetaEl.hidden = false;
-        shiftMetaEl.textContent = `• ${activeShift.shiftType || 'Shift Aktif'} • Masuk ${formatShiftTimeShort(activeShift.openedAt)}`;
+        shiftMetaEl.textContent = `• ${activeShift.shiftType || 'Shift Aktif'} • ${formatShiftTimeShort(activeShift.openedAt)}`;
       } else {
-        shiftMetaEl.hidden = true;
-        shiftMetaEl.textContent = '';
+        shiftMetaEl.hidden = false;
+        shiftMetaEl.textContent = '• Shift Belum Dibuka';
       }
+    }
+    if (popoverCashierEl) {
+      popoverCashierEl.textContent =
+        sessions.length > 1
+          ? `${sessions.length} Kasir Aktif: ${sessions.map((s) => `${s.cashierName} (${formatShiftCodeShort(s.shiftType)})`).join(' & ')}`
+          : sess
+            ? `${sess.cashierName} (${sess.role || 'Kasir'}) • Masuk ${sess.clockInLocalTime}`
+            : `${getActiveCashierName()} (Belum Login)`;
+    }
+    if (popoverShiftEl) {
+      popoverShiftEl.textContent = activeShift
+        ? `Shift Aktif: ${activeShift.cashierName} • ${activeShift.shiftType || 'Shift'} • Sejak ${formatShiftTimeShort(activeShift.openedAt)}`
+        : 'Shift Belum Dibuka';
     }
     if (outgoingLogoutBtn) {
       if (outgoingSessions.length > 0) {
@@ -1131,6 +1158,7 @@
     }
     if (operBtn) {
       operBtn.hidden = (!sess && !activeShift) || sessions.length >= 2;
+      operBtn.textContent = '🔄 Oper';
     }
     if (handoverPill) {
       if (outgoing.length > 0) {
@@ -1147,16 +1175,9 @@
     }
     if (pillEl) {
       if (activeShift) {
-        pillEl.className = 'status-pill shift-status-pill topbar-unified-shift is-shift-open';
-        const shiftPart = activeShift.shiftType ? `${activeShift.shiftType} • ` : '';
-        const dualSuffix =
-          sessions.length > 1
-            ? ` • ${sessions.length} Aktif (${sessions.map((s) => `${s.cashierName} ${formatShiftCodeShort(s.shiftType)}`).join(' & ')})`
-            : '';
-        pillEl.textContent = `Shift Aktif: ${activeShift.cashierName} • ${shiftPart}Sejak ${formatShiftTimeShort(activeShift.openedAt)}${dualSuffix}`;
+        pillEl.className = 'status-pill shift-status-pill topbar-unified-status is-shift-open';
       } else {
-        pillEl.className = 'status-pill shift-status-pill topbar-unified-shift is-shift-closed';
-        pillEl.textContent = 'Shift Belum Dibuka';
+        pillEl.className = 'status-pill shift-status-pill topbar-unified-status is-shift-closed';
       }
     }
     if (actionBtn) {
@@ -1198,10 +1219,14 @@
   function syncRoleSelectorUi() {
     const role = getActiveUserRole();
     const roleSel = document.getElementById('activeRoleSelect');
-    const pill = roleSel?.closest ? roleSel.closest('.role-switch-pill') : null;
+    const roleChip = document.getElementById('topbarRoleChip');
+    const labelMap = { cashier: 'Kasir', admin: 'Admin', owner: 'Owner' };
     if (roleSel && roleSel.value !== role) roleSel.value = role;
-    if (pill && pill.classList) {
-      pill.classList.toggle('is-privileged', role === 'admin' || role === 'owner');
+    if (roleChip) {
+      roleChip.textContent = `${labelMap[role] || 'Kasir'} ▾`;
+      if (roleChip.classList) {
+        roleChip.classList.toggle('is-privileged', role === 'admin' || role === 'owner');
+      }
     }
   }
 
@@ -10960,6 +10985,9 @@
         ? String(e.target.value).toLowerCase()
         : 'cashier';
       state.settings.activeRole = nextRole;
+      const pop = document.getElementById('topbarProfilePopover');
+      if (pop) pop.hidden = true;
+      document.getElementById('onlineStatusPill')?.setAttribute?.('aria-expanded', 'false');
       persist();
       renderGlobalBadges(getEnrichedProducts());
       renderActiveTab();
@@ -14391,7 +14419,36 @@
     });
 
     // Daftar Kasir & Absensi Otomatis Events
-    document.getElementById('onlineStatusPill')?.addEventListener('click', () => openCashierLoginModal());
+    const setProfilePopoverOpen = (open) => {
+      const pop = document.getElementById('topbarProfilePopover');
+      const btn = document.getElementById('onlineStatusPill');
+      if (pop) pop.hidden = !open;
+      if (btn && typeof btn.setAttribute === 'function') {
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+    };
+    document.getElementById('onlineStatusPill')?.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      const pop = document.getElementById('topbarProfilePopover');
+      setProfilePopoverOpen(pop ? Boolean(pop.hidden) : false);
+    });
+    document.getElementById('topbarProfilePopover')?.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    });
+    document.getElementById('btnPopoverSwitchCashier')?.addEventListener('click', () => {
+      setProfilePopoverOpen(false);
+      openCashierLoginModal();
+    });
+    document.addEventListener('click', (e) => {
+      const anchor = document.getElementById('topbarProfileAnchor');
+      const pop = document.getElementById('topbarProfilePopover');
+      if (!pop || pop.hidden) return;
+      if (anchor && typeof anchor.contains === 'function' && anchor.contains(e.target)) return;
+      setProfilePopoverOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setProfilePopoverOpen(false);
+    });
     document.getElementById('btnCashierAuthAction')?.addEventListener('click', () => {
       const sessions = getActiveCashierSessions();
       if (sessions.length) openCashierLogoutModal();
@@ -14724,6 +14781,7 @@
     closeModal('cashierLoginModal');
     closeModal('cashierLogoutModal');
     closeModal('operShiftModal');
+    closeModal('topbarProfilePopover');
     bindEvents();
     syncFullscreenUi();
     renderActiveTab();
