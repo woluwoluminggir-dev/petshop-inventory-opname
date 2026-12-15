@@ -3333,18 +3333,18 @@
         const noteText = `${pur.notes || '-'} (${(pur.items || []).length} item)`;
         return `
         <tr>
-          <td class="pur-nowrap">
+          <td class="pur-nowrap pur-fit">
             <strong>${escapeHtml(pur.transactionNo)}</strong>
             ${pur.poNumber ? `<div class="pur-po-sub">${escapeHtml(pur.poNumber)}</div>` : ''}
           </td>
-          <td class="pur-nowrap tabular-nums">${escapeHtml(pur.purchaseDate)}</td>
-          <td><span class="pur-truncate-sup" title="${escapeHtml(pur.supplierName || '-')}">${escapeHtml(pur.supplierName || '-')}</span></td>
-          <td class="pur-nowrap">${escapeHtml(pur.invoiceNoteNo || '-')}</td>
-          <td><span class="pur-truncate-note" title="${escapeHtml(noteText)}">${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></span></td>
-          <td class="num tabular-nums pur-nowrap"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
-          <td class="col-center pur-nowrap pur-status-td">${payStatusHtml}</td>
-          <td class="prod-sub pur-nowrap">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
-          <td class="pur-col-aksi">
+          <td class="pur-nowrap pur-fit tabular-nums">${escapeHtml(pur.purchaseDate)}</td>
+          <td class="pur-col-sup"><span class="pur-truncate-sup" title="${escapeHtml(pur.supplierName || '-')}">${escapeHtml(pur.supplierName || '-')}</span></td>
+          <td class="pur-nowrap pur-fit">${escapeHtml(pur.invoiceNoteNo || '-')}</td>
+          <td class="pur-col-note"><span class="pur-truncate-note" title="${escapeHtml(noteText)}">${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></span></td>
+          <td class="num tabular-nums pur-nowrap pur-fit"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
+          <td class="col-center pur-nowrap pur-fit pur-status-td">${payStatusHtml}</td>
+          <td class="prod-sub pur-nowrap pur-fit">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
+          <td class="pur-col-aksi pur-fit">
             <div class="pur-actions-inline">
               ${payActionBtn}
               <button type="button" class="btn btn-sm btn-outline btn-edit-purchase" data-id="${pur.id}">Edit</button>

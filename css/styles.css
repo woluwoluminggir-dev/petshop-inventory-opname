@@ -5163,10 +5163,15 @@ tr.is-denom-warn-row td {
 }
 
 /* ==================== TABEL DAFTAR PEMBELIAN RINGKAS ==================== */
+.purchases-table {
+  width: 100%;
+  table-layout: auto;
+}
+
 .purchases-table th,
 .purchases-table td {
   vertical-align: middle;
-  padding: 0.48rem 0.55rem;
+  padding: 0.46rem 0.48rem;
   line-height: 1.3;
 }
 
@@ -5174,17 +5179,30 @@ tr.is-denom-warn-row td {
   white-space: nowrap;
 }
 
+.pur-fit {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .pur-po-sub {
   font-size: 11px;
-  line-height: 1.2;
+  line-height: 1.15;
   margin-top: 2px;
   color: var(--text-muted);
   white-space: nowrap;
 }
 
+.pur-col-sup {
+  min-width: 140px;
+}
+
+.pur-col-note {
+  min-width: 180px;
+}
+
 .pur-truncate-sup {
   display: block;
-  max-width: 150px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5192,7 +5210,7 @@ tr.is-denom-warn-row td {
 
 .pur-truncate-note {
   display: block;
-  max-width: 195px;
+  max-width: 340px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5244,15 +5262,18 @@ tr.is-denom-warn-row td {
 
 .pur-th-aksi,
 .pur-col-aksi {
+  width: 1%;
   text-align: right;
   white-space: nowrap;
+  padding-left: 0.4rem !important;
+  padding-right: 0.45rem !important;
 }
 
 .pur-actions-inline {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.35rem;
+  gap: 0.32rem;
   white-space: nowrap;
   flex-wrap: nowrap;
 }
@@ -5260,7 +5281,7 @@ tr.is-denom-warn-row td {
 .pur-actions-inline .btn {
   height: 28px;
   min-height: 28px;
-  padding: 0 0.6rem;
+  padding: 0 0.55rem;
   font-size: 11.5px;
   line-height: 1;
   display: inline-flex;
