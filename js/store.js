@@ -533,6 +533,137 @@
     return 'Kasir';
   }
 
+  const RJAB_PERMISSION_CATALOG = [
+    // Kasir (POS)
+    { key: 'pos_sell', module: 'Kasir (POS)', label: 'Transaksi Penjualan POS', desc: 'Scan barcode, keranjang belanja, & bayar transaksi.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'pos_hold_cancel', module: 'Kasir (POS)', label: 'Hold & Batal Keranjang', desc: 'Menunda nota (F8) dan membatalkan draft keranjang (F9).', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'pos_edit_void', module: 'Kasir (POS)', label: 'Edit & Void Transaksi Selesai', desc: 'Mengubah atau membatalkan (VOID) nota selesai di Riwayat POS.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'pos_special_discount', module: 'Kasir (POS)', label: 'Diskon Nota & Harga Khusus', desc: 'Memberi potongan nota atau ubah harga manual Pelanggan Khusus.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'pos_view_margin', module: 'Kasir (POS)', label: 'Lihat HPP & Margin Laba', desc: 'Melihat harga pokok (HPP), modal batch, dan estimasi margin.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'pos_shift_manage', module: 'Kasir (POS)', label: 'Buka, Tutup & Oper Shift Kas', desc: 'Mengelola modal awal, hitung laci, dan serah terima shift.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'pos_quick_sale', module: 'Kasir (POS)', label: 'Catat Barang Keluar', desc: 'Mencatat barang rusak, expired, atau pemakaian internal.', defaults: { owner: true, admin: true, cashier: true } },
+    // Inventori
+    { key: 'inv_view_products', module: 'Inventori', label: 'Lihat Daftar Item & Kartu Stok', desc: 'Melihat katalog item, multi-satuan, rak, dan histori stok.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'inv_manage_items', module: 'Inventori', label: 'Kelola Item, Satuan & Batch FEFO', desc: 'Tambah, edit, hapus produk, master satuan, dan buka karung.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'inv_opname_input', module: 'Inventori', label: 'Input Stok Fisik Opname', desc: 'Menghitung & menyimpan draft stok fisik opname per satuan.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'inv_opname_approve', module: 'Inventori', label: 'Approve & Finalisasi Stok Opname', desc: 'Memfinalisasi opname dan memperbarui saldo stok sistem.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'inv_planner_po', module: 'Inventori', label: 'Planner & Buat Purchase Order (PO)', desc: 'Menggunakan ROP planner, pembanding agen, dan membuat PO.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'inv_receive_purchase', module: 'Inventori', label: 'Terima Barang PO & Pembelian', desc: 'Konfirmasi penerimaan PO, faktur pembelian & tempo supplier.', defaults: { owner: true, admin: true, cashier: false } },
+    // Keuangan & Data
+    { key: 'fin_view_reports', module: 'Keuangan & Data', label: 'Dashboard & Laporan Keuangan', desc: 'Melihat nilai persediaan, omzet, laba kotor, & laba bersih.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'fin_manage_expenses', module: 'Keuangan & Data', label: 'Kelola Beban / Pengeluaran', desc: 'Mencatat, mengubah, dan menghapus beban operasional toko.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'fin_receivables', module: 'Keuangan & Data', label: 'Daftar Piutang & Nota Tempo', desc: 'Memantau nota tempo reseller, cicilan, dan pengingat WA.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'fin_history_audit', module: 'Keuangan & Data', label: 'Riwayat Shift, Opname & Audit Log', desc: 'Melihat riwayat shift, rekap kas, dan log aktivitas pengguna.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'fin_approve_shift', module: 'Keuangan & Data', label: 'Approve / Tolak Selisih Shift', desc: 'Menyetujui atau meminta klarifikasi atas selisih kas shift.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'master_customers_suppliers', module: 'Keuangan & Data', label: 'Kelola Master Pelanggan & Supplier', desc: 'Menambah, mengubah, atau menghapus pelanggan dan distributor.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'sys_settings_rjab', module: 'Keuangan & Data', label: 'Pengaturan Toko & Manajemen RJAB', desc: 'Mengelola akun pengguna, hak akses RJAB, printer, & backup.', defaults: { owner: true, admin: false, cashier: false } },
+  ];
+
+  function getDefaultJabatanByRole(role, shiftType = 'Fleksibel') {
+    const clean = normalizeCashierRole(role);
+    const normShift = normalizeShiftType(shiftType);
+    if (clean === 'Owner') return 'Owner Toko';
+    if (clean === 'Admin') return 'Admin Operasional';
+    if (normShift === 'Shift 1') return 'Kasir Shift 1';
+    if (normShift === 'Shift 2') return 'Kasir Shift 2';
+    return 'Kasir';
+  }
+
+  function sanitizeUsername(raw, fallback = 'user') {
+    const base = String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '')
+      .slice(0, 32);
+    if (base) return base;
+    return String(fallback || 'user')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '') || 'user';
+  }
+
+  function getDefaultRjabMatrix() {
+    const rolePermissions = { owner: {}, admin: {}, cashier: {} };
+    RJAB_PERMISSION_CATALOG.forEach((perm) => {
+      rolePermissions.owner[perm.key] = perm.defaults.owner !== false;
+      rolePermissions.admin[perm.key] = Boolean(perm.defaults.admin);
+      rolePermissions.cashier[perm.key] = Boolean(perm.defaults.cashier);
+    });
+    return rolePermissions;
+  }
+
+  function normalizeRjabSettings(raw) {
+    const defMatrix = getDefaultRjabMatrix();
+    const srcMatrix = raw && typeof raw === 'object' && raw.rolePermissions && typeof raw.rolePermissions === 'object'
+      ? raw.rolePermissions
+      : {};
+    const rolePermissions = { owner: {}, admin: {}, cashier: {} };
+    ['owner', 'admin', 'cashier'].forEach((roleKey) => {
+      const srcRole = srcMatrix[roleKey] && typeof srcMatrix[roleKey] === 'object' ? srcMatrix[roleKey] : {};
+      RJAB_PERMISSION_CATALOG.forEach((perm) => {
+        if (roleKey === 'owner' && perm.key === 'sys_settings_rjab') {
+          rolePermissions[roleKey][perm.key] = true;
+        } else if (typeof srcRole[perm.key] === 'boolean') {
+          rolePermissions[roleKey][perm.key] = srcRole[perm.key];
+        } else {
+          rolePermissions[roleKey][perm.key] = defMatrix[roleKey][perm.key];
+        }
+      });
+    });
+    return {
+      enforceRoleAccess: raw && typeof raw.enforceRoleAccess === 'boolean' ? raw.enforceRoleAccess : true,
+      rolePermissions,
+      updatedAt: raw && raw.updatedAt ? String(raw.updatedAt) : '',
+      updatedBy: raw && raw.updatedBy ? String(raw.updatedBy) : '',
+    };
+  }
+
+  function resolveUserRjabPermissions(userOrRole, rjabSettings) {
+    const normSettings = normalizeRjabSettings(rjabSettings);
+    if (typeof userOrRole === 'string') {
+      const appRole = ['owner', 'admin', 'cashier'].includes(String(userOrRole).toLowerCase())
+        ? String(userOrRole).toLowerCase()
+        : toAppRole(userOrRole);
+      return Object.assign({}, normSettings.rolePermissions[appRole] || normSettings.rolePermissions.cashier);
+    }
+    const user = userOrRole && typeof userOrRole === 'object' ? userOrRole : null;
+    const appRole = user ? toAppRole(user.role) : 'cashier';
+    const basePerms = Object.assign({}, normSettings.rolePermissions[appRole] || normSettings.rolePermissions.cashier);
+    if (user && user.useCustomPermissions && user.customPermissions && typeof user.customPermissions === 'object') {
+      RJAB_PERMISSION_CATALOG.forEach((perm) => {
+        if (typeof user.customPermissions[perm.key] === 'boolean') {
+          basePerms[perm.key] = user.customPermissions[perm.key];
+        }
+      });
+    }
+    if (appRole === 'owner') {
+      basePerms.sys_settings_rjab = true;
+    }
+    return basePerms;
+  }
+
+  function normalizeAuditLogRecord(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    const actorRole = normalizeCashierRole(entry.actorRole || entry.role || 'Kasir');
+    const actorName = String(entry.actorName || entry.userName || 'Sistem').trim() || 'Sistem';
+    return {
+      id: String(entry.id || uid('aud')),
+      timestamp: String(entry.timestamp || new Date().toISOString()),
+      module: String(entry.module || 'SISTEM').trim().toUpperCase(),
+      action: String(entry.action || 'ACTIVITY').trim().toUpperCase(),
+      refNo: String(entry.refNo || '').trim(),
+      summary: String(entry.summary || '').trim(),
+      actorId: String(entry.actorId || '').trim(),
+      actorUsername: String(entry.actorUsername || '').trim(),
+      actorName,
+      actorRole,
+      actorJabatan: String(entry.actorJabatan || getDefaultJabatanByRole(actorRole)).trim(),
+      authorizedById: String(entry.authorizedById || '').trim(),
+      authorizedByName: String(entry.authorizedByName || '').trim(),
+      authorizedByRole: entry.authorizedByRole ? normalizeCashierRole(entry.authorizedByRole) : '',
+    };
+  }
+
   function normalizeShiftType(raw) {
     const clean = String(raw || '').trim().toLowerCase();
     if (clean === 'shift 1' || clean === 'shift_1' || clean === '1' || clean === 'pagi') return 'Shift 1';
@@ -685,16 +816,33 @@
     const id = String(c.id || `KSR-${String(idx + 1).padStart(2, '0')}`).trim();
     const nama = String(c.nama ?? c.name ?? '').trim();
     if (!nama) return null;
+    const role = normalizeCashierRole(c.role);
+    const shift_default = normalizeShiftType(c.shift_default ?? c.shiftDefault);
     const statusRaw = String(c.status || 'Aktif').trim().toLowerCase();
     const status = statusRaw === 'nonaktif' || statusRaw === 'inactive' ? 'Nonaktif' : 'Aktif';
+    const username = sanitizeUsername(c.username || c.userName, nama || id);
+    const jabatan = String(c.jabatan ?? c.label ?? '').trim() || getDefaultJabatanByRole(role, shift_default);
+    const useCustomPermissions = Boolean(c.useCustomPermissions);
+    const customPermissions = {};
+    if (c.customPermissions && typeof c.customPermissions === 'object') {
+      RJAB_PERMISSION_CATALOG.forEach((perm) => {
+        if (typeof c.customPermissions[perm.key] === 'boolean') {
+          customPermissions[perm.key] = c.customPermissions[perm.key];
+        }
+      });
+    }
     return {
       id: id || `KSR-${String(idx + 1).padStart(2, '0')}`,
+      username,
       nama,
+      jabatan,
       no_hp: String(c.no_hp ?? c.phone ?? '').trim(),
-      role: normalizeCashierRole(c.role),
-      shift_default: normalizeShiftType(c.shift_default ?? c.shiftDefault),
+      role,
+      shift_default,
       pin_or_password: String(c.pin_or_password ?? c.pin ?? '1234').trim() || '1234',
       status,
+      useCustomPermissions,
+      customPermissions,
       createdAt: String(c.createdAt || new Date().toISOString()),
       updatedAt: String(c.updatedAt || c.createdAt || new Date().toISOString()),
     };
@@ -707,34 +855,46 @@
     return [
       {
         id: 'KSR-01',
+        username: sanitizeUsername(primaryCashierName, 'budi'),
         nama: primaryCashierName,
+        jabatan: 'Kasir Shift 1',
         no_hp: '0812-3456-7801',
         role: 'Kasir',
         shift_default: 'Shift 1',
         pin_or_password: '1234',
         status: 'Aktif',
+        useCustomPermissions: false,
+        customPermissions: {},
         createdAt: nowIso,
         updatedAt: nowIso,
       },
       {
         id: 'KSR-02',
+        username: 'sinta',
         nama: 'Sinta',
+        jabatan: 'Kasir Shift 2',
         no_hp: '0813-9876-5402',
         role: 'Kasir',
         shift_default: 'Shift 2',
         pin_or_password: '1234',
         status: 'Aktif',
+        useCustomPermissions: false,
+        customPermissions: {},
         createdAt: nowIso,
         updatedAt: nowIso,
       },
       {
         id: 'ADM-01',
+        username: 'owner',
         nama: ownerName,
+        jabatan: 'Owner Toko',
         no_hp: '0811-2233-4400',
         role: 'Owner',
         shift_default: 'Fleksibel',
         pin_or_password: '1234',
         status: 'Aktif',
+        useCustomPermissions: false,
+        customPermissions: {},
         createdAt: nowIso,
         updatedAt: nowIso,
       },
@@ -794,11 +954,16 @@
     if (!sess || typeof sess !== 'object') return null;
     const cashierName = String(sess.cashierName || '').trim();
     if (!cashierName) return null;
+    const role = normalizeCashierRole(sess.role);
     const shiftType = normalizeShiftType(sess.shiftType);
+    const username = sanitizeUsername(sess.username, cashierName);
+    const jabatan = String(sess.jabatan || '').trim() || getDefaultJabatanByRole(role, shiftType);
     return {
       cashierId: String(sess.cashierId || '').trim(),
+      username,
       cashierName,
-      role: normalizeCashierRole(sess.role),
+      role,
+      jabatan,
       shiftType,
       clockInAt: String(sess.clockInAt || new Date().toISOString()),
       clockInLocalTime: /^\d{2}:\d{2}$/.test(String(sess.clockInLocalTime || '').trim())
@@ -878,6 +1043,8 @@
       defaultOfficer: 'Budi Santoso',
       cashierName: 'Budi',
       activeCashierId: '',
+      activeUsername: '',
+      activeJabatan: 'Kasir',
       activeRole: 'cashier',
       strictShiftEntryRule: false,
       requireEarlyLeaveReason: false,
@@ -1659,7 +1826,9 @@
         customers: createDemoCustomers(),
         customerCustomPrices: {},
         cashiers: createDemoCashiers(getDefaultSettings()),
+        rjabSettings: normalizeRjabSettings(null),
         attendanceLogs: [],
+        auditLogs: [],
         activeCashierSession: null,
         activeCashierSessions: [],
         migrations,
@@ -1822,13 +1991,19 @@
     settings.requireEarlyLeaveReason = Boolean(settings.requireEarlyLeaveReason);
     settings.overtimeGraceMinutes = Math.max(1, Math.round(Number(settings.overtimeGraceMinutes ?? 15) || 15));
     settings.activeCashierId = String(settings.activeCashierId || '').trim();
+    settings.activeUsername = String(settings.activeUsername || '').trim();
+    settings.activeJabatan = String(settings.activeJabatan || getDefaultJabatanByRole(fromAppRole(settings.activeRole))).trim();
 
+    const rjabSettings = normalizeRjabSettings(parsed.rjabSettings);
     const cashiers =
       Array.isArray(parsed.cashiers) && parsed.cashiers.length
         ? parsed.cashiers.map((c, idx) => normalizeCashierRecord(c, idx)).filter(Boolean)
         : createDemoCashiers(settings);
     const attendanceLogs = Array.isArray(parsed.attendanceLogs)
       ? parsed.attendanceLogs.map(normalizeAttendanceRecord).filter(Boolean)
+      : [];
+    const auditLogs = Array.isArray(parsed.auditLogs)
+      ? parsed.auditLogs.map(normalizeAuditLogRecord).filter(Boolean)
       : [];
     const rawActiveSessions = Array.isArray(parsed.activeCashierSessions)
       ? parsed.activeCashierSessions.map(normalizeActiveCashierSession).filter(Boolean)
@@ -1956,7 +2131,9 @@
       customers,
       customerCustomPrices,
       cashiers,
+      rjabSettings,
       attendanceLogs,
+      auditLogs,
       activeCashierSession,
       activeCashierSessions,
       migrations,
@@ -2599,6 +2776,7 @@
     CUSTOMER_TYPES,
     CASHIER_ROLES,
     CASHIER_SHIFTS,
+    RJAB_PERMISSION_CATALOG,
     SHOP_OPERATIONAL_HOURS,
     SHIFT_WINDOWS,
     HANDOVER_WINDOW,
@@ -2607,6 +2785,12 @@
     normalizeCashierRole,
     toAppRole,
     fromAppRole,
+    getDefaultJabatanByRole,
+    sanitizeUsername,
+    getDefaultRjabMatrix,
+    normalizeRjabSettings,
+    resolveUserRjabPermissions,
+    normalizeAuditLogRecord,
     normalizeShiftType,
     getShiftWindowConfig,
     isHandoverWindow,

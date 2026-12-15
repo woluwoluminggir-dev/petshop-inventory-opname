@@ -43,8 +43,8 @@
         <button class="nav-item" data-tab="cashiers">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg></span>
           <span class="nav-text">
-            <span class="nav-label">Daftar Kasir &amp; Absensi</span>
-            <span class="nav-sub">Shift kerja, login &amp; absen</span>
+            <span class="nav-label">Akun, Shift &amp; RJAB</span>
+            <span class="nav-sub">Login role, jabatan, akses &amp; absen</span>
           </span>
           <span class="nav-badge" id="navCashierHandoverBadge" hidden>0</span>
         </button>
@@ -175,13 +175,15 @@
                     <strong id="topbarCashierName">Budi</strong>
                     <span id="topbarCashierShiftMeta" class="topbar-shift-meta">• Shift Belum Dibuka</span>
                   </span>
+                  <span class="topbar-jabatan-chip" id="topbarJabatanChip">Kasir Shift 1</span>
                   <span class="role-switch-pill topbar-role-chip" id="topbarRoleChip">Kasir ▾</span>
                 </button>
 
                 <div class="topbar-profile-popover" id="topbarProfilePopover" hidden role="dialog"
-                  aria-label="Profil Kasir &amp; Mode Peran">
+                  aria-label="Profil Pengguna, Role &amp; Jabatan">
                   <div class="popover-profile-head">
                     <strong id="popoverCashierSummary">Kasir: Budi</strong>
+                    <span id="popoverUserDetail" class="popover-user-detail">@budi • Jabatan: Kasir</span>
                     <span id="popoverShiftSummary" class="muted">Shift Belum Dibuka</span>
                   </div>
                   <div class="popover-role-row">
@@ -192,9 +194,11 @@
                       <option value="owner">Owner</option>
                     </select>
                   </div>
+                  <div id="popoverPermSummary" class="popover-perm-summary">Akses: POS, Stok Dasar &amp; Piutang</div>
                   <div class="popover-profile-actions">
-                    <button type="button" class="btn btn-sm btn-outline" id="btnPopoverSwitchCashier">🔐 Login / Ganti
-                      Kasir</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnPopoverSwitchCashier">🔐 Login / Ganti
+                      Akun</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btnPopoverLogout" hidden>🚪 Logout</button>
                   </div>
                 </div>
               </div>
@@ -607,6 +611,58 @@
               </table>
             </div>
           </div>
+
+          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
+            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div>
+                <h3>🛡️ Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
+                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
+                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
+              </div>
+              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
+            </div>
+            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
+              <div class="toolbar-left rjab-filter-grid">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
+                    autocomplete="off" />
+                </div>
+                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
+                  <option value="ALL">Semua Role</option>
+                  <option value="Owner">Owner</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Kasir">Kasir</option>
+                </select>
+                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
+                  <option value="ALL">Semua Modul</option>
+                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="POS">Kasir (POS)</option>
+                  <option value="OPNAME">Stok Opname</option>
+                  <option value="SHIFT">Shift Kasir</option>
+                  <option value="RJAB">Manajemen RJAB</option>
+                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters">↺ Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Pengguna</th>
+                    <th>Role &amp; Jabatan</th>
+                    <th>Modul &amp; Aksi</th>
+                    <th>Referensi &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ==================== TAB 3: INVENTORY PLANNER & AI COMPARE ==================== -->
@@ -944,6 +1000,58 @@
               </table>
             </div>
           </div>
+
+          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
+            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div>
+                <h3>🛡️ Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
+                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
+                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
+              </div>
+              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
+            </div>
+            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
+              <div class="toolbar-left rjab-filter-grid">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
+                    autocomplete="off" />
+                </div>
+                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
+                  <option value="ALL">Semua Role</option>
+                  <option value="Owner">Owner</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Kasir">Kasir</option>
+                </select>
+                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
+                  <option value="ALL">Semua Modul</option>
+                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="POS">Kasir (POS)</option>
+                  <option value="OPNAME">Stok Opname</option>
+                  <option value="SHIFT">Shift Kasir</option>
+                  <option value="RJAB">Manajemen RJAB</option>
+                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters">↺ Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Pengguna</th>
+                    <th>Role &amp; Jabatan</th>
+                    <th>Modul &amp; Aksi</th>
+                    <th>Referensi &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ==================== TAB 6: DAFTAR PELANGGAN ==================== -->
@@ -993,6 +1101,58 @@
               </table>
             </div>
           </div>
+
+          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
+            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div>
+                <h3>🛡️ Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
+                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
+                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
+              </div>
+              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
+            </div>
+            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
+              <div class="toolbar-left rjab-filter-grid">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
+                    autocomplete="off" />
+                </div>
+                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
+                  <option value="ALL">Semua Role</option>
+                  <option value="Owner">Owner</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Kasir">Kasir</option>
+                </select>
+                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
+                  <option value="ALL">Semua Modul</option>
+                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="POS">Kasir (POS)</option>
+                  <option value="OPNAME">Stok Opname</option>
+                  <option value="SHIFT">Shift Kasir</option>
+                  <option value="RJAB">Manajemen RJAB</option>
+                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters">↺ Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Pengguna</th>
+                    <th>Role &amp; Jabatan</th>
+                    <th>Modul &amp; Aksi</th>
+                    <th>Referensi &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ==================== TAB 6B: DAFTAR KASIR & ABSENSI ==================== -->
@@ -1012,9 +1172,11 @@
           <div class="card">
             <div class="cashier-panel-header">
               <div class="customer-filter-tabs" id="cashierSubTabs" role="tablist"
-                aria-label="Tampilan Daftar Kasir & Absensi">
+                aria-label="Tampilan Daftar Akun, Absensi &amp; RJAB">
                 <button type="button" class="btn btn-sm btn-cust-tab active" data-cashier-view="master">🧑‍💼 Daftar
-                  Kasir</button>
+                  Akun &amp; Kasir</button>
+                <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="rjab">🛡️ Matriks Akses
+                  (RJAB)</button>
                 <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="attendance">🕒 Log Absensi
                   Kasir <span class="badge badge-info" id="cashierActiveAttendanceBadge" hidden>0</span></button>
                 <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="handovers">🔄 Riwayat Oper
@@ -1023,50 +1185,142 @@
               <div class="cashier-panel-actions">
                 <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelOperShift">🔄 Oper
                   Shift</button>
-                <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelLogin">🔐 Login Kasir</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelLogin">🔐 Login Akun</button>
                 <button type="button" class="btn btn-sm btn-outline" id="btnCashierPanelLogout" hidden>🚪 Logout (Absen
                   Keluar)</button>
-                <button type="button" class="btn btn-sm btn-primary" id="btnAddCashier">＋ Tambah Kasir</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btnAddCashier">＋ Tambah Akun</button>
               </div>
             </div>
 
-            <!-- Sub-Pane 1: Master Daftar Kasir -->
+            <!-- Sub-Pane 1: Master Daftar Akun & Kasir (Filter RJAB) -->
             <div id="cashierMasterPane">
-              <div class="toolbar">
-                <div class="toolbar-left">
+              <div class="shift-role-notice is-locked" id="cashierMasterRoleNotice" style="margin-bottom:0.65rem;">
+                🔒 Pengelolaan akun &amp; izin RJAB dikontrol oleh Owner. Kasir tetap dapat melakukan Login / Absen.
+              </div>
+              <div class="toolbar rjab-filter-toolbar">
+                <div class="toolbar-left rjab-filter-grid">
                   <div class="search-box">
                     <span class="search-icon">🔍</span>
-                    <input type="text" id="cashierSearch" placeholder="Cari ID/Kode, nama kasir, atau No. HP..."
+                    <input type="text" id="cashierSearch" placeholder="Cari nama, @username, ID, jabatan, No. HP..."
                       autocomplete="off" />
                   </div>
-                  <select id="cashierRoleFilter" aria-label="Filter Role Kasir">
+                  <select id="cashierRoleFilter" aria-label="Filter Role">
                     <option value="ALL">Semua Role</option>
                     <option value="Owner">Owner</option>
                     <option value="Admin">Admin</option>
                     <option value="Kasir">Kasir</option>
                   </select>
-                  <select id="cashierStatusFilter" aria-label="Filter Status Kasir">
+                  <select id="cashierJabatanFilter" aria-label="Filter Jabatan / Label / Shift">
+                    <option value="ALL">Semua Jabatan / Shift</option>
+                    <option value="SHIFT:Shift 1">Shift: Shift 1</option>
+                    <option value="SHIFT:Shift 2">Shift: Shift 2</option>
+                    <option value="SHIFT:Fleksibel">Shift: Fleksibel</option>
+                  </select>
+                  <select id="cashierStatusFilter" aria-label="Filter Status Akun">
                     <option value="ALL">Semua Status</option>
                     <option value="Aktif">Aktif</option>
                     <option value="Nonaktif">Nonaktif</option>
                   </select>
+                  <select id="cashierPermFilter" aria-label="Filter Hak Akses / Modul">
+                    <option value="ALL">Semua Hak Akses</option>
+                    <option value="pos_edit_void">Izin: Edit &amp; Void Transaksi</option>
+                    <option value="pos_special_discount">Izin: Diskon &amp; Harga Khusus</option>
+                    <option value="pos_view_margin">Izin: Lihat HPP &amp; Margin</option>
+                    <option value="inv_manage_items">Izin: Kelola Item &amp; Satuan</option>
+                    <option value="inv_opname_approve">Izin: Approve Stok Opname</option>
+                    <option value="inv_planner_po">Izin: Planner &amp; Buat PO</option>
+                    <option value="inv_receive_purchase">Izin: Terima Barang &amp; Pembelian</option>
+                    <option value="fin_view_reports">Izin: Laporan Keuangan</option>
+                    <option value="fin_approve_shift">Izin: Approve Selisih Shift</option>
+                    <option value="master_customers_suppliers">Izin: Master Pelanggan &amp; Supplier</option>
+                    <option value="sys_settings_rjab">Izin: Pengaturan &amp; Manajemen RJAB</option>
+                  </select>
+                </div>
+                <div class="toolbar-right rjab-filter-meta-bar">
+                  <span class="badge badge-neutral tabular-nums" id="cashierFilterSummary">Menampilkan 0 dari 0 akun</span>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnResetCashierFilters">↺ Reset Filter</button>
                 </div>
               </div>
               <div class="table-responsive">
                 <table class="data-table compact">
                   <thead>
                     <tr>
-                      <th>ID / Kode</th>
-                      <th>Nama Kasir</th>
+                      <th>ID &amp; Username</th>
+                      <th>Nama &amp; Jabatan</th>
                       <th>No. HP</th>
                       <th>Role</th>
                       <th>Shift Default</th>
                       <th>Status</th>
-                      <th>Absen Terakhir</th>
+                      <th>Akses &amp; Absen Terakhir</th>
                       <th class="col-center">Aksi</th>
                     </tr>
                   </thead>
                   <tbody id="cashiersTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sub-Pane 1B: Matriks Pengaturan Hak Akses & Batasan (RJAB) -->
+            <div id="cashierRjabPane" hidden>
+              <div class="rjab-matrix-head-bar">
+                <div>
+                  <strong>🛡️ Matriks Hak Akses &amp; Batasan per Role (RJAB)</strong>
+                  <p class="muted" style="font-size:12px;margin-top:0.15rem;">Atur izin akses modul Kasir (POS),
+                    Inventori, serta Keuangan &amp; Data untuk Owner, Admin, dan Kasir secara terpusat.</p>
+                </div>
+                <div class="rjab-matrix-head-actions">
+                  <label class="printer-check-card" for="rjabEnforceAccessCheck" style="margin:0;padding:0.35rem 0.65rem;">
+                    <input type="checkbox" id="rjabEnforceAccessCheck" checked />
+                    <span>Aktifkan Proteksi Akses RJAB</span>
+                  </label>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnResetRjabDefaults">↺ Default RJAB</button>
+                </div>
+              </div>
+              <div class="shift-role-notice is-locked" id="rjabOwnerNotice" style="margin-bottom:0.75rem;">
+                🔒 Perubahan Matriks Hak Akses RJAB hanya dapat dilakukan oleh Role <strong>Owner</strong>.
+              </div>
+              <div class="toolbar rjab-filter-toolbar">
+                <div class="toolbar-left rjab-filter-grid">
+                  <div class="search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="rjabMatrixSearch" placeholder="Cari nama hak akses, modul, atau fungsi..."
+                      autocomplete="off" />
+                  </div>
+                  <select id="rjabMatrixRoleFilter" aria-label="Filter Kolom Role Matriks RJAB">
+                    <option value="ALL">Semua Role (Owner, Admin, Kasir)</option>
+                    <option value="Owner">Fokus Role: Owner</option>
+                    <option value="Admin">Fokus Role: Admin</option>
+                    <option value="Kasir">Fokus Role: Kasir</option>
+                  </select>
+                  <select id="rjabMatrixModuleFilter" aria-label="Filter Modul Matriks RJAB">
+                    <option value="ALL">Semua Modul</option>
+                    <option value="Kasir (POS)">Modul: Kasir (POS)</option>
+                    <option value="Inventori">Modul: Inventori</option>
+                    <option value="Keuangan & Data">Modul: Keuangan &amp; Data</option>
+                  </select>
+                  <select id="rjabMatrixPermFilter" aria-label="Filter Status Izin">
+                    <option value="ALL">Semua Aturan Izin</option>
+                    <option value="ALLOWED">Diizinkan untuk Role Terpilih</option>
+                    <option value="RESTRICTED">Dibatasi pada Role Terpilih</option>
+                  </select>
+                </div>
+                <div class="toolbar-right rjab-filter-meta-bar">
+                  <span class="badge badge-neutral tabular-nums" id="rjabMatrixCountMeta">Menampilkan 20 aturan</span>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnResetRjabMatrixFilter">↺ Reset Filter</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact rjab-matrix-table">
+                  <thead>
+                    <tr>
+                      <th style="width:155px;">Modul</th>
+                      <th>Hak Akses &amp; Batasan</th>
+                      <th class="col-center rjab-col-owner" style="width:110px;">Owner</th>
+                      <th class="col-center rjab-col-admin" style="width:110px;">Admin</th>
+                      <th class="col-center rjab-col-cashier" style="width:110px;">Kasir</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rjabMatrixTableBody"></tbody>
                 </table>
               </div>
             </div>
@@ -1199,6 +1453,58 @@
               </table>
             </div>
           </div>
+
+          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
+            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div>
+                <h3>🛡️ Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
+                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
+                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
+              </div>
+              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
+            </div>
+            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
+              <div class="toolbar-left rjab-filter-grid">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
+                    autocomplete="off" />
+                </div>
+                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
+                  <option value="ALL">Semua Role</option>
+                  <option value="Owner">Owner</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Kasir">Kasir</option>
+                </select>
+                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
+                  <option value="ALL">Semua Modul</option>
+                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="POS">Kasir (POS)</option>
+                  <option value="OPNAME">Stok Opname</option>
+                  <option value="SHIFT">Shift Kasir</option>
+                  <option value="RJAB">Manajemen RJAB</option>
+                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters">↺ Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Pengguna</th>
+                    <th>Role &amp; Jabatan</th>
+                    <th>Modul &amp; Aksi</th>
+                    <th>Referensi &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ==================== TAB 7B: DAFTAR PIUTANG / TEMPO ==================== -->
@@ -1247,6 +1553,58 @@
                   </tr>
                 </thead>
                 <tbody id="receivablesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
+            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div>
+                <h3>🛡️ Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
+                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
+                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
+              </div>
+              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
+            </div>
+            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
+              <div class="toolbar-left rjab-filter-grid">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
+                    autocomplete="off" />
+                </div>
+                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
+                  <option value="ALL">Semua Role</option>
+                  <option value="Owner">Owner</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Kasir">Kasir</option>
+                </select>
+                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
+                  <option value="ALL">Semua Modul</option>
+                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="POS">Kasir (POS)</option>
+                  <option value="OPNAME">Stok Opname</option>
+                  <option value="SHIFT">Shift Kasir</option>
+                  <option value="RJAB">Manajemen RJAB</option>
+                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters">↺ Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Pengguna</th>
+                    <th>Role &amp; Jabatan</th>
+                    <th>Modul &amp; Aksi</th>
+                    <th>Referensi &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody"></tbody>
               </table>
             </div>
           </div>
@@ -1329,6 +1687,58 @@
                   </tr>
                 </thead>
                 <tbody id="stockMovementsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
+            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
+              <div>
+                <h3>🛡️ Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
+                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
+                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
+              </div>
+              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
+            </div>
+            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
+              <div class="toolbar-left rjab-filter-grid">
+                <div class="search-box">
+                  <span class="search-icon">🔍</span>
+                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
+                    autocomplete="off" />
+                </div>
+                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
+                  <option value="ALL">Semua Role</option>
+                  <option value="Owner">Owner</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Kasir">Kasir</option>
+                </select>
+                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
+                  <option value="ALL">Semua Modul</option>
+                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="POS">Kasir (POS)</option>
+                  <option value="OPNAME">Stok Opname</option>
+                  <option value="SHIFT">Shift Kasir</option>
+                  <option value="RJAB">Manajemen RJAB</option>
+                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters">↺ Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Pengguna</th>
+                    <th>Role &amp; Jabatan</th>
+                    <th>Modul &amp; Aksi</th>
+                    <th>Referensi &amp; Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="auditLogsTableBody"></tbody>
               </table>
             </div>
           </div>
@@ -1624,6 +2034,19 @@
                   <small class="hint">Tersimpan di browser &amp; tersinkron otomatis ke Cloud D1 + Backup JSON.</small>
                 </div>
               </form>
+            </div>
+
+            <div class="card" id="settingsRjabCard">
+              <div class="card-header">
+                <div>
+                  <h3>🛡️ Manajemen RJAB (Role, Jabatan, Akses &amp; Batasan)</h3>
+                  <p class="muted">Ringkasan akun Owner, Admin, dan Kasir beserta matriks kontrol akses modul WOLU WOLU
+                    POS.</p>
+                </div>
+                <button type="button" class="btn btn-primary" id="btnOpenRjabFromSettings">🛡️ Kelola Akun &amp;
+                  RJAB</button>
+              </div>
+              <div id="settingsRjabSummary" class="cloud-sync-box" style="font-size:12.5px;">Memuat ringkasan RJAB...</div>
             </div>
 
             <div class="card" id="cloudSyncCard">
@@ -3714,14 +4137,26 @@
         <div class="modal-body">
           <div class="form-row-2">
             <div class="form-group">
-              <label for="cashierIdInput">ID / Kode Kasir *</label>
+              <label for="cashierIdInput">ID / Kode Akun *</label>
               <input type="text" id="cashierIdInput" required maxlength="24" placeholder="Misal: KSR-01"
                 autocomplete="off" />
             </div>
             <div class="form-group">
-              <label for="cashierNameInput">Nama Lengkap Kasir *</label>
+              <label for="cashierUsernameInput">Username Login *</label>
+              <input type="text" id="cashierUsernameInput" maxlength="32" placeholder="Misal: budi (huruf kecil)"
+                autocomplete="off" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cashierNameInput">Nama Lengkap *</label>
               <input type="text" id="cashierNameInput" required maxlength="60" placeholder="Misal: Budi"
                 autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="cashierJabatanInput">Jabatan / Label Tampil *</label>
+              <input type="text" id="cashierJabatanInput" maxlength="50"
+                placeholder="Misal: Kasir Shift 1, Admin Stok, Owner Toko" autocomplete="off" />
             </div>
           </div>
           <div class="form-row-2">
@@ -3749,7 +4184,7 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="cashierStatusInput">Status *</label>
+              <label for="cashierStatusInput">Status Akun *</label>
               <select id="cashierStatusInput" required>
                 <option value="Aktif">Aktif</option>
                 <option value="Nonaktif">Nonaktif</option>
@@ -3760,12 +4195,19 @@
             <label for="cashierPinInput">PIN / Password Login *</label>
             <input type="password" id="cashierPinInput" required maxlength="32"
               placeholder="Masukkan PIN/password (mis. 1234)" autocomplete="new-password" />
-            <small class="hint">Digunakan kasir saat Login (Absen Masuk) atau Oper Shift.</small>
+            <small class="hint">Digunakan saat Login (Absen Masuk), Switch Akun, atau Otorisasi Supervisor.</small>
+          </div>
+          <div class="rjab-custom-perm-wrap">
+            <label class="printer-check-card" for="cashierCustomPermToggle">
+              <input type="checkbox" id="cashierCustomPermToggle" />
+              <span>Atur hak akses khusus untuk akun ini (override aturan default Role RJAB)</span>
+            </label>
+            <div id="cashierCustomPermBox" class="rjab-custom-perm-grid" hidden></div>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="cashierModal">Batal</button>
-          <button type="submit" class="btn btn-primary">💾 Simpan Data Kasir</button>
+          <button type="submit" class="btn btn-primary">💾 Simpan Data Akun</button>
         </div>
       </form>
     </div>
@@ -3776,9 +4218,9 @@
     <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="cashierLoginModalTitle">
       <div class="modal-header">
         <div>
-          <h3 id="cashierLoginModalTitle">🔐 Login Kasir &amp; Absen Masuk</h3>
-          <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Jam Operasional: 07:00 – 22:00 • Login
-            mencatat absen masuk otomatis</p>
+          <h3 id="cashierLoginModalTitle">🔐 Login Pengguna (Owner / Admin / Kasir)</h3>
+          <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Jam Operasional: 07:00 – 22:00 • Pilih akun
+            atau ketik username/ID lalu masukkan PIN</p>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="cashierLoginModal">✕</button>
       </div>
@@ -3786,15 +4228,30 @@
         <div class="modal-body">
           <div class="shift-meta-notice is-handover" id="loginHandoverNotice" hidden
             style="margin-top:0;margin-bottom:0.65rem;"></div>
+          <div class="login-quick-switch-wrap">
+            <div class="login-quick-label">Pilih Cepat Akun (Owner / Admin / Kasir)</div>
+            <div id="loginQuickAccountBar" class="login-quick-account-bar"></div>
+          </div>
           <div class="form-row-2">
             <div class="form-group">
-              <label for="loginCashierSelect">Pilih Kasir Aktif *</label>
-              <select id="loginCashierSelect" required></select>
+              <label for="loginUsernameInput">Username / ID / Nama Akun</label>
+              <input type="text" id="loginUsernameInput" placeholder="Ketik @username / ID / pilih di kanan..."
+                autocomplete="username" />
             </div>
             <div class="form-group">
+              <label for="loginCashierSelect">Pilih Akun Pengguna *</label>
+              <select id="loginCashierSelect" required></select>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
               <label for="loginCashierPinInput">PIN / Password *</label>
-              <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN kasir..."
+              <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN / password..."
                 autocomplete="current-password" />
+            </div>
+            <div class="form-group">
+              <label>Role &amp; Jabatan Terpilih</label>
+              <div class="shift-meta-notice" id="loginSelectedRoleBadge" style="margin-top:0;">-</div>
             </div>
           </div>
           <div class="form-row-2">
@@ -4051,6 +4508,46 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="operShiftModal">Batal</button>
           <button type="submit" class="btn btn-primary" id="btnConfirmOperShift">🔄 Proses Oper Shift &amp; Aktifkan Shift Baru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Otorisasi Supervisor (Admin / Owner PIN) -->
+  <div class="modal-backdrop" id="supervisorAuthModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="supervisorAuthTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="supervisorAuthTitle">🛡️ Otorisasi Admin / Owner</h3>
+          <p class="muted" id="supAuthActionDesc" style="font-size:12px;">Aksi ini dibatasi oleh aturan RJAB.</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="supervisorAuthModal">✕</button>
+      </div>
+      <form id="supervisorAuthForm">
+        <div class="modal-body">
+          <div class="shift-meta-notice is-handover" id="supAuthPermBadge" style="margin-top:0;margin-bottom:0.65rem;">
+            Memerlukan verifikasi PIN Admin atau Owner yang memiliki hak akses.
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="supAuthAccountSelect">Akun Pemberi Izin *</label>
+              <select id="supAuthAccountSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="supAuthPinInput">PIN / Password Otorisasi *</label>
+              <input type="password" id="supAuthPinInput" required placeholder="Masukkan PIN Admin/Owner..."
+                autocomplete="current-password" />
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:0.45rem;">
+            <label for="supAuthReasonInput">Catatan / Alasan Otorisasi (Opsional)</label>
+            <input type="text" id="supAuthReasonInput" placeholder="Mis. Salah input qty oleh kasir / persetujuan owner..."
+              autocomplete="off" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="supervisorAuthModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmSupAuth">🔓 Verifikasi &amp; Lanjutkan</button>
         </div>
       </form>
     </div>

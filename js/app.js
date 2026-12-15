@@ -48,6 +48,7 @@
   let activeHistoryCustomerId = null;
   let cashierSubView = 'master';
   let activeClosingShiftId = null;
+  let pendingSupervisorAuth = null;
 
   // Sidebar Root State (Single Source of Truth pada #appShell)
   const SIDEBAR_STORAGE_KEY = 'wolu_pos_sidebar_collapsed_v1';
@@ -348,8 +349,8 @@
       subtitle: 'Kelola Pelanggan Umum, Pelanggan Tengkulak, Pelanggan Member, dan Pelanggan Khusus beserta riwayat transaksi.',
     },
     cashiers: {
-      title: 'Daftar Kasir & Absensi Shift',
-      subtitle: 'Kelola data kasir, jam operasional toko (07:00–22:00), dan log absen masuk/keluar otomatis.',
+      title: 'Daftar Akun, Shift & Manajemen RJAB',
+      subtitle: 'Kelola akun Owner/Admin/Kasir, jabatan, matriks hak akses (RJAB), & absensi shift (07:00–22:00).',
     },
     receivables: {
       title: 'Daftar Piutang & Nota Tempo',
@@ -783,6 +784,16 @@
   }
 
   function switchTab(tab) {
+    if (!canAccessTab(tab)) {
+      const roleLabel = Store.fromAppRole(getActiveUserRole());
+      const metaBlocked = TAB_META[tab] || { title: tab };
+      showToast(`🔒 Akses menu "${metaBlocked.title}" dibatasi untuk role ${roleLabel} (RJAB).`, 'warning');
+      if (tab !== 'pos') {
+        tab = 'pos';
+      } else {
+        return;
+      }
+    }
     activeTab = tab;
     const appShell = document.getElementById('appShell');
     if (appShell) appShell.classList.toggle('is-pos-active', tab === 'pos');
@@ -852,11 +863,21 @@
     });
   }
 
-  function findCashierByIdOrName({ cashierId = '', cashierName = '' } = {}) {
+  function findCashierByIdOrName({ cashierId = '', cashierName = '', username = '' } = {}) {
     const list = state.cashiers || [];
     if (cashierId) {
       const byId = list.find((c) => c && c.id === cashierId);
       if (byId) return byId;
+    }
+    const cleanUser = String(username || '').trim().replace(/^@+/, '').toLowerCase();
+    if (cleanUser) {
+      const byUser = list.find(
+        (c) =>
+          c &&
+          (String(c.username || '').trim().toLowerCase() === cleanUser ||
+            String(c.id || '').trim().toLowerCase() === cleanUser)
+      );
+      if (byUser) return byUser;
     }
     const cleanName = String(cashierName || '').trim().toLowerCase();
     if (cleanName) {
@@ -919,6 +940,8 @@
     if (primary) {
       state.settings.cashierName = primary.cashierName;
       state.settings.activeCashierId = primary.cashierId || '';
+      state.settings.activeUsername = primary.username || Store.sanitizeUsername(primary.cashierName);
+      state.settings.activeJabatan = primary.jabatan || Store.getDefaultJabatanByRole(primary.role, primary.shiftType);
       state.settings.activeRole = Store.toAppRole(primary.role);
     }
     return primary;
@@ -1085,10 +1108,18 @@
     const handoverPill = document.getElementById('topbarHandoverPill');
 
     const popoverCashierEl = document.getElementById('popoverCashierSummary');
+    const popoverUserDetailEl = document.getElementById('popoverUserDetail');
     const popoverShiftEl = document.getElementById('popoverShiftSummary');
+    const popoverPermEl = document.getElementById('popoverPermSummary');
+    const popoverLogoutBtn = document.getElementById('btnPopoverLogout');
+    const jabatanChipEl = document.getElementById('topbarJabatanChip');
+    const actor = getActiveUserActor();
 
     if (sessionPill) {
       sessionPill.classList.toggle('is-logged-in', sessions.length > 0);
+    }
+    if (jabatanChipEl) {
+      jabatanChipEl.textContent = actor.jabatan || actor.role;
     }
     if (cashierNameEl) {
       if (sessions.length > 1) {
@@ -1113,7 +1144,7 @@
         shiftMetaEl.hidden = false;
         shiftMetaEl.textContent = activeShift
           ? `• ${activeShift.shiftType || sess.shiftType} • ${formatShiftTimeShort(activeShift.openedAt)}`
-          : `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime} (Belum Buka)`;
+          : `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime}${actor.appRole === 'cashier' ? ' (Belum Buka)' : ''}`;
       } else if (activeShift) {
         shiftMetaEl.hidden = false;
         shiftMetaEl.textContent = `• ${activeShift.shiftType || 'Shift Aktif'} • ${formatShiftTimeShort(activeShift.openedAt)}`;
@@ -1128,12 +1159,24 @@
           ? `${sessions.length} Kasir Aktif: ${sessions.map((s) => `${s.cashierName} (${formatShiftCodeShort(s.shiftType)})`).join(' & ')}`
           : sess
             ? `${sess.cashierName} (${sess.role || 'Kasir'}) • Masuk ${sess.clockInLocalTime}`
-            : `${getActiveCashierName()} (Belum Login)`;
+            : `${getActiveCashierName()} (Mode ${actor.role})`;
+    }
+    if (popoverUserDetailEl) {
+      const unamePart = actor.username ? `@${actor.username}` : 'Mode Cepat';
+      popoverUserDetailEl.textContent = `${unamePart} • Role: ${actor.role} • Jabatan: ${actor.jabatan}`;
     }
     if (popoverShiftEl) {
       popoverShiftEl.textContent = activeShift
         ? `Shift Aktif: ${activeShift.cashierName} • ${activeShift.shiftType || 'Shift'} • Sejak ${formatShiftTimeShort(activeShift.openedAt)}`
         : 'Shift Belum Dibuka';
+    }
+    if (popoverPermEl) {
+      const perms = getEffectivePermissions();
+      const allowedList = (Store.RJAB_PERMISSION_CATALOG || []).filter((p) => perms[p.key]);
+      popoverPermEl.textContent = `Hak Akses Aktif: ${allowedList.length}/${(Store.RJAB_PERMISSION_CATALOG || []).length} izin (${actor.role})`;
+    }
+    if (popoverLogoutBtn) {
+      popoverLogoutBtn.hidden = sessions.length === 0;
     }
     if (outgoingLogoutBtn) {
       if (outgoingSessions.length > 0) {
@@ -1210,6 +1253,23 @@
     }
   }
 
+  const TAB_PERMISSION_MAP = {
+    pos: ['pos_sell'],
+    dashboard: ['fin_view_reports'],
+    cashiers: [],
+    products: ['inv_view_products'],
+    opname: ['inv_opname_input', 'inv_opname_approve'],
+    planner: ['inv_planner_po'],
+    po: ['inv_planner_po', 'inv_receive_purchase'],
+    purchases: ['inv_receive_purchase'],
+    receivables: ['fin_receivables'],
+    finance: ['fin_view_reports'],
+    history: ['fin_history_audit'],
+    suppliers: ['master_customers_suppliers'],
+    customers: ['master_customers_suppliers'],
+    settings: ['sys_settings_rjab'],
+  };
+
   function getActiveUserRole() {
     const r = String(state.settings?.activeRole || 'cashier').trim().toLowerCase();
     return ['cashier', 'admin', 'owner'].includes(r) ? r : 'cashier';
@@ -1218,6 +1278,236 @@
   function isAdminOrOwnerRole() {
     const role = getActiveUserRole();
     return role === 'admin' || role === 'owner';
+  }
+
+  function getActiveUserActor() {
+    const sess = state.activeCashierSession;
+    const appRole = getActiveUserRole();
+    const roleLabel = Store.fromAppRole(appRole);
+    const matched = sess
+      ? findCashierByIdOrName({ cashierId: sess.cashierId, cashierName: sess.cashierName, username: sess.username })
+      : findCashierByIdOrName({ cashierId: state.settings?.activeCashierId, cashierName: state.settings?.cashierName });
+    const name = sess?.cashierName || state.settings?.cashierName || state.settings?.defaultOfficer || roleLabel;
+    const username =
+      sess?.username ||
+      (matched && Store.toAppRole(matched.role) === appRole ? matched.username : '') ||
+      state.settings?.activeUsername ||
+      Store.sanitizeUsername(name);
+    const jabatan =
+      sess?.jabatan ||
+      (matched && Store.toAppRole(matched.role) === appRole ? matched.jabatan : '') ||
+      state.settings?.activeJabatan ||
+      Store.getDefaultJabatanByRole(roleLabel, sess?.shiftType || 'Fleksibel');
+    return {
+      id: sess?.cashierId || (matched && Store.toAppRole(matched.role) === appRole ? matched.id : ''),
+      username,
+      name,
+      role: roleLabel,
+      appRole,
+      jabatan,
+      shiftType: sess?.shiftType || '',
+    };
+  }
+
+  function getEffectivePermissions() {
+    const appRole = getActiveUserRole();
+    const rjab = Store.normalizeRjabSettings(state.rjabSettings);
+    const sess = state.activeCashierSession;
+    if (sess) {
+      const matched = findCashierByIdOrName({ cashierId: sess.cashierId, cashierName: sess.cashierName });
+      if (matched && Store.toAppRole(matched.role) === appRole) {
+        return Store.resolveUserRjabPermissions(matched, rjab);
+      }
+    }
+    return Store.resolveUserRjabPermissions(appRole, rjab);
+  }
+
+  function hasPermission(permKey) {
+    const rjab = Store.normalizeRjabSettings(state.rjabSettings);
+    if (!rjab.enforceRoleAccess) return true;
+    const perms = getEffectivePermissions();
+    return Boolean(perms[permKey]);
+  }
+
+  function canAccessTab(tab) {
+    const reqs = TAB_PERMISSION_MAP[tab];
+    if (!reqs || !reqs.length) return true;
+    const rjab = Store.normalizeRjabSettings(state.rjabSettings);
+    if (!rjab.enforceRoleAccess) return true;
+    const perms = getEffectivePermissions();
+    return reqs.some((k) => Boolean(perms[k]));
+  }
+
+  function getPermissionMeta(permKey) {
+    return (Store.RJAB_PERMISSION_CATALOG || []).find((p) => p.key === permKey) || { key: permKey, label: permKey, module: 'Sistem' };
+  }
+
+  function recordAuditLog({ module = 'SISTEM', action = 'ACTIVITY', refNo = '', summary = '', authorizedBy = null } = {}) {
+    state.auditLogs = Array.isArray(state.auditLogs) ? state.auditLogs : [];
+    const actor = getActiveUserActor();
+    const entry = Store.normalizeAuditLogRecord({
+      id: Store.uid('aud'),
+      timestamp: new Date().toISOString(),
+      module,
+      action,
+      refNo,
+      summary,
+      actorId: actor.id,
+      actorUsername: actor.username,
+      actorName: actor.name,
+      actorRole: actor.role,
+      actorJabatan: actor.jabatan,
+      authorizedById: authorizedBy?.id || '',
+      authorizedByName: authorizedBy?.nama || authorizedBy?.name || '',
+      authorizedByRole: authorizedBy?.role || '',
+    });
+    if (entry) {
+      state.auditLogs.push(entry);
+      if (state.auditLogs.length > 800) {
+        state.auditLogs = state.auditLogs.slice(-800);
+      }
+    }
+    return entry;
+  }
+
+  function openSupervisorAuthModal({ permKey, actionLabel, onAuthorized }) {
+    const rjab = Store.normalizeRjabSettings(state.rjabSettings);
+    const eligibleAccounts = (state.cashiers || []).filter((c) => {
+      if (!c || c.status !== 'Aktif') return false;
+      const appRole = Store.toAppRole(c.role);
+      if (appRole !== 'owner' && appRole !== 'admin') return false;
+      if (!permKey) return true;
+      return Boolean(Store.resolveUserRjabPermissions(c, rjab)[permKey]);
+    });
+    const permMeta = getPermissionMeta(permKey);
+    const descEl = document.getElementById('supAuthActionDesc');
+    if (descEl) {
+      descEl.textContent = `${actionLabel || permMeta.label} dibatasi untuk role ${Store.fromAppRole(getActiveUserRole())}.`;
+    }
+    const badgeEl = document.getElementById('supAuthPermBadge');
+    if (badgeEl) {
+      badgeEl.textContent = `Izin diperlukan: ${permMeta.label} (${permMeta.module})`;
+    }
+    const accSel = document.getElementById('supAuthAccountSelect');
+    if (accSel) {
+      if (eligibleAccounts.length) {
+        accSel.innerHTML = eligibleAccounts
+          .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (${escapeHtml(c.role)} • ${escapeHtml(c.jabatan || c.role)})</option>`)
+          .join('');
+      } else {
+        accSel.innerHTML = '<option value="">Tidak ada akun Admin/Owner berwenang</option>';
+      }
+    }
+    const pinEl = document.getElementById('supAuthPinInput');
+    if (pinEl) pinEl.value = '';
+    const reasonEl = document.getElementById('supAuthReasonInput');
+    if (reasonEl) reasonEl.value = '';
+    pendingSupervisorAuth = { permKey, actionLabel: actionLabel || permMeta.label, onAuthorized };
+    openModal('supervisorAuthModal');
+    if (pinEl) focusNoScroll(pinEl);
+  }
+
+  function guardPermission(permKey, actionLabel, callback) {
+    if (hasPermission(permKey)) {
+      return callback(null);
+    }
+    openSupervisorAuthModal({
+      permKey,
+      actionLabel,
+      onAuthorized: (authorizer, reason) => callback(authorizer, reason),
+    });
+    return false;
+  }
+
+  function applyRjabAccessControls() {
+    const canManageRjab = hasPermission('sys_settings_rjab');
+    const canManageItems = hasPermission('inv_manage_items');
+    const canApproveOpname = hasPermission('inv_opname_approve');
+    const canEditVoidPos = hasPermission('pos_edit_void');
+    const canManageShift = hasPermission('pos_shift_manage');
+    const canHoldCancel = hasPermission('pos_hold_cancel');
+    const canQuickSale = hasPermission('pos_quick_sale');
+    const canSpecialDisc = hasPermission('pos_special_discount');
+    const canCreatePo = hasPermission('inv_planner_po');
+    const canReceivePurchase = hasPermission('inv_receive_purchase');
+    const canManageCustSup = hasPermission('master_customers_suppliers');
+
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      const tab = btn.dataset?.tab;
+      if (!tab) return;
+      const allowed = canAccessTab(tab);
+      if (btn.classList) btn.classList.toggle('is-rjab-restricted', !allowed);
+      btn.hidden = !allowed;
+    });
+
+    const toggleElState = (id, allowed, lockedTitle = '') => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'SELECT') {
+        if (!allowed && lockedTitle) el.title = lockedTitle;
+      }
+      if (el.classList) el.classList.toggle('is-rjab-locked', !allowed);
+    };
+
+    toggleElState('btnAddProductTab', canManageItems, '🔒 Perlu izin Kelola Item (Admin/Owner)');
+    toggleElState('btnBulkDeleteProducts', canManageItems, '🔒 Perlu izin Kelola Item (Admin/Owner)');
+    toggleElState('btnFinalizeOpname', canApproveOpname, '🔒 Finalisasi Opname memerlukan izin Approve Opname');
+    toggleElState('btnPosHistoryEdit', canEditVoidPos, '🔒 Edit transaksi memerlukan otorisasi Admin/Owner');
+    toggleElState('btnPosHistoryVoid', canEditVoidPos, '🔒 Void transaksi memerlukan otorisasi Admin/Owner');
+    toggleElState('btnPosShiftAction', canManageShift, '🔒 Manajemen Shift dibatasi oleh RJAB');
+    toggleElState('btnPosOperShift', canManageShift, '🔒 Oper Shift dibatasi oleh RJAB');
+    toggleElState('btnPosHold', canHoldCancel, '🔒 Hold transaksi dibatasi oleh RJAB');
+    toggleElState('btnPosClear', canHoldCancel, '🔒 Batal keranjang dibatasi oleh RJAB');
+    toggleElState('btnQuickSale', canQuickSale, '🔒 Barang keluar dibatasi oleh RJAB');
+    toggleElState('btnAddCashier', canManageRjab, '🔒 Pengelolaan akun khusus Owner (RJAB)');
+    toggleElState('btnCreateBatchPo', canCreatePo, '🔒 Pembuatan PO dibatasi oleh RJAB');
+
+    const topRecBtn = document.getElementById('btnTopReceivables');
+    if (topRecBtn) topRecBtn.hidden = !canAccessTab('receivables');
+    const quickSaleBtn = document.getElementById('btnQuickSale');
+    if (quickSaleBtn) quickSaleBtn.hidden = !canQuickSale;
+    const posHistBtn = document.getElementById('btnPosHistory');
+    if (posHistBtn) posHistBtn.hidden = !hasPermission('pos_sell');
+
+    const orderDiscEl = document.getElementById('posOrderDiscountInput');
+    if (orderDiscEl) {
+      orderDiscEl.readOnly = !canSpecialDisc;
+      orderDiscEl.title = canSpecialDisc ? 'Potongan nota manual (Rp)' : '🔒 Potongan nota dibatasi untuk role ini (RJAB)';
+    }
+
+    const rjabTabNotice = document.getElementById('cashierMasterRoleNotice');
+    if (rjabTabNotice) {
+      if (canManageRjab) {
+        rjabTabNotice.className = 'shift-role-notice is-unlocked';
+        rjabTabNotice.innerHTML = `🔓 Mode <strong>${escapeHtml(getActiveUserActor().role)}</strong> aktif — Anda dapat mengelola akun, jabatan, status aktif, dan izin khusus RJAB.`;
+      } else {
+        rjabTabNotice.className = 'shift-role-notice is-locked';
+        rjabTabNotice.innerHTML = '🔒 Pengelolaan akun &amp; izin RJAB dikontrol oleh <strong>Owner</strong>. Anda tetap dapat melakukan Login / Absen &amp; melihat log.';
+      }
+    }
+    const rjabMatrixNotice = document.getElementById('rjabOwnerNotice');
+    if (rjabMatrixNotice) {
+      if (canManageRjab) {
+        rjabMatrixNotice.className = 'shift-role-notice is-unlocked';
+        rjabMatrixNotice.innerHTML = '🔓 Mode <strong>Owner</strong> aktif — Centang atau hapus centang izin pada matriks di bawah untuk mengatur batasan per role.';
+      } else {
+        rjabMatrixNotice.className = 'shift-role-notice is-locked';
+        rjabMatrixNotice.innerHTML = '🔒 Perubahan Matriks Hak Akses RJAB hanya dapat dilakukan oleh Role <strong>Owner</strong>.';
+      }
+    }
+    const addCashierBtn = document.getElementById('btnAddCashier');
+    if (addCashierBtn) addCashierBtn.disabled = !canManageRjab;
+    const resetRjabBtn = document.getElementById('btnResetRjabDefaults');
+    if (resetRjabBtn) resetRjabBtn.disabled = !canManageRjab;
+    const enforceCheckEl = document.getElementById('rjabEnforceAccessCheck');
+    if (enforceCheckEl) enforceCheckEl.disabled = !canManageRjab;
+
+    const addSupBtn = document.getElementById('btnAddSupplier');
+    if (addSupBtn) addSupBtn.disabled = !canManageCustSup;
+    const addCustBtn = document.getElementById('btnAddCustomer');
+    if (addCustBtn) addCustBtn.disabled = !canManageCustSup;
+    const addPurBtn = document.getElementById('btnAddPurchase');
+    if (addPurBtn) addPurBtn.disabled = !canReceivePurchase;
   }
 
   function syncRoleSelectorUi() {
@@ -1240,6 +1530,7 @@
     document.getElementById('topbarCashierName').textContent = getActiveCashierName();
     syncRoleSelectorUi();
     renderShiftStatusBanner();
+    applyRjabAccessControls();
 
     const restockCount = enriched.filter(
       (p) => p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER'
@@ -1406,6 +1697,7 @@
   }
 
   function logMovement(type, product, delta, note, extra = {}) {
+    const actor = getActiveUserActor();
     state.movements.push({
       id: Store.uid('mv'),
       timestamp: extra.timestamp || new Date().toISOString(),
@@ -1431,7 +1723,9 @@
       qtyOut: delta < 0 ? Store.roundQty(Math.abs(delta)) : 0,
       delta: Store.roundQty(delta),
       afterStock: Store.roundQty(product.stock),
-      createdBy: extra.createdBy || state.settings.cashierName || state.settings.defaultOfficer || 'Kasir',
+      createdBy: extra.createdBy || actor.name || state.settings.cashierName || state.settings.defaultOfficer || 'Kasir',
+      createdByRole: extra.createdByRole || actor.role || 'Kasir',
+      createdByJabatan: extra.createdByJabatan || actor.jabatan || 'Kasir',
       note,
     });
     if (state.movements.length > 400) {
@@ -1726,6 +2020,7 @@
       titleEl.textContent = mode === 'price' ? `Lihat Harga — ${prod.name}` : `Detail Item & Batch — ${prod.name}`;
     }
 
+    const canViewMargin = hasPermission('pos_view_margin');
     const unitsRows = units
       .map((u) => {
         const regPrice = Pricing.resolveRegularUnitPrice(prod, u, 1, customer);
@@ -1735,7 +2030,7 @@
             <td><strong>${escapeHtml(u.unitName)}</strong></td>
             <td class="num">${formatQty(u.conversionQty)} ${escapeHtml(prod.unit)}</td>
             <td class="mono">${escapeHtml(u.unitBarcode || prod.barcode || '-')}</td>
-            <td class="num">${formatRupiah(hppUnit)}</td>
+            <td class="num">${canViewMargin ? formatRupiah(hppUnit) : '<span class="rjab-masked-value">🔒 Terbatas</span>'}</td>
             <td class="num"><strong>${formatRupiah(regPrice)}</strong></td>
           </tr>`;
       })
@@ -1765,7 +2060,7 @@
             <td>${escapeHtml(b.supplierName || prod.supplier || '-')}</td>
             <td>${escapeHtml(b.expiryDate || '-')}</td>
             <td class="num">${formatQty(b.remainingQty)} ${escapeHtml(prod.unit)}</td>
-            <td class="num">${formatRupiah(b.unitCost !== undefined ? b.unitCost : b.buyPrice)}</td>
+            <td class="num">${canViewMargin ? formatRupiah(b.unitCost !== undefined ? b.unitCost : b.buyPrice) : '<span class="rjab-masked-value">🔒 Terbatas</span>'}</td>
           </tr>`
           )
           .join('')
@@ -1778,7 +2073,7 @@
           <div class="sc-stat-box"><span class="sc-stat-label">Barcode</span><span class="sc-stat-val mono">${escapeHtml(prod.barcode || '-')}</span></div>
           <div class="sc-stat-box"><span class="sc-stat-label">Stok Tersedia</span><span class="sc-stat-val">${formatQty(prod.stock)} ${escapeHtml(prod.unit)}</span></div>
           <div class="sc-stat-box"><span class="sc-stat-label">Rak / Jenis</span><span class="sc-stat-val">${escapeHtml(prod.rack || '-')} / ${escapeHtml(prod.category || '-')}</span></div>
-          <div class="sc-stat-box"><span class="sc-stat-label">HPP Aktif (${escapeHtml(prod.hppMethod || 'FEFO')})</span><span class="sc-stat-val">${formatRupiah(prod.costPrice)}</span></div>
+          <div class="sc-stat-box"><span class="sc-stat-label">HPP Aktif (${escapeHtml(prod.hppMethod || 'FEFO')})</span><span class="sc-stat-val">${canViewMargin ? formatRupiah(prod.costPrice) : '<span class="rjab-masked-value">🔒 Terbatas</span>'}</span></div>
           <div class="sc-stat-box"><span class="sc-stat-label">Supplier Aktif</span><span class="sc-stat-val">${escapeHtml(prod.supplier || '-')}</span></div>
         </div>
 
@@ -2205,7 +2500,8 @@
     }
 
     const invoiceNo = `INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')}`;
-    const cashier = getActiveCashierName();
+    const actor = getActiveUserActor();
+    const cashier = actor.name || getActiveCashierName();
     const txItems = [];
 
     for (const line of evalRes.lines) {
@@ -2295,7 +2591,13 @@
       timestamp: txTimestamp,
       shiftId: activeShift ? activeShift.id : 'NONE',
       cashier,
+      cashierId: actor.id,
+      cashierUsername: actor.username,
+      cashierRole: actor.role,
+      cashierJabatan: actor.jabatan,
       createdBy: cashier,
+      createdByRole: actor.role,
+      createdByJabatan: actor.jabatan,
       updatedBy: '-',
       updatedAt: null,
       editLogs: [],
@@ -2328,6 +2630,12 @@
 
     state.transactions = state.transactions || [];
     state.transactions.push(tx);
+    recordAuditLog({
+      module: 'POS',
+      action: 'SALE',
+      refNo: invoiceNo,
+      summary: `Penjualan POS ${txItems.length} baris • ${formatRupiah(evalRes.grandTotal)} (${paymentMethod}) — Pelanggan: ${tx.customerName}`,
+    });
     posCart = [];
     lastUpdatedCartLineId = null;
     activePosCartLineId = null;
@@ -3335,6 +3643,7 @@
       return;
     }
 
+    const canViewMargin = hasPermission('pos_view_margin');
     tbody.innerHTML = list
       .map((p) => {
         const m = p.metrics;
@@ -3362,6 +3671,7 @@
         const muSub = mu.unitsSummary
           ? `<div class="prod-sub tabular-nums" title="${escapeHtml(mu.text)}">${escapeHtml(mu.unitsSummary)}</div>`
           : '';
+        const hppDisplay = canViewMargin ? formatRupiah(p.costPrice) : '<span class="rjab-masked-value" title="HPP disembunyikan oleh RJAB">🔒 Terbatas</span>';
         return `
           <tr data-id="${p.id}" class="${isActiveRow ? 'is-selected' : ''}">
             <td class="col-center"><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
@@ -3375,7 +3685,7 @@
             <td>${escapeHtml(p.category)}</td>
             <td>${escapeHtml(p.brand || '-')}</td>
             <td>${typeBadge}</td>
-            <td class="num col-num tabular-nums">${formatRupiah(p.costPrice)}</td>
+            <td class="num col-num tabular-nums">${hppDisplay}</td>
             <td class="num col-num tabular-nums"><strong>${formatRupiah(effectiveDisplaySell)}</strong></td>
             <td><span class="prod-sub">${escapeHtml(getPricingSchemeCompactLabel(p))}</span></td>
             <td><span class="badge badge-compact badge-neutral">${escapeHtml(p.hppMethod || 'FEFO')}</span></td>
@@ -4132,6 +4442,8 @@
     const finalName = String(targetCashier?.nama || cashierName || 'Kasir').trim() || 'Kasir';
     const finalId = String(targetCashier?.id || '').trim();
     const finalRole = Store.normalizeCashierRole(targetCashier?.role || cashierRole || Store.fromAppRole(getActiveUserRole()));
+    const finalUsername = Store.sanitizeUsername(targetCashier?.username, finalName);
+    const finalJabatan = String(targetCashier?.jabatan || '').trim() || Store.getDefaultJabatanByRole(finalRole, evalIn.shiftType);
 
     state.attendanceLogs = state.attendanceLogs || [];
 
@@ -4207,8 +4519,10 @@
     const prevSessList = keepExistingActiveSessions ? getActiveCashierSessions() : [];
     const newSession = {
       cashierId: finalId,
+      username: finalUsername,
       cashierName: finalName,
       role: finalRole,
+      jabatan: finalJabatan,
       shiftType: evalIn.shiftType,
       clockInAt: attLog.clockInAt,
       clockInLocalTime: attLog.clockInLocalTime,
@@ -4224,7 +4538,15 @@
 
     state.settings.cashierName = finalName;
     state.settings.activeCashierId = finalId;
+    state.settings.activeUsername = finalUsername;
+    state.settings.activeJabatan = finalJabatan;
     state.settings.activeRole = Store.toAppRole(finalRole);
+    recordAuditLog({
+      module: 'AUTH',
+      action: 'LOGIN',
+      refNo: finalId || finalUsername,
+      summary: `Login ${finalName} (${finalRole} • ${finalJabatan}) • ${evalIn.shiftType} (${evalIn.status})`,
+    });
 
     return {
       ok: true,
@@ -4389,6 +4711,12 @@
         state.activeCashierSession = null;
       }
       syncPrimaryActiveSession(remaining[remaining.length - 1] || null);
+      recordAuditLog({
+        module: 'AUTH',
+        action: 'LOGOUT',
+        refNo: lookupId || targetLog?.cashierId || '',
+        summary: `Logout ${targetLog?.cashierName || cashierName || 'Pengguna'} (${resolvedShiftType}) • ${evalOut.status}`,
+      });
     }
 
     return {
@@ -4440,9 +4768,11 @@
       });
     }
     const masterPane = document.getElementById('cashierMasterPane');
+    const rjabPane = document.getElementById('cashierRjabPane');
     const attPane = document.getElementById('cashierAttendancePane');
     const handoversPane = document.getElementById('cashierHandoversPane');
     if (masterPane) masterPane.hidden = cashierSubView !== 'master';
+    if (rjabPane) rjabPane.hidden = cashierSubView !== 'rjab';
     if (attPane) attPane.hidden = cashierSubView !== 'attendance';
     if (handoversPane) handoversPane.hidden = cashierSubView !== 'handovers';
 
@@ -4465,6 +4795,7 @@
     }
 
     renderCashiersMasterTable();
+    renderRjabMatrixTable();
     renderAttendanceLogsTable();
     renderShiftHandoversTable();
   }
@@ -4546,52 +4877,120 @@
     if (!tbody) return;
     const cashiers = state.cashiers || [];
     const logs = state.attendanceLogs || [];
+    const rjabSettings = Store.normalizeRjabSettings(state.rjabSettings);
+    const canManageRjab = hasPermission('sys_settings_rjab');
+
+    const jabFilterEl = document.getElementById('cashierJabatanFilter');
+    if (jabFilterEl) {
+      const prevVal = jabFilterEl.value || 'ALL';
+      const uniqueJabs = [...new Set(cashiers.map((c) => String(c?.jabatan || '').trim()).filter(Boolean))].sort();
+      const opts = [
+        '<option value="ALL">Semua Jabatan / Shift</option>',
+        '<option value="SHIFT:Shift 1">Shift: Shift 1</option>',
+        '<option value="SHIFT:Shift 2">Shift: Shift 2</option>',
+        '<option value="SHIFT:Fleksibel">Shift: Fleksibel</option>',
+      ];
+      uniqueJabs.forEach((j) => {
+        opts.push(`<option value="JAB:${escapeHtml(j)}">Jabatan: ${escapeHtml(j)}</option>`);
+      });
+      jabFilterEl.innerHTML = opts.join('');
+      const hasPrev = opts.some((o) => o.indexOf(`value="${escapeHtml(prevVal)}"`) !== -1);
+      jabFilterEl.value = hasPrev ? prevVal : 'ALL';
+    }
+
     const q = (document.getElementById('cashierSearch')?.value || '').trim().toLowerCase();
     const roleFilter = document.getElementById('cashierRoleFilter')?.value || 'ALL';
+    const jabFilter = document.getElementById('cashierJabatanFilter')?.value || 'ALL';
     const statusFilter = document.getElementById('cashierStatusFilter')?.value || 'ALL';
+    const permFilter = document.getElementById('cashierPermFilter')?.value || 'ALL';
     const sessions = getActiveCashierSessions();
 
     const filtered = cashiers.filter((c) => {
       if (!c) return false;
       if (roleFilter !== 'ALL' && c.role !== roleFilter) return false;
       if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
-      if (q && !`${c.id} ${c.nama} ${c.no_hp || ''} ${c.role} ${c.shift_default}`.toLowerCase().includes(q)) return false;
+      if (jabFilter && jabFilter !== 'ALL') {
+        if (jabFilter.startsWith('SHIFT:')) {
+          const reqShift = jabFilter.slice(6);
+          if (c.shift_default !== reqShift) return false;
+        } else if (jabFilter.startsWith('JAB:')) {
+          const reqJab = jabFilter.slice(4).toLowerCase();
+          if (String(c.jabatan || '').trim().toLowerCase() !== reqJab) return false;
+        } else {
+          const fLow = jabFilter.toLowerCase();
+          if (String(c.jabatan || '').trim().toLowerCase() !== fLow && String(c.shift_default || '').trim().toLowerCase() !== fLow) {
+            return false;
+          }
+        }
+      }
+      if (permFilter && permFilter !== 'ALL') {
+        const effPerms = Store.resolveUserRjabPermissions(c, rjabSettings);
+        if (!effPerms[permFilter]) return false;
+      }
+      if (
+        q &&
+        !`${c.id} ${c.username || ''} ${c.nama} ${c.jabatan || ''} ${c.no_hp || ''} ${c.role} ${c.shift_default}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
       return true;
     });
 
+    const summaryEl = document.getElementById('cashierFilterSummary');
+    if (summaryEl) {
+      summaryEl.textContent = `Menampilkan ${filtered.length} dari ${cashiers.length} akun`;
+    }
+
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada kasir yang sesuai filter pencarian.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada akun pengguna yang sesuai filter RJAB.</td></tr>';
       return;
     }
 
+    const totalPermCatalog = (Store.RJAB_PERMISSION_CATALOG || []).length;
     tbody.innerHTML = filtered
       .map((c) => {
         const isCurrent = sessions.some(
           (s) => (s.cashierId && s.cashierId === c.id) || String(s.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()
         );
+        const effPerms = Store.resolveUserRjabPermissions(c, rjabSettings);
+        const grantedCount = Object.values(effPerms).filter(Boolean).length;
         const latestLog = [...logs]
           .reverse()
           .find((l) => l && ((l.cashierId && l.cashierId === c.id) || String(l.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()));
         const lastAttText = latestLog
           ? `${escapeHtml(latestLog.date)} • ${escapeHtml(latestLog.clockInLocalTime)}${latestLog.clockOutLocalTime ? `–${escapeHtml(latestLog.clockOutLocalTime)}` : ' (Aktif)'}`
-          : '<span class="muted">Belum ada absen</span>';
+          : 'Belum ada absen';
         const statusBadge =
           c.status === 'Aktif'
             ? '<span class="badge badge-optimal">Aktif</span>'
             : '<span class="badge badge-neutral">Nonaktif</span>';
         const toggleLabel = c.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan';
+        const jabatanLabel = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+        const permChipHtml = c.useCustomPermissions
+          ? `<span class="badge badge-info" title="Akun ini memakai izin khusus (override RJAB)">Kustom ${grantedCount}/${totalPermCatalog} izin</span>`
+          : `<span class="badge badge-neutral">${grantedCount}/${totalPermCatalog} izin</span>`;
+        const manageDisabledAttr = canManageRjab ? '' : 'disabled title="🔒 Perubahan akun RJAB khusus Owner"';
         return `
           <tr>
-            <td><strong>${escapeHtml(c.id)}</strong></td>
+            <td>
+              <strong>${escapeHtml(c.id)}</strong>
+              <div class="prod-sub">@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</div>
+            </td>
             <td>
               <strong>${escapeHtml(c.nama)}</strong>
               ${isCurrent ? ' <span class="badge badge-optimal">Sedang Login</span>' : ''}
+              <div class="prod-sub">${escapeHtml(jabatanLabel)}</div>
             </td>
             <td class="tabular-nums">${escapeHtml(c.no_hp || '-')}</td>
             <td><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></td>
             <td><span class="badge badge-neutral">${escapeHtml(c.shift_default)}</span></td>
             <td>${statusBadge}</td>
-            <td class="tabular-nums" style="font-size:12px;">${lastAttText}</td>
+            <td class="tabular-nums" style="font-size:12px;">
+              <div>${permChipHtml}</div>
+              <div class="prod-sub">${lastAttText}</div>
+            </td>
             <td class="col-center">
               <div style="display:inline-flex;gap:0.35rem;flex-wrap:wrap;justify-content:center;">
                 ${
@@ -4599,12 +4998,121 @@
                     ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${isCurrent ? '🔄 Shift' : '🔐 Login'}</button>`
                     : ''
                 }
-                <button type="button" class="btn btn-sm btn-outline btn-edit-cashier" data-id="${escapeHtml(c.id)}">Edit</button>
-                <button type="button" class="btn btn-sm btn-outline btn-toggle-cashier-status" data-id="${escapeHtml(c.id)}">${toggleLabel}</button>
-                <button type="button" class="btn btn-sm btn-outline btn-del-cashier" data-id="${escapeHtml(c.id)}" style="color:var(--danger);">Hapus</button>
+                <button type="button" class="btn btn-sm btn-outline btn-edit-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Edit</button>
+                <button type="button" class="btn btn-sm btn-outline btn-toggle-cashier-status" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>${toggleLabel}</button>
+                <button type="button" class="btn btn-sm btn-outline btn-del-cashier" data-id="${escapeHtml(c.id)}" style="color:var(--danger);" ${manageDisabledAttr}>Hapus</button>
               </div>
             </td>
           </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function renderRjabMatrixTable() {
+    const tbody = document.getElementById('rjabMatrixTableBody');
+    if (!tbody) return;
+    const rjab = Store.normalizeRjabSettings(state.rjabSettings);
+    const canManage = hasPermission('sys_settings_rjab');
+    const enforceEl = document.getElementById('rjabEnforceAccessCheck');
+    if (enforceEl) {
+      enforceEl.checked = Boolean(rjab.enforceRoleAccess);
+      enforceEl.disabled = !canManage;
+    }
+
+    const q = (document.getElementById('rjabMatrixSearch')?.value || '').trim().toLowerCase();
+    const roleFilter = document.getElementById('rjabMatrixRoleFilter')?.value || 'ALL';
+    const moduleFilter = document.getElementById('rjabMatrixModuleFilter')?.value || 'ALL';
+    const permFilter = document.getElementById('rjabMatrixPermFilter')?.value || 'ALL';
+
+    const showOwnerCol = roleFilter === 'ALL' || roleFilter === 'Owner';
+    const showAdminCol = roleFilter === 'ALL' || roleFilter === 'Admin';
+    const showCashierCol = roleFilter === 'ALL' || roleFilter === 'Kasir';
+
+    const matrixTable = tbody.closest ? tbody.closest('table') : null;
+    if (matrixTable && typeof matrixTable.querySelectorAll === 'function') {
+      matrixTable.querySelectorAll('th.rjab-col-owner').forEach((th) => th.classList?.toggle('is-hidden-col', !showOwnerCol));
+      matrixTable.querySelectorAll('th.rjab-col-admin').forEach((th) => th.classList?.toggle('is-hidden-col', !showAdminCol));
+      matrixTable.querySelectorAll('th.rjab-col-cashier').forEach((th) => th.classList?.toggle('is-hidden-col', !showCashierCol));
+    }
+
+    const targetRoleKey = roleFilter === 'Owner' ? 'owner' : roleFilter === 'Admin' ? 'admin' : roleFilter === 'Kasir' ? 'cashier' : null;
+    const catalog = Store.RJAB_PERMISSION_CATALOG || [];
+    const filtered = catalog.filter((perm) => {
+      if (moduleFilter !== 'ALL' && perm.module !== moduleFilter) return false;
+      if (permFilter !== 'ALL') {
+        const checkAllowed = (rk) => Boolean(rjab.rolePermissions?.[rk]?.[perm.key]);
+        if (permFilter === 'ALLOWED') {
+          if (targetRoleKey ? !checkAllowed(targetRoleKey) : !(checkAllowed('owner') || checkAllowed('admin') || checkAllowed('cashier'))) {
+            return false;
+          }
+        } else if (permFilter === 'RESTRICTED') {
+          if (targetRoleKey ? checkAllowed(targetRoleKey) : checkAllowed('owner') && checkAllowed('admin') && checkAllowed('cashier')) {
+            return false;
+          }
+        }
+      }
+      if (q && !`${perm.key} ${perm.module} ${perm.label} ${perm.desc}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const metaEl = document.getElementById('rjabMatrixCountMeta');
+    if (metaEl) {
+      metaEl.textContent = `Menampilkan ${filtered.length} dari ${catalog.length} aturan akses`;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Tidak ada aturan hak akses RJAB yang sesuai filter.</td></tr>';
+      return;
+    }
+
+    const renderRoleCell = (perm, roleKey, clsName) => {
+      const checked = Boolean(rjab.rolePermissions?.[roleKey]?.[perm.key]);
+      const lockedSelf = roleKey === 'owner' && perm.key === 'sys_settings_rjab';
+      const disabledAttr = !canManage || lockedSelf ? 'disabled' : '';
+      return `
+        <td class="col-center ${clsName}" ${(roleKey === 'owner' && !showOwnerCol) || (roleKey === 'admin' && !showAdminCol) || (roleKey === 'cashier' && !showCashierCol) ? 'hidden' : ''}>
+          <label class="rjab-perm-toggle-label ${checked ? 'is-checked' : ''}" title="${lockedSelf ? 'Owner selalu memegang akses Manajemen RJAB' : canManage ? 'Klik untuk ubah hak akses' : '🔒 Khusus Owner'}">
+            <input type="checkbox" class="rjab-matrix-perm-check" data-role-key="${roleKey}" data-perm-key="${escapeHtml(perm.key)}" ${checked ? 'checked' : ''} ${disabledAttr} />
+            <span>${checked ? 'Ya' : 'Tidak'}</span>
+          </label>
+        </td>`;
+    };
+
+    tbody.innerHTML = filtered
+      .map((perm) => {
+        const modBadgeCls = perm.module === 'Kasir (POS)' ? 'badge-info' : perm.module === 'Inventori' ? 'badge-reorder' : 'badge-optimal';
+        return `
+          <tr>
+            <td><span class="badge ${modBadgeCls}">${escapeHtml(perm.module)}</span></td>
+            <td>
+              <strong>${escapeHtml(perm.label)}</strong>
+              <div class="prod-sub">${escapeHtml(perm.desc)}</div>
+            </td>
+            ${renderRoleCell(perm, 'owner', 'rjab-col-owner')}
+            ${renderRoleCell(perm, 'admin', 'rjab-col-admin')}
+            ${renderRoleCell(perm, 'cashier', 'rjab-col-cashier')}
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function renderCashierCustomPermBox(roleLabel, useCustom, customMap = {}) {
+    const boxEl = document.getElementById('cashierCustomPermBox');
+    const toggleEl = document.getElementById('cashierCustomPermToggle');
+    if (toggleEl) toggleEl.checked = Boolean(useCustom);
+    if (!boxEl) return;
+    boxEl.hidden = !useCustom;
+    const rolePerms = Store.resolveUserRjabPermissions(roleLabel, state.rjabSettings);
+    boxEl.innerHTML = (Store.RJAB_PERMISSION_CATALOG || [])
+      .map((perm) => {
+        const val = customMap && typeof customMap[perm.key] === 'boolean' ? customMap[perm.key] : Boolean(rolePerms[perm.key]);
+        return `
+          <label class="rjab-custom-perm-item">
+            <input type="checkbox" class="cashier-custom-perm-check" data-perm-key="${escapeHtml(perm.key)}" ${val ? 'checked' : ''} />
+            <span><strong>${escapeHtml(perm.label)}</strong><br/><span class="muted">${escapeHtml(perm.module)}</span></span>
+          </label>
         `;
       })
       .join('');
@@ -4753,11 +5261,17 @@
   }
 
   function openCashierModal(cashierId = null) {
+    if (!hasPermission('sys_settings_rjab')) {
+      showToast('🔒 Pengelolaan akun & RJAB khusus Owner.', 'warning');
+      return;
+    }
     const form = document.getElementById('cashierForm');
     if (form && typeof form.reset === 'function') form.reset();
     const origEl = document.getElementById('cashierEditOriginalId');
     const idEl = document.getElementById('cashierIdInput');
+    const usernameEl = document.getElementById('cashierUsernameInput');
     const nameEl = document.getElementById('cashierNameInput');
+    const jabatanEl = document.getElementById('cashierJabatanInput');
     const phoneEl = document.getElementById('cashierPhoneInput');
     const roleEl = document.getElementById('cashierRoleInput');
     const shiftEl = document.getElementById('cashierShiftDefaultInput');
@@ -4768,25 +5282,31 @@
     if (cashierId) {
       const c = (state.cashiers || []).find((x) => x && x.id === cashierId);
       if (!c) return;
-      if (titleEl) titleEl.textContent = `Edit Kasir — ${c.nama}`;
+      if (titleEl) titleEl.textContent = `Edit Akun RJAB — ${c.nama}`;
       if (origEl) origEl.value = c.id;
       if (idEl) idEl.value = c.id;
+      if (usernameEl) usernameEl.value = c.username || Store.sanitizeUsername(c.nama);
       if (nameEl) nameEl.value = c.nama;
+      if (jabatanEl) jabatanEl.value = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
       if (phoneEl) phoneEl.value = c.no_hp || '';
       if (roleEl) roleEl.value = c.role || 'Kasir';
       if (shiftEl) shiftEl.value = c.shift_default || 'Shift 1';
       if (statusEl) statusEl.value = c.status || 'Aktif';
       if (pinEl) pinEl.value = c.pin_or_password || '1234';
+      renderCashierCustomPermBox(c.role || 'Kasir', Boolean(c.useCustomPermissions), c.customPermissions || {});
     } else {
       const nextNum = (state.cashiers || []).length + 1;
       const suggestedId = `KSR-${String(nextNum).padStart(2, '0')}`;
-      if (titleEl) titleEl.textContent = 'Tambah Kasir Baru';
+      if (titleEl) titleEl.textContent = 'Tambah Akun Pengguna Baru (RJAB)';
       if (origEl) origEl.value = '';
       if (idEl) idEl.value = suggestedId;
+      if (usernameEl) usernameEl.value = '';
+      if (jabatanEl) jabatanEl.value = 'Kasir Shift 1';
       if (roleEl) roleEl.value = 'Kasir';
       if (shiftEl) shiftEl.value = 'Shift 1';
       if (statusEl) statusEl.value = 'Aktif';
       if (pinEl) pinEl.value = '1234';
+      renderCashierCustomPermBox('Kasir', false, {});
     }
     openModal('cashierModal');
     if (nameEl) focusNoScroll(nameEl);
@@ -4801,8 +5321,23 @@
     const earlyCheckEl = document.getElementById('loginEarlyConfirmCheck');
     const earlyLabelEl = document.getElementById('loginEarlyConfirmLabel');
     const handoverEl = document.getElementById('loginHandoverNotice');
+    const roleBadgeEl = document.getElementById('loginSelectedRoleBadge');
 
     const cashier = findCashierByIdOrName({ cashierId: selEl?.value || '' });
+    if (roleBadgeEl) {
+      if (cashier) {
+        const jab = cashier.jabatan || Store.getDefaultJabatanByRole(cashier.role, cashier.shift_default);
+        roleBadgeEl.innerHTML = `<span class="badge ${getCashierRoleBadgeClass(cashier.role)}">${escapeHtml(cashier.role)}</span> &bull; <strong>${escapeHtml(jab)}</strong> <span class="muted">(@${escapeHtml(cashier.username || Store.sanitizeUsername(cashier.nama))})</span>`;
+      } else {
+        roleBadgeEl.textContent = '-';
+      }
+    }
+    const quickBar = document.getElementById('loginQuickAccountBar');
+    if (quickBar && typeof quickBar.querySelectorAll === 'function') {
+      quickBar.querySelectorAll('.login-quick-chip').forEach((chip) => {
+        chip.classList.toggle('is-selected', Boolean(cashier && chip.dataset?.id === cashier.id));
+      });
+    }
     const rawShiftChoice = shiftSelEl?.value || 'AUTO';
     const resolvedShift =
       rawShiftChoice === 'AUTO'
@@ -4862,22 +5397,44 @@
   function openCashierLoginModal({ cashierId = '', alsoOpenShift = false } = {}) {
     const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
     if (!activeCashiers.length) {
-      showToast('Tidak ada kasir berstatus Aktif. Tambahkan atau aktifkan kasir terlebih dahulu.', 'warning');
+      showToast('Tidak ada akun pengguna berstatus Aktif. Tambahkan atau aktifkan akun terlebih dahulu.', 'warning');
       switchTab('cashiers');
       return;
     }
 
     const selEl = document.getElementById('loginCashierSelect');
+    let selectedTarget = activeCashiers[0];
     if (selEl) {
       selEl.innerHTML = activeCashiers
-        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (${escapeHtml(c.role)} • ${escapeHtml(c.shift_default)})</option>`)
+        .map((c) => {
+          const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+          return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}) — ${escapeHtml(c.role)} • ${escapeHtml(jab)}</option>`;
+        })
         .join('');
-      const target =
+      selectedTarget =
         (cashierId && activeCashiers.find((c) => c.id === cashierId)) ||
         activeCashiers.find((c) => c.id !== state.activeCashierSession?.cashierId) ||
         activeCashiers[0];
-      if (target) selEl.value = target.id;
+      if (selectedTarget) selEl.value = selectedTarget.id;
     }
+
+    const quickBar = document.getElementById('loginQuickAccountBar');
+    if (quickBar) {
+      quickBar.innerHTML = activeCashiers
+        .map((c) => {
+          const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+          const isSel = selectedTarget && selectedTarget.id === c.id;
+          return `
+            <button type="button" class="login-quick-chip ${isSel ? 'is-selected' : ''}" data-id="${escapeHtml(c.id)}">
+              <span><strong>${escapeHtml(c.nama)}</strong> <span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></span>
+              <span class="login-quick-chip-meta">${escapeHtml(jab)} &bull; @${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</span>
+            </button>
+          `;
+        })
+        .join('');
+    }
+    const unameEl = document.getElementById('loginUsernameInput');
+    if (unameEl) unameEl.value = '';
 
     const shiftSelEl = document.getElementById('loginShiftTypeSelect');
     if (shiftSelEl) shiftSelEl.value = 'AUTO';
@@ -4889,7 +5446,8 @@
     if (earlyCheckEl) earlyCheckEl.checked = false;
     const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
     if (openShiftCheck) {
-      openShiftCheck.checked = Boolean(alsoOpenShift || getOpenShifts().length === 0);
+      const targetIsMgr = selectedTarget && ['Owner', 'Admin'].includes(selectedTarget.role);
+      openShiftCheck.checked = Boolean(alsoOpenShift || (!targetIsMgr && getOpenShifts().length === 0));
     }
 
     updateLoginAttendancePreview(new Date());
@@ -6701,17 +7259,22 @@
     });
 
     const nowIso = new Date().toISOString();
+    const actor = getActiveUserActor();
     const editLogs = Array.isArray(oldTx.editLogs) ? oldTx.editLogs.slice() : [];
     editLogs.push({
       id: Store.uid('tlog'),
       changedAt: nowIso,
       changedBy: editorName,
+      changedByRole: actor.role,
+      changedByJabatan: actor.jabatan,
       changes,
     });
 
     state.transactions[txIdx] = Object.assign({}, oldTx, updatedTxPayload, {
       createdBy: oldTx.createdBy || oldTx.cashier || editorName,
       updatedBy: editorName,
+      updatedByRole: actor.role,
+      updatedByJabatan: actor.jabatan,
       updatedAt: nowIso,
       editLogs,
     });
@@ -6728,6 +7291,13 @@
       });
     }
 
+    recordAuditLog({
+      module: 'POS',
+      action: 'POS_EDIT',
+      refNo: oldTx.invoiceNo,
+      summary: `Edit transaksi ${oldTx.invoiceNo}: ${changes.slice(0, 3).join('; ')}`,
+    });
+
     persist();
     posTxEditDraft = null;
     closeModal('posTxEditModal');
@@ -6737,7 +7307,7 @@
     return true;
   }
 
-  function voidPosTransaction(txId, customReason = '') {
+  function voidPosTransaction(txId, customReason = '', authorizedBy = null) {
     const txIdx = (state.transactions || []).findIndex((t) => t && t.id === txId);
     if (txIdx === -1) {
       showToast('Transaksi tidak ditemukan.', 'error');
@@ -6794,12 +7364,16 @@
     }
 
     const nowIso = new Date().toISOString();
+    const actor = getActiveUserActor();
     const editLogs = Array.isArray(tx.editLogs) ? tx.editLogs.slice() : [];
+    const authSuffix = authorizedBy ? ` • Otorisasi: ${authorizedBy.nama} (${authorizedBy.role})` : '';
     editLogs.push({
       id: Store.uid('tlog'),
       changedAt: nowIso,
       changedBy: actorName,
-      changes: [`Transaksi di-VOID (${cleanReason}) — seluruh stok dikembalikan ke gudang.`],
+      changedByRole: actor.role,
+      changedByJabatan: actor.jabatan,
+      changes: [`Transaksi di-VOID (${cleanReason}${authSuffix}) — seluruh stok dikembalikan ke gudang.`],
     });
 
     state.transactions[txIdx] = Object.assign({}, tx, {
@@ -6808,10 +7382,20 @@
       remainingBalance: 0,
       voidedAt: nowIso,
       voidedBy: actorName,
+      voidedByRole: actor.role,
       voidReason: cleanReason,
       updatedBy: actorName,
+      updatedByRole: actor.role,
       updatedAt: nowIso,
       editLogs,
+    });
+
+    recordAuditLog({
+      module: 'POS',
+      action: 'POS_VOID',
+      refNo: tx.invoiceNo,
+      summary: `VOID transaksi ${tx.invoiceNo} (${formatRupiah(tx.grandTotal)}) — ${cleanReason}`,
+      authorizedBy,
     });
 
     if (posTxEditDraft && posTxEditDraft.txId === tx.id) {
@@ -6829,8 +7413,8 @@
   function renderHistory() {
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
-      const canApproveVariance = isAdminOrOwnerRole();
-      const activeRoleLabel = getActiveUserRole() === 'owner' ? 'Owner' : getActiveUserRole() === 'admin' ? 'Admin' : 'Kasir';
+      const canApproveVariance = hasPermission('fin_approve_shift');
+      const activeRoleLabel = Store.fromAppRole(getActiveUserRole());
       const roleNoticeEl = document.getElementById('shiftApprovalRoleNotice');
       if (roleNoticeEl) {
         if (canApproveVariance) {
@@ -7067,11 +7651,77 @@
               <td><strong>${escapeHtml(mv.productName)}</strong><div class="prod-sub">Batch: ${escapeHtml(mv.batchCode || '-')}</div></td>
               <td class="num"><span class="${cls}">${deltaStr}</span></td>
               <td class="num">${formatQty(mv.afterStock)}</td>
-              <td><strong>${escapeHtml(mv.createdBy || '-')}</strong><div class="prod-sub">${escapeHtml(mv.note || '-')}</div></td>
+              <td><strong>${escapeHtml(mv.createdBy || '-')}</strong>${mv.createdByRole ? ` <span class="badge badge-neutral">${escapeHtml(mv.createdByRole)}</span>` : ''}<div class="prod-sub">${escapeHtml(mv.note || '-')}</div></td>
             </tr>`;
         })
         .join('');
     }
+    renderAuditLogsTable();
+  }
+
+  function renderAuditLogsTable() {
+    const tbody = document.getElementById('auditLogsTableBody');
+    if (!tbody) return;
+    const allLogs = (state.auditLogs || []).slice().reverse();
+    const q = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+    const roleFilter = document.getElementById('auditRoleFilter')?.value || 'ALL';
+    const modFilter = document.getElementById('auditModuleFilter')?.value || 'ALL';
+
+    const filtered = allLogs.filter((l) => {
+      if (!l) return false;
+      if (roleFilter !== 'ALL' && l.actorRole !== roleFilter) return false;
+      if (modFilter !== 'ALL' && l.module !== modFilter) return false;
+      if (
+        q &&
+        !`${l.actorName} ${l.actorUsername || ''} ${l.actorRole} ${l.actorJabatan || ''} ${l.module} ${l.action} ${l.refNo || ''} ${l.summary || ''} ${l.authorizedByName || ''}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const countEl = document.getElementById('auditCountMeta');
+    if (countEl) {
+      countEl.textContent = filtered.length === allLogs.length ? `${allLogs.length} log tercatat` : `${filtered.length} dari ${allLogs.length} log`;
+    }
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Belum ada log aktivitas pengguna yang cocok.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .slice(0, 120)
+      .map((l) => {
+        const timeStr = new Date(l.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+        const roleCls = getCashierRoleBadgeClass(l.actorRole);
+        const authHtml = l.authorizedByName
+          ? `<div class="prod-sub">🛡️ Otorisasi: <strong>${escapeHtml(l.authorizedByName)}</strong> (${escapeHtml(l.authorizedByRole || 'Admin')})</div>`
+          : '';
+        return `
+          <tr>
+            <td class="tabular-nums" style="white-space:nowrap;">${escapeHtml(timeStr)}</td>
+            <td>
+              <strong>${escapeHtml(l.actorName)}</strong>
+              ${l.actorUsername ? `<div class="prod-sub">@${escapeHtml(l.actorUsername)}</div>` : ''}
+            </td>
+            <td>
+              <span class="badge ${roleCls}">${escapeHtml(l.actorRole)}</span>
+              <div class="prod-sub">${escapeHtml(l.actorJabatan || '-')}</div>
+            </td>
+            <td>
+              <span class="badge badge-neutral">${escapeHtml(l.module)}</span>
+              <div class="prod-sub">${escapeHtml(l.action)}</div>
+            </td>
+            <td>
+              ${l.refNo ? `<strong>${escapeHtml(l.refNo)}</strong> &bull; ` : ''}${escapeHtml(l.summary || '-')}
+              ${authHtml}
+            </td>
+          </tr>`;
+      })
+      .join('');
   }
 
   // ==================== TAB 8B: LAPORAN KEUANGAN & BEBAN OPERASIONAL ====================
@@ -7374,8 +8024,8 @@
       </div>
     `;
 
-    const canManageExpenses = isAdminOrOwnerRole();
-    const roleLabel = getActiveUserRole() === 'owner' ? 'Owner' : getActiveUserRole() === 'admin' ? 'Admin' : 'Kasir';
+    const canManageExpenses = hasPermission('fin_manage_expenses');
+    const roleLabel = Store.fromAppRole(getActiveUserRole());
     const roleNotice = document.getElementById('expenseRoleNotice');
     if (roleNotice) {
       if (canManageExpenses) {
@@ -8024,6 +8674,20 @@
     setChk('setStrictShiftEntryRule', Boolean(s.strictShiftEntryRule));
     setChk('setRequireEarlyLeaveReason', Boolean(s.requireEarlyLeaveReason));
     syncPrinterSettingsUiState();
+
+    const rjabSumEl = document.getElementById('settingsRjabSummary');
+    if (rjabSumEl) {
+      const cashiers = state.cashiers || [];
+      const countByRole = (r) => cashiers.filter((c) => c && c.role === r && c.status === 'Aktif').length;
+      const rjabCfg = Store.normalizeRjabSettings(state.rjabSettings);
+      rjabSumEl.innerHTML = `
+        <div>
+          <strong>Akun Aktif:</strong> Owner: <strong>${countByRole('Owner')}</strong> &bull; Admin: <strong>${countByRole('Admin')}</strong> &bull; Kasir: <strong>${countByRole('Kasir')}</strong>
+          &bull; Proteksi RJAB: <span class="badge ${rjabCfg.enforceRoleAccess ? 'badge-optimal' : 'badge-neutral'}">${rjabCfg.enforceRoleAccess ? 'Aktif' : 'Nonaktif'}</span>
+        </div>
+        <div class="muted">Role aktif saat ini: <strong>${escapeHtml(getActiveUserActor().role)}</strong> (${escapeHtml(getActiveUserActor().jabatan)})</div>
+      `;
+    }
 
     renderMasterUnits();
     renderCloudSyncStatus();
@@ -10320,8 +10984,12 @@
     );
 
     // Topbar & quick-action buttons
-    document.getElementById('btnAddProductTab')?.addEventListener('click', () => openProductModal());
-    document.getElementById('btnBulkAddProducts')?.addEventListener('click', openBulkAddItemsModal);
+    document.getElementById('btnAddProductTab')?.addEventListener('click', () => {
+      guardPermission('inv_manage_items', 'Tambah Item / Produk Baru', () => openProductModal());
+    });
+    document.getElementById('btnBulkAddProducts')?.addEventListener('click', () => {
+      guardPermission('inv_manage_items', 'Tambah Banyak Item', () => openBulkAddItemsModal());
+    });
     document.getElementById('btnPosFullscreen')?.addEventListener('click', () => {
       toggleAppFullscreen();
     });
@@ -10861,6 +11529,16 @@
     }
 
     bindPosSummaryRupiahInput(document.getElementById('posOrderDiscountInput'), (val) => {
+      if ((Number(val) || 0) > 0 && !hasPermission('pos_special_discount')) {
+        const el = document.getElementById('posOrderDiscountInput');
+        if (el) el.value = posOrderDiscount > 0 ? formatRupiahInput(posOrderDiscount) : '';
+        guardPermission('pos_special_discount', 'Berikan Diskon / Potongan Nota', () => {
+          posOrderDiscount = Math.max(0, Number(val) || 0);
+          if (el) el.value = posOrderDiscount > 0 ? formatRupiahInput(posOrderDiscount) : '';
+          refreshPosTotalsOnly();
+        });
+        return;
+      }
       posOrderDiscount = Math.max(0, Number(val) || 0);
       refreshPosTotalsOnly();
     });
@@ -11028,6 +11706,12 @@
         const sInList = getActiveCashierSessions().find((s) => isSameCashierSession(s, state.activeCashierSession));
         if (sInList) sInList.shiftId = newShift.id;
       }
+      recordAuditLog({
+        module: 'SHIFT',
+        action: 'SHIFT_OPEN',
+        refNo: newShift.shiftNo,
+        summary: `Buka Shift ${cashierName} (${clockInRes.evalIn.shiftType}) • Modal Awal ${formatRupiah(openingCash)}`,
+      });
       persist();
       closeModal('openShiftModal');
       renderActiveTab();
@@ -11128,6 +11812,12 @@
         closingDenominationAmounts: closeShiftDenomCtrl ? closeShiftDenomCtrl.getAmounts() : null,
         closingDenominationValidation: validationMeta,
       });
+      recordAuditLog({
+        module: 'SHIFT',
+        action: 'SHIFT_CLOSE',
+        refNo: activeShift.shiftNo || activeShift.id,
+        summary: `Tutup Shift ${activeShift.cashierName} • Kas Fisik ${formatRupiah(actualCash)} • Selisih ${variance >= 0 ? '+' : ''}${formatRupiah(variance)} (${approvalStatus})`,
+      });
       activeClosingShiftId = null;
       persist();
       closeModal('closeShiftModal');
@@ -11192,7 +11882,7 @@
       submitCloseShift();
     });
     function syncShiftReviewModalPermissions() {
-      const allowed = isAdminOrOwnerRole();
+      const allowed = hasPermission('fin_approve_shift');
       const lockNotice = document.getElementById('shiftReviewRoleLockNotice');
       const reviewerEl = document.getElementById('shiftReviewerNameInput');
       const noteEl = document.getElementById('shiftReviewNoteInput');
@@ -11208,8 +11898,8 @@
     function openShiftReviewModal(shiftId) {
       const s = (state.shifts || []).find((x) => x.id === shiftId);
       if (!s || s.status !== 'closed') return;
-      if (!isAdminOrOwnerRole()) {
-        showToast('🔒 Persetujuan selisih khusus Admin / Owner. Ubah mode aktif terlebih dahulu.', 'warning');
+      if (!hasPermission('fin_approve_shift')) {
+        showToast('🔒 Persetujuan selisih khusus Admin / Owner (RJAB). Ubah mode aktif atau login Admin/Owner terlebih dahulu.', 'warning');
       }
       activeReviewShiftId = s.id;
       const variance = Number(s.variance) || 0;
@@ -11254,8 +11944,8 @@
     }
 
     function submitShiftReviewDecision(decision) {
-      if (!isAdminOrOwnerRole()) {
-        showToast('🔒 Akses ditolak: Persetujuan selisih khusus Admin / Owner.', 'warning');
+      if (!hasPermission('fin_approve_shift')) {
+        showToast('🔒 Akses ditolak: Persetujuan selisih khusus Admin / Owner (RJAB).', 'warning');
         syncShiftReviewModalPermissions();
         return false;
       }
@@ -11276,6 +11966,12 @@
       s.reviewerRole = reviewerRole;
       s.reviewedAt = new Date().toISOString();
       s.reviewNote = reviewNote;
+      recordAuditLog({
+        module: 'SHIFT',
+        action: 'SHIFT_REVIEW',
+        refNo: s.shiftNo || s.id,
+        summary: `Review Selisih Shift ${s.shiftNo || s.cashierName}: ${decision === 'approved' ? 'Disetujui' : 'Ditolak / Klarifikasi'}${reviewNote ? ` (${reviewNote})` : ''}`,
+      });
       persist();
       closeModal('shiftReviewModal');
       activeReviewShiftId = null;
@@ -11290,20 +11986,54 @@
     }
 
     document.getElementById('activeRoleSelect')?.addEventListener('change', (e) => {
+      const prevRole = getActiveUserRole();
       const nextRole = ['cashier', 'admin', 'owner'].includes(String(e.target.value || '').toLowerCase())
         ? String(e.target.value).toLowerCase()
         : 'cashier';
-      state.settings.activeRole = nextRole;
-      const pop = document.getElementById('topbarProfilePopover');
-      if (pop) pop.hidden = true;
-      document.getElementById('onlineStatusPill')?.setAttribute?.('aria-expanded', 'false');
-      persist();
-      renderGlobalBadges(getEnrichedProducts());
-      renderActiveTab();
-      const reviewModal = document.getElementById('shiftReviewModal');
-      if (reviewModal && !reviewModal.hidden) syncShiftReviewModalPermissions();
-      const labelMap = { cashier: 'Kasir', admin: 'Admin', owner: 'Owner' };
-      showToast(`Mode peran aktif: ${labelMap[nextRole]}.`);
+      const applyRoleSwitch = (authorizer = null) => {
+        state.settings.activeRole = nextRole;
+        state.settings.activeJabatan = Store.getDefaultJabatanByRole(Store.fromAppRole(nextRole), state.activeCashierSession?.shiftType || 'Fleksibel');
+        const pop = document.getElementById('topbarProfilePopover');
+        if (pop) pop.hidden = true;
+        document.getElementById('onlineStatusPill')?.setAttribute?.('aria-expanded', 'false');
+        recordAuditLog({
+          module: 'AUTH',
+          action: 'ROLE_SWITCH',
+          refNo: nextRole.toUpperCase(),
+          summary: `Ganti Mode Peran aktif: ${Store.fromAppRole(prevRole)} → ${Store.fromAppRole(nextRole)}`,
+          authorizedBy: authorizer,
+        });
+        persist();
+        renderGlobalBadges(getEnrichedProducts());
+        if (!canAccessTab(activeTab)) {
+          switchTab('pos');
+        } else {
+          renderActiveTab();
+        }
+        const reviewModal = document.getElementById('shiftReviewModal');
+        if (reviewModal && !reviewModal.hidden) syncShiftReviewModalPermissions();
+        const labelMap = { cashier: 'Kasir', admin: 'Admin', owner: 'Owner' };
+        showToast(`Mode peran aktif: ${labelMap[nextRole]}.`);
+      };
+
+      const sess = state.activeCashierSession;
+      const rank = { cashier: 1, admin: 2, owner: 3 };
+      const sessRank = sess ? rank[Store.toAppRole(sess.role)] || 1 : 0;
+      // Bila ada sesi user aktif yang bukan Owner dan mencoba naik ke role di atas levelnya, wajib otorisasi PIN!
+      if (sess && rank[nextRole] > sessRank) {
+        e.target.value = prevRole;
+        const permKey = nextRole === 'owner' ? 'sys_settings_rjab' : 'fin_approve_shift';
+        openSupervisorAuthModal({
+          permKey,
+          actionLabel: `Beralih ke Mode ${Store.fromAppRole(nextRole)}`,
+          onAuthorized: (authorizer) => {
+            e.target.value = nextRole;
+            applyRoleSwitch(authorizer);
+          },
+        });
+        return;
+      }
+      applyRoleSwitch(null);
     });
 
     document.getElementById('shiftFilterBar')?.addEventListener('click', (e) => {
@@ -12346,7 +13076,7 @@
       if (!row) return;
       activeProductId = row.dataset.id;
       syncActiveProductActionBar();
-      openProductModal(row.dataset.id);
+      guardPermission('inv_manage_items', 'Edit Item / Produk', () => openProductModal(row.dataset.id));
     });
 
     const runSelectedProductAction = (handler) => {
@@ -12364,15 +13094,25 @@
     const btnProdCard = document.getElementById('btnProdActionCard');
     const btnProdLabel = document.getElementById('btnProdActionLabel');
     const btnProdDel = document.getElementById('btnProdActionDelete');
-    if (btnProdEdit) btnProdEdit.addEventListener('click', () => runSelectedProductAction((p) => openProductModal(p.id)));
-    if (btnProdDup) btnProdDup.addEventListener('click', () => runSelectedProductAction((p) => openProductModal(null, p.id)));
+    if (btnProdEdit) {
+      btnProdEdit.addEventListener('click', () =>
+        runSelectedProductAction((p) => guardPermission('inv_manage_items', `Edit Item ${p.name}`, () => openProductModal(p.id)))
+      );
+    }
+    if (btnProdDup) {
+      btnProdDup.addEventListener('click', () =>
+        runSelectedProductAction((p) => guardPermission('inv_manage_items', `Duplikasi Item ${p.name}`, () => openProductModal(null, p.id)))
+      );
+    }
     if (btnProdCard) btnProdCard.addEventListener('click', () => runSelectedProductAction((p) => openStockCardModal(p.id)));
     if (btnProdLabel) btnProdLabel.addEventListener('click', () => runSelectedProductAction((p) => openBarcodeModal(p.id)));
     if (btnProdDel) {
       btnProdDel.addEventListener('click', () =>
-        runSelectedProductAction((p) => {
-          if (confirm(`Hapus item "${p.name}" dari daftar?`)) deleteProductsByIds([p.id]);
-        })
+        runSelectedProductAction((p) =>
+          guardPermission('inv_manage_items', `Hapus Item ${p.name}`, () => {
+            if (confirm(`Hapus item "${p.name}" dari daftar?`)) deleteProductsByIds([p.id]);
+          })
+        )
       );
     }
     document.getElementById('btnClearProductSelection')?.addEventListener('click', () => {
@@ -12400,7 +13140,10 @@
     });
     document.getElementById('btnBulkDeleteProducts').addEventListener('click', () => {
       const ids = [...selectedProductIds];
-      if (ids.length && confirm(`Hapus ${ids.length} item terpilih?`)) deleteProductsByIds(ids);
+      if (!ids.length) return;
+      guardPermission('inv_manage_items', `Hapus ${ids.length} Item Terpilih`, () => {
+        if (confirm(`Hapus ${ids.length} item terpilih?`)) deleteProductsByIds(ids);
+      });
     });
     ['productSearch', 'productCategoryFilter', 'productBrandFilter', 'productRackFilter', 'productSort'].forEach((id) =>
       document.getElementById(id).addEventListener('input', () => renderProducts(getEnrichedProducts()))
@@ -13243,61 +13986,76 @@
       showToast('Laporan stok opname diekspor ke CSV.');
     });
     document.getElementById('btnFinalizeOpname').addEventListener('click', () => {
-      const rows = computeOpnameRows(getEnrichedProducts());
-      const summary = computeOpnameSummary(rows);
-      if (summary.counted === 0) {
-        showToast('Belum ada item yang dihitung fisiknya.', 'warning');
-        return;
-      }
-      if (summary.uncounted > 0 && !confirm(`Masih ada ${summary.uncounted} item belum dihitung. Tetap finalisasi?`)) return;
-      const syncStock = confirm(`Simpan laporan opname (${summary.diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}).\n\nOK = Perbarui Stok Sistem sekaligus.`);
-      const countedRows = rows.filter((r) => r.status !== 'UNCOUNTED');
-      if (syncStock) {
-        countedRows.forEach((r) => {
-          const prod = state.products.find((p) => p.id === r.productId);
-          if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
-            const prevHpp = Number(prod.costPrice) || 0;
-            const adj = Store.applyOpnameBatchAdjustment(state, prod, r.physicalQty, {
-              date: state.opnameDraft.date || Store.todayIso(),
-            });
-            const phySummary = r.multiUnitPhysical?.text || `${formatQty(r.physicalQty)} ${prod.unit}`;
-            const opNote = r.reason
-              ? `${r.reason} (Fisik: ${phySummary})`
-              : `Penyesuaian Opname ${state.opnameDraft.date} (Fisik: ${phySummary})`;
-            logMovement('OPNAME', prod, adj.delta, opNote, {
-              unitName: prod.unit,
-              txQty: Math.abs(adj.delta),
-              conversionQty: 1,
-              txPrice: prevHpp,
-              txBasePrice: prevHpp,
-              hppMethod: prod.hppMethod || 'FEFO',
-              prevStock: adj.prevStock,
-              prevHpp,
-              afterHpp: Number(prod.costPrice) || prevHpp,
-            });
-          }
+      const executeOpnameFinalize = (authorizedBy = null) => {
+        const rows = computeOpnameRows(getEnrichedProducts());
+        const summary = computeOpnameSummary(rows);
+        if (summary.counted === 0) {
+          showToast('Belum ada item yang dihitung fisiknya.', 'warning');
+          return;
+        }
+        if (summary.uncounted > 0 && !confirm(`Masih ada ${summary.uncounted} item belum dihitung. Tetap finalisasi?`)) return;
+        const syncStock = confirm(`Simpan laporan opname (${summary.diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}).\n\nOK = Perbarui Stok Sistem sekaligus.`);
+        const countedRows = rows.filter((r) => r.status !== 'UNCOUNTED');
+        if (syncStock) {
+          countedRows.forEach((r) => {
+            const prod = state.products.find((p) => p.id === r.productId);
+            if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
+              const prevHpp = Number(prod.costPrice) || 0;
+              const adj = Store.applyOpnameBatchAdjustment(state, prod, r.physicalQty, {
+                date: state.opnameDraft.date || Store.todayIso(),
+              });
+              const phySummary = r.multiUnitPhysical?.text || `${formatQty(r.physicalQty)} ${prod.unit}`;
+              const opNote = r.reason
+                ? `${r.reason} (Fisik: ${phySummary})`
+                : `Penyesuaian Opname ${state.opnameDraft.date} (Fisik: ${phySummary})`;
+              logMovement('OPNAME', prod, adj.delta, opNote, {
+                unitName: prod.unit,
+                txQty: Math.abs(adj.delta),
+                conversionQty: 1,
+                txPrice: prevHpp,
+                txBasePrice: prevHpp,
+                hppMethod: prod.hppMethod || 'FEFO',
+                prevStock: adj.prevStock,
+                prevHpp,
+                afterHpp: Number(prod.costPrice) || prevHpp,
+              });
+            }
+          });
+        }
+        const actor = getActiveUserActor();
+        const opId = Store.uid('op');
+        state.opnameHistory.push({
+          id: opId,
+          date: state.opnameDraft.date || Store.todayIso(),
+          officer: state.opnameDraft.officer || actor.name || state.settings.defaultOfficer,
+          officerRole: actor.role,
+          officerJabatan: actor.jabatan,
+          authorizedBy: authorizedBy ? `${authorizedBy.nama} (${authorizedBy.role})` : '',
+          note: state.opnameDraft.note || 'Stok Opname',
+          totalSkus: summary.totalSkus,
+          counted: summary.counted,
+          matchedCount: summary.matchedCount,
+          diffCount: summary.diffCount,
+          totalVarianceQty: summary.totalVarianceQty,
+          totalVarianceValue: summary.totalVarianceValue,
+          totalSystemValue: summary.totalSystemValue,
+          totalPhysicalValue: summary.totalPhysicalValue,
+          stockUpdated: syncStock,
+          items: countedRows,
         });
-      }
-      state.opnameHistory.push({
-        id: Store.uid('op'),
-        date: state.opnameDraft.date || Store.todayIso(),
-        officer: state.opnameDraft.officer || state.settings.defaultOfficer,
-        note: state.opnameDraft.note || 'Stok Opname',
-        totalSkus: summary.totalSkus,
-        counted: summary.counted,
-        matchedCount: summary.matchedCount,
-        diffCount: summary.diffCount,
-        totalVarianceQty: summary.totalVarianceQty,
-        totalVarianceValue: summary.totalVarianceValue,
-        totalSystemValue: summary.totalSystemValue,
-        totalPhysicalValue: summary.totalPhysicalValue,
-        stockUpdated: syncStock,
-        items: countedRows,
-      });
-      state.opnameDraft.items = {};
-      persist();
-      showToast('Laporan stok opname difinalisasi.');
-      renderActiveTab();
+        recordAuditLog({
+          module: 'OPNAME',
+          action: 'OPNAME_FINALIZE',
+          refNo: opId,
+          summary: `Finalisasi Opname (${countedRows.length} item, ${summary.diffCount} selisih, Stok diperbarui: ${syncStock ? 'Ya' : 'Tidak'})`,
+          authorizedBy,
+        });
+        state.opnameDraft.items = {};
+        persist();
+        showToast('Laporan stok opname difinalisasi.');
+        renderActiveTab();
+      };
+      guardPermission('inv_opname_approve', 'Approve & Finalisasi Stok Opname', executeOpnameFinalize);
     });
 
     // Planner Table, Manual Add Item & Supplier PO Events
@@ -14051,21 +14809,23 @@
       const row = e.target.closest('.pos-history-row');
       if (row && row.dataset.txId) {
         selectedPosHistoryTxId = row.dataset.txId;
-        openPosTxEditModal(row.dataset.txId);
+        guardPermission('pos_edit_void', 'Edit Transaksi POS', () => openPosTxEditModal(row.dataset.txId));
       }
     });
     document.getElementById('btnPosHistoryEdit')?.addEventListener('click', () => {
       if (selectedPosHistoryTxId) {
-        openPosTxEditModal(selectedPosHistoryTxId);
+        guardPermission('pos_edit_void', 'Edit Transaksi POS', () => openPosTxEditModal(selectedPosHistoryTxId));
       }
     });
     document.getElementById('btnPosHistoryVoid')?.addEventListener('click', () => {
       if (!selectedPosHistoryTxId) return;
       const tx = (state.transactions || []).find((x) => x.id === selectedPosHistoryTxId);
       if (!tx || tx.status === 'VOID') return;
-      if (confirm(`Batalkan (VOID) transaksi ${tx.invoiceNo} senilai ${formatRupiah(tx.grandTotal)} dan kembalikan seluruh stok ke gudang?`)) {
-        voidPosTransaction(tx.id, 'Dibatalkan dari Riwayat Transaksi');
-      }
+      guardPermission('pos_edit_void', `Void / Batalkan Transaksi ${tx.invoiceNo}`, (authorizedBy, authReason) => {
+        if (confirm(`Batalkan (VOID) transaksi ${tx.invoiceNo} senilai ${formatRupiah(tx.grandTotal)} dan kembalikan seluruh stok ke gudang?`)) {
+          voidPosTransaction(tx.id, authReason || 'Dibatalkan dari Riwayat Transaksi', authorizedBy);
+        }
+      });
     });
 
     document.getElementById('btnTxEditAddItem')?.addEventListener('click', () => {
@@ -14191,15 +14951,19 @@
       if (paidIn) paidIn.value = formatRupiahInput(totals.grandTotal);
       updateTxEditSummaryDisplay();
     });
-    document.getElementById('btnTxEditSave')?.addEventListener('click', savePosTxEdit);
+    document.getElementById('btnTxEditSave')?.addEventListener('click', () => {
+      guardPermission('pos_edit_void', 'Simpan Perubahan Transaksi POS', () => savePosTxEdit());
+    });
     document.getElementById('btnTxEditVoid')?.addEventListener('click', () => {
       if (!posTxEditDraft) return;
       const tx = (state.transactions || []).find((x) => x.id === posTxEditDraft.txId);
       if (!tx || tx.status === 'VOID') return;
-      if (confirm(`Batalkan (VOID) transaksi ${tx.invoiceNo} senilai ${formatRupiah(tx.grandTotal)} dan kembalikan seluruh stok ke gudang?`)) {
-        const noteReason = document.getElementById('txEditNoteInput')?.value.trim() || '';
-        voidPosTransaction(tx.id, noteReason || 'Dibatalkan kasir');
-      }
+      guardPermission('pos_edit_void', `Void / Batalkan Transaksi ${tx.invoiceNo}`, (authorizedBy, authReason) => {
+        if (confirm(`Batalkan (VOID) transaksi ${tx.invoiceNo} senilai ${formatRupiah(tx.grandTotal)} dan kembalikan seluruh stok ke gudang?`)) {
+          const noteReason = document.getElementById('txEditNoteInput')?.value.trim() || '';
+          voidPosTransaction(tx.id, noteReason || authReason || 'Dibatalkan kasir', authorizedBy);
+        }
+      });
     });
     document.getElementById('btnTxEditPrint')?.addEventListener('click', () => {
       if (!posTxEditDraft) return;
@@ -14246,9 +15010,20 @@
         geminiApiKey: document.getElementById('setGeminiApiKey').value.trim(),
         geminiModel: document.getElementById('setGeminiModel').value || 'gemini-2.5-flash',
       });
+      recordAuditLog({
+        module: 'RJAB',
+        action: 'SETTINGS_SAVE',
+        refNo: 'PENGATURAN',
+        summary: `Pengaturan toko & parameter operasional diperbarui (${state.settings.storeName}).`,
+      });
       persist();
       renderActiveTab();
       showToast('Pengaturan WOLU WOLU POS berhasil disimpan.');
+    });
+
+    document.getElementById('btnOpenRjabFromSettings')?.addEventListener('click', () => {
+      cashierSubView = 'rjab';
+      switchTab('cashiers');
     });
 
     // Thermal & Receipt Printer Settings Events
@@ -14841,6 +15616,10 @@
       setProfilePopoverOpen(false);
       openCashierLoginModal();
     });
+    document.getElementById('btnPopoverLogout')?.addEventListener('click', () => {
+      setProfilePopoverOpen(false);
+      openCashierLogoutModal();
+    });
     document.addEventListener('click', (e) => {
       const anchor = document.getElementById('topbarProfileAnchor');
       const pop = document.getElementById('topbarProfilePopover');
@@ -14926,11 +15705,137 @@
     document.getElementById('btnCashierPanelLogin')?.addEventListener('click', () => openCashierLoginModal());
     document.getElementById('btnCashierPanelLogout')?.addEventListener('click', () => openCashierLogoutModal());
 
-    ['cashierSearch', 'cashierRoleFilter', 'cashierStatusFilter'].forEach((id) => {
+    ['cashierSearch', 'cashierRoleFilter', 'cashierJabatanFilter', 'cashierStatusFilter', 'cashierPermFilter'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener('input', renderCashiersMasterTable);
       if (el.tagName === 'SELECT') el.addEventListener('change', renderCashiersMasterTable);
+    });
+    document.getElementById('btnResetCashierFilters')?.addEventListener('click', () => {
+      const s = document.getElementById('cashierSearch'); if (s) s.value = '';
+      const r = document.getElementById('cashierRoleFilter'); if (r) r.value = 'ALL';
+      const j = document.getElementById('cashierJabatanFilter'); if (j) j.value = 'ALL';
+      const st = document.getElementById('cashierStatusFilter'); if (st) st.value = 'ALL';
+      const p = document.getElementById('cashierPermFilter'); if (p) p.value = 'ALL';
+      renderCashiersMasterTable();
+    });
+
+    ['rjabMatrixSearch', 'rjabMatrixRoleFilter', 'rjabMatrixModuleFilter', 'rjabMatrixPermFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderRjabMatrixTable);
+      if (el.tagName === 'SELECT') el.addEventListener('change', renderRjabMatrixTable);
+    });
+    document.getElementById('btnResetRjabMatrixFilter')?.addEventListener('click', () => {
+      const s = document.getElementById('rjabMatrixSearch'); if (s) s.value = '';
+      const r = document.getElementById('rjabMatrixRoleFilter'); if (r) r.value = 'ALL';
+      const m = document.getElementById('rjabMatrixModuleFilter'); if (m) m.value = 'ALL';
+      const p = document.getElementById('rjabMatrixPermFilter'); if (p) p.value = 'ALL';
+      renderRjabMatrixTable();
+    });
+    document.getElementById('rjabEnforceAccessCheck')?.addEventListener('change', (e) => {
+      if (!hasPermission('sys_settings_rjab') && getActiveUserRole() !== 'owner') {
+        e.target.checked = true;
+        showToast('🔒 Pengaturan RJAB hanya dapat diubah oleh Owner.', 'warning');
+        return;
+      }
+      state.rjabSettings = Store.normalizeRjabSettings(state.rjabSettings);
+      state.rjabSettings.enforceRoleAccess = Boolean(e.target.checked);
+      state.rjabSettings.updatedAt = new Date().toISOString();
+      state.rjabSettings.updatedBy = getActiveUserActor().name;
+      recordAuditLog({
+        module: 'RJAB',
+        action: 'RJAB_ENFORCE_TOGGLE',
+        refNo: 'RJAB',
+        summary: `Proteksi Akses RJAB ${state.rjabSettings.enforceRoleAccess ? 'diaktifkan' : 'dinonaktifkan'}.`,
+      });
+      persist();
+      renderGlobalBadges(getEnrichedProducts());
+      renderRjabMatrixTable();
+      showToast(`Proteksi akses RJAB ${state.rjabSettings.enforceRoleAccess ? 'diaktifkan' : 'dinonaktifkan'}.`);
+    });
+    document.getElementById('btnResetRjabDefaults')?.addEventListener('click', () => {
+      if (!hasPermission('sys_settings_rjab')) {
+        showToast('🔒 Pengaturan RJAB khusus Owner.', 'warning');
+        return;
+      }
+      if (!confirm('Kembalikan matriks hak akses Owner, Admin, dan Kasir ke pengaturan standar?')) return;
+      state.rjabSettings = Store.normalizeRjabSettings(null);
+      state.rjabSettings.updatedAt = new Date().toISOString();
+      state.rjabSettings.updatedBy = getActiveUserActor().name;
+      recordAuditLog({
+        module: 'RJAB',
+        action: 'RJAB_MATRIX_RESET',
+        refNo: 'RJAB',
+        summary: 'Matriks hak akses RJAB dikembalikan ke pengaturan standar.',
+      });
+      persist();
+      renderGlobalBadges(getEnrichedProducts());
+      renderRjabMatrixTable();
+      renderCashiersMasterTable();
+      showToast('Matriks RJAB dikembalikan ke default.');
+    });
+    document.getElementById('rjabMatrixTableBody')?.addEventListener('change', (e) => {
+      const cb = e.target.closest('.rjab-matrix-perm-check');
+      if (!cb) return;
+      if (!hasPermission('sys_settings_rjab')) {
+        cb.checked = !cb.checked;
+        showToast('🔒 Perubahan Matriks RJAB hanya diizinkan untuk Owner.', 'warning');
+        return;
+      }
+      const roleKey = cb.dataset.roleKey;
+      const permKey = cb.dataset.permKey;
+      if (!roleKey || !permKey) return;
+      if (roleKey === 'owner' && permKey === 'sys_settings_rjab') {
+        cb.checked = true;
+        showToast('Owner harus selalu memiliki akses Manajemen RJAB.', 'warning');
+        return;
+      }
+      state.rjabSettings = Store.normalizeRjabSettings(state.rjabSettings);
+      state.rjabSettings.rolePermissions[roleKey][permKey] = Boolean(cb.checked);
+      state.rjabSettings.updatedAt = new Date().toISOString();
+      state.rjabSettings.updatedBy = getActiveUserActor().name;
+      const permMeta = getPermissionMeta(permKey);
+      recordAuditLog({
+        module: 'RJAB',
+        action: 'RJAB_MATRIX_UPDATE',
+        refNo: `${roleKey.toUpperCase()}:${permKey}`,
+        summary: `Ubah izin RJAB "${permMeta.label}" untuk ${Store.fromAppRole(roleKey)} → ${cb.checked ? 'Diizinkan' : 'Dibatasi'}`,
+      });
+      persist();
+      renderGlobalBadges(getEnrichedProducts());
+      renderRjabMatrixTable();
+      renderCashiersMasterTable();
+    });
+
+    ['auditSearchInput', 'auditRoleFilter', 'auditModuleFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderAuditLogsTable);
+      if (el.tagName === 'SELECT') el.addEventListener('change', renderAuditLogsTable);
+    });
+    document.getElementById('btnResetAuditFilters')?.addEventListener('click', () => {
+      const s = document.getElementById('auditSearchInput'); if (s) s.value = '';
+      const r = document.getElementById('auditRoleFilter'); if (r) r.value = 'ALL';
+      const m = document.getElementById('auditModuleFilter'); if (m) m.value = 'ALL';
+      renderAuditLogsTable();
+    });
+
+    document.getElementById('cashierCustomPermToggle')?.addEventListener('change', (e) => {
+      const box = document.getElementById('cashierCustomPermBox');
+      if (box) box.hidden = !e.target.checked;
+    });
+    document.getElementById('cashierRoleInput')?.addEventListener('change', (e) => {
+      const roleVal = Store.normalizeCashierRole(e.target.value);
+      const shiftVal = Store.normalizeShiftType(document.getElementById('cashierShiftDefaultInput')?.value);
+      const jabEl = document.getElementById('cashierJabatanInput');
+      if (jabEl && (!jabEl.value.trim() || ['Kasir', 'Kasir Shift 1', 'Kasir Shift 2', 'Admin Operasional', 'Owner Toko'].includes(jabEl.value.trim()))) {
+        jabEl.value = Store.getDefaultJabatanByRole(roleVal, shiftVal);
+      }
+      const toggleEl = document.getElementById('cashierCustomPermToggle');
+      if (toggleEl && !toggleEl.checked) {
+        renderCashierCustomPermBox(roleVal, false, {});
+      }
     });
 
     ['attendanceSearch', 'attendanceDateQuick', 'attendanceDateFilter', 'attendanceCashierFilter', 'attendanceInStatusFilter', 'attendanceOutStatusFilter'].forEach((id) => {
@@ -14945,17 +15850,35 @@
 
     document.getElementById('cashierForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (!hasPermission('sys_settings_rjab')) {
+        showToast('🔒 Pengelolaan akun pengguna & RJAB khusus Owner.', 'warning');
+        return;
+      }
       const origId = document.getElementById('cashierEditOriginalId')?.value.trim() || '';
       const newId = document.getElementById('cashierIdInput')?.value.trim() || '';
       const nama = document.getElementById('cashierNameInput')?.value.trim() || '';
+      const rawUsername = document.getElementById('cashierUsernameInput')?.value.trim() || '';
+      const username = Store.sanitizeUsername(rawUsername, nama || newId);
       const no_hp = document.getElementById('cashierPhoneInput')?.value.trim() || '';
       const role = Store.normalizeCashierRole(document.getElementById('cashierRoleInput')?.value);
       const shift_default = Store.normalizeShiftType(document.getElementById('cashierShiftDefaultInput')?.value);
+      const rawJabatan = document.getElementById('cashierJabatanInput')?.value.trim() || '';
+      const jabatan = rawJabatan || Store.getDefaultJabatanByRole(role, shift_default);
       const status = document.getElementById('cashierStatusInput')?.value === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
       const pin_or_password = document.getElementById('cashierPinInput')?.value.trim() || '';
+      const useCustomPermissions = Boolean(document.getElementById('cashierCustomPermToggle')?.checked);
+      const customPermissions = {};
+      if (useCustomPermissions) {
+        const checks = document.querySelectorAll('#cashierCustomPermBox .cashier-custom-perm-check');
+        checks.forEach((cb) => {
+          if (cb.dataset?.permKey) {
+            customPermissions[cb.dataset.permKey] = Boolean(cb.checked);
+          }
+        });
+      }
 
       if (!newId || !nama || !pin_or_password) {
-        showToast('ID Kasir, Nama, dan PIN/Password wajib diisi!', 'error');
+        showToast('ID Akun, Nama, dan PIN/Password wajib diisi!', 'error');
         return;
       }
 
@@ -14964,7 +15887,14 @@
         (c) => c && c.id.toLowerCase() === newId.toLowerCase() && c.id !== origId
       );
       if (dupId) {
-        showToast(`ID Kasir "${newId}" sudah dipakai oleh ${dupId.nama}. Gunakan kode lain.`, 'error');
+        showToast(`ID Akun "${newId}" sudah dipakai oleh ${dupId.nama}. Gunakan kode lain.`, 'error');
+        return;
+      }
+      const dupUser = state.cashiers.find(
+        (c) => c && String(c.username || '').toLowerCase() === username && c.id !== origId
+      );
+      if (dupUser) {
+        showToast(`Username "@${username}" sudah digunakan oleh ${dupUser.nama}. Gunakan username lain.`, 'error');
         return;
       }
 
@@ -14975,12 +15905,16 @@
           state.cashiers[idx] = Store.normalizeCashierRecord(
             Object.assign({}, state.cashiers[idx], {
               id: newId,
+              username,
               nama,
+              jabatan,
               no_hp,
               role,
               shift_default,
               pin_or_password,
               status,
+              useCustomPermissions,
+              customPermissions,
               updatedAt: nowIso,
             }),
             idx
@@ -14988,33 +15922,52 @@
           getActiveCashierSessions().forEach((s) => {
             if (s.cashierId === origId) {
               s.cashierId = newId;
+              s.username = username;
               s.cashierName = nama;
+              s.jabatan = jabatan;
               s.role = role;
             }
           });
           syncPrimaryActiveSession();
-          showToast(`Data kasir "${nama}" diperbarui.`);
+          recordAuditLog({
+            module: 'RJAB',
+            action: 'RJAB_ACCOUNT_SAVE',
+            refNo: newId,
+            summary: `Perbarui akun "${nama}" (@${username}) • Role: ${role} • Jabatan: ${jabatan} • Status: ${status}${useCustomPermissions ? ' [Izin Kustom]' : ''}`,
+          });
+          showToast(`Data akun "${nama}" (${role}) diperbarui.`);
         }
       } else {
         const created = Store.normalizeCashierRecord(
           {
             id: newId,
+            username,
             nama,
+            jabatan,
             no_hp,
             role,
             shift_default,
             pin_or_password,
             status,
+            useCustomPermissions,
+            customPermissions,
             createdAt: nowIso,
             updatedAt: nowIso,
           },
           state.cashiers.length
         );
         state.cashiers.push(created);
-        showToast(`Kasir "${nama}" (${newId}) ditambahkan.`);
+        recordAuditLog({
+          module: 'RJAB',
+          action: 'RJAB_ACCOUNT_SAVE',
+          refNo: newId,
+          summary: `Tambah akun baru "${nama}" (@${username}) • Role: ${role} • Jabatan: ${jabatan}`,
+        });
+        showToast(`Akun "${nama}" (${role} • @${username}) ditambahkan.`);
       }
       persist();
       closeModal('cashierModal');
+      renderGlobalBadges(getEnrichedProducts());
       renderActiveTab();
     });
 
@@ -15026,39 +15979,142 @@
       }
       const editBtn = e.target.closest('.btn-edit-cashier');
       if (editBtn) {
+        if (!hasPermission('sys_settings_rjab')) {
+          showToast('🔒 Edit akun & hak akses khusus Owner.', 'warning');
+          return;
+        }
         openCashierModal(editBtn.dataset.id);
         return;
       }
       const toggleBtn = e.target.closest('.btn-toggle-cashier-status');
       if (toggleBtn) {
+        if (!hasPermission('sys_settings_rjab')) {
+          showToast('🔒 Ubah status akun khusus Owner.', 'warning');
+          return;
+        }
         const c = findCashierByIdOrName({ cashierId: toggleBtn.dataset.id });
         if (!c) return;
         c.status = c.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
         c.updatedAt = new Date().toISOString();
+        recordAuditLog({
+          module: 'RJAB',
+          action: 'RJAB_ACCOUNT_STATUS',
+          refNo: c.id,
+          summary: `Ubah status akun "${c.nama}" (${c.role}) → ${c.status}`,
+        });
         persist();
         renderActiveTab();
-        showToast(`Status kasir "${c.nama}" diubah menjadi ${c.status}.`);
+        showToast(`Status akun "${c.nama}" diubah menjadi ${c.status}.`);
         return;
       }
       const delBtn = e.target.closest('.btn-del-cashier');
       if (delBtn) {
+        if (!hasPermission('sys_settings_rjab')) {
+          showToast('🔒 Hapus akun khusus Owner.', 'warning');
+          return;
+        }
         const c = findCashierByIdOrName({ cashierId: delBtn.dataset.id });
         if (!c) return;
-        if (!confirm(`Hapus data kasir "${c.nama}" (${c.id})? Riwayat absensi historis tetap dipertahankan.`)) return;
+        if (!confirm(`Hapus akun "${c.nama}" (${c.id})? Riwayat absensi & audit historis tetap dipertahankan.`)) return;
         state.cashiers = (state.cashiers || []).filter((x) => x && x.id !== c.id);
         state.activeCashierSessions = getActiveCashierSessions().filter((s) => s.cashierId !== c.id);
         if (state.activeCashierSession?.cashierId === c.id) {
           state.activeCashierSession = null;
         }
         syncPrimaryActiveSession();
+        recordAuditLog({
+          module: 'RJAB',
+          action: 'RJAB_ACCOUNT_DELETE',
+          refNo: c.id,
+          summary: `Hapus akun "${c.nama}" (${c.role} • @${c.username || c.id})`,
+        });
         persist();
+        renderGlobalBadges(getEnrichedProducts());
         renderActiveTab();
-        showToast(`Kasir "${c.nama}" dihapus.`);
+        showToast(`Akun "${c.nama}" dihapus.`);
       }
     });
 
-    document.getElementById('loginCashierSelect')?.addEventListener('change', () => updateLoginAttendancePreview(new Date()));
+    document.getElementById('loginQuickAccountBar')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('.login-quick-chip');
+      if (!chip || !chip.dataset?.id) return;
+      const selEl = document.getElementById('loginCashierSelect');
+      const unameEl = document.getElementById('loginUsernameInput');
+      if (selEl) selEl.value = chip.dataset.id;
+      const c = findCashierByIdOrName({ cashierId: chip.dataset.id });
+      if (unameEl && c) unameEl.value = c.username || c.id;
+      const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
+      if (openShiftCheck && c) {
+        const isMgr = ['Owner', 'Admin'].includes(c.role);
+        openShiftCheck.checked = !isMgr && getOpenShifts().length === 0;
+      }
+      updateLoginAttendancePreview(new Date());
+      focusNoScroll(document.getElementById('loginCashierPinInput'));
+    });
+
+    document.getElementById('loginUsernameInput')?.addEventListener('input', (e) => {
+      const q = String(e.target.value || '').trim();
+      if (!q) return;
+      const matched = findCashierByIdOrName({ username: q, cashierName: q });
+      if (matched && matched.status === 'Aktif') {
+        const selEl = document.getElementById('loginCashierSelect');
+        if (selEl) selEl.value = matched.id;
+        updateLoginAttendancePreview(new Date());
+      }
+    });
+
+    document.getElementById('loginCashierSelect')?.addEventListener('change', () => {
+      const selEl = document.getElementById('loginCashierSelect');
+      const c = findCashierByIdOrName({ cashierId: selEl?.value || '' });
+      const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
+      if (openShiftCheck && c) {
+        const isMgr = ['Owner', 'Admin'].includes(c.role);
+        openShiftCheck.checked = !isMgr && getOpenShifts().length === 0;
+      }
+      updateLoginAttendancePreview(new Date());
+    });
     document.getElementById('loginShiftTypeSelect')?.addEventListener('change', () => updateLoginAttendancePreview(new Date()));
+
+    document.getElementById('supervisorAuthForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!pendingSupervisorAuth) {
+        closeModal('supervisorAuthModal');
+        return;
+      }
+      const authId = document.getElementById('supAuthAccountSelect')?.value || '';
+      const pin = String(document.getElementById('supAuthPinInput')?.value || '').trim();
+      const reason = String(document.getElementById('supAuthReasonInput')?.value || '').trim();
+      const authorizer = findCashierByIdOrName({ cashierId: authId });
+      if (!authorizer || authorizer.status !== 'Aktif') {
+        showToast('Pilih akun Admin / Owner yang aktif.', 'error');
+        return;
+      }
+      if (pin !== String(authorizer.pin_or_password || '').trim()) {
+        showToast('PIN / Password otorisasi salah!', 'error');
+        return;
+      }
+      const rjab = Store.normalizeRjabSettings(state.rjabSettings);
+      const authPerms = Store.resolveUserRjabPermissions(authorizer, rjab);
+      if (pendingSupervisorAuth.permKey && !authPerms[pendingSupervisorAuth.permKey]) {
+        showToast(`Akun "${authorizer.nama}" tidak memiliki izin untuk aksi ini.`, 'error');
+        return;
+      }
+      const ctx = pendingSupervisorAuth;
+      pendingSupervisorAuth = null;
+      recordAuditLog({
+        module: 'AUTH',
+        action: 'SUPERVISOR_OVERRIDE',
+        refNo: ctx.permKey || '',
+        summary: `Otorisasi "${ctx.actionLabel}" disetujui oleh ${authorizer.nama} (${authorizer.role})${reason ? ` • Alasan: ${reason}` : ''}`,
+        authorizedBy: authorizer,
+      });
+      persist();
+      closeModal('supervisorAuthModal');
+      showToast(`Otorisasi disetujui oleh ${authorizer.nama} (${authorizer.role}).`);
+      if (typeof ctx.onAuthorized === 'function') {
+        ctx.onAuthorized(authorizer, reason);
+      }
+    });
 
     document.getElementById('cashierLoginForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -15183,6 +16239,7 @@
     closeModal('cashierLoginModal');
     closeModal('cashierLogoutModal');
     closeModal('operShiftModal');
+    closeModal('supervisorAuthModal');
     closeModal('topbarProfilePopover');
     bindEvents();
     syncFullscreenUi();
