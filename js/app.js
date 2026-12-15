@@ -3306,24 +3306,22 @@
 
         let payStatusHtml = '<span class="badge badge-optimal pur-badge-nowrap">✓ Tunai / Lunas</span>';
         if (isTempo) {
-          const statusBadge = isPaid
-            ? '<span class="badge badge-optimal">✅ Lunas (Tempo)</span>'
-            : paid > 0
-              ? '<span class="badge badge-reorder">Tempo • Sebagian</span>'
-              : '<span class="badge badge-critical">Tempo • Belum Lunas</span>';
-          const dueMeta = pur.dueDate
-            ? (isPaid
-              ? `<span class="pur-status-due tabular-nums">JT: <strong>${escapeHtml(pur.dueDate)}</strong>${pur.settledAt ? ` • Lunas ${escapeHtml(toLocalIsoDate(pur.settledAt))}` : ''}</span>`
-              : `<span class="pur-status-due tabular-nums">JT: <strong>${escapeHtml(pur.dueDate)}</strong></span> ${buildDueCountdownBadge(pur.dueDate, false)}`)
-            : '';
-          const balLine = isPaid
-            ? `<div class="pur-status-meta">Terbayar penuh: <strong>${formatRupiah(grand)}</strong></div>`
-            : `<div class="pur-status-meta">Terbayar: ${formatRupiah(paid)} &bull; Sisa: <strong>${formatRupiah(rem)}</strong></div>`;
-          payStatusHtml = `
-            <div class="pur-status-cell">
-              <div class="pur-status-top">${statusBadge}${dueMeta}</div>
-              ${balLine}
-            </div>`;
+          if (isPaid) {
+            payStatusHtml = '<span class="badge badge-optimal pur-badge-nowrap" title="Klik Riwayat untuk melihat detail pelunasan">✅ Lunas (Tempo)</span>';
+          } else {
+            const statusBadge = paid > 0
+              ? '<span class="badge badge-reorder pur-badge-nowrap">Tempo • Sebagian</span>'
+              : '<span class="badge badge-critical pur-badge-nowrap">Tempo • Belum Lunas</span>';
+            const dueMeta = pur.dueDate
+              ? `<span class="pur-status-due tabular-nums">JT: <strong>${escapeHtml(pur.dueDate)}</strong></span> ${buildDueCountdownBadge(pur.dueDate, false)}`
+              : '';
+            const balLine = `<div class="pur-status-meta">Terbayar: ${formatRupiah(paid)} &bull; Sisa: <strong>${formatRupiah(rem)}</strong></div>`;
+            payStatusHtml = `
+              <div class="pur-status-cell">
+                <div class="pur-status-top">${statusBadge}${dueMeta}</div>
+                ${balLine}
+              </div>`;
+          }
         }
 
         const payActionBtn = isTempo
@@ -3344,7 +3342,7 @@
           <td class="pur-nowrap">${escapeHtml(pur.invoiceNoteNo || '-')}</td>
           <td><span class="pur-truncate-note" title="${escapeHtml(noteText)}">${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></span></td>
           <td class="num tabular-nums pur-nowrap"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
-          <td>${payStatusHtml}</td>
+          <td class="col-center pur-nowrap pur-status-td">${payStatusHtml}</td>
           <td class="prod-sub pur-nowrap">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
           <td class="pur-col-aksi">
             <div class="pur-actions-inline">

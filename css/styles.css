@@ -5184,7 +5184,7 @@ tr.is-denom-warn-row td {
 
 .pur-truncate-sup {
   display: block;
-  max-width: 165px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5192,21 +5192,28 @@ tr.is-denom-warn-row td {
 
 .pur-truncate-note {
   display: block;
-  max-width: 220px;
+  max-width: 195px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.pur-status-td {
+  text-align: center;
+  white-space: nowrap;
+}
+
 .pur-status-cell {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
 }
 
 .pur-status-top {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
   flex-wrap: nowrap;
   white-space: nowrap;
