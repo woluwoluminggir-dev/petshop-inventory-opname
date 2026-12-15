@@ -6040,8 +6040,8 @@
         const editCount = Array.isArray(t.editLogs) ? t.editLogs.length : 0;
         const isEdited = userUbah !== '-' || editCount > 0;
         const isSel = t.id === selectedPosHistoryTxId;
-        const editedBadge = isEdited
-          ? ` <span class="badge badge-reorder" title="${editCount > 0 ? `${editCount}x diedit` : 'Pernah diedit'}">Diedit${editCount > 1 ? ` (${editCount}x)` : ''}</span>`
+        const editedBadgeHtml = isEdited
+          ? `<div class="hist-inv-badge"><span class="badge badge-reorder" title="${editCount > 0 ? `${editCount}x diedit` : 'Pernah diedit'}">Diedit${editCount > 1 ? ` (${editCount}x)` : ''}</span></div>`
           : '';
         const updatedAtShort = isEdited && t.updatedAt ? formatSyncTimestamp(t.updatedAt) : '';
         const auditHtml = isEdited
@@ -6049,13 +6049,13 @@
           : `<div class="hist-audit-line" title="Dibuat oleh ${escapeHtml(userBuat)}">Buat: <strong>${escapeHtml(userBuat)}</strong></div>`;
         const payStatusPill = (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO')
           ? (Number(t.remainingBalance) || 0) <= 0.005
-            ? '<span class="badge badge-optimal">TEMPO • LUNAS</span>'
-            : `<span class="badge badge-reorder">TEMPO</span><div class="hist-audit-sub tabular-nums">Sisa ${formatRupiah(t.remainingBalance || 0)}</div>`
+            ? '<div class="hist-pay-stack"><span class="badge badge-optimal">TEMPO</span><div class="hist-pay-sub is-settled">LUNAS</div></div>'
+            : `<div class="hist-pay-stack"><span class="badge badge-reorder">TEMPO</span><div class="hist-pay-sub tabular-nums">Sisa ${formatRupiah(t.remainingBalance || 0)}</div></div>`
           : `<span class="badge badge-info">${escapeHtml(t.paymentMethod || 'TUNAI')}</span>`;
         const paperLabel = state.settings?.printerPaperSize === '80mm' ? '80mm' : state.settings?.printerPaperSize === 'a4' ? 'A4' : '58mm';
         return `
           <tr class="pos-history-row ${isSel ? 'is-selected' : ''}" data-tx-id="${t.id}">
-            <td class="col-hist-inv tabular-nums"><strong>${escapeHtml(t.invoiceNo)}</strong>${editedBadge}</td>
+            <td class="col-hist-inv tabular-nums"><div class="hist-inv-no" title="${escapeHtml(t.invoiceNo)}"><strong>${escapeHtml(t.invoiceNo)}</strong></div>${editedBadgeHtml}</td>
             <td class="col-hist-time tabular-nums">${escapeHtml(new Date(t.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))}</td>
             <td class="col-hist-cust"><div class="col-hist-cust-row"><span class="col-hist-cust-name" title="${escapeHtml(t.customerName)}">${escapeHtml(t.customerName)}</span><span class="badge badge-neutral">${escapeHtml(t.customerType)}</span></div></td>
             <td class="col-hist-cashier" title="${escapeHtml(t.cashier || userBuat)}">${escapeHtml(t.cashier || userBuat)}</td>

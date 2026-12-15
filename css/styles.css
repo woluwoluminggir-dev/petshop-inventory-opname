@@ -4318,7 +4318,7 @@ div.unit-row-grid {
 }
 
 .pos-history-modal {
-  max-width: min(1120px, calc(100vw - 2rem));
+  max-width: min(1160px, calc(100vw - 2rem));
   width: 100%;
   height: min(86vh, 740px);
 }
@@ -4349,7 +4349,7 @@ div.unit-row-grid {
 
 .pos-history-table {
   width: 100%;
-  min-width: 840px;
+  min-width: 960px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -4373,19 +4373,57 @@ div.unit-row-grid {
   min-width: 0;
 }
 
-.pos-history-table .th-hist-inv { width: 158px; }
-.pos-history-table .th-hist-time { width: 108px; }
-.pos-history-table .th-hist-cust { width: auto; min-width: 145px; }
-.pos-history-table .th-hist-cashier { width: 84px; }
-.pos-history-table .th-hist-pay { width: 112px; }
-.pos-history-table .th-hist-total { width: 114px; }
-.pos-history-table .th-hist-audit { width: 132px; }
+.pos-history-table .th-hist-inv { width: 148px; }
+.pos-history-table .th-hist-time { width: 118px; }
+.pos-history-table .th-hist-cust { width: auto; min-width: 140px; }
+.pos-history-table .th-hist-cashier { width: 80px; }
+.pos-history-table .th-hist-pay { width: 154px; }
+.pos-history-table .th-hist-total { width: 116px; }
+.pos-history-table .th-hist-audit { width: 128px; }
 .pos-history-table .th-hist-aksi { width: 122px; }
 
-.pos-history-table .col-hist-inv,
+.pos-history-table .col-hist-inv {
+  overflow: hidden;
+}
+
+.pos-history-table .hist-inv-no {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-history-table .hist-inv-badge {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+}
+
 .pos-history-table .col-hist-time,
 .pos-history-table .col-hist-total {
   white-space: nowrap;
+}
+
+.pos-history-table .col-hist-pay {
+  white-space: nowrap;
+}
+
+.pos-history-table .hist-pay-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.pos-history-table .hist-pay-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #92400e;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.pos-history-table .hist-pay-sub.is-settled {
+  color: #065f46;
 }
 
 .pos-history-table .col-hist-cust-name {
