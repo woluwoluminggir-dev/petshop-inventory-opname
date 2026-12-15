@@ -1282,6 +1282,58 @@ textarea:focus {
   background: rgba(255, 247, 237, 0.55);
 }
 
+.opname-multi-unit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  align-items: flex-end;
+}
+
+.opname-multi-unit-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.opname-unit-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.16rem 0.42rem;
+}
+
+.opname-unit-field input.opname-unit-qty-input {
+  width: 66px;
+  padding: 0.18rem 0.32rem;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  border: none;
+  background: transparent;
+}
+
+.opname-unit-field input.opname-unit-qty-input:focus {
+  box-shadow: none;
+}
+
+.opname-unit-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.opname-phys-total {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+}
+
 .row-critical {
   background: #fff8f8;
 }

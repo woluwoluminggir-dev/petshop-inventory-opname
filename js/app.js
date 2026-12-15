@@ -971,7 +971,7 @@
       };
     }
     const txs = (state.transactions || []).filter((t) => {
-      if (!t || t.shiftId === 'NONE') return false;
+      if (!t || t.status === 'VOID' || t.shiftId === 'NONE') return false;
       if (t.shiftId) return t.shiftId === shift.id;
       const ts = String(t.timestamp || '');
       if (shift.openedAt && ts < shift.openedAt) return false;
@@ -1001,7 +1001,7 @@
     });
 
     (state.transactions || []).forEach((t) => {
-      if (!t || !Array.isArray(t.settlementLogs)) return;
+      if (!t || t.status === 'VOID' || !Array.isArray(t.settlementLogs)) return;
       t.settlementLogs.forEach((log) => {
         if (!log || log.shiftId !== shift.id) return;
         const payments = Array.isArray(log.payments) && log.payments.length
@@ -1623,6 +1623,8 @@
             : p.metrics.expirySeverity === 'warning'
               ? ' <span class="tag-exp warning">Exp 30-60h</span>'
               : '';
+        const mu = Store.formatMultiUnitStock(p);
+        const muSub = mu.unitsSummary ? `<div class="prod-sub tabular-nums" title="${escapeHtml(mu.text)}">${escapeHtml(mu.unitsSummary)}</div>` : '';
         return `
           <tr class="pos-picker-row ${isSel ? 'is-picker-selected' : ''} ${out ? 'is-out-of-stock' : ''}" data-id="${p.id}" data-picker-idx="${idx}">
             <td><strong>${escapeHtml(p.sku)}</strong></td>
@@ -1632,7 +1634,7 @@
               ${p.brand ? `<div class="prod-sub">${escapeHtml(p.brand)}</div>` : ''}
             </td>
             <td>${escapeHtml(p.rack || '-')}</td>
-            <td class="num"><strong>${formatQty(p.stock)}</strong>${out ? ' <span class="badge badge-critical">Habis</span>' : ''}${expTag}</td>
+            <td class="num"><strong>${formatQty(p.stock)}</strong>${out ? ' <span class="badge badge-critical">Habis</span>' : ''}${expTag}${muSub}</td>
             <td class="col-center">${escapeHtml(p.unit)}</td>
             <td>${escapeHtml(p.category || '-')}</td>
             <td class="num"><strong>${formatRupiah(displayPrice)}</strong></td>
@@ -2093,12 +2095,71 @@
       return;
     }
 
-    // Validasi stok terlebih dahulu
+    // Validasi stok total per item (termasuk beberapa satuan berbeda dari item yang sama) & auto-pecah kemasan induk bila perlu
+    const needBaseByPid = {};
     for (const line of evalRes.lines) {
-      if (line.baseQty > Store.roundQty(line.product.stock) + 1e-6) {
-        showToast(`Stok ${line.name} kurang! Dibutuhkan ${line.baseQty} ${line.product.unit}, tersedia ${line.product.stock}.`, 'error');
-        return;
+      needBaseByPid[line.productId] = Store.roundQty((needBaseByPid[line.productId] || 0) + line.baseQty);
+    }
+    const autoUnpackMessages = [];
+    for (const [pid, totalNeedBase] of Object.entries(needBaseByPid)) {
+      const prod = (state.products || []).find((p) => p.id === pid);
+      if (!prod) continue;
+      if (totalNeedBase > Store.roundQty(prod.stock) + 1e-6) {
+        const unpackRes = Store.autoUnpackFromParentIfNeeded(state, prod, totalNeedBase);
+        if (unpackRes.ok && unpackRes.unpacked) {
+          const parent = unpackRes.parentProd;
+          const refNo = `AUTO-RPK-${Store.todayIso().replace(/-/g, '')}`;
+          const firstDed = unpackRes.dedRes?.deductions?.[0] || {};
+          logMovement(
+            'REPACK_OUT',
+            parent,
+            -unpackRes.packsNeeded,
+            `Auto-pecah kemasan POS menjadi ${formatQty(unpackRes.gainedChildQty)} ${prod.unit} ${prod.name}`,
+            {
+              refNo,
+              batchId: firstDed.batchId || '',
+              batchCode: firstDed.batchCode || '-',
+              unitName: parent.unit,
+              txQty: unpackRes.packsNeeded,
+              conversionQty: 1,
+              txPrice: Number(unpackRes.dedRes?.costSnapshot) || Number(parent.costPrice) || 0,
+              txBasePrice: Number(unpackRes.dedRes?.costSnapshot) || Number(parent.costPrice) || 0,
+              hppMethod: parent.hppMethod || 'FEFO',
+              prevStock: unpackRes.parentPrevStock,
+              prevHpp: unpackRes.parentPrevHpp,
+              afterHpp: Number(parent.costPrice) || unpackRes.parentPrevHpp,
+            }
+          );
+          logMovement(
+            'REPACK_IN',
+            prod,
+            unpackRes.gainedChildQty,
+            `Masuk otomatis dari ${formatQty(unpackRes.packsNeeded)} ${parent.unit} ${parent.name}`,
+            {
+              refNo,
+              batchId: unpackRes.createdBatch?.id || '',
+              batchCode: unpackRes.createdBatch?.batchCode || '-',
+              unitName: prod.unit,
+              txQty: unpackRes.gainedChildQty,
+              conversionQty: 1,
+              txPrice: unpackRes.unitHpp,
+              txBasePrice: unpackRes.unitHpp,
+              hppMethod: prod.hppMethod || 'FEFO',
+              prevStock: unpackRes.childPrevStock,
+              prevHpp: unpackRes.childPrevHpp,
+              afterHpp: Number(prod.costPrice) || unpackRes.unitHpp,
+            }
+          );
+          autoUnpackMessages.push(`${formatQty(unpackRes.packsNeeded)} ${parent.unit} ${parent.name} → +${formatQty(unpackRes.gainedChildQty)} ${prod.unit}`);
+        } else {
+          const mu = Store.formatMultiUnitStock(prod);
+          showToast(`Stok ${prod.name} kurang! Dibutuhkan ${formatQty(totalNeedBase)} ${prod.unit}, tersedia ${mu.text}.`, 'error');
+          return;
+        }
       }
+    }
+    if (autoUnpackMessages.length) {
+      showToast(`📦 Auto-pecah kemasan: ${autoUnpackMessages.join('; ')}`, 'info');
     }
 
     const paymentMethod = String(document.getElementById('posPaymentMethod').value || 'TUNAI').toUpperCase();
@@ -2458,15 +2519,81 @@
   }
 
   // ==================== STOK OPNAME ====================
+  function getProductOpnameUnits(p) {
+    const baseUnit = String(p?.unit || 'Pcs').trim() || 'Pcs';
+    const rawUnits = Array.isArray(p?.units) && p.units.length
+      ? p.units
+      : [{ unitName: baseUnit, conversionQty: 1 }];
+    const normalized = rawUnits.map((u, idx) => ({
+      unitName: String(u?.unitName || (idx === 0 ? baseUnit : 'Unit')).trim() || baseUnit,
+      conversionQty: idx === 0 ? 1 : Math.max(0.001, Number(u?.conversionQty) || 1),
+    }));
+    const seen = new Set();
+    return normalized
+      .filter((u) => {
+        const key = u.unitName.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => a.conversionQty - b.conversionQty);
+  }
+
+  function decomposeBaseQtyForOpname(p, baseQty) {
+    const units = getProductOpnameUnits(p);
+    const counts = {};
+    if (units.length <= 1) {
+      counts[units[0].unitName] = Store.roundQty(Math.max(0, Number(baseQty) || 0));
+      return counts;
+    }
+    let rem = Store.roundQty(Math.max(0, Number(baseQty) || 0));
+    const desc = units.slice().sort((a, b) => b.conversionQty - a.conversionQty);
+    desc.forEach((u, idx) => {
+      if (idx === desc.length - 1 || u.conversionQty <= 1) {
+        counts[u.unitName] = Store.roundQty(rem / u.conversionQty);
+        rem = 0;
+      } else {
+        const whole = Math.floor((rem + 1e-6) / u.conversionQty);
+        counts[u.unitName] = whole;
+        rem = Store.roundQty(Math.max(0, rem - whole * u.conversionQty));
+      }
+    });
+    return counts;
+  }
+
+  function resolveOpnameEntryPhysicalQty(p, entry) {
+    if (!entry || typeof entry !== 'object') return { hasCount: false, physicalQty: null, unitCounts: null };
+    const units = getProductOpnameUnits(p);
+    const uc = entry.unitCounts;
+    if (units.length > 1 && uc && typeof uc === 'object') {
+      const hasAnyUnitVal = units.some((u) => uc[u.unitName] !== undefined && uc[u.unitName] !== null && uc[u.unitName] !== '');
+      if (hasAnyUnitVal) {
+        const totalBase = Store.roundQty(
+          units.reduce((sum, u) => sum + Math.max(0, Number(uc[u.unitName]) || 0) * u.conversionQty, 0)
+        );
+        return { hasCount: true, physicalQty: totalBase, unitCounts: uc };
+      }
+    }
+    const hasSingle = entry.physicalQty !== undefined && entry.physicalQty !== null && entry.physicalQty !== '';
+    return {
+      hasCount: hasSingle,
+      physicalQty: hasSingle ? Math.max(0, Store.roundQty(Number(entry.physicalQty) || 0)) : null,
+      unitCounts: uc || null,
+    };
+  }
+
   function computeOpnameRows(enriched) {
     const draft = state.opnameDraft || { items: {} };
     return enriched.map((p) => {
       const entry = draft.items?.[p.id] || {};
-      const hasCount = entry.physicalQty !== undefined && entry.physicalQty !== null && entry.physicalQty !== '';
-      const physicalQty = hasCount ? Math.max(0, Number(entry.physicalQty) || 0) : null;
+      const resolved = resolveOpnameEntryPhysicalQty(p, entry);
+      const hasCount = resolved.hasCount;
+      const physicalQty = resolved.physicalQty;
       const diffQty = hasCount ? Store.roundQty(physicalQty - p.stock) : 0;
       const diffValue = diffQty * p.costPrice;
       const status = !hasCount ? 'UNCOUNTED' : Math.abs(diffQty) < 0.001 ? 'MATCH' : 'DIFF';
+      const multiUnitSystem = Store.formatMultiUnitStock(p, p.stock);
+      const multiUnitPhysical = hasCount ? Store.formatMultiUnitStock(p, physicalQty) : null;
       return {
         productId: p.id,
         sku: p.sku,
@@ -2475,15 +2602,63 @@
         rack: p.rack,
         supplier: p.supplier,
         unit: p.unit,
+        units: getProductOpnameUnits(p),
         costPrice: p.costPrice,
         systemQty: p.stock,
         physicalQty,
+        unitCounts: resolved.unitCounts,
+        multiUnitSystem,
+        multiUnitPhysical,
         diffQty,
         diffValue,
         reason: entry.reason || '',
         status,
       };
     });
+  }
+
+  function updateOpnameSummaryBarOnly(allRows) {
+    const summaryEl = document.getElementById('opnameSummaryBar');
+    if (!summaryEl) return;
+    const summary = computeOpnameSummary(allRows);
+    const varClass = summary.totalVarianceValue < 0 ? 'diff-neg' : summary.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
+    summaryEl.innerHTML = `
+      <div class="opname-stat"><span>Progres Hitung</span><strong>${summary.counted} / ${summary.totalSkus} SKU</strong></div>
+      <div class="opname-stat"><span>Cocok / Ada Selisih</span><strong>${summary.matchedCount} Cocok &bull; <span class="diff-neg">${summary.diffCount} Selisih</span></strong></div>
+      <div class="opname-stat"><span>Nilai Stok Sistem</span><strong>${formatRupiah(summary.totalSystemValue)}</strong></div>
+      <div class="opname-stat"><span>Selisih Nilai Opname</span><strong class="${varClass}">${formatRupiah(summary.totalVarianceValue)}</strong></div>
+    `;
+  }
+
+  function updateOpnameRowLiveDisplay(pid) {
+    const enriched = getEnrichedProducts();
+    const allRows = computeOpnameRows(enriched);
+    updateOpnameSummaryBarOnly(allRows);
+    const r = allRows.find((x) => x.productId === pid);
+    const rowEl = document.querySelector(`#opnameTableBody tr[data-opname-id="${pid}"]`);
+    if (!r || !rowEl) return;
+
+    const diffCls = r.diffQty < 0 ? 'diff-neg' : r.diffQty > 0 ? 'diff-pos' : 'diff-zero';
+    const diffStr = r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
+    const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
+    let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
+    if (r.status === 'MATCH') badge = '<span class="badge badge-optimal">✓ Cocok</span>';
+    else if (r.status === 'DIFF') {
+      badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
+    }
+
+    const totalEl = rowEl.querySelector?.(`[data-opname-total-for="${pid}"]`);
+    if (totalEl) {
+      totalEl.innerHTML = r.status === 'UNCOUNTED'
+        ? 'Isi jumlah fisik satuan di atas'
+        : `Total: <strong>${formatQty(r.physicalQty)}</strong> ${escapeHtml(r.unit)}${r.multiUnitPhysical?.unitsSummary ? ` • ${escapeHtml(r.multiUnitPhysical.unitsSummary)}` : ''}`;
+    }
+    const diffQtyEl = rowEl.querySelector?.('[data-opname-diff-qty]');
+    if (diffQtyEl) diffQtyEl.innerHTML = `<span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span>`;
+    const diffValEl = rowEl.querySelector?.('[data-opname-diff-val]');
+    if (diffValEl) diffValEl.innerHTML = `<span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span>`;
+    const statusEl = rowEl.querySelector?.('[data-opname-status]');
+    if (statusEl) statusEl.innerHTML = badge;
   }
 
   function computeOpnameSummary(rows) {
@@ -2572,23 +2747,41 @@
           badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
         }
         const physVal = r.physicalQty !== null ? r.physicalQty : '';
+        const sysSub = r.multiUnitSystem?.unitsSummary
+          ? `<div class="prod-sub tabular-nums">${escapeHtml(r.multiUnitSystem.unitsSummary)}</div>`
+          : '';
+        let physicalInputHtml = '';
+        if (r.units && r.units.length > 1) {
+          const uc = r.unitCounts || (r.physicalQty !== null ? decomposeBaseQtyForOpname(r, r.physicalQty) : {});
+          const unitInputsHtml = r.units
+            .map((u) => {
+              const val = uc[u.unitName] !== undefined && uc[u.unitName] !== null && uc[u.unitName] !== '' ? uc[u.unitName] : '';
+              return `<label class="opname-unit-field" title="1 ${escapeHtml(u.unitName)} = ${formatQty(u.conversionQty)} ${escapeHtml(r.unit)}"><input type="number" min="0" step="any" class="opname-unit-qty-input" data-id="${r.productId}" data-unit="${escapeHtml(u.unitName)}" data-conv="${u.conversionQty}" value="${val}" placeholder="0" /><span class="opname-unit-tag">${escapeHtml(u.unitName)}</span></label>`;
+            })
+            .join('');
+          const totalLine = r.status === 'UNCOUNTED'
+            ? 'Isi jumlah fisik satuan di atas'
+            : `Total: <strong>${formatQty(r.physicalQty)}</strong> ${escapeHtml(r.unit)}${r.multiUnitPhysical?.unitsSummary ? ` • ${escapeHtml(r.multiUnitPhysical.unitsSummary)}` : ''}`;
+          physicalInputHtml = `<div class="opname-multi-unit-box"><div class="opname-multi-unit-grid">${unitInputsHtml}</div><div class="opname-phys-total tabular-nums" data-opname-total-for="${r.productId}">${totalLine}</div></div>`;
+        } else {
+          physicalInputHtml = `
+              <div class="stepper-input">
+                <button type="button" class="opname-dec" data-id="${r.productId}">−</button>
+                <input type="number" min="0" step="any" class="opname-qty-input" data-id="${r.productId}" value="${physVal}" placeholder="..." />
+                <button type="button" class="opname-inc" data-id="${r.productId}">+</button>
+              </div>`;
+        }
 
         return `
           <tr data-opname-id="${r.productId}">
             <td><div class="prod-title">${escapeHtml(r.name)}</div><div class="prod-sub">${escapeHtml(r.sku)} &bull; ${escapeHtml(r.unit)}</div></td>
             <td><div>${escapeHtml(r.category)}</div><div class="prod-sub">${escapeHtml(r.rack || '-')}</div></td>
-            <td class="num"><strong>${formatQty(r.systemQty)}</strong> ${escapeHtml(r.unit)}</td>
-            <td class="num">
-              <div class="stepper-input">
-                <button type="button" class="opname-dec" data-id="${r.productId}">−</button>
-                <input type="number" min="0" step="any" class="opname-qty-input" data-id="${r.productId}" value="${physVal}" placeholder="..." />
-                <button type="button" class="opname-inc" data-id="${r.productId}">+</button>
-              </div>
-            </td>
-            <td class="num"><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span></td>
-            <td class="num"><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span></td>
+            <td class="num"><strong>${formatQty(r.systemQty)}</strong> ${escapeHtml(r.unit)}${sysSub}</td>
+            <td class="num">${physicalInputHtml}</td>
+            <td class="num" data-opname-diff-qty><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span></td>
+            <td class="num" data-opname-diff-val><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span></td>
             <td><input type="text" class="opname-reason-input" data-id="${r.productId}" value="${escapeHtml(r.reason)}" placeholder="Rusak / expired / salah catat..." /></td>
-            <td>${badge}</td>
+            <td data-opname-status>${badge}</td>
           </tr>`;
       })
       .join('');
@@ -3165,6 +3358,10 @@
           ? `<span class="tag-exp ${m.expirySeverity !== 'none' ? m.expirySeverity : ''}" title="Expired: ${escapeHtml(p.expiryDate)}">Exp ${escapeHtml(p.expiryDate)}</span>`
           : '';
         const notesText = p.notes ? escapeHtml(p.notes) : (expInline ? '' : '-');
+        const mu = Store.formatMultiUnitStock(p);
+        const muSub = mu.unitsSummary
+          ? `<div class="prod-sub tabular-nums" title="${escapeHtml(mu.text)}">${escapeHtml(mu.unitsSummary)}</div>`
+          : '';
         return `
           <tr data-id="${p.id}" class="${isActiveRow ? 'is-selected' : ''}">
             <td class="col-center"><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
@@ -3172,7 +3369,7 @@
             <td class="col-mono prod-sub">${escapeHtml(p.barcode || '-')}</td>
             <td class="col-name" title="${escapeHtml(p.name)}"><strong>${escapeHtml(p.name)}</strong></td>
             <td>${escapeHtml(p.rack || '-')}</td>
-            <td class="num col-num tabular-nums"><strong>${formatQty(p.stock)}</strong> ${compactStatus}</td>
+            <td class="num col-num tabular-nums" title="${escapeHtml(mu.text)}"><strong>${formatQty(p.stock)}</strong> ${compactStatus}${muSub}</td>
             <td class="num col-num tabular-nums">${formatQty(m.safetyStock)}</td>
             <td class="col-center">${unitLabel}</td>
             <td>${escapeHtml(p.category)}</td>
@@ -6027,18 +6224,25 @@
       selectedPosHistoryTxId = null;
     }
 
+    const selTx = selectedPosHistoryTxId ? filtered.find((t) => t.id === selectedPosHistoryTxId) : null;
+    const isVoidSelected = Boolean(selTx && selTx.status === 'VOID');
     const editBtn = document.getElementById('btnPosHistoryEdit');
     if (editBtn) {
-      editBtn.disabled = !selectedPosHistoryTxId;
+      editBtn.disabled = !selTx || isVoidSelected;
+    }
+    const voidBtn = document.getElementById('btnPosHistoryVoid');
+    if (voidBtn) {
+      voidBtn.disabled = !selTx || isVoidSelected;
     }
 
     const summaryEl = document.getElementById('posHistorySummaryMeta');
-    const totalShown = filtered.reduce((s, t) => s + (Number(t.grandTotal) || 0), 0);
+    const totalShown = filtered.reduce((s, t) => (t.status === 'VOID' ? s : s + (Number(t.grandTotal) || 0)), 0);
+    const voidCount = filtered.filter((t) => t.status === 'VOID').length;
     if (summaryEl) {
-      const selTx = selectedPosHistoryTxId ? filtered.find((t) => t.id === selectedPosHistoryTxId) : null;
       summaryEl.textContent =
-        `Menampilkan ${filtered.length} dari ${allTxs.length} transaksi • Total: ${formatRupiah(totalShown)}` +
-        (selTx ? ` • Dipilih: ${selTx.invoiceNo}` : ' • Klik baris untuk Edit');
+        `Menampilkan ${filtered.length} dari ${allTxs.length} transaksi • Total Aktif: ${formatRupiah(totalShown)}` +
+        (voidCount ? ` (${voidCount} void)` : '') +
+        (selTx ? ` • Dipilih: ${selTx.invoiceNo}${isVoidSelected ? ' [VOID]' : ''}` : ' • Klik baris untuk Edit / Void');
     }
 
     if (!filtered.length) {
@@ -6048,14 +6252,17 @@
 
     txBody.innerHTML = filtered
       .map((t) => {
+        const isVoid = t.status === 'VOID';
         const userBuat = t.createdBy || t.cashier || '-';
         const userUbah = t.updatedBy && t.updatedBy !== '-' ? t.updatedBy : '-';
         const editCount = Array.isArray(t.editLogs) ? t.editLogs.length : 0;
         const isEdited = userUbah !== '-' || editCount > 0;
         const isSel = t.id === selectedPosHistoryTxId;
-        const editedBadgeHtml = isEdited
-          ? `<div class="hist-inv-badge"><span class="badge badge-reorder" title="${editCount > 0 ? `${editCount}x diedit` : 'Pernah diedit'}">Diedit${editCount > 1 ? ` (${editCount}x)` : ''}</span></div>`
-          : '';
+        const editedBadgeHtml = isVoid
+          ? `<div class="hist-inv-badge"><span class="badge badge-critical" title="${escapeHtml(t.voidReason || 'Transaksi dibatalkan')}">VOID / BATAL</span></div>`
+          : isEdited
+            ? `<div class="hist-inv-badge"><span class="badge badge-reorder" title="${editCount > 0 ? `${editCount}x diedit` : 'Pernah diedit'}">Diedit${editCount > 1 ? ` (${editCount}x)` : ''}</span></div>`
+            : '';
         const updatedAtShort = isEdited && t.updatedAt ? formatSyncTimestamp(t.updatedAt) : '';
         const auditHtml = isEdited
           ? `<div class="hist-audit-line" title="Buat: ${escapeHtml(userBuat)}">Buat: <strong>${escapeHtml(userBuat)}</strong></div><div class="hist-audit-sub" title="Ubah: ${escapeHtml(userUbah)}${updatedAtShort ? ` • ${escapeHtml(updatedAtShort)}` : ''}">Ubah: <strong>${escapeHtml(userUbah)}</strong>${updatedAtShort ? ` • ${escapeHtml(updatedAtShort)}` : ''}</div>`
@@ -6530,6 +6737,95 @@
     return true;
   }
 
+  function voidPosTransaction(txId, customReason = '') {
+    const txIdx = (state.transactions || []).findIndex((t) => t && t.id === txId);
+    if (txIdx === -1) {
+      showToast('Transaksi tidak ditemukan.', 'error');
+      return false;
+    }
+    const tx = state.transactions[txIdx];
+    if (tx.status === 'VOID') {
+      showToast(`Transaksi ${tx.invoiceNo} sudah berstatus VOID.`, 'warning');
+      return false;
+    }
+
+    const actorName = getActiveCashierName();
+    const cleanReason = String(customReason || '').trim() || 'Void / Pembatalan Transaksi Kasir';
+    const prevStockByProd = {};
+    const prevHppByProd = {};
+    (tx.items || []).forEach((it) => {
+      const p = (state.products || []).find((x) => x.id === it.productId);
+      if (p) {
+        prevStockByProd[p.id] = Store.roundQty(p.stock);
+        prevHppByProd[p.id] = Number(p.costPrice) || 0;
+      }
+    });
+
+    // Kembalikan stok & batch sesuai konversi satuan asli setiap baris transaksi
+    Store.restoreStockFromTxItems(state, tx.items || []);
+
+    (tx.items || []).forEach((it) => {
+      const prod = (state.products || []).find((p) => p.id === it.productId);
+      if (!prod) return;
+      const conv = Math.max(0.001, Number(it.conversionQty) || 1);
+      const baseQty = Store.roundQty(it.baseQty !== undefined ? Number(it.baseQty) || 0 : (Number(it.qty) || 0) * conv);
+      if (baseQty <= 0) return;
+      logMovement('RETURN', prod, baseQty, `Void Transaksi ${tx.invoiceNo} (${formatQty(it.qty)} ${it.unitName || prod.unit}) • ${cleanReason}`, {
+        refNo: tx.invoiceNo,
+        unitName: it.unitName || prod.unit,
+        txQty: Store.roundQty(it.qty),
+        conversionQty: conv,
+        customerName: tx.customerName || 'Umum',
+        hppMethod: prod.hppMethod || 'FEFO',
+        prevStock: prevStockByProd[prod.id],
+        prevHpp: prevHppByProd[prod.id],
+        afterHpp: Number(prod.costPrice) || prevHppByProd[prod.id],
+        createdBy: actorName,
+      });
+    });
+
+    // Kembalikan poin loyalitas pelanggan non-umum bila sempat ditambah
+    if (tx.customerId) {
+      const cust = (state.customers || []).find((c) => c.id === tx.customerId);
+      if (cust && cust.customerType !== 'UMUM') {
+        const earnedPts = Math.floor((Number(tx.grandTotal) || 0) / 10000);
+        cust.pointsBalance = Math.max(0, (Number(cust.pointsBalance) || 0) - earnedPts);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const editLogs = Array.isArray(tx.editLogs) ? tx.editLogs.slice() : [];
+    editLogs.push({
+      id: Store.uid('tlog'),
+      changedAt: nowIso,
+      changedBy: actorName,
+      changes: [`Transaksi di-VOID (${cleanReason}) — seluruh stok dikembalikan ke gudang.`],
+    });
+
+    state.transactions[txIdx] = Object.assign({}, tx, {
+      status: 'VOID',
+      paymentStatus: 'VOID',
+      remainingBalance: 0,
+      voidedAt: nowIso,
+      voidedBy: actorName,
+      voidReason: cleanReason,
+      updatedBy: actorName,
+      updatedAt: nowIso,
+      editLogs,
+    });
+
+    if (posTxEditDraft && posTxEditDraft.txId === tx.id) {
+      posTxEditDraft = null;
+      closeModal('posTxEditModal');
+    }
+    persist();
+    renderActiveTab();
+    renderPosHistoryModal();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Transaksi ${tx.invoiceNo} dibatalkan (VOID) & seluruh stok dikembalikan.`);
+    return true;
+  }
+
   function renderHistory() {
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
@@ -6970,7 +7266,7 @@
       return true;
     };
 
-    const periodTxs = (state.transactions || []).filter((t) => t && inPeriod(t.timestamp));
+    const periodTxs = (state.transactions || []).filter((t) => t && t.status !== 'VOID' && inPeriod(t.timestamp));
     let totalSales = 0;
     let cashSales = 0;
     let nonCashSales = 0;
@@ -7003,7 +7299,7 @@
     });
 
     (state.transactions || []).forEach((t) => {
-      if (!t || !Array.isArray(t.settlementLogs)) return;
+      if (!t || t.status === 'VOID' || !Array.isArray(t.settlementLogs)) return;
       t.settlementLogs.forEach((log) => {
         if (!log || !inPeriod(log.date || log.paidAt)) return;
         const payments = Array.isArray(log.payments) && log.payments.length
@@ -7173,7 +7469,7 @@
   // ==================== TAB 7B: DAFTAR PIUTANG & PELUNASAN MULTI-METODE ====================
   function getCreditTransactionsList() {
     return (state.transactions || []).filter(
-      (t) => t && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO')
+      (t) => t && t.status !== 'VOID' && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO')
     );
   }
 
@@ -11419,7 +11715,20 @@
       const mainBcEl = document.getElementById('prodBarcode');
       const prevMainBc = mainBcEl.value.trim();
       mainBcEl.value = newCode;
-      const baseRow = getUnitGridRows()[0];
+      const rows = getUnitGridRows();
+      for (let idx = 1; idx < rows.length; idx++) {
+        const convEl = rows[idx]?.querySelector('.u-conv');
+        const rawConv = String(convEl?.value ?? '').trim();
+        const convVal = Number(rawConv);
+        if (rawConv === '' || !Number.isFinite(convVal) || convVal <= 0) {
+          setProductModalTab('pricing');
+          focusNoScroll(convEl);
+          showToast('Faktor konversi satuan tidak boleh 0 atau negatif.', 'error');
+          return false;
+        }
+      }
+
+      const baseRow = rows[0];
       const baseBcEl = baseRow ? baseRow.querySelector('.u-barcode') : null;
       if (baseBcEl && (!baseBcEl.value.trim() || baseBcEl.value.trim() === prevMainBc)) {
         baseBcEl.value = newCode;
@@ -11436,7 +11745,20 @@
 
     const baseUnitEl = document.getElementById('prodUnit');
     baseUnitEl.addEventListener('change', () => {
-      const baseRow = getUnitGridRows()[0];
+      const rows = getUnitGridRows();
+      for (let idx = 1; idx < rows.length; idx++) {
+        const convEl = rows[idx]?.querySelector('.u-conv');
+        const rawConv = String(convEl?.value ?? '').trim();
+        const convVal = Number(rawConv);
+        if (rawConv === '' || !Number.isFinite(convVal) || convVal <= 0) {
+          setProductModalTab('pricing');
+          focusNoScroll(convEl);
+          showToast('Faktor konversi satuan tidak boleh 0 atau negatif.', 'error');
+          return false;
+        }
+      }
+
+      const baseRow = rows[0];
       const prevBaseName = baseRow?.dataset.prevUnit || baseRow?.querySelector('.u-name')?.value || '';
       const nextBaseName = (baseUnitEl.value || '').trim() || 'Pcs';
       if (baseRow) {
@@ -11774,7 +12096,20 @@
         }
       }
 
-      const baseRow = getUnitGridRows()[0];
+      const rows = getUnitGridRows();
+      for (let idx = 1; idx < rows.length; idx++) {
+        const convEl = rows[idx]?.querySelector('.u-conv');
+        const rawConv = String(convEl?.value ?? '').trim();
+        const convVal = Number(rawConv);
+        if (rawConv === '' || !Number.isFinite(convVal) || convVal <= 0) {
+          setProductModalTab('pricing');
+          focusNoScroll(convEl);
+          showToast('Faktor konversi satuan tidak boleh 0 atau negatif.', 'error');
+          return false;
+        }
+      }
+
+      const baseRow = rows[0];
       const baseCostEl = baseRow ? baseRow.querySelector('.u-cost') : null;
       const baseSellEl = baseRow ? baseRow.querySelector('.u-price') : null;
       const costRaw = baseCostEl ? baseCostEl.value.trim() : '';
@@ -12812,13 +13147,33 @@
     );
     const opnameTbody = document.getElementById('opnameTableBody');
     opnameTbody.addEventListener('input', (e) => {
+      const unitInput = e.target.closest('.opname-unit-qty-input');
       const qtyInput = e.target.closest('.opname-qty-input');
       const reasonInput = e.target.closest('.opname-reason-input');
-      if (qtyInput) {
+      if (unitInput) {
+        const pid = unitInput.dataset.id;
+        const unitName = unitInput.dataset.unit;
+        const prod = (state.products || []).find((p) => p.id === pid);
+        const entry = (state.opnameDraft.items[pid] = state.opnameDraft.items[pid] || {});
+        entry.unitCounts = Object.assign({}, entry.unitCounts || {});
+        if (unitInput.value === '') {
+          entry.unitCounts[unitName] = '';
+        } else {
+          entry.unitCounts[unitName] = Math.max(0, Store.roundQty(unitInput.value));
+        }
+        if (prod) {
+          const resolved = resolveOpnameEntryPhysicalQty(prod, entry);
+          entry.physicalQty = resolved.hasCount ? resolved.physicalQty : '';
+        }
+        persist();
+        updateOpnameRowLiveDisplay(pid);
+        renderGlobalBadges(getEnrichedProducts());
+      } else if (qtyInput) {
         const pid = qtyInput.dataset.id;
         state.opnameDraft.items[pid] = state.opnameDraft.items[pid] || {};
         state.opnameDraft.items[pid].physicalQty = qtyInput.value === '' ? '' : Math.max(0, Store.roundQty(qtyInput.value));
         persist();
+        updateOpnameRowLiveDisplay(pid);
         renderGlobalBadges(getEnrichedProducts());
       } else if (reasonInput) {
         const pid = reasonInput.dataset.id;
@@ -12828,7 +13183,9 @@
       }
     });
     opnameTbody.addEventListener('change', (e) => {
-      if (e.target.closest('.opname-qty-input')) renderOpname(getEnrichedProducts());
+      if (e.target.closest('.opname-qty-input') || e.target.closest('.opname-unit-qty-input')) {
+        renderOpname(getEnrichedProducts());
+      }
     });
     opnameTbody.addEventListener('click', (e) => {
       const inc = e.target.closest('.opname-inc');
@@ -12846,8 +13203,12 @@
     document.getElementById('btnOpnameFillAllMatch').addEventListener('click', () => {
       state.products.forEach((p) => {
         const entry = state.opnameDraft.items[p.id];
-        if (!entry || entry.physicalQty === '' || entry.physicalQty === undefined || entry.physicalQty === null) {
-          state.opnameDraft.items[p.id] = Object.assign({}, entry, { physicalQty: p.stock });
+        const resolved = resolveOpnameEntryPhysicalQty(p, entry);
+        if (!resolved.hasCount) {
+          state.opnameDraft.items[p.id] = Object.assign({}, entry, {
+            physicalQty: p.stock,
+            unitCounts: decomposeBaseQtyForOpname(p, p.stock),
+          });
         }
       });
       persist();
@@ -12895,20 +13256,24 @@
         countedRows.forEach((r) => {
           const prod = state.products.find((p) => p.id === r.productId);
           if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
-            const prevStock = Store.roundQty(prod.stock);
             const prevHpp = Number(prod.costPrice) || 0;
-            const delta = Store.roundQty(r.physicalQty - prod.stock);
-            prod.stock = r.physicalQty;
-            logMovement('OPNAME', prod, delta, r.reason || `Penyesuaian Opname ${state.opnameDraft.date}`, {
+            const adj = Store.applyOpnameBatchAdjustment(state, prod, r.physicalQty, {
+              date: state.opnameDraft.date || Store.todayIso(),
+            });
+            const phySummary = r.multiUnitPhysical?.text || `${formatQty(r.physicalQty)} ${prod.unit}`;
+            const opNote = r.reason
+              ? `${r.reason} (Fisik: ${phySummary})`
+              : `Penyesuaian Opname ${state.opnameDraft.date} (Fisik: ${phySummary})`;
+            logMovement('OPNAME', prod, adj.delta, opNote, {
               unitName: prod.unit,
-              txQty: Math.abs(delta),
+              txQty: Math.abs(adj.delta),
               conversionQty: 1,
               txPrice: prevHpp,
               txBasePrice: prevHpp,
               hppMethod: prod.hppMethod || 'FEFO',
-              prevStock,
+              prevStock: adj.prevStock,
               prevHpp,
-              afterHpp: prevHpp,
+              afterHpp: Number(prod.costPrice) || prevHpp,
             });
           }
         });
@@ -13694,6 +14059,14 @@
         openPosTxEditModal(selectedPosHistoryTxId);
       }
     });
+    document.getElementById('btnPosHistoryVoid')?.addEventListener('click', () => {
+      if (!selectedPosHistoryTxId) return;
+      const tx = (state.transactions || []).find((x) => x.id === selectedPosHistoryTxId);
+      if (!tx || tx.status === 'VOID') return;
+      if (confirm(`Batalkan (VOID) transaksi ${tx.invoiceNo} senilai ${formatRupiah(tx.grandTotal)} dan kembalikan seluruh stok ke gudang?`)) {
+        voidPosTransaction(tx.id, 'Dibatalkan dari Riwayat Transaksi');
+      }
+    });
 
     document.getElementById('btnTxEditAddItem')?.addEventListener('click', () => {
       if (!posTxEditDraft) return;
@@ -13819,6 +14192,15 @@
       updateTxEditSummaryDisplay();
     });
     document.getElementById('btnTxEditSave')?.addEventListener('click', savePosTxEdit);
+    document.getElementById('btnTxEditVoid')?.addEventListener('click', () => {
+      if (!posTxEditDraft) return;
+      const tx = (state.transactions || []).find((x) => x.id === posTxEditDraft.txId);
+      if (!tx || tx.status === 'VOID') return;
+      if (confirm(`Batalkan (VOID) transaksi ${tx.invoiceNo} senilai ${formatRupiah(tx.grandTotal)} dan kembalikan seluruh stok ke gudang?`)) {
+        const noteReason = document.getElementById('txEditNoteInput')?.value.trim() || '';
+        voidPosTransaction(tx.id, noteReason || 'Dibatalkan kasir');
+      }
+    });
     document.getElementById('btnTxEditPrint')?.addEventListener('click', () => {
       if (!posTxEditDraft) return;
       const tx = (state.transactions || []).find((x) => x.id === posTxEditDraft.txId);

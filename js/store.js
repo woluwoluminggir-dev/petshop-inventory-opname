@@ -2301,6 +2301,293 @@
     });
   }
 
+  /**
+   * Ambil unit & faktor konversi valid terhadap satuan dasar (selalu > 0).
+   */
+  function getProductUnitConversion(product, unitName) {
+    const baseUnit = String(product?.unit || product?.units?.[0]?.unitName || 'Pcs').trim() || 'Pcs';
+    const targetName = String(unitName || baseUnit).trim();
+    const matched = (product?.units || []).find(
+      (u) => u && String(u.unitName || '').trim().toLowerCase() === targetName.toLowerCase()
+    );
+    const conv = matched ? Number(matched.conversionQty) : 1;
+    const safeConv = Number.isFinite(conv) && conv > 0 ? roundQty(conv) : 1;
+    return {
+      unitName: matched?.unitName || targetName || baseUnit,
+      conversionQty: safeConv,
+      unitObj: matched || null,
+    };
+  }
+
+  /**
+   * Konversi qty pada satuan tertentu menjadi base_qty (satuan dasar).
+   */
+  function toBaseQty(product, qty, unitName) {
+    const q = Number(qty) || 0;
+    const { conversionQty } = getProductUnitConversion(product, unitName);
+    return roundQty(q * conversionQty);
+  }
+
+  /**
+   * Format ringkasan stok multi-satuan (mis. "50 Pcs • 2 Sak") berdasarkan stok satuan dasar.
+   */
+  function formatMultiUnitStock(product, baseQtyInput = undefined) {
+    const baseUnit = String(product?.unit || product?.units?.[0]?.unitName || 'Pcs').trim() || 'Pcs';
+    const baseQty = roundQty(Math.max(0, Number(baseQtyInput !== undefined ? baseQtyInput : product?.stock) || 0));
+    const largerUnits = (product?.units || [])
+      .filter((u) => u && Number(u.conversionQty) > 1)
+      .slice()
+      .sort((a, b) => Number(a.conversionQty) - Number(b.conversionQty));
+
+    const fmtQ = (v) => {
+      const r = roundQty(v);
+      return Number.isInteger(r) ? String(r) : r.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+    };
+
+    if (!largerUnits.length) {
+      return {
+        baseQty,
+        baseUnit,
+        unitsSummary: '',
+        text: `${fmtQ(baseQty)} ${baseUnit}`,
+      };
+    }
+
+    const parts = largerUnits.map((u) => {
+      const conv = Number(u.conversionQty);
+      if (baseQty <= 0) return `0 ${u.unitName}`;
+      const whole = Math.floor((baseQty + 1e-6) / conv);
+      const rem = roundQty(Math.max(0, baseQty - whole * conv));
+      if (whole > 0 && rem <= 0.0005) {
+        return `${fmtQ(whole)} ${u.unitName}`;
+      }
+      if (whole > 0) {
+        return `${fmtQ(whole)} ${u.unitName} + ${fmtQ(rem)} ${baseUnit}`;
+      }
+      const frac = roundQty(baseQty / conv);
+      return `${fmtQ(frac)} ${u.unitName}`;
+    });
+
+    const unitsSummary = parts.join(' • ');
+    return {
+      baseQty,
+      baseUnit,
+      unitsSummary,
+      text: `${fmtQ(baseQty)} ${baseUnit} • ${unitsSummary}`,
+    };
+  }
+
+  function inferParentRepackRatio(state, parentProd, childProd) {
+    if (!parentProd || !childProd) return 0;
+    const explicit = Number(childProd.repackRatio ?? childProd.repackYieldQty ?? 0);
+    if (Number.isFinite(explicit) && explicit > 0) return roundQty(explicit);
+
+    const childUnitLower = String(childProd.unit || '').trim().toLowerCase();
+    const matchedParentUnit = (parentProd.units || []).find(
+      (u) => u && Number(u.conversionQty) > 1 && String(u.unitName || '').trim().toLowerCase() === childUnitLower
+    );
+    if (matchedParentUnit) return roundQty(Number(matchedParentUnit.conversionQty));
+
+    const rec = (state?.repackRecords || [])
+      .slice()
+      .reverse()
+      .find((r) => r && r.sourceProductId === parentProd.id && r.targetProductId === childProd.id && Number(r.qtySource) > 0 && Number(r.qtyTarget) > 0);
+    if (rec) return roundQty(Number(rec.qtyTarget) / Number(rec.qtySource));
+
+    const extractGrams = (text) => {
+      const s = String(text || '').toLowerCase();
+      const kgMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilo|kilogram)\b/);
+      if (kgMatch) return parseFloat(kgMatch[1].replace(',', '.')) * 1000;
+      const grMatch = s.match(/(\d+(?:[.,]\d+)?)\s*(?:gr|gram|g)\b/);
+      if (grMatch) return parseFloat(grMatch[1].replace(',', '.'));
+      return 0;
+    };
+    const pGrams = extractGrams(`${parentProd.name} ${parentProd.unit}`);
+    const cGrams = extractGrams(`${childProd.name} ${childProd.unit}`);
+    if (pGrams > 0 && cGrams > 0 && pGrams >= cGrams) {
+      return roundQty(pGrams / cGrams);
+    }
+    return 0;
+  }
+
+  /**
+   * Pecah kemasan induk otomatis jika stok eceran/repack tidak cukup sementara kemasan induk masih tersedia.
+   */
+  function autoUnpackFromParentIfNeeded(state, product, requiredBaseQty) {
+    const need = roundQty(requiredBaseQty);
+    if (!product || need <= roundQty(product.stock) + 1e-6) {
+      return { ok: true, unpacked: false };
+    }
+    if (!product.parentId) {
+      return { ok: false, unpacked: false };
+    }
+    const parentProd = (state.products || []).find((p) => p && p.id === product.parentId);
+    if (!parentProd || roundQty(parentProd.stock) <= 0) {
+      return { ok: false, unpacked: false };
+    }
+    const yieldPerParent = inferParentRepackRatio(state, parentProd, product);
+    if (!(yieldPerParent > 0)) {
+      return { ok: false, unpacked: false };
+    }
+
+    const shortfall = roundQty(need - (Number(product.stock) || 0));
+    const packsNeeded = Math.ceil((shortfall - 1e-6) / yieldPerParent);
+    if (packsNeeded <= 0 || packsNeeded > roundQty(parentProd.stock) + 1e-6) {
+      return { ok: false, unpacked: false };
+    }
+
+    const parentPrevStock = roundQty(parentProd.stock);
+    const parentPrevHpp = Number(parentProd.costPrice) || 0;
+    const dedRes = deductStockFefo(state, parentProd, packsNeeded);
+    if (!dedRes.ok) {
+      return { ok: false, unpacked: false };
+    }
+
+    const gainedChildQty = roundQty(packsNeeded * yieldPerParent);
+    const totalParentCost = dedRes.totalCost !== undefined ? Number(dedRes.totalCost) : roundQty(dedRes.costSnapshot * packsNeeded);
+    const unitHpp = Math.round(totalParentCost / Math.max(0.001, gainedChildQty));
+    const childPrevStock = roundQty(product.stock);
+    const childPrevHpp = Number(product.costPrice) || 0;
+    const firstDed = dedRes.deductions?.[0] || {};
+    const inheritedExp = firstDed.expiryDate || parentProd.expiryDate || product.expiryDate || '';
+
+    const childHasBatches = (state.productBatches || []).some((b) => b.productId === product.id);
+    let createdBatch = null;
+    if (childHasBatches || (state.productBatches || []).some((b) => b.productId === parentProd.id)) {
+      state.productBatches = state.productBatches || [];
+      if (!childHasBatches && childPrevStock > 0) {
+        state.productBatches.push({
+          id: uid('bat'),
+          productId: product.id,
+          batchCode: 'STOK-AWAL',
+          expiryDate: product.expiryDate || '',
+          initialQty: childPrevStock,
+          remainingQty: childPrevStock,
+          buyPrice: childPrevHpp,
+          unitCost: childPrevHpp,
+          supplierName: product.supplier || 'Stok Awal',
+          supplierId: product.supplierId || '',
+          receivedAt: todayIso(),
+          createdAt: new Date().toISOString(),
+        });
+      }
+      createdBatch = {
+        id: uid('bat'),
+        productId: product.id,
+        batchCode: `AUTO-RPK-${todayIso().slice(5).replace('-', '')}`,
+        expiryDate: inheritedExp,
+        initialQty: gainedChildQty,
+        remainingQty: gainedChildQty,
+        buyPrice: unitHpp,
+        unitCost: unitHpp,
+        supplierName: firstDed.supplierName || parentProd.supplier || product.supplier || 'Tanpa Supplier',
+        supplierId: firstDed.supplierId || parentProd.supplierId || product.supplierId || '',
+        receivedAt: todayIso(),
+        createdAt: new Date().toISOString(),
+      };
+      state.productBatches = state.productBatches || [];
+      state.productBatches.push(createdBatch);
+      syncProductFromBatches(state, product.id);
+      product.stock = roundQty(childPrevStock + gainedChildQty);
+    } else {
+      product.stock = roundQty(childPrevStock + gainedChildQty);
+    }
+
+    if (product.hppMethod === 'AVERAGE') {
+      const avgRes = computeWeightedAverageCost(childPrevStock, childPrevHpp, gainedChildQty, unitHpp);
+      product.costPrice = avgRes.newAvgCost;
+    }
+
+    state.repackRecords = state.repackRecords || [];
+    state.repackRecords.push({
+      id: uid('rpk'),
+      timestamp: new Date().toISOString(),
+      sourceProductId: parentProd.id,
+      sourceBatchId: firstDed.batchId || '',
+      targetProductId: product.id,
+      targetBatchId: createdBatch?.id || '',
+      qtySource: packsNeeded,
+      qtyTarget: gainedChildQty,
+      packagingCost: 0,
+      unitHpp,
+      inheritedExpiry: inheritedExp,
+      autoUnpackPos: true,
+    });
+
+    return {
+      ok: true,
+      unpacked: true,
+      parentProd,
+      packsNeeded,
+      gainedChildQty,
+      unitHpp,
+      totalParentCost,
+      parentPrevStock,
+      parentPrevHpp,
+      childPrevStock,
+      childPrevHpp,
+      dedRes,
+      createdBatch,
+      inheritedExp,
+    };
+  }
+
+  /**
+   * Sinkronkan batch stok saat hasil Stok Opname diterapkan agar batch & stok master selalu konsisten.
+   */
+  function applyOpnameBatchAdjustment(state, product, physicalBaseQty, opts = {}) {
+    if (!product) return { prevStock: 0, delta: 0 };
+    const prevStock = roundQty(Number(product.stock) || 0);
+    const targetQty = roundQty(Math.max(0, Number(physicalBaseQty) || 0));
+    const delta = roundQty(targetQty - prevStock);
+    if (Math.abs(delta) < 0.0005) {
+      product.stock = targetQty;
+      return { prevStock, delta: 0 };
+    }
+
+    state.productBatches = state.productBatches || [];
+    const prodBatches = getProductBatchesByMethod(state, product);
+    const cost = Number(product.costPrice) || 0;
+
+    if (delta > 0) {
+      const allProdBatches = state.productBatches.filter((b) => b.productId === product.id);
+      if (allProdBatches.length > 0) {
+        const newestBatch = prodBatches[prodBatches.length - 1] || allProdBatches[allProdBatches.length - 1];
+        if (newestBatch) {
+          newestBatch.remainingQty = roundQty((Number(newestBatch.remainingQty) || 0) + delta);
+        }
+      } else {
+        state.productBatches.push({
+          id: uid('bat'),
+          productId: product.id,
+          batchCode: `OPN-${todayIso().slice(5).replace('-', '')}`,
+          expiryDate: product.expiryDate || '',
+          initialQty: targetQty,
+          remainingQty: targetQty,
+          buyPrice: cost,
+          unitCost: cost,
+          supplierName: product.supplier || 'Penyesuaian Opname',
+          supplierId: product.supplierId || '',
+          receivedAt: opts.date || todayIso(),
+          createdAt: new Date().toISOString(),
+        });
+      }
+      syncProductFromBatches(state, product.id);
+    } else if (delta < 0) {
+      let remToDeduct = Math.abs(delta);
+      for (const b of prodBatches) {
+        if (remToDeduct <= 1e-6) break;
+        const avail = Number(b.remainingQty) || 0;
+        const take = roundQty(Math.min(avail, remToDeduct));
+        b.remainingQty = roundQty(avail - take);
+        remToDeduct = roundQty(remToDeduct - take);
+      }
+      syncProductFromBatches(state, product.id);
+    }
+    product.stock = targetQty;
+    return { prevStock, delta };
+  }
+
   PetStock.Store = {
     STORAGE_KEY,
     uid,
@@ -2360,5 +2647,10 @@
     syncProductFromBatches,
     restoreStockFromTxItems,
     deductStockFefo,
+    getProductUnitConversion,
+    toBaseQty,
+    formatMultiUnitStock,
+    autoUnpackFromParentIfNeeded,
+    applyOpnameBatchAdjustment,
   };
 })(window);

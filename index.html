@@ -3001,6 +3001,7 @@
       <div class="modal-footer pos-history-footer">
         <div class="pos-history-footer-left">
           <button type="button" class="btn btn-primary" id="btnPosHistoryEdit" disabled>✏️ Edit</button>
+          <button type="button" class="btn btn-danger-outline" id="btnPosHistoryVoid" disabled>🚫 Void / Batal Nota</button>
           <span class="muted" id="posHistorySummaryMeta" style="font-size:12.5px;">0 transaksi</span>
         </div>
         <button type="button" class="btn btn-outline" data-close="posHistoryModal">Tutup (Esc)</button>
@@ -3139,7 +3140,10 @@
         </div>
       </div>
       <div class="modal-footer pos-history-footer">
-        <button type="button" class="btn btn-outline" id="btnTxEditPrint">🖨️ Cetak Struk</button>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" id="btnTxEditPrint">🖨️ Cetak Struk</button>
+          <button type="button" class="btn btn-danger-outline" id="btnTxEditVoid">🚫 Void / Batalkan Transaksi</button>
+        </div>
         <div style="display:flex;gap:0.5rem;">
           <button type="button" class="btn btn-outline" data-close="posTxEditModal">Batal</button>
           <button type="button" class="btn btn-primary" id="btnTxEditSave">💾 Simpan Perubahan</button>
