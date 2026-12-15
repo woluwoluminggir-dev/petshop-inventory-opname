@@ -3304,20 +3304,26 @@
         const rem = Math.max(0, Number(pur.remainingBalance) || 0);
         const isPaid = !isTempo || rem <= 0.005;
 
-        let payStatusHtml = '<span class="badge badge-optimal">✓ Tunai / Lunas</span>';
+        let payStatusHtml = '<span class="badge badge-optimal pur-badge-nowrap">✓ Tunai / Lunas</span>';
         if (isTempo) {
           const statusBadge = isPaid
             ? '<span class="badge badge-optimal">✅ Lunas (Tempo)</span>'
             : paid > 0
               ? '<span class="badge badge-reorder">Tempo • Sebagian</span>'
               : '<span class="badge badge-critical">Tempo • Belum Lunas</span>';
-          const dueLine = pur.dueDate
-            ? `<div class="prod-sub">J. Tempo: <strong>${escapeHtml(pur.dueDate)}</strong> ${buildDueCountdownBadge(pur.dueDate, isPaid, pur.settledAt)}</div>`
+          const dueMeta = pur.dueDate
+            ? (isPaid
+              ? `<span class="pur-status-due tabular-nums">JT: <strong>${escapeHtml(pur.dueDate)}</strong>${pur.settledAt ? ` • Lunas ${escapeHtml(toLocalIsoDate(pur.settledAt))}` : ''}</span>`
+              : `<span class="pur-status-due tabular-nums">JT: <strong>${escapeHtml(pur.dueDate)}</strong></span> ${buildDueCountdownBadge(pur.dueDate, false)}`)
             : '';
           const balLine = isPaid
-            ? `<div class="prod-sub tabular-nums">Terbayar penuh: ${formatRupiah(grand)}</div>`
-            : `<div class="prod-sub tabular-nums">Terbayar: ${formatRupiah(paid)} &bull; Sisa: <strong>${formatRupiah(rem)}</strong></div>`;
-          payStatusHtml = `<div style="display:flex;flex-direction:column;gap:0.18rem;"><div>${statusBadge}</div>${dueLine}${balLine}</div>`;
+            ? `<div class="pur-status-meta">Terbayar penuh: <strong>${formatRupiah(grand)}</strong></div>`
+            : `<div class="pur-status-meta">Terbayar: ${formatRupiah(paid)} &bull; Sisa: <strong>${formatRupiah(rem)}</strong></div>`;
+          payStatusHtml = `
+            <div class="pur-status-cell">
+              <div class="pur-status-top">${statusBadge}${dueMeta}</div>
+              ${balLine}
+            </div>`;
         }
 
         const payActionBtn = isTempo
@@ -3326,18 +3332,22 @@
             : `<button type="button" class="btn btn-sm btn-outline btn-pay-purchase" data-id="${pur.id}" title="Lihat riwayat pelunasan">📜 Riwayat</button>`
           : '';
 
+        const noteText = `${pur.notes || '-'} (${(pur.items || []).length} item)`;
         return `
         <tr>
-          <td><strong>${escapeHtml(pur.transactionNo)}</strong>${pur.poNumber ? `<div class="prod-sub">${escapeHtml(pur.poNumber)}</div>` : ''}</td>
-          <td>${escapeHtml(pur.purchaseDate)}</td>
-          <td>${escapeHtml(pur.supplierName)}</td>
-          <td>${escapeHtml(pur.invoiceNoteNo || '-')}</td>
-          <td>${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></td>
-          <td class="num tabular-nums"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
+          <td class="pur-nowrap">
+            <strong>${escapeHtml(pur.transactionNo)}</strong>
+            ${pur.poNumber ? `<div class="pur-po-sub">${escapeHtml(pur.poNumber)}</div>` : ''}
+          </td>
+          <td class="pur-nowrap tabular-nums">${escapeHtml(pur.purchaseDate)}</td>
+          <td><span class="pur-truncate-sup" title="${escapeHtml(pur.supplierName || '-')}">${escapeHtml(pur.supplierName || '-')}</span></td>
+          <td class="pur-nowrap">${escapeHtml(pur.invoiceNoteNo || '-')}</td>
+          <td><span class="pur-truncate-note" title="${escapeHtml(noteText)}">${escapeHtml(pur.notes || '-')} <span class="muted">(${(pur.items || []).length} item)</span></span></td>
+          <td class="num tabular-nums pur-nowrap"><strong>${formatRupiah(pur.grandTotal)}</strong></td>
           <td>${payStatusHtml}</td>
-          <td class="prod-sub">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
-          <td>
-            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;justify-content:center;">
+          <td class="prod-sub pur-nowrap">${escapeHtml(pur.createdBy || '-')} / ${escapeHtml(pur.updatedBy || '-')}</td>
+          <td class="pur-col-aksi">
+            <div class="pur-actions-inline">
               ${payActionBtn}
               <button type="button" class="btn btn-sm btn-outline btn-edit-purchase" data-id="${pur.id}">Edit</button>
               <button type="button" class="btn btn-sm btn-outline btn-del-purchase" data-id="${pur.id}" style="color:var(--danger);">Hapus</button>

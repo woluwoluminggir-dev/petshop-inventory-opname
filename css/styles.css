@@ -5161,3 +5161,104 @@ tr.is-denom-warn-row td {
   font-size: 12.5px;
   padding: 0.42rem 0.7rem;
 }
+
+/* ==================== TABEL DAFTAR PEMBELIAN RINGKAS ==================== */
+.purchases-table th,
+.purchases-table td {
+  vertical-align: middle;
+  padding: 0.48rem 0.55rem;
+  line-height: 1.3;
+}
+
+.pur-nowrap {
+  white-space: nowrap;
+}
+
+.pur-po-sub {
+  font-size: 11px;
+  line-height: 1.2;
+  margin-top: 2px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pur-truncate-sup {
+  display: block;
+  max-width: 165px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pur-truncate-note {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pur-status-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pur-status-top {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.pur-status-top .badge,
+.pur-badge-nowrap {
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 2px 7px;
+  line-height: 1.25;
+}
+
+.pur-status-due {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pur-status-meta {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pur-th-aksi,
+.pur-col-aksi {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pur-actions-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+
+.pur-actions-inline .btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 0.6rem;
+  font-size: 11.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
