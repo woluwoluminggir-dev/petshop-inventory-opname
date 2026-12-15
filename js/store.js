@@ -813,6 +813,57 @@
     };
   }
 
+  function normalizeShiftHandoverRecord(h) {
+    if (!h || typeof h !== 'object') return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const handoverAt = String(h.handoverAt || new Date().toISOString());
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(h.date || '').trim())
+      ? String(h.date).trim()
+      : localDateIso(handoverAt);
+    const handoverLocalTime = /^\d{2}:\d{2}$/.test(String(h.handoverLocalTime || '').trim())
+      ? String(h.handoverLocalTime).trim()
+      : formatLocalHHmm(handoverAt);
+    return {
+      id: String(h.id || uid('hnd')),
+      date,
+      handoverAt,
+      handoverLocalTime,
+      inHandoverWindow: Boolean(h.inHandoverWindow),
+      outgoingCashierId: String(h.outgoingCashierId || '').trim(),
+      outgoingCashierName: String(h.outgoingCashierName || '').trim(),
+      outgoingShiftType: h.outgoingShiftType ? normalizeShiftType(h.outgoingShiftType) : 'Shift 1',
+      outgoingClockInTime: String(h.outgoingClockInTime || '').trim(),
+      outgoingClockOutTime: String(h.outgoingClockOutTime || handoverLocalTime).trim(),
+      outgoingClockOutStatus: ['Normal', 'Pulang Awal', 'Lembur'].includes(String(h.outgoingClockOutStatus || ''))
+        ? String(h.outgoingClockOutStatus)
+        : 'Normal',
+      outgoingEarlyLeaveMinutes: Math.max(0, Math.round(Number(h.outgoingEarlyLeaveMinutes) || 0)),
+      outgoingEarlyReason: String(h.outgoingEarlyReason || '').trim(),
+      outgoingShiftId: String(h.outgoingShiftId || '').trim(),
+      outgoingShiftNo: String(h.outgoingShiftNo || '').trim(),
+      incomingCashierId: String(h.incomingCashierId || '').trim(),
+      incomingCashierName: String(h.incomingCashierName || '').trim(),
+      incomingShiftType: h.incomingShiftType ? normalizeShiftType(h.incomingShiftType) : 'Shift 2',
+      incomingClockInTime: String(h.incomingClockInTime || handoverLocalTime).trim(),
+      incomingClockInStatus: ['Tepat Waktu', 'Terlambat', 'Masuk Awal'].includes(String(h.incomingClockInStatus || ''))
+        ? String(h.incomingClockInStatus)
+        : 'Tepat Waktu',
+      incomingLateMinutes: Math.max(0, Math.round(Number(h.incomingLateMinutes) || 0)),
+      incomingShiftId: String(h.incomingShiftId || '').trim(),
+      incomingShiftNo: String(h.incomingShiftNo || '').trim(),
+      expectedDrawerCash: Math.max(0, round2(h.expectedDrawerCash)),
+      handedDrawerCash: Math.max(0, round2(h.handedDrawerCash)),
+      depositAmount: Math.max(0, round2(h.depositAmount)),
+      drawerVariance: round2(h.drawerVariance),
+      heldCount: Math.max(0, Math.round(Number(h.heldCount) || 0)),
+      autoHeldCart: Boolean(h.autoHeldCart),
+      receivablesCount: Math.max(0, Math.round(Number(h.receivablesCount) || 0)),
+      receivablesTotal: Math.max(0, round2(h.receivablesTotal)),
+      overdueReceivablesCount: Math.max(0, Math.round(Number(h.overdueReceivablesCount) || 0)),
+      note: String(h.note || '').trim(),
+    };
+  }
+
   function getDefaultSettings() {
     return {
       storeName: 'WOLU WOLU PET STORE',
@@ -1611,6 +1662,7 @@
       transactions: [],
       heldTransactions: [],
       shifts: [],
+      shiftHandovers: [],
       expenses: [],
       expenseCategories: DEFAULT_EXPENSE_CATEGORIES.slice(),
       purchases: createDemoPurchases(),
@@ -1891,6 +1943,9 @@
       transactions: Array.isArray(parsed.transactions) ? parsed.transactions.map(normalizeTransactionCreditFields) : [],
       heldTransactions: Array.isArray(parsed.heldTransactions) ? parsed.heldTransactions : [],
       shifts,
+      shiftHandovers: Array.isArray(parsed.shiftHandovers)
+        ? parsed.shiftHandovers.map(normalizeShiftHandoverRecord).filter(Boolean)
+        : [],
       expenses,
       expenseCategories,
       purchases,
@@ -2251,6 +2306,7 @@
     createDemoCashiers,
     normalizeAttendanceRecord,
     normalizeActiveCashierSession,
+    normalizeShiftHandoverRecord,
     normalizeCustomerRecord,
     normalizeCustomerCustomPrices,
     recordCustomerCustomPrice,

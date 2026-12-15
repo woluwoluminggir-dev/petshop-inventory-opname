@@ -4046,13 +4046,22 @@
     }
     const masterPane = document.getElementById('cashierMasterPane');
     const attPane = document.getElementById('cashierAttendancePane');
+    const handoversPane = document.getElementById('cashierHandoversPane');
     if (masterPane) masterPane.hidden = cashierSubView !== 'master';
     if (attPane) attPane.hidden = cashierSubView !== 'attendance';
+    if (handoversPane) handoversPane.hidden = cashierSubView !== 'handovers';
 
     const activeAttBadge = document.getElementById('cashierActiveAttendanceBadge');
     if (activeAttBadge) {
       activeAttBadge.textContent = String(activeAttCount);
       activeAttBadge.hidden = activeAttCount === 0;
+    }
+
+    const handoversCount = (state.shiftHandovers || []).length;
+    const handoversBadge = document.getElementById('cashierHandoversBadge');
+    if (handoversBadge) {
+      handoversBadge.textContent = String(handoversCount);
+      handoversBadge.hidden = handoversCount === 0;
     }
 
     const panelLogoutBtn = document.getElementById('btnCashierPanelLogout');
@@ -4062,6 +4071,73 @@
 
     renderCashiersMasterTable();
     renderAttendanceLogsTable();
+    renderShiftHandoversTable();
+  }
+
+  function renderShiftHandoversTable() {
+    const tbody = document.getElementById('handoversTableBody');
+    if (!tbody) return;
+    const q = (document.getElementById('handoverSearch')?.value || '').trim().toLowerCase();
+    const list = (state.shiftHandovers || []).slice().reverse().filter((h) => {
+      if (!h) return false;
+      if (!q) return true;
+      return `${h.date} ${h.handoverLocalTime} ${h.outgoingCashierName} ${h.incomingCashierName} ${h.outgoingShiftNo || ''} ${h.incomingShiftNo || ''} ${h.note || ''} ${h.outgoingEarlyReason || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada riwayat Oper Shift (Serah Terima Kasir).</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list
+      .map((h) => {
+        const outBadge =
+          h.outgoingClockOutStatus === 'Pulang Awal'
+            ? `<span class="badge badge-reorder">⚠️ Pulang Awal${h.outgoingEarlyLeaveMinutes ? ` (-${h.outgoingEarlyLeaveMinutes} mnt)` : ''}</span>`
+            : h.outgoingClockOutStatus === 'Lembur'
+              ? `<span class="badge badge-info">🕒 Lembur</span>`
+              : `<span class="badge badge-optimal">✅ Normal</span>`;
+        const inBadge =
+          h.incomingClockInStatus === 'Terlambat'
+            ? `<span class="badge badge-critical">⚠️ Terlambat${h.incomingLateMinutes ? ` (+${h.incomingLateMinutes} mnt)` : ''}</span>`
+            : h.incomingClockInStatus === 'Masuk Awal'
+              ? `<span class="badge badge-info">⏰ Masuk Awal</span>`
+              : `<span class="badge badge-optimal">✅ Tepat Waktu</span>`;
+        const varLabel =
+          h.drawerVariance === 0
+            ? '<span class="badge badge-optimal">Pas</span>'
+            : `<span class="badge ${h.drawerVariance > 0 ? 'badge-reorder' : 'badge-critical'}">${h.drawerVariance > 0 ? '+' : ''}${formatRupiah(h.drawerVariance)}</span>`;
+        const noteText = [h.outgoingEarlyReason ? `Alasan pulang awal: ${h.outgoingEarlyReason}` : '', h.note || ''].filter(Boolean).join(' • ') || '-';
+        return `
+          <tr>
+            <td class="tabular-nums" style="white-space:nowrap;">
+              <strong>${escapeHtml(h.date)}</strong>
+              <div class="prod-sub">${escapeHtml(h.handoverLocalTime)} WIB${h.inHandoverWindow ? ' • Masa Oper (13:45–15:00)' : ''}</div>
+            </td>
+            <td>
+              <strong>${escapeHtml(h.outgoingCashierName || '-')}</strong> (${escapeHtml(h.outgoingShiftType)})
+              <div class="prod-sub">Keluar ${escapeHtml(h.outgoingClockOutTime)} &bull; ${outBadge}</div>
+            </td>
+            <td>
+              <strong>${escapeHtml(h.incomingCashierName || '-')}</strong> (${escapeHtml(h.incomingShiftType)})
+              <div class="prod-sub">Masuk ${escapeHtml(h.incomingClockInTime)} &bull; ${inBadge}</div>
+            </td>
+            <td class="num tabular-nums">
+              <div>Laci: <strong>${formatRupiah(h.handedDrawerCash)}</strong></div>
+              ${h.depositAmount > 0 ? `<div class="prod-sub">Setoran: ${formatRupiah(h.depositAmount)}</div>` : ''}
+              <div class="prod-sub">Est: ${formatRupiah(h.expectedDrawerCash)} &bull; ${varLabel}</div>
+            </td>
+            <td class="tabular-nums" style="font-size:12px;">
+              <div>Hold: <strong>${h.heldCount}</strong>${h.autoHeldCart ? ' <span class="badge badge-info">Auto-Hold</span>' : ''}</div>
+              <div class="prod-sub">Piutang: ${h.receivablesCount} nota (${formatRupiah(h.receivablesTotal)})</div>
+            </td>
+            <td>${escapeHtml(noteText)}</td>
+          </tr>
+        `;
+      })
+      .join('');
   }
 
   function renderCashiersMasterTable() {
@@ -4490,6 +4566,476 @@
     if (noteEl) noteEl.value = '';
     updateLogoutAttendancePreview(new Date());
     openModal('cashierLogoutModal');
+  }
+
+  function getOperHandoverContext(nowDate = new Date()) {
+    const sess = state.activeCashierSession;
+    const activeShift = getActiveShift();
+    const outgoingShift = activeShift || getOpenShifts()[0] || null;
+    const outgoingName =
+      sess?.cashierName ||
+      outgoingShift?.cashierName ||
+      state.settings?.cashierName ||
+      state.settings?.defaultOfficer ||
+      'Kasir';
+    const outgoingCashier = findCashierByIdOrName({
+      cashierId: sess?.cashierId || outgoingShift?.cashierId || '',
+      cashierName: outgoingName,
+    });
+    const inHandover = Store.isHandoverWindow(nowDate);
+    const outgoingShiftType = Store.normalizeShiftType(
+      sess?.shiftType || outgoingShift?.shiftType || outgoingCashier?.shift_default || (inHandover ? 'Shift 1' : Store.detectShiftByTime(nowDate))
+    );
+    const activeAttLog =
+      (sess?.attendanceLogId && (state.attendanceLogs || []).find((l) => l && l.id === sess.attendanceLogId)) ||
+      (outgoingShift?.attendanceLogId && (state.attendanceLogs || []).find((l) => l && l.id === outgoingShift.attendanceLogId)) ||
+      (state.attendanceLogs || []).slice().reverse().find(
+        (l) =>
+          l &&
+          !l.clockOutAt &&
+          ((outgoingCashier?.id && l.cashierId === outgoingCashier.id) ||
+            String(l.cashierName || '').trim().toLowerCase() === String(outgoingName || '').trim().toLowerCase())
+      ) ||
+      null;
+
+    const clockInDate = activeAttLog?.date || Store.localDateIso(outgoingShift?.openedAt || sess?.clockInAt || nowDate);
+    const evalOut = Store.evaluateClockOutTime(outgoingShiftType, nowDate, {
+      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? 15,
+      clockInDate,
+    });
+    const expectedDrawerCash = outgoingShift ? computeShiftSummary(outgoingShift).expectedCash : 0;
+
+    return {
+      sess,
+      outgoingShift,
+      outgoingName,
+      outgoingCashier,
+      outgoingShiftType,
+      activeAttLog,
+      evalOut,
+      expectedDrawerCash,
+      inHandover,
+    };
+  }
+
+  function updateOperShiftPreview(nowDate = new Date()) {
+    const ctx = getOperHandoverContext(nowDate);
+    const bannerEl = document.getElementById('operShiftWindowBanner');
+    if (bannerEl) {
+      if (ctx.inHandover) {
+        bannerEl.className = 'shift-meta-notice is-handover';
+        bannerEl.textContent = `🔄 Masa Pergantian Shift Aktif (${Store.HANDOVER_WINDOW.label}) • Jam sekarang ${ctx.evalOut.localTime} WIB — Window absen masuk Shift 2: 13:45–14:00 (maks. 14:00).`;
+      } else {
+        bannerEl.className = 'shift-meta-notice is-warning';
+        bannerEl.textContent = `ℹ️ Di luar jam pergantian reguler (13:45–15:00) • Jam sekarang ${ctx.evalOut.localTime} WIB — Oper shift tetap mencatat absen keluar & masuk secara akurat.`;
+      }
+    }
+
+    const cartBox = document.getElementById('operActiveCartNotice');
+    const cartSummaryEl = document.getElementById('operActiveCartSummaryText');
+    const holdChk = document.getElementById('operHoldActiveCartCheck');
+    const hasCart = Array.isArray(posCart) && posCart.length > 0;
+    if (cartBox) cartBox.hidden = !hasCart;
+    if (hasCart && cartSummaryEl) {
+      const cust = (state.customers || []).find((c) => c.id === posCustomerId);
+      const evalRes = Pricing.evaluatePosCart(posCart, state.products, cust, state.settings, getPosExtraPricingOptions());
+      cartSummaryEl.textContent = `${posCart.length} baris item • Total sementara ${formatRupiah(evalRes.grandTotal)} (${cust?.name || 'Pelanggan Umum'}).`;
+    }
+
+    const outBox = document.getElementById('operOutgoingInfoBox');
+    if (outBox) {
+      outBox.classList.remove('is-ontime', 'is-early-leave', 'is-overtime');
+      if (ctx.evalOut.isEarlyLeave) outBox.classList.add('is-early-leave');
+      else if (ctx.evalOut.isOvertime) outBox.classList.add('is-overtime');
+      else outBox.classList.add('is-ontime');
+      const clockInDisplay = ctx.sess?.clockInLocalTime || ctx.activeAttLog?.clockInLocalTime || (ctx.outgoingShift ? formatShiftTimeShort(ctx.outgoingShift.openedAt) : '-');
+      outBox.innerHTML = `
+        <div><strong>Kasir Keluar:</strong> ${escapeHtml(ctx.outgoingName)} (${escapeHtml(ctx.outgoingShiftType)})</div>
+        <div><strong>Masuk:</strong> ${escapeHtml(clockInDisplay)} &rarr; <strong>Keluar:</strong> ${escapeHtml(ctx.evalOut.localTime)} WIB</div>
+        <div><strong>Status Keluar:</strong> ${escapeHtml(ctx.evalOut.status)}${ctx.evalOut.isEarlyLeave ? ` (-${ctx.evalOut.earlyLeaveMinutes} mnt sebelum ${ctx.evalOut.scheduledEnd})` : ctx.evalOut.isOvertime ? ` (+${ctx.evalOut.overtimeMinutes} mnt)` : ''}</div>
+      `;
+    }
+
+    const earlyGroup = document.getElementById('operOutgoingEarlyReasonGroup');
+    const earlyReqEl = document.getElementById('operOutgoingEarlyReqLabel');
+    if (earlyGroup) earlyGroup.hidden = !ctx.evalOut.isEarlyLeave;
+    if (earlyReqEl) earlyReqEl.textContent = state.settings?.requireEarlyLeaveReason ? '(Wajib)' : '(Opsional)';
+
+    const inSel = document.getElementById('operIncomingCashierSelect');
+    const inShiftSel = document.getElementById('operIncomingShiftSelect');
+    const inCashier = findCashierByIdOrName({ cashierId: inSel?.value || '' });
+    const rawShiftChoice = inShiftSel?.value || 'AUTO';
+    const resolvedInShift =
+      rawShiftChoice === 'AUTO'
+        ? (ctx.inHandover ? 'Shift 2' : Store.detectShiftByTime(nowDate, inCashier?.shift_default || 'Fleksibel'))
+        : Store.normalizeShiftType(rawShiftChoice);
+    const evalIn = Store.evaluateClockInTime(resolvedInShift, nowDate);
+
+    const inBox = document.getElementById('operIncomingEvalBox');
+    if (inBox) {
+      inBox.classList.remove('is-ontime', 'is-late', 'is-too-early');
+      if (evalIn.isTooEarly) inBox.classList.add('is-too-early');
+      else if (evalIn.isLate) inBox.classList.add('is-late');
+      else inBox.classList.add('is-ontime');
+      inBox.innerHTML = `
+        <div><strong>Shift Masuk:</strong> ${escapeHtml(evalIn.shiftType)} (${escapeHtml(evalIn.timeRange)})</div>
+        <div><strong>Status Absen Masuk:</strong> ${escapeHtml(evalIn.status)}${evalIn.isLate ? ` (+${evalIn.lateMinutes} menit setelah ${evalIn.scheduledStart})` : evalIn.isTooEarly ? ` (-${evalIn.earlyMinutes} menit)` : ` (${evalIn.windowRange})`}</div>
+      `;
+    }
+
+    const earlyWrap = document.getElementById('operEarlyConfirmWrap');
+    const earlyChk = document.getElementById('operEarlyConfirmCheck');
+    const earlyLbl = document.getElementById('operEarlyConfirmLabel');
+    if (earlyWrap) {
+      const strict = Boolean(state.settings?.strictShiftEntryRule);
+      earlyWrap.hidden = !evalIn.isTooEarly || strict;
+      if (earlyLbl && evalIn.isTooEarly) {
+        earlyLbl.textContent = `⚠️ Belum masuk window normal (${evalIn.windowRange}). Centang untuk konfirmasi tetap login lebih awal.`;
+      }
+      if (!evalIn.isTooEarly && earlyChk) earlyChk.checked = false;
+    }
+
+    const expEl = document.getElementById('operExpectedDrawerEl');
+    if (expEl) expEl.textContent = formatRupiah(ctx.expectedDrawerCash);
+
+    const willHold = hasCart && Boolean(holdChk?.checked);
+    const baseHoldCount = (state.heldTransactions || []).length;
+    const holdEl = document.getElementById('operHoldStatusEl');
+    if (holdEl) {
+      holdEl.textContent = willHold ? `${baseHoldCount} + 1 baru` : `${baseHoldCount} transaksi`;
+    }
+
+    const unpaidCredit = (state.transactions || []).filter(
+      (t) => t && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO') && (Number(t.remainingBalance) || 0) > 0.005
+    );
+    const todayIsoStr = Store.todayIso();
+    const overdueCount = unpaidCredit.filter((t) => t.dueDate && String(t.dueDate) < todayIsoStr).length;
+    const recEl = document.getElementById('operReceivablesStatusEl');
+    if (recEl) {
+      recEl.textContent = `${unpaidCredit.length} nota${overdueCount > 0 ? ` (${overdueCount} JT)` : ''}`;
+    }
+
+    updateOperHandoverVarianceNotice(ctx.expectedDrawerCash);
+  }
+
+  function updateOperHandoverVarianceNotice(expectedDrawerCash) {
+    const noticeEl = document.getElementById('operHandoverVarianceNotice');
+    if (!noticeEl) return;
+    const exp = expectedDrawerCash !== undefined ? Number(expectedDrawerCash) || 0 : getOperHandoverContext(new Date()).expectedDrawerCash;
+    const drawerCash = Math.max(0, parseRupiah(document.getElementById('operDrawerCashInput')?.value || '0'));
+    const depositCash = Math.max(0, parseRupiah(document.getElementById('operDepositAmountInput')?.value || '0'));
+    const accounted = Planner.roundCurrency(drawerCash + depositCash);
+    const variance = Planner.roundCurrency(accounted - exp);
+
+    if (variance === 0) {
+      noticeEl.className = 'shift-meta-notice is-ontime';
+      noticeEl.textContent = `✅ Total Serah Terima (Laci ${formatRupiah(drawerCash)} + Setoran ${formatRupiah(depositCash)}) = ${formatRupiah(accounted)} — Pas dengan Estimasi Laci.`;
+    } else if (variance > 0) {
+      noticeEl.className = 'shift-meta-notice is-warning';
+      noticeEl.textContent = `⚠️ Total Serah Terima ${formatRupiah(accounted)} vs Estimasi ${formatRupiah(exp)} — Selisih Lebih +${formatRupiah(variance)}.`;
+    } else {
+      noticeEl.className = 'shift-meta-notice is-danger';
+      noticeEl.textContent = `⚠️ Total Serah Terima ${formatRupiah(accounted)} vs Estimasi ${formatRupiah(exp)} — Selisih Kurang ${formatRupiah(variance)}.`;
+    }
+  }
+
+  function openOperShiftModal() {
+    const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
+    if (!activeCashiers.length) {
+      showToast('Tambahkan atau aktifkan kasir terlebih dahulu sebelum Oper Shift.', 'warning');
+      switchTab('cashiers');
+      return;
+    }
+
+    const nowDate = new Date();
+    const ctx = getOperHandoverContext(nowDate);
+    const inSel = document.getElementById('operIncomingCashierSelect');
+    if (inSel) {
+      const candidates = activeCashiers.filter((c) => {
+        if (activeCashiers.length <= 1) return true;
+        if (ctx.outgoingCashier && c.id === ctx.outgoingCashier.id) return false;
+        return String(c.nama || '').trim().toLowerCase() !== String(ctx.outgoingName || '').trim().toLowerCase();
+      });
+      const listToUse = candidates.length ? candidates : activeCashiers;
+      inSel.innerHTML = listToUse
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (${escapeHtml(c.role)} • ${escapeHtml(c.shift_default)})</option>`)
+        .join('');
+      const preferred =
+        listToUse.find((c) => c.shift_default === 'Shift 2') ||
+        listToUse[0];
+      if (preferred) inSel.value = preferred.id;
+    }
+
+    const pinEl = document.getElementById('operIncomingPinInput');
+    if (pinEl) pinEl.value = '';
+    const shiftSel = document.getElementById('operIncomingShiftSelect');
+    if (shiftSel) shiftSel.value = 'AUTO';
+    const earlyChk = document.getElementById('operEarlyConfirmCheck');
+    if (earlyChk) earlyChk.checked = false;
+    const holdChk = document.getElementById('operHoldActiveCartCheck');
+    if (holdChk) holdChk.checked = true;
+    const reasonEl = document.getElementById('operOutgoingEarlyReasonInput');
+    if (reasonEl) reasonEl.value = '';
+    const noteEl = document.getElementById('operHandoverNoteInput');
+    if (noteEl) noteEl.value = '';
+    const drawerIn = document.getElementById('operDrawerCashInput');
+    if (drawerIn) drawerIn.value = formatRupiahInput(ctx.expectedDrawerCash);
+    const depositIn = document.getElementById('operDepositAmountInput');
+    if (depositIn) depositIn.value = formatRupiahInput(0);
+    const openNewDrawerChk = document.getElementById('operOpenNewDrawerCheck');
+    if (openNewDrawerChk) openNewDrawerChk.checked = true;
+
+    updateOperShiftPreview(nowDate);
+    openModal('operShiftModal');
+    if (pinEl) focusNoScroll(pinEl);
+  }
+
+  function submitOperShift() {
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+    const ctx = getOperHandoverContext(nowDate);
+
+    if (Array.isArray(posCart) && posCart.length > 0 && !document.getElementById('operHoldActiveCartCheck')?.checked) {
+      showToast('Selesaikan transaksi di kasir atau centang "Hold Transaksi Aktif" sebelum Oper Shift.', 'warning');
+      return false;
+    }
+
+    const incomingCashierId = document.getElementById('operIncomingCashierSelect')?.value || '';
+    const incomingCashier = findCashierByIdOrName({ cashierId: incomingCashierId });
+    if (!incomingCashier || incomingCashier.status !== 'Aktif') {
+      showToast('Pilih kasir pengganti yang berstatus Aktif.', 'error');
+      return false;
+    }
+
+    const pin = document.getElementById('operIncomingPinInput')?.value || '';
+    if (String(pin).trim() !== String(incomingCashier.pin_or_password || '').trim()) {
+      showToast('PIN / Password kasir pengganti salah!', 'error');
+      focusNoScroll(document.getElementById('operIncomingPinInput'));
+      return false;
+    }
+
+    const rawShiftChoice = document.getElementById('operIncomingShiftSelect')?.value || 'AUTO';
+    const resolvedInShift =
+      rawShiftChoice === 'AUTO'
+        ? (ctx.inHandover ? 'Shift 2' : Store.detectShiftByTime(nowDate, incomingCashier.shift_default || 'Fleksibel'))
+        : Store.normalizeShiftType(rawShiftChoice);
+    const evalIn = Store.evaluateClockInTime(resolvedInShift, nowDate);
+    const confirmEarly = Boolean(document.getElementById('operEarlyConfirmCheck')?.checked);
+
+    if (evalIn.isTooEarly) {
+      if (state.settings?.strictShiftEntryRule) {
+        showToast(`Aturan ketat toko aktif: ${evalIn.message}`, 'error');
+        return false;
+      }
+      if (!confirmEarly) {
+        updateOperShiftPreview(nowDate);
+        showToast(evalIn.message, 'warning');
+        focusNoScroll(document.getElementById('operEarlyConfirmCheck'));
+        return false;
+      }
+    }
+
+    const earlyReason = document.getElementById('operOutgoingEarlyReasonInput')?.value.trim() || '';
+    if (ctx.evalOut.isEarlyLeave && state.settings?.requireEarlyLeaveReason && !earlyReason) {
+      showToast('Alasan pulang awal kasir sebelumnya wajib diisi sebelum Oper Shift.', 'warning');
+      focusNoScroll(document.getElementById('operOutgoingEarlyReasonInput'));
+      return false;
+    }
+
+    const handedDrawerCash = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('operDrawerCashInput')?.value || '0')));
+    const depositAmount = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('operDepositAmountInput')?.value || '0')));
+    const totalAccounted = Planner.roundCurrency(handedDrawerCash + depositAmount);
+    const drawerVariance = Planner.roundCurrency(totalAccounted - ctx.expectedDrawerCash);
+    const handoverNote = document.getElementById('operHandoverNoteInput')?.value.trim() || '';
+    const openNewDrawer = Boolean(document.getElementById('operOpenNewDrawerCheck')?.checked);
+
+    // 1. Auto-hold active POS cart if present
+    let autoHeldCart = false;
+    if (Array.isArray(posCart) && posCart.length > 0 && document.getElementById('operHoldActiveCartCheck')?.checked) {
+      const cust = (state.customers || []).find((c) => c.id === posCustomerId);
+      state.heldTransactions = state.heldTransactions || [];
+      state.heldTransactions.push({
+        id: Store.uid('hold'),
+        label: `${cust?.shopName || cust?.name || 'Umum'} (${posCart.length} item) [Oper Shift]`,
+        timestamp: nowIso,
+        customerId: posCustomerId,
+        items: posCart.map((it) => Object.assign({}, it)),
+      });
+      posCart = [];
+      posOrderDiscount = 0;
+      posTaxFee = 0;
+      posTxNote = '';
+      autoHeldCart = true;
+    }
+
+    // 2. Clock out outgoing cashier (tanpa hapus session dulu karena segera diganti incoming)
+    const clockOutRes = performCashierClockOut({
+      attendanceLogId: ctx.activeAttLog?.id || ctx.sess?.attendanceLogId || '',
+      cashierId: ctx.outgoingCashier?.id || ctx.sess?.cashierId || '',
+      cashierName: ctx.outgoingName,
+      shiftId: ctx.outgoingShift?.id || '',
+      shiftType: ctx.outgoingShiftType,
+      nowDate,
+      earlyLeaveReason: earlyReason,
+      note: `Oper Shift ke ${incomingCashier.nama}${handoverNote ? ` • ${handoverNote}` : ''}`,
+      logoutSession: false,
+    });
+    if (!clockOutRes.ok) {
+      showToast(clockOutRes.error || 'Gagal mencatat absen keluar kasir sebelumnya.', 'warning');
+      return false;
+    }
+
+    // 3. Close outgoing open drawer shift & open replacement drawer shift if enabled
+    let outgoingShiftId = '';
+    let outgoingShiftNo = '';
+    let incomingShiftId = '';
+    let incomingShiftNo = '';
+
+    if (ctx.outgoingShift && openNewDrawer) {
+      const summary = computeShiftSummary(ctx.outgoingShift);
+      const outVar = Planner.roundCurrency(totalAccounted - summary.expectedCash);
+      const outNoteParts = [`Oper shift ke ${incomingCashier.nama}`];
+      outNoteParts.push(`Laci serah: ${formatRupiah(handedDrawerCash)}`);
+      if (depositAmount > 0) outNoteParts.push(`Setoran: ${formatRupiah(depositAmount)}`);
+      if (earlyReason) outNoteParts.push(`Pulang awal: ${earlyReason}`);
+      if (handoverNote) outNoteParts.push(handoverNote);
+
+      Object.assign(ctx.outgoingShift, summary, {
+        status: 'closed',
+        closedAt: nowIso,
+        closingCashActual: totalAccounted,
+        variance: outVar,
+        closeNote: outNoteParts.join(' | '),
+        approvalStatus: outVar === 0 ? 'not_required' : 'pending_review',
+        reviewedBy: '',
+        reviewerRole: '',
+        reviewedAt: null,
+        reviewNote: '',
+      });
+      outgoingShiftId = ctx.outgoingShift.id;
+      outgoingShiftNo = ctx.outgoingShift.shiftNo || '';
+    } else if (ctx.outgoingShift) {
+      outgoingShiftId = ctx.outgoingShift.id;
+      outgoingShiftNo = ctx.outgoingShift.shiftNo || '';
+    }
+
+    // 4. Clock in incoming cashier
+    const newShiftId = openNewDrawer ? Store.uid('shf') : '';
+    const clockInRes = performCashierClockIn({
+      cashier: incomingCashier,
+      shiftType: resolvedInShift,
+      pin,
+      nowDate,
+      note: `Terima Oper Shift dari ${ctx.outgoingName}${handoverNote ? ` • ${handoverNote}` : ''}`,
+      confirmEarly: true,
+      allowBypassPin: true,
+      allowEarlyWithoutConfirm: true,
+      shiftId: newShiftId,
+    });
+    if (!clockInRes.ok) {
+      showToast(clockInRes.error || 'Gagal login kasir pengganti.', 'error');
+      return false;
+    }
+
+    if (openNewDrawer) {
+      state.shifts = state.shifts || [];
+      incomingShiftNo = `SHF-${Store.todayIso().replace(/-/g, '')}-${String(state.shifts.length + 1).padStart(2, '0')}`;
+      incomingShiftId = newShiftId;
+      state.shifts.push({
+        id: newShiftId,
+        shiftNo: incomingShiftNo,
+        cashierId: incomingCashier.id,
+        cashierName: incomingCashier.nama,
+        shiftType: clockInRes.evalIn.shiftType,
+        attendanceLogId: clockInRes.attendanceLog?.id || '',
+        handoverFromShiftId: outgoingShiftId,
+        openingCash: handedDrawerCash,
+        openedAt: nowIso,
+        closedAt: null,
+        status: 'open',
+        txCount: 0,
+        cashSalesTotal: 0,
+        nonCashSalesTotal: 0,
+        cashExpenseTotal: 0,
+        totalSales: 0,
+        expectedCash: handedDrawerCash,
+        closingCashActual: null,
+        variance: 0,
+        closeNote: '',
+        approvalStatus: 'not_required',
+        reviewedBy: '',
+        reviewerRole: '',
+        reviewedAt: null,
+        reviewNote: '',
+        openingDenominationBreakdown: null,
+        openingDenominationAmounts: null,
+        openingDenominationValidation: null,
+        closingDenominationBreakdown: null,
+        closingDenominationAmounts: null,
+        closingDenominationValidation: null,
+      });
+      if (state.activeCashierSession) state.activeCashierSession.shiftId = newShiftId;
+      if (clockInRes.attendanceLog) clockInRes.attendanceLog.shiftId = newShiftId;
+    }
+
+    // 5. Save Oper Shift history record
+    const unpaidCredit = (state.transactions || []).filter(
+      (t) => t && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO') && (Number(t.remainingBalance) || 0) > 0.005
+    );
+    const todayIsoStr = Store.todayIso();
+    const overdueCredit = unpaidCredit.filter((t) => t.dueDate && String(t.dueDate) < todayIsoStr);
+    const receivablesTotal = Planner.roundCurrency(unpaidCredit.reduce((s, t) => s + (Number(t.remainingBalance) || 0), 0));
+
+    state.shiftHandovers = state.shiftHandovers || [];
+    state.shiftHandovers.push(
+      Store.normalizeShiftHandoverRecord({
+        id: Store.uid('hnd'),
+        date: clockInRes.evalIn.localDate,
+        handoverAt: nowIso,
+        handoverLocalTime: clockInRes.evalIn.localTime,
+        inHandoverWindow: ctx.inHandover,
+        outgoingCashierId: ctx.outgoingCashier?.id || '',
+        outgoingCashierName: ctx.outgoingName,
+        outgoingShiftType: ctx.outgoingShiftType,
+        outgoingClockInTime: ctx.sess?.clockInLocalTime || ctx.activeAttLog?.clockInLocalTime || '',
+        outgoingClockOutTime: clockOutRes.evalOut.localTime,
+        outgoingClockOutStatus: clockOutRes.evalOut.status,
+        outgoingEarlyLeaveMinutes: clockOutRes.evalOut.earlyLeaveMinutes,
+        outgoingEarlyReason: earlyReason,
+        outgoingShiftId,
+        outgoingShiftNo,
+        incomingCashierId: incomingCashier.id,
+        incomingCashierName: incomingCashier.nama,
+        incomingShiftType: clockInRes.evalIn.shiftType,
+        incomingClockInTime: clockInRes.evalIn.localTime,
+        incomingClockInStatus: clockInRes.evalIn.status,
+        incomingLateMinutes: clockInRes.evalIn.lateMinutes,
+        incomingShiftId,
+        incomingShiftNo,
+        expectedDrawerCash: ctx.expectedDrawerCash,
+        handedDrawerCash,
+        depositAmount,
+        drawerVariance,
+        heldCount: (state.heldTransactions || []).length,
+        autoHeldCart,
+        receivablesCount: unpaidCredit.length,
+        receivablesTotal,
+        overdueReceivablesCount: overdueCredit.length,
+        note: handoverNote,
+      })
+    );
+
+    persist();
+    closeModal('operShiftModal');
+    renderActiveTab();
+    renderGlobalBadges(getEnrichedProducts());
+    const inBadge = clockInRes.evalIn.isLate
+      ? `Terlambat +${clockInRes.evalIn.lateMinutes} mnt`
+      : clockInRes.evalIn.status;
+    showToast(
+      `🔄 Oper Shift berhasil: ${ctx.outgoingName} (${clockOutRes.evalOut.status}) → ${incomingCashier.nama} (${clockInRes.evalIn.shiftType}: ${inBadge})${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
+    );
+    return true;
   }
 
   function renderCustomerHistoryModal() {
@@ -13211,6 +13757,7 @@
           transactions: [],
           heldTransactions: [],
           shifts: [],
+          shiftHandovers: [],
           expenses: [],
           expenseCategories: (Store.DEFAULT_EXPENSE_CATEGORIES || []).slice(),
           purchases: [],
@@ -13606,6 +14153,36 @@
       const shiftId = e.currentTarget?.dataset?.shiftId || '';
       if (shiftId) openCloseShiftModal(shiftId);
     });
+    document.getElementById('btnPosOperShift')?.addEventListener('click', () => openOperShiftModal());
+    document.getElementById('btnCashierPanelOperShift')?.addEventListener('click', () => openOperShiftModal());
+    document.getElementById('handoverSearch')?.addEventListener('input', renderShiftHandoversTable);
+    document.getElementById('operIncomingCashierSelect')?.addEventListener('change', () => updateOperShiftPreview(new Date()));
+    document.getElementById('operIncomingShiftSelect')?.addEventListener('change', () => updateOperShiftPreview(new Date()));
+    document.getElementById('operHoldActiveCartCheck')?.addEventListener('change', () => updateOperShiftPreview(new Date()));
+    document.getElementById('btnOperReturnToCart')?.addEventListener('click', () => {
+      closeModal('operShiftModal');
+      switchTab('pos');
+      showToast('Silakan selesaikan pembayaran transaksi aktif terlebih dahulu sebelum Oper Shift.');
+    });
+    ['operDrawerCashInput', 'operDepositAmountInput'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        const caretBefore = el.selectionStart;
+        const { formatted, caret } = formatLiveRupiahTyping(el.value, caretBefore);
+        if (el.value !== formatted) {
+          el.value = formatted;
+          if (typeof el.setSelectionRange === 'function') {
+            el.setSelectionRange(caret, caret);
+          }
+        }
+        updateOperHandoverVarianceNotice();
+      });
+    });
+    document.getElementById('operShiftForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitOperShift();
+    });
 
     document.getElementById('shiftCashierSelect')?.addEventListener('change', (e) => {
       const val = e.target.value;
@@ -13883,6 +14460,7 @@
     closeModal('cashierModal');
     closeModal('cashierLoginModal');
     closeModal('cashierLogoutModal');
+    closeModal('operShiftModal');
     bindEvents();
     syncFullscreenUi();
     renderActiveTab();
