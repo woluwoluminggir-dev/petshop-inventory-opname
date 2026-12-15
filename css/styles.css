@@ -2632,7 +2632,7 @@ body.modal-open {
 
 .pos-cart-table {
   width: 100%;
-  min-width: 860px;
+  min-width: 864px;
   table-layout: fixed;
   margin: 0;
   font-size: 12px;
@@ -2654,7 +2654,7 @@ body.modal-open {
 }
 
 .pos-cart-table tbody td {
-  padding: 0.56rem 0.28rem;
+  padding: 0.58rem 0.28rem;
   min-width: 0;
   vertical-align: middle;
   line-height: 1.32;
@@ -2666,9 +2666,9 @@ body.modal-open {
 .pos-th-type { width: 68px; }
 .pos-th-qty { width: 88px; }
 .pos-th-unit { width: 66px; }
-.pos-th-price { width: 110px; }
-.pos-th-disc { width: 76px; }
-.pos-th-total { width: 108px; padding-right: 0.55rem !important; }
+.pos-th-price { width: 112px; text-align: right; }
+.pos-th-disc { width: 76px; text-align: right; }
+.pos-th-total { width: 110px; text-align: right; padding-right: 0.55rem !important; }
 .pos-th-aksi { width: 40px; padding-left: 0.3rem !important; padding-right: 0.3rem !important; }
 
 .pos-col-code,
@@ -2737,7 +2737,7 @@ body.modal-open {
   position: relative;
   display: inline-flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   width: 100%;
   max-width: 100%;
@@ -2812,7 +2812,7 @@ body.modal-open {
 .pos-qty-dec,
 .pos-qty-inc {
   width: 20px;
-  height: 26px;
+  height: 28px;
   padding: 0 !important;
   font-size: 13px;
   line-height: 1;
@@ -2822,6 +2822,8 @@ body.modal-open {
 .pos-qty-input {
   width: 32px !important;
   min-width: 0;
+  height: 28px;
+  min-height: 28px;
   padding: 0.18rem 0.1rem !important;
   text-align: center;
   font-size: 12px !important;
@@ -2833,7 +2835,9 @@ body.modal-open {
   width: 100% !important;
   min-width: 0;
   max-width: 100%;
-  padding: 0.22rem 0.15rem !important;
+  height: 28px;
+  min-height: 28px;
+  padding: 0.2rem 0.15rem !important;
   font-size: 11.5px !important;
   font-weight: 600;
 }
@@ -2851,6 +2855,8 @@ body.modal-open {
   padding: 0.22rem 0.3rem !important;
   font-size: 12px !important;
   line-height: 1.25;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .pos-line-price-input {
@@ -2858,6 +2864,9 @@ body.modal-open {
 }
 
 .pos-line-subtotal {
+  display: block;
+  width: 100%;
+  text-align: right;
   font-size: 12px;
   font-weight: 800;
   color: var(--text);
@@ -2867,8 +2876,8 @@ body.modal-open {
 }
 
 .pos-remove-line {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
   border-color: #fecaca;
   background: #fef2f2;
@@ -3420,7 +3429,7 @@ div.unit-row-grid {
   }
 
   .pos-cart-table {
-    min-width: 860px;
+    min-width: 864px;
   }
 }
 
@@ -5084,7 +5093,7 @@ tr.is-denom-warn-row td {
   color: #6b7280;
   background: transparent;
   border: none;
-  text-align: right;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
