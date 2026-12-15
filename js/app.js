@@ -477,6 +477,7 @@
     selectedSupplierIds.clear();
     renderActiveTab();
     renderCloudSyncStatus();
+    syncAuthGateUi();
   }
 
   async function pushStateToCloud() {
@@ -937,6 +938,104 @@
       statusPill.setAttribute('aria-expanded', 'false');
     }
     closeMobileSidebar();
+  }
+
+  function isUserAuthenticated() {
+    return getActiveCashierSessions().length > 0;
+  }
+
+  function syncAuthGateUi({ focusPin = false } = {}) {
+    const authed = isUserAuthenticated();
+    const appShell = document.getElementById('appShell');
+    const loginModal = document.getElementById('cashierLoginModal');
+    const backBtn = document.getElementById('btnLoginBackToApp');
+    const closeBtn = document.getElementById('btnCloseLoginModal');
+    const footerBackBtn = document.getElementById('btnLoginFooterBack');
+    const sidebarLogoutBtn = document.getElementById('btnSidebarLogout');
+
+    if (appShell) appShell.hidden = !authed;
+    if (backBtn) backBtn.hidden = !authed;
+    if (closeBtn) closeBtn.hidden = !authed;
+    if (footerBackBtn) footerBackBtn.hidden = !authed;
+    if (sidebarLogoutBtn) sidebarLogoutBtn.hidden = !authed;
+
+    if (!authed) {
+      closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
+      const helpBox = document.getElementById('loginHelpBox');
+      if (helpBox) helpBox.hidden = true;
+      loginRoleFilter = 'ALL';
+      const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
+      if (activeCashiers.length) {
+        const selectedTarget = renderLoginRoleAccounts({ ignoreExistingSelect: true });
+        const unameEl = document.getElementById('loginUsernameInput');
+        if (unameEl) unameEl.value = '';
+        const shiftSelEl = document.getElementById('loginShiftTypeSelect');
+        if (shiftSelEl) shiftSelEl.value = 'AUTO';
+        const pinEl = document.getElementById('loginCashierPinInput');
+        if (pinEl) {
+          pinEl.type = 'password';
+          pinEl.value = '';
+        }
+        const pinToggle = document.getElementById('btnToggleLoginPin');
+        if (pinToggle) pinToggle.textContent = '👁️';
+        const noteEl = document.getElementById('loginNoteInput');
+        if (noteEl) noteEl.value = '';
+        const earlyCheckEl = document.getElementById('loginEarlyConfirmCheck');
+        if (earlyCheckEl) earlyCheckEl.checked = false;
+        const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
+        if (openShiftCheck) {
+          const targetIsMgr = selectedTarget && ['Owner', 'Admin'].includes(selectedTarget.role);
+          openShiftCheck.checked = Boolean(!targetIsMgr && getOpenShifts().length === 0);
+        }
+        updateLoginAttendancePreview(new Date());
+      }
+      if (loginModal) {
+        loginModal.hidden = false;
+        syncBodyModalLock();
+      }
+      if (focusPin) {
+        focusNoScroll(document.getElementById('loginCashierPinInput'));
+      }
+    } else if (loginModal && !loginModal.hidden) {
+      syncBodyModalLock();
+    }
+  }
+
+  function performDirectLogout() {
+    const sessions = getActiveCashierSessions().slice();
+    const nowDate = new Date();
+    const loggedOutNames = [];
+    sessions.forEach((sess) => {
+      if (!sess) return;
+      const res = performCashierClockOut({
+        attendanceLogId: sess.attendanceLogId || '',
+        cashierId: sess.cashierId || '',
+        cashierName: sess.cashierName || '',
+        shiftId: sess.shiftId || '',
+        shiftType: sess.shiftType || '',
+        nowDate,
+        earlyLeaveReason: '',
+        note: 'Logout via sidebar',
+        logoutSession: true,
+        allowEmptyEarlyReason: true,
+      });
+      if (res?.ok && sess.cashierName) {
+        loggedOutNames.push(sess.cashierName);
+      }
+    });
+    state.activeCashierSessions = [];
+    state.activeCashierSession = null;
+    syncPrimaryActiveSession(null, { clearAuthSettings: true });
+    selectedPosHistoryTxId = null;
+    posTxEditDraft = null;
+    cashierSubView = 'master';
+    closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
+    persist();
+    switchTab('pos');
+    renderGlobalBadges(getEnrichedProducts());
+    syncAuthGateUi({ focusPin: true });
+    const who = loggedOutNames.length ? ` (${loggedOutNames.join(', ')})` : '';
+    showToast(`Logout berhasil${who}. Silakan login kembali untuk masuk ke sistem.`);
   }
 
   function syncPrimaryActiveSession(preferredSession = null, { clearAuthSettings = false } = {}) {
@@ -4598,6 +4697,7 @@
     earlyLeaveReason = '',
     note = '',
     logoutSession = true,
+    allowEmptyEarlyReason = false,
   } = {}) {
     const now = nowDate ? new Date(nowDate) : new Date();
     state.attendanceLogs = state.attendanceLogs || [];
@@ -4653,7 +4753,7 @@
     });
 
     const cleanReason = String(earlyLeaveReason || '').trim();
-    if (evalOut.isEarlyLeave && state.settings?.requireEarlyLeaveReason && !cleanReason) {
+    if (evalOut.isEarlyLeave && state.settings?.requireEarlyLeaveReason && !cleanReason && !allowEmptyEarlyReason) {
       return {
         ok: false,
         needsReason: true,
@@ -5509,6 +5609,15 @@
     if (noteEl) noteEl.value = '';
     const earlyCheckEl = document.getElementById('loginEarlyConfirmCheck');
     if (earlyCheckEl) earlyCheckEl.checked = false;
+    const helpBox = document.getElementById('loginHelpBox');
+    if (helpBox) helpBox.hidden = true;
+    const authed = isUserAuthenticated();
+    const backBtn = document.getElementById('btnLoginBackToApp');
+    const closeBtn = document.getElementById('btnCloseLoginModal');
+    const footerBackBtn = document.getElementById('btnLoginFooterBack');
+    if (backBtn) backBtn.hidden = !authed;
+    if (closeBtn) closeBtn.hidden = !authed;
+    if (footerBackBtn) footerBackBtn.hidden = !authed;
     const openShiftCheck = document.getElementById('loginAlsoOpenShiftCheck');
     if (openShiftCheck) {
       const targetIsMgr = selectedTarget && ['Owner', 'Admin'].includes(selectedTarget.role);
@@ -9254,6 +9363,10 @@
   }
 
   function closeModal(id) {
+    if (id === 'cashierLoginModal' && !isUserAuthenticated()) {
+      syncAuthGateUi();
+      return;
+    }
     const backdrop = document.getElementById(id);
     if (!backdrop) return;
     backdrop.hidden = true;
@@ -11896,6 +12009,7 @@
       if (shouldPrint && typeof Export.printShiftSummary === 'function') {
         Export.printShiftSummary(activeShift, state.settings);
       }
+      syncAuthGateUi({ focusPin: !isUserAuthenticated() });
     }
 
     document.getElementById('btnShiftDenomWarnFix')?.addEventListener('click', () => {
@@ -16096,6 +16210,7 @@
         persist();
         renderGlobalBadges(getEnrichedProducts());
         renderActiveTab();
+        syncAuthGateUi({ focusPin: !isUserAuthenticated() });
         showToast(`Akun "${c.nama}" dihapus.`);
       }
     });
@@ -16121,6 +16236,16 @@
       pinEl.type = show ? 'text' : 'password';
       if (btnEl) btnEl.textContent = show ? '🙈' : '👁️';
       focusNoScroll(pinEl);
+    });
+
+    document.getElementById('btnToggleLoginHelp')?.addEventListener('click', () => {
+      const box = document.getElementById('loginHelpBox');
+      if (!box) return;
+      box.hidden = !box.hidden;
+    });
+
+    document.getElementById('btnSidebarLogout')?.addEventListener('click', () => {
+      performDirectLogout();
     });
 
     document.getElementById('loginQuickAccountBar')?.addEventListener('click', (e) => {
@@ -16239,6 +16364,7 @@
 
       persist();
       closeAllOverlaysForAuthTransition();
+      syncAuthGateUi();
       if (!alsoOpenShift) {
         switchTab('pos');
       } else {
@@ -16320,6 +16446,7 @@
         renderActiveTab();
       }
       renderGlobalBadges(getEnrichedProducts());
+      syncAuthGateUi({ focusPin: remainingList.length === 0 });
       const remainingMsg = remainingList.length
         ? ` • ${remainingList.map((s) => `${s.cashierName} (${s.shiftType})`).join(' & ')} tetap aktif.`
         : ' • Sesi dikembalikan ke tampilan awal website.';
@@ -16345,9 +16472,10 @@
     bindEvents();
     syncFullscreenUi();
     renderActiveTab();
+    syncAuthGateUi({ focusPin: !isUserAuthenticated() });
     renderCloudSyncStatus();
     initCloudSync();
-    if (activeTab === 'pos' && !isPosPaymentOrProtectedFocus()) {
+    if (isUserAuthenticated() && activeTab === 'pos' && !isPosPaymentOrProtectedFocus()) {
       focusNoScroll(document.getElementById('posSearchInput'));
     }
   });

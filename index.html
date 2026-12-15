@@ -10,7 +10,7 @@
 </head>
 
 <body>
-  <div class="app-shell is-pos-active" id="appShell">
+  <div class="app-shell is-pos-active" id="appShell" hidden>
     <!-- Sidebar Navigation -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
@@ -143,6 +143,18 @@
           </div>
           <div class="health-meta" id="sidebarHealthMeta">Memuat...</div>
         </div>
+        <button type="button" class="sidebar-logout-btn" id="btnSidebarLogout"
+          title="Logout &amp; keluar dari sesi aktif kembali ke layar Login">
+          <span class="sidebar-logout-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </span>
+          <span>Logout</span>
+        </button>
       </div>
     </aside>
     <div class="sidebar-backdrop" id="sidebarBackdrop" hidden aria-hidden="true"></div>
@@ -4213,121 +4225,206 @@
     </div>
   </div>
 
-  <!-- Layar / Halaman Login Bergaya Website Modern (Owner / Admin / Kasir) -->
-  <div class="modal-backdrop auth-screen-backdrop" id="cashierLoginModal" hidden>
-    <div class="modal auth-login-card" role="dialog" aria-modal="true" aria-labelledby="cashierLoginModalTitle">
-      <div class="auth-card-topbar">
-        <div class="auth-brand-row">
-          <div class="auth-logo-box">
-            <img src="assets/wolu-wolu-logo.png" alt="Logo Wolu Wolu Petstore" class="auth-logo-img" />
-          </div>
-          <div>
-            <div class="auth-brand-eyebrow">WOLU WOLU PET STORE</div>
-            <h3 id="cashierLoginModalTitle">Masuk ke Aplikasi POS</h3>
-            <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Pilih role (Owner / Admin / Kasir) dan
-              masukkan akun serta PIN / password Anda.</p>
+  <!-- Halaman Login Penuh Bergaya Split-Screen 2 Kolom (Owner / Admin / Kasir) -->
+  <div class="modal-backdrop auth-screen-backdrop auth-split-backdrop" id="cashierLoginModal">
+    <div class="modal auth-split-card" role="dialog" aria-modal="true" aria-labelledby="cashierLoginModalTitle">
+      <!-- Kolom Kiri: Visual & Identitas Toko WOLU WOLU PET STORE -->
+      <aside class="auth-split-visual" aria-label="Identitas Toko WOLU WOLU PET STORE">
+        <div class="auth-visual-top">
+          <div class="auth-visual-brand">
+            <img src="assets/wolu-wolu-logo.png" alt="Logo WOLU WOLU PET STORE" class="auth-visual-logo" />
+            <div>
+              <div class="auth-visual-kicker">WOLU WOLU PET STORE</div>
+              <div class="auth-visual-tagline">Grosir &amp; Ecer Pakan &amp; Kebutuhan Hewan</div>
+            </div>
           </div>
         </div>
-        <div class="auth-topbar-actions">
-          <button type="button" class="btn btn-sm btn-outline" id="btnLoginBackToApp" data-close="cashierLoginModal">←
-            Kembali</button>
-          <button type="button" class="btn-icon modal-close" data-close="cashierLoginModal"
-            aria-label="Tutup Halaman Login">✕</button>
+
+        <div class="auth-visual-hero">
+          <div class="auth-hero-illustration" aria-hidden="true">
+            <svg viewBox="0 0 320 220" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bagGrad" x1="40" y1="20" x2="210" y2="195" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#fff7ed" />
+                  <stop offset="100%" stop-color="#fed7aa" />
+                </linearGradient>
+                <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fb923c" />
+                  <stop offset="100%" stop-color="#ea580c" />
+                </linearGradient>
+              </defs>
+              <circle cx="160" cy="112" r="88" fill="#ffffff" fill-opacity="0.65" />
+              <rect x="64" y="42" width="112" height="142" rx="16" fill="url(#bagGrad)" stroke="#fb923c" stroke-width="2.5" />
+              <path d="M64 68 H176" stroke="#fdba74" stroke-width="2" stroke-dasharray="5 4" />
+              <rect x="84" y="84" width="72" height="32" rx="8" fill="url(#accentGrad)" />
+              <text x="120" y="104" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800" font-family="system-ui, sans-serif">CAT FOOD</text>
+              <circle cx="120" cy="144" r="14" fill="#ffedd5" stroke="#ea580c" stroke-width="1.8" />
+              <circle cx="115" cy="141" r="2.2" fill="#ea580c" />
+              <circle cx="125" cy="141" r="2.2" fill="#ea580c" />
+              <path d="M116 147 C118 150, 122 150, 124 147" stroke="#ea580c" stroke-width="1.8" stroke-linecap="round" />
+              <!-- Kibble Bowl + Friendly Cat Silhouette -->
+              <ellipse cx="222" cy="166" rx="44" ry="14" fill="#ea580c" />
+              <ellipse cx="222" cy="160" rx="38" ry="10" fill="#9a3412" />
+              <circle cx="212" cy="159" r="4" fill="#fdba74" />
+              <circle cx="223" cy="157" r="4.2" fill="#fed7aa" />
+              <circle cx="233" cy="160" r="3.8" fill="#fdba74" />
+              <path d="M196 122 C196 96, 214 82, 232 82 C250 82, 266 96, 266 122 L266 146 C266 150, 262 154, 258 154 L204 154 C200 154, 196 150, 196 146 Z" fill="#ffffff" stroke="#ea580c" stroke-width="2.5" />
+              <polygon points="203,94 210,72 222,86" fill="#fff7ed" stroke="#ea580c" stroke-width="2.2" stroke-linejoin="round" />
+              <polygon points="259,94 252,72 240,86" fill="#fff7ed" stroke="#ea580c" stroke-width="2.2" stroke-linejoin="round" />
+              <circle cx="221" cy="112" r="3" fill="#0f172a" />
+              <circle cx="241" cy="112" r="3" fill="#0f172a" />
+              <polygon points="231,118 227,123 235,123" fill="#ea580c" />
+              <path d="M225 127 C228 130, 234 130, 237 127" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" />
+              <!-- Decorative paws -->
+              <circle cx="48" cy="168" r="6" fill="#fed7aa" />
+              <circle cx="40" cy="157" r="2.6" fill="#fdba74" />
+              <circle cx="48" cy="154" r="2.6" fill="#fdba74" />
+              <circle cx="56" cy="157" r="2.6" fill="#fdba74" />
+            </svg>
+          </div>
+          <h2>Sistem Kasir, Stok FEFO &amp; Kontrol Akses RJAB</h2>
+          <p>Kelola penjualan grosir &amp; ecer, pakan curah/repack, stok opname multi-satuan, serta pembukuan toko
+            dalam satu aplikasi terpadu.</p>
         </div>
-      </div>
 
-      <form id="cashierLoginForm" class="auth-login-form">
-        <div class="modal-body auth-card-body">
-          <div class="shift-meta-notice is-handover" id="loginHandoverNotice" hidden
-            style="margin-top:0;margin-bottom:0.7rem;"></div>
+        <div class="auth-visual-meta">
+          <div class="auth-meta-pill"><span>🏪 Jam Toko</span><strong>07:00 – 22:00 WIB</strong></div>
+          <div class="auth-meta-pill"><span>🌅 Shift 1 / 2</span><strong>07:00–15:00 &amp; 14:00–22:00</strong></div>
+          <div class="auth-meta-pill"><span>🛡️ Kontrol Akses</span><strong>Owner • Admin • Kasir (RJAB)</strong></div>
+        </div>
+      </aside>
 
-          <div class="auth-role-switch-bar" id="loginRoleFilterBar" role="tablist"
-            aria-label="Filter Role Login (RJAB)">
-            <button type="button" class="btn btn-sm auth-role-tab active" data-login-role="ALL">Semua Role</button>
-            <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Owner">Owner</button>
-            <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Admin">Admin</button>
-            <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Kasir">Kasir</button>
-          </div>
-
-          <div class="login-quick-switch-wrap">
-            <div class="login-quick-label">Pilih Akun Terdaftar (RJAB)</div>
-            <div id="loginQuickAccountBar" class="login-quick-account-bar"></div>
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="loginUsernameInput">Username / ID Akun</label>
-              <input type="text" id="loginUsernameInput" placeholder="Ketik @username / ID / nama..."
-                autocomplete="username" />
+      <!-- Kolom Kanan: Form Login Terpusat -->
+      <section class="auth-split-form-pane">
+        <div class="auth-card-topbar">
+          <div class="auth-brand-row">
+            <div class="auth-logo-box">
+              <img src="assets/wolu-wolu-logo.png" alt="Logo WOLU WOLU POS" class="auth-logo-img" />
             </div>
-            <div class="form-group">
-              <label for="loginCashierSelect">Akun Pengguna *</label>
-              <select id="loginCashierSelect" required></select>
+            <div>
+              <div class="auth-brand-eyebrow">WOLU WOLU POS</div>
+              <h3 id="cashierLoginModalTitle">Masuk ke Akun Anda</h3>
+              <p class="muted" id="cashierLoginModalSub" style="font-size:12px;">Pilih role (Owner / Admin / Kasir),
+                pilih atau ketik username, lalu masukkan PIN / kata sandi.</p>
             </div>
           </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label for="loginCashierPinInput">PIN / Password *</label>
-              <div class="auth-pin-wrap">
-                <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN / password..."
-                  autocomplete="current-password" />
-                <button type="button" class="btn btn-sm btn-outline auth-pin-toggle" id="btnToggleLoginPin"
-                  title="Tampilkan / Sembunyikan PIN" aria-label="Tampilkan PIN">👁️</button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Role &amp; Jabatan Aktif</label>
-              <div class="shift-meta-notice" id="loginSelectedRoleBadge" style="margin-top:0;">-</div>
-            </div>
+          <div class="auth-topbar-actions">
+            <button type="button" class="btn btn-sm btn-outline" id="btnLoginBackToApp" data-close="cashierLoginModal"
+              hidden>← Kembali</button>
+            <button type="button" class="btn-icon modal-close" id="btnCloseLoginModal" data-close="cashierLoginModal"
+              aria-label="Tutup Halaman Login" hidden>✕</button>
           </div>
+        </div>
 
-          <div class="auth-shift-box">
+        <form id="cashierLoginForm" class="auth-login-form">
+          <div class="modal-body auth-card-body">
+            <div class="shift-meta-notice is-handover" id="loginHandoverNotice" hidden
+              style="margin-top:0;margin-bottom:0.65rem;"></div>
+
+            <div class="auth-role-switch-bar" id="loginRoleFilterBar" role="tablist"
+              aria-label="Pilih Role Login (RJAB)">
+              <button type="button" class="btn btn-sm auth-role-tab active" data-login-role="ALL">Semua Role</button>
+              <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Owner">Owner</button>
+              <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Admin">Admin</button>
+              <button type="button" class="btn btn-sm auth-role-tab" data-login-role="Kasir">Kasir</button>
+            </div>
+
+            <div class="login-quick-switch-wrap">
+              <div class="login-quick-label">Akun Terdaftar (RJAB)</div>
+              <div id="loginQuickAccountBar" class="login-quick-account-bar"></div>
+            </div>
+
             <div class="form-row-2">
               <div class="form-group">
-                <label for="loginShiftTypeSelect">Shift Masuk *</label>
-                <select id="loginShiftTypeSelect" required>
-                  <option value="AUTO">Otomatis (Sesuai Jam &amp; Default Akun)</option>
-                  <option value="Shift 1">Shift 1 (07:00 – 15:00)</option>
-                  <option value="Shift 2">Shift 2 (14:00 – 22:00)</option>
-                  <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
-                </select>
+                <label for="loginUsernameInput">Username / ID / Nama</label>
+                <input type="text" id="loginUsernameInput" placeholder="Misal: owner, budi, sinta..."
+                  autocomplete="username" />
               </div>
               <div class="form-group">
-                <label>Waktu Perangkat Lokal</label>
-                <div class="shift-meta-notice" id="loginCurrentTimeBox" style="margin-top:0;">-</div>
+                <label for="loginCashierSelect">Pilih Akun *</label>
+                <select id="loginCashierSelect" required></select>
               </div>
             </div>
 
-            <div class="attendance-eval-box" id="loginAttendancePreview"></div>
-
-            <label class="printer-check-card is-highlight" id="loginEarlyConfirmWrap" for="loginEarlyConfirmCheck" hidden
-              style="margin-top:0.55rem;">
-              <input type="checkbox" id="loginEarlyConfirmCheck" />
-              <span id="loginEarlyConfirmLabel">Konfirmasi tetap login &amp; catat absen masuk lebih awal sebelum
-                window normal.</span>
-            </label>
-
-            <div class="form-group" style="margin-top:0.55rem;margin-bottom:0.45rem;">
-              <label for="loginNoteInput">Catatan Masuk / Oper Shift (Opsional)</label>
-              <input type="text" id="loginNoteInput" placeholder="Mis. Oper shift pagi, persiapan buka toko..."
-                autocomplete="off" />
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="loginCashierPinInput">PIN / Kata Sandi *</label>
+                <div class="auth-pin-wrap">
+                  <input type="password" id="loginCashierPinInput" required placeholder="Masukkan PIN / kata sandi..."
+                    autocomplete="current-password" />
+                  <button type="button" class="btn btn-sm btn-outline auth-pin-toggle" id="btnToggleLoginPin"
+                    title="Tampilkan / Sembunyikan PIN" aria-label="Tampilkan PIN">👁️</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Role &amp; Jabatan Terpilih</label>
+                <div class="shift-meta-notice" id="loginSelectedRoleBadge" style="margin-top:0;">-</div>
+              </div>
             </div>
 
-            <label class="printer-check-card" id="loginAlsoOpenShiftWrap" for="loginAlsoOpenShiftCheck"
-              style="margin-top:0;">
-              <input type="checkbox" id="loginAlsoOpenShiftCheck" />
-              <span>🔓 Setelah login berhasil, langsung buka modal <strong>Buka Shift Laci Kas</strong></span>
-            </label>
+            <div class="auth-shift-box">
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="loginShiftTypeSelect">Shift Masuk *</label>
+                  <select id="loginShiftTypeSelect" required>
+                    <option value="AUTO">Otomatis (Sesuai Jam &amp; Default Akun)</option>
+                    <option value="Shift 1">Shift 1 (07:00 – 15:00)</option>
+                    <option value="Shift 2">Shift 2 (14:00 – 22:00)</option>
+                    <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Waktu Perangkat Lokal</label>
+                  <div class="shift-meta-notice" id="loginCurrentTimeBox" style="margin-top:0;">-</div>
+                </div>
+              </div>
+
+              <div class="attendance-eval-box" id="loginAttendancePreview"></div>
+
+              <label class="printer-check-card is-highlight" id="loginEarlyConfirmWrap" for="loginEarlyConfirmCheck"
+                hidden style="margin-top:0.55rem;">
+                <input type="checkbox" id="loginEarlyConfirmCheck" />
+                <span id="loginEarlyConfirmLabel">Konfirmasi tetap login &amp; catat absen masuk lebih awal sebelum
+                  window normal.</span>
+              </label>
+
+              <div class="form-group" style="margin-top:0.55rem;margin-bottom:0.45rem;">
+                <label for="loginNoteInput">Catatan Masuk / Oper Shift (Opsional)</label>
+                <input type="text" id="loginNoteInput" placeholder="Mis. Oper shift pagi, persiapan buka toko..."
+                  autocomplete="off" />
+              </div>
+
+              <label class="printer-check-card" id="loginAlsoOpenShiftWrap" for="loginAlsoOpenShiftCheck"
+                style="margin-top:0;">
+                <input type="checkbox" id="loginAlsoOpenShiftCheck" />
+                <span>🔓 Setelah login berhasil, langsung buka modal <strong>Buka Shift Laci Kas</strong></span>
+              </label>
+            </div>
+
+            <div class="auth-help-row">
+              <button type="button" class="auth-help-link" id="btnToggleLoginHelp">❓ Bantuan Akun &amp; PIN</button>
+              <span class="muted" style="font-size:11.5px;">Hak akses otomatis mengikuti matriks RJAB</span>
+            </div>
+            <div class="auth-help-box" id="loginHelpBox" hidden>
+              <strong>Panduan Masuk Cepat:</strong>
+              <ul>
+                <li><strong>Owner:</strong> <code>@owner</code> (PIN default: <code>1234</code>) — akses penuh &amp;
+                  kelola akun/RJAB.</li>
+                <li><strong>Kasir Shift 1 / 2:</strong> <code>@budi</code> / <code>@sinta</code> (PIN:
+                  <code>1234</code>) — POS kasir, cek stok &amp; piutang.</li>
+                <li><strong>Admin:</strong> Buat akun role Admin dari menu <em>Akun, Shift &amp; RJAB</em> setelah
+                  login sebagai Owner.</li>
+              </ul>
+            </div>
           </div>
-        </div>
-        <div class="modal-footer auth-card-footer">
-          <button type="button" class="btn btn-outline" data-close="cashierLoginModal">← Kembali ke Tampilan
-            Website</button>
-          <button type="submit" class="btn btn-primary auth-submit-btn" id="btnConfirmCashierLogin">🔐 Masuk ke
-            Aplikasi</button>
-        </div>
-      </form>
+
+          <div class="modal-footer auth-card-footer">
+            <button type="button" class="btn btn-outline" id="btnLoginFooterBack" data-close="cashierLoginModal"
+              hidden>← Kembali</button>
+            <button type="submit" class="btn btn-primary auth-submit-btn" id="btnConfirmCashierLogin">🔐 Login</button>
+          </div>
+        </form>
+      </section>
     </div>
   </div>
 
