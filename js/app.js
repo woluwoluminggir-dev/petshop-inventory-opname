@@ -154,16 +154,19 @@
     if (btn) {
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.classList.toggle('is-fullscreen-active', active);
-      btn.setAttribute(
-        'title',
-        active ? 'Keluar dari Mode Layar Penuh (Esc / F10)' : 'Masuk Mode Layar Penuh (F10)'
-      );
+      const fsTitle = active ? 'Exit Full Screen' : 'Full Screen';
+      btn.setAttribute('title', fsTitle);
+      btn.setAttribute('aria-label', fsTitle);
+      const enterSvg = btn.querySelector ? btn.querySelector('.fs-svg-enter') : null;
+      const exitSvg = btn.querySelector ? btn.querySelector('.fs-svg-exit') : null;
       const iconEl = btn.querySelector ? btn.querySelector('.fs-icon') : null;
-      const labelEl = btn.querySelector ? btn.querySelector('.fs-label') : null;
-      if (iconEl) iconEl.textContent = active ? '⤡' : '⛶';
-      if (labelEl) labelEl.textContent = active ? 'Exit Full Screen' : 'Full Screen';
-      if (!iconEl && !labelEl) {
-        btn.textContent = active ? '⤡ Exit Full Screen' : '⛶ Full Screen';
+      if (enterSvg && exitSvg) {
+        enterSvg.hidden = active;
+        exitSvg.hidden = !active;
+      } else if (iconEl) {
+        iconEl.textContent = active ? '⤡' : '⛶';
+      } else {
+        btn.textContent = active ? '⤡' : '⛶';
       }
     }
   }
