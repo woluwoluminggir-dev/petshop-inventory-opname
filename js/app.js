@@ -1322,13 +1322,28 @@
     if (popoverLogoutBtn) {
       popoverLogoutBtn.hidden = sessions.length === 0;
     }
+    function setBtnLabelAndSvg(btnEl, labelText, activeSvgSel = '', inactiveSvgSel = '') {
+      if (!btnEl) return;
+      const lbl = typeof btnEl.querySelector === 'function' ? btnEl.querySelector('.btn-label') : null;
+      if (lbl) lbl.textContent = labelText;
+      else btnEl.textContent = labelText;
+      if (activeSvgSel && typeof btnEl.querySelector === 'function') {
+        const aEl = btnEl.querySelector(activeSvgSel);
+        if (aEl) aEl.hidden = false;
+      }
+      if (inactiveSvgSel && typeof btnEl.querySelector === 'function') {
+        const iEl = btnEl.querySelector(inactiveSvgSel);
+        if (iEl) iEl.hidden = true;
+      }
+    }
+
     if (outgoingLogoutBtn) {
       if (outgoingSessions.length > 0) {
         const outSess = outgoingSessions[0];
         outgoingLogoutBtn.hidden = false;
         outgoingLogoutBtn.dataset.cashierId = outSess.cashierId || '';
         outgoingLogoutBtn.dataset.cashierName = outSess.cashierName || '';
-        outgoingLogoutBtn.textContent = `🚪 Logout ${outSess.cashierName} (${formatShiftCodeShort(outSess.shiftType)})`;
+        setBtnLabelAndSvg(outgoingLogoutBtn, `Logout ${outSess.cashierName} (${formatShiftCodeShort(outSess.shiftType)})`);
         outgoingLogoutBtn.title = `Logout & catat Absen Keluar ${outSess.cashierName} (${outSess.shiftType})`;
       } else {
         outgoingLogoutBtn.hidden = true;
@@ -1339,17 +1354,17 @@
     if (authBtn) {
       if (sess) {
         authBtn.classList.add('is-logged-in');
-        authBtn.textContent = sessions.length > 1 ? `🚪 Logout ${sess.cashierName}` : '🚪 Logout';
+        setBtnLabelAndSvg(authBtn, sessions.length > 1 ? `Logout ${sess.cashierName}` : 'Logout', '.auth-svg-logout', '.auth-svg-login');
         authBtn.title = `Logout ${sess.cashierName} (${sess.shiftType}) & catat jam absen keluar`;
       } else {
         authBtn.classList.remove('is-logged-in');
-        authBtn.textContent = '🔐 Login';
+        setBtnLabelAndSvg(authBtn, 'Login', '.auth-svg-login', '.auth-svg-logout');
         authBtn.title = 'Login Kasir (Absen Masuk) atau Oper Shift';
       }
     }
     if (operBtn) {
       operBtn.hidden = (!sess && !activeShift) || sessions.length >= 2;
-      operBtn.textContent = '🔄 Oper';
+      setBtnLabelAndSvg(operBtn, 'Oper');
     }
     if (handoverPill) {
       if (outgoing.length > 0) {
@@ -1357,7 +1372,7 @@
         const winCfg = Store.getShiftWindowConfig(out.shiftType || 'Shift 1');
         handoverPill.hidden = false;
         handoverPill.dataset.shiftId = out.id;
-        handoverPill.textContent = `⏳ Rekap ${out.shiftType || 'Shift'} (${out.cashierName}) • Batas ${winCfg.endStr}`;
+        handoverPill.textContent = `Rekap ${out.shiftType || 'Shift'} (${out.cashierName}) • Batas ${winCfg.endStr}`;
       } else {
         handoverPill.hidden = true;
         handoverPill.dataset.shiftId = '';
@@ -1379,16 +1394,16 @@
           String(activeShift.cashierName || '').trim().toLowerCase() === String(sess.cashierName || '').trim().toLowerCase();
         if (!isOwnOrNoSess && Store.isHandoverWindow(new Date())) {
           actionBtn.className = 'btn btn-outline btn-shift-toggle is-shift-closed';
-          actionBtn.textContent = `🔓 Buka ${sess.shiftType || 'Shift'}`;
+          setBtnLabelAndSvg(actionBtn, `Buka ${sess.shiftType || 'Shift'}`, '.shift-svg-unlock', '.shift-svg-lock');
           actionBtn.title = `Buka laci shift untuk ${sess.cashierName} (rekap shift ${activeShift.cashierName} tetap berjalan)`;
         } else {
           actionBtn.className = 'btn btn-outline btn-shift-toggle is-shift-open';
-          actionBtn.textContent = '🔒 Tutup Shift';
+          setBtnLabelAndSvg(actionBtn, 'Tutup Shift', '.shift-svg-lock', '.shift-svg-unlock');
           actionBtn.title = `Tutup shift ${activeShift.cashierName} & rekonsiliasi laci kas`;
         }
       } else {
         actionBtn.className = 'btn btn-outline btn-shift-toggle is-shift-closed';
-        actionBtn.textContent = '🔓 Buka Shift';
+        setBtnLabelAndSvg(actionBtn, 'Buka Shift', '.shift-svg-unlock', '.shift-svg-lock');
         actionBtn.title = 'Mulai shift kasir & catat modal awal laci kas';
       }
     }
@@ -2406,7 +2421,7 @@
                 ${line.tengkulakDiscount > 0 ? `<div class="prod-sub diff-zero">Tengkulak: -${formatRupiah(line.tengkulakDiscount)}</div>` : ''}
               </td>
               <td class="num pos-col-total"><div class="pos-line-subtotal">${formatRupiah(line.subtotal)}</div></td>
-              <td class="col-center pos-col-aksi"><button type="button" class="btn-icon pos-remove-line" data-line-id="${line.cartLineId}" title="Hapus baris" aria-label="Hapus ${escapeHtml(line.name)}">✕</button></td>
+              <td class="col-center pos-col-aksi"><button type="button" class="btn-icon pos-remove-line" data-line-id="${line.cartLineId}" title="Hapus baris" aria-label="Hapus ${escapeHtml(line.name)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></td>
             </tr>
           `;
         })

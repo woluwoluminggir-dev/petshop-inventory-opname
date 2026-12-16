@@ -348,6 +348,45 @@ body {
   flex-direction: column;
 }
 
+.ui-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: #64748b;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.ui-icon-lg {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-icon-accent {
+  color: #d95d00;
+}
+
+.btn:hover:not(:disabled) > .ui-icon {
+  color: #334155;
+}
+
+.btn-primary > .ui-icon,
+.btn-primary:hover:not(:disabled) > .ui-icon,
+.btn-danger-outline > .ui-icon,
+.btn-danger-outline:hover:not(:disabled) > .ui-icon,
+.btn-fullscreen-toggle.is-fullscreen-active > .ui-icon,
+.topbar-shift-actions > .btn.is-shift-open > .ui-icon,
+.topbar-shift-actions > .btn.btn-cashier-auth.is-logged-in > .ui-icon {
+  color: currentColor;
+}
+
+.ui-icon[hidden],
+.ui-icon svg[hidden] {
+  display: none !important;
+}
+
 .topbar {
   background: #ffffff;
   border-top: none;
@@ -1112,8 +1151,10 @@ textarea:focus {
   left: 0.68rem;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 13px;
-  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
   pointer-events: none;
 }
 
