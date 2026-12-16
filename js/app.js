@@ -3207,7 +3207,7 @@
     const diffStr = r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
     const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
     let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
-    if (r.status === 'MATCH') badge = `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Cocok</span>`;
+    if (r.status === 'MATCH') badge = `<span class="badge badge-optimal">${uiIconHtml('check', { size: 13 })}<span>Cocok</span></span>`;
     else if (r.status === 'DIFF') {
       badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
     }
@@ -3307,7 +3307,7 @@
         const diffStr = r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
         const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
         let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
-        if (r.status === 'MATCH') badge = `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Cocok</span>`;
+        if (r.status === 'MATCH') badge = `<span class="badge badge-optimal">${uiIconHtml('check', { size: 13 })}<span>Cocok</span></span>`;
         else if (r.status === 'DIFF') {
           badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
         }
@@ -3331,22 +3331,22 @@
         } else {
           physicalInputHtml = `
               <div class="stepper-input">
-                <button type="button" class="opname-dec" data-id="${r.productId}">−</button>
+                <button type="button" class="opname-dec" data-id="${r.productId}" aria-label="Kurangi">−</button>
                 <input type="number" min="0" step="any" class="opname-qty-input" data-id="${r.productId}" value="${physVal}" placeholder="..." />
-                <button type="button" class="opname-inc" data-id="${r.productId}">+</button>
+                <button type="button" class="opname-inc" data-id="${r.productId}" aria-label="Tambah">+</button>
               </div>`;
         }
 
         return `
           <tr data-opname-id="${r.productId}">
-            <td><div class="prod-title">${escapeHtml(r.name)}</div><div class="prod-sub">${escapeHtml(r.sku)} &bull; ${escapeHtml(r.unit)}</div></td>
-            <td><div>${escapeHtml(r.category)}</div><div class="prod-sub">${escapeHtml(r.rack || '-')}</div></td>
-            <td class="num"><strong>${formatQty(r.systemQty)}</strong> ${escapeHtml(r.unit)}${sysSub}</td>
-            <td class="num">${physicalInputHtml}</td>
-            <td class="num" data-opname-diff-qty><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span></td>
-            <td class="num" data-opname-diff-val><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span></td>
-            <td><input type="text" class="opname-reason-input" data-id="${r.productId}" value="${escapeHtml(r.reason)}" placeholder="Rusak / expired / salah catat..." /></td>
-            <td data-opname-status>${badge}</td>
+            <td class="opname-col-prod"><div class="prod-title">${escapeHtml(r.name)}</div><div class="prod-sub">${escapeHtml(r.sku)} &bull; ${escapeHtml(r.unit)}</div></td>
+            <td class="opname-col-cat"><div>${escapeHtml(r.category)}</div><div class="prod-sub">${escapeHtml(r.rack || '-')}</div></td>
+            <td class="num opname-col-sys"><strong>${formatQty(r.systemQty)}</strong> ${escapeHtml(r.unit)}${sysSub}</td>
+            <td class="num opname-col-phys">${physicalInputHtml}</td>
+            <td class="num opname-col-diffqty" data-opname-diff-qty><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${diffStr}</span></td>
+            <td class="num opname-col-diffval" data-opname-diff-val><span class="${r.status === 'UNCOUNTED' ? 'muted' : diffCls}">${valStr}</span></td>
+            <td class="opname-col-reason"><input type="text" class="opname-reason-input" data-id="${r.productId}" value="${escapeHtml(r.reason)}" placeholder="Rusak / expired / salah catat..." /></td>
+            <td class="col-center opname-col-status" data-opname-status>${badge}</td>
           </tr>`;
       })
       .join('');

@@ -831,8 +831,8 @@
           </div>
 
           <div class="card">
-            <div class="toolbar">
-              <div class="toolbar-left">
+            <div class="opname-toolbar">
+              <div class="opname-filter-row">
                 <div class="search-box">
                   <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
                       fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
@@ -852,63 +852,70 @@
                   <option value="MATCH">Cocok</option>
                 </select>
               </div>
-              <div class="toolbar-right">
-                <button class="btn btn-outline" id="btnOpnameFillAllMatch"
-                  title="Isi otomatis semua yang kosong sama dengan stok sistem">
-                  <span class="ui-icon ui-icon-sm ui-icon-success" aria-hidden="true"><svg width="15" height="15"
-                      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg></span> Cocokkan Yang Kosong
-                </button>
-                <button class="btn btn-outline" id="btnOpnameResetDraft">
-                  <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg></span> Reset Hitungan
-                </button>
-                <button class="btn btn-outline" id="btnPrintOpname">
-                  <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                      <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
-                      <rect x="6" y="14" width="12" height="8" rx="1" />
-                    </svg></span> Cetak Laporan
-                </button>
-                <button class="btn btn-outline" id="btnExportOpnameCsv">
-                  <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="7 10 12 15 17 10" />
-                      <line x1="12" x2="12" y1="15" y2="3" />
-                    </svg></span> Export CSV
-                </button>
-                <button class="btn btn-primary" id="btnFinalizeOpname">
+              <div class="opname-actions-bar">
+                <div class="opname-actions-secondary">
+                  <button type="button" class="btn btn-outline" id="btnOpnameFillAllMatch"
+                    title="Isi otomatis semua yang kosong sama dengan stok sistem">
+                    <span class="ui-icon ui-icon-success" aria-hidden="true"><svg width="16" height="16"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg></span>
+                    <span>Cocokkan Yang Kosong</span>
+                  </button>
+                  <button type="button" class="btn btn-outline" id="btnOpnameResetDraft">
+                    <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                        <path d="M3 3v5h5" />
+                      </svg></span>
+                    <span>Reset Hitungan</span>
+                  </button>
+                  <button type="button" class="btn btn-outline" id="btnPrintOpname">
+                    <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                        <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+                        <rect x="6" y="14" width="12" height="8" rx="1" />
+                      </svg></span>
+                    <span>Cetak Laporan</span>
+                  </button>
+                  <button type="button" class="btn btn-outline" id="btnExportOpnameCsv">
+                    <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" x2="12" y1="15" y2="3" />
+                      </svg></span>
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+                <button type="button" class="btn btn-primary" id="btnFinalizeOpname">
                   <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                       stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                       <path
                         d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
                       <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" />
                       <path d="M7 3v4a1 1 0 0 0 1 1h7" />
-                    </svg></span> Finalisasi &amp; Simpan Laporan
+                    </svg></span>
+                  <span>Finalisasi &amp; Simpan Laporan</span>
                 </button>
               </div>
             </div>
 
             <div class="table-responsive">
-              <table class="data-table">
+              <table class="data-table opname-table">
                 <thead>
                   <tr>
-                    <th>SKU &amp; Produk</th>
-                    <th>Kategori / Rak</th>
-                    <th class="num">Stok Sistem</th>
-                    <th class="num" style="min-width: 155px;">Stok Fisik</th>
-                    <th class="num">Selisih Qty</th>
-                    <th class="num">Selisih Nilai</th>
-                    <th>Alasan / Catatan Selisih</th>
-                    <th>Status</th>
+                    <th class="opname-col-prod">SKU &amp; Produk</th>
+                    <th class="opname-col-cat">Kategori / Rak</th>
+                    <th class="num opname-col-sys">Stok Sistem</th>
+                    <th class="num opname-col-phys">Stok Fisik</th>
+                    <th class="num opname-col-diffqty">Selisih Qty</th>
+                    <th class="num opname-col-diffval">Selisih Nilai</th>
+                    <th class="opname-col-reason">Alasan / Catatan Selisih</th>
+                    <th class="col-center opname-col-status">Status</th>
                   </tr>
                 </thead>
                 <tbody id="opnameTableBody"></tbody>
