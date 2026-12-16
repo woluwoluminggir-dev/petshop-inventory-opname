@@ -359,27 +359,87 @@ body {
   transition: color 0.15s ease;
 }
 
+.ui-icon-sm {
+  width: 15px;
+  height: 15px;
+}
+
 .ui-icon-lg {
   width: 18px;
   height: 18px;
+}
+
+.ui-icon-muted {
+  color: #94a3b8;
 }
 
 .ui-icon-accent {
   color: #d95d00;
 }
 
-.btn:hover:not(:disabled) > .ui-icon {
+.ui-icon-success {
+  color: #059669;
+}
+
+.ui-icon-warn {
+  color: #d97706;
+}
+
+.ui-icon-danger {
+  color: #dc2626;
+}
+
+button:hover:not(:disabled) > .ui-icon,
+summary:hover > .ui-icon {
   color: #334155;
 }
 
 .btn-primary > .ui-icon,
 .btn-primary:hover:not(:disabled) > .ui-icon,
+.btn-danger > .ui-icon,
+.btn-danger:hover:not(:disabled) > .ui-icon,
 .btn-danger-outline > .ui-icon,
 .btn-danger-outline:hover:not(:disabled) > .ui-icon,
 .btn-fullscreen-toggle.is-fullscreen-active > .ui-icon,
 .topbar-shift-actions > .btn.is-shift-open > .ui-icon,
 .topbar-shift-actions > .btn.btn-cashier-auth.is-logged-in > .ui-icon {
   color: currentColor;
+}
+
+.card-header h3,
+.modal-header h3,
+.shift-role-notice,
+.cashier-rule-chip,
+.badge,
+.rjab-masked-value,
+.denom-warn-msg,
+.pos-tengkulak-banner,
+.tengkulak-banner,
+.ui-inline-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.modal-header h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.shift-role-notice,
+.tengkulak-banner {
+  display: flex;
+}
+
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+}
+
+.btn-icon:hover:not(:disabled) {
+  color: #0f172a;
 }
 
 .ui-icon[hidden],
@@ -2766,6 +2826,9 @@ body.modal-open {
 }
 
 .toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   background: #3b0d0c;
   color: #fff;
   padding: 0.7rem 1rem;
@@ -2774,6 +2837,22 @@ body.modal-open {
   font-size: 13px;
   font-weight: 500;
   animation: slideUp 0.2s ease;
+}
+
+.toast > .ui-icon {
+  color: #ffffff;
+}
+
+.toast.success > .ui-icon {
+  color: #34d399;
+}
+
+.toast.warning > .ui-icon {
+  color: #fbbf24;
+}
+
+.toast.error > .ui-icon {
+  color: #f87171;
 }
 
 .toast.success {

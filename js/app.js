@@ -164,9 +164,11 @@
         enterSvg.hidden = active;
         exitSvg.hidden = !active;
       } else if (iconEl) {
-        iconEl.textContent = active ? '⤡' : '⛶';
+        iconEl.textContent = '';
+        iconEl.innerHTML = uiIconHtml(active ? 'minimize-2' : 'maximize-2', { size: 16 });
       } else {
-        btn.textContent = active ? '⤡' : '⛶';
+        btn.textContent = '';
+        btn.innerHTML = uiIconHtml(active ? 'minimize-2' : 'maximize-2', { size: 16 });
       }
     }
   }
@@ -412,31 +414,36 @@
     const statusMap = {
       synced: {
         pillCls: 'is-synced',
-        pillText: `☁️ Rev #${cloudSync.revision || 1}`,
+        pillIcon: 'cloud',
+        pillText: `Rev #${cloudSync.revision || 1}`,
         badgeCls: 'badge-optimal',
         badgeText: 'Tersinkron ke Cloud D1',
       },
       syncing: {
         pillCls: 'is-syncing',
-        pillText: '☁️ Sync...',
+        pillIcon: 'refresh-cw',
+        pillText: 'Sync...',
         badgeCls: 'badge-info',
         badgeText: 'Sedang Sinkronisasi...',
       },
       offline: {
         pillCls: 'is-offline',
-        pillText: cloudSync.pendingPush ? '⚠️ Offline (Pending)' : '⚠️ Offline',
+        pillIcon: 'alert-triangle',
+        pillText: cloudSync.pendingPush ? 'Offline (Pending)' : 'Offline',
         badgeCls: 'badge-reorder',
         badgeText: 'Offline (Tersimpan Lokal)',
       },
       conflict: {
         pillCls: 'is-conflict',
-        pillText: '⚠️ Konflik',
+        pillIcon: 'alert-triangle',
+        pillText: 'Konflik',
         badgeCls: 'badge-critical',
         badgeText: 'Perlu Pilih Data Terbaru',
       },
       local: {
         pillCls: 'is-offline',
-        pillText: '💾 Lokal',
+        pillIcon: 'save',
+        pillText: 'Lokal',
         badgeCls: 'badge-neutral',
         badgeText: 'Lokal Browser',
       },
@@ -446,6 +453,7 @@
     if (pill) {
       pill.className = `status-pill cloud-sync-pill ${cfg.pillCls}`;
       pill.textContent = cfg.pillText;
+      pill.innerHTML = `${uiIconHtml(cfg.pillIcon, { size: 13 })}<span>${escapeHtml(cfg.pillText)}</span>`;
     }
     if (badge) {
       badge.className = `badge ${cfg.badgeCls}`;
@@ -718,11 +726,77 @@
     }
   }
 
+  const UI_ICON_PATHS = {
+    'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'save': '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    'shield': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    'unlock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+    'key-round': '<path d="M2 18v3c0 .6.4 1 1 1h4v-3h3v-3h2l1.4-1.4a6.5 6.5 0 1 0-4-4Z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    'printer': '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+    'sparkles': '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+    'refresh-cw': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    'receipt': '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/>',
+    'check-circle-2': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    'tag': '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    'trash-2': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    'cloud': '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    'alert-triangle': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    'calculator': '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>',
+    'credit-card': '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
+    'truck': '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    'clipboard-list': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+    'store': '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/>',
+    'package': '<path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/>',
+    'x-circle': '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    'ban': '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    'user': '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'bar-chart-3': '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    'scale': '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    'circle-dollar-sign': '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>',
+    'star': '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    'circle-dot': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>',
+    'history': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    'zap': '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'chevron-up': '<path d="m18 15-6-6-6 6"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+    'maximize-2': '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
+    'minimize-2': '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/>',
+  };
+
+  function uiIconHtml(name, { size = 15, cls = '' } = {}) {
+    const paths = UI_ICON_PATHS[name] || '';
+    if (!paths) return '';
+    const sizeCls = size >= 18 ? 'ui-icon-lg' : size <= 15 ? 'ui-icon-sm' : '';
+    const allCls = ['ui-icon', sizeCls, cls].filter(Boolean).join(' ');
+    return `<span class="${allCls}" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${paths}</svg></span>`;
+  }
+
+  function stripEmojiPrefix(text) {
+    return String(text || '').replace(/^[\s\u{1F300}-\u{1FAFF}\u2600-\u27BF]+/gu, '').trim();
+  }
+
   function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
+    const cleanMsg = stripEmojiPrefix(message);
+    const iconName =
+      type === 'error' ? 'x-circle' : type === 'warning' ? 'alert-triangle' : type === 'info' ? 'info' : 'check-circle-2';
     const el = document.createElement('div');
     el.className = `toast ${type}`;
-    el.textContent = message;
+    el.textContent = cleanMsg;
+    el.innerHTML = `${uiIconHtml(iconName, { size: 16 })}<span>${escapeHtml(cleanMsg)}</span>`;
     container.appendChild(el);
     setTimeout(() => el.remove(), 3400);
   }
@@ -792,7 +866,7 @@
     if (!canAccessTab(tab)) {
       const roleLabel = Store.fromAppRole(getActiveUserRole());
       const metaBlocked = TAB_META[tab] || { title: tab };
-      showToast(`🔒 Akses menu "${metaBlocked.title}" dibatasi untuk role ${roleLabel} (RJAB).`, 'warning');
+      showToast(`Akses menu "${metaBlocked.title}" dibatasi untuk role ${roleLabel} (RJAB).`, 'warning');
       if (tab !== 'pos') {
         tab = 'pos';
       } else {
@@ -970,7 +1044,8 @@
       if (showIcon) showIcon.hidden = isShown;
       if (hideIcon) hideIcon.hidden = !isShown;
       if (!showIcon && !hideIcon) {
-        btnEl.textContent = isShown ? '🙈' : '👁️';
+        btnEl.textContent = isShown ? 'Sembunyikan' : 'Tampilkan';
+        btnEl.innerHTML = uiIconHtml(isShown ? 'eye-off' : 'eye', { size: 16 });
       }
     }
   }
@@ -1408,7 +1483,9 @@
       }
     }
     if (historyBtn) {
-      historyBtn.textContent = activeShift ? '🔒 Tutup Shift Aktif' : '🔓 Buka Shift Baru';
+      const hLbl = activeShift ? 'Tutup Shift Aktif' : 'Buka Shift Baru';
+      historyBtn.textContent = hLbl;
+      historyBtn.innerHTML = `${uiIconHtml(activeShift ? 'lock' : 'unlock', { size: 14 })}<span>${hLbl}</span>`;
     }
   }
 
@@ -1608,18 +1685,18 @@
       if (el.classList) el.classList.toggle('is-rjab-locked', !allowed);
     };
 
-    toggleElState('btnAddProductTab', canManageItems, '🔒 Perlu izin Kelola Item (Admin/Owner)');
-    toggleElState('btnBulkDeleteProducts', canManageItems, '🔒 Perlu izin Kelola Item (Admin/Owner)');
-    toggleElState('btnFinalizeOpname', canApproveOpname, '🔒 Finalisasi Opname memerlukan izin Approve Opname');
-    toggleElState('btnPosHistoryEdit', canEditVoidPos, '🔒 Edit transaksi memerlukan otorisasi Admin/Owner');
-    toggleElState('btnPosHistoryVoid', canEditVoidPos, '🔒 Void transaksi memerlukan otorisasi Admin/Owner');
-    toggleElState('btnPosShiftAction', canManageShift, '🔒 Manajemen Shift dibatasi oleh RJAB');
-    toggleElState('btnPosOperShift', canManageShift, '🔒 Oper Shift dibatasi oleh RJAB');
-    toggleElState('btnPosHold', canHoldCancel, '🔒 Hold transaksi dibatasi oleh RJAB');
-    toggleElState('btnPosClear', canHoldCancel, '🔒 Batal keranjang dibatasi oleh RJAB');
-    toggleElState('btnQuickSale', canQuickSale, '🔒 Barang keluar dibatasi oleh RJAB');
-    toggleElState('btnAddCashier', canManageRjab, '🔒 Pengelolaan akun khusus Owner (RJAB)');
-    toggleElState('btnCreateBatchPo', canCreatePo, '🔒 Pembuatan PO dibatasi oleh RJAB');
+    toggleElState('btnAddProductTab', canManageItems, 'Perlu izin Kelola Item (Admin/Owner)');
+    toggleElState('btnBulkDeleteProducts', canManageItems, 'Perlu izin Kelola Item (Admin/Owner)');
+    toggleElState('btnFinalizeOpname', canApproveOpname, 'Finalisasi Opname memerlukan izin Approve Opname');
+    toggleElState('btnPosHistoryEdit', canEditVoidPos, 'Edit transaksi memerlukan otorisasi Admin/Owner');
+    toggleElState('btnPosHistoryVoid', canEditVoidPos, 'Void transaksi memerlukan otorisasi Admin/Owner');
+    toggleElState('btnPosShiftAction', canManageShift, 'Manajemen Shift dibatasi oleh RJAB');
+    toggleElState('btnPosOperShift', canManageShift, 'Oper Shift dibatasi oleh RJAB');
+    toggleElState('btnPosHold', canHoldCancel, 'Hold transaksi dibatasi oleh RJAB');
+    toggleElState('btnPosClear', canHoldCancel, 'Batal keranjang dibatasi oleh RJAB');
+    toggleElState('btnQuickSale', canQuickSale, 'Barang keluar dibatasi oleh RJAB');
+    toggleElState('btnAddCashier', canManageRjab, 'Pengelolaan akun khusus Owner (RJAB)');
+    toggleElState('btnCreateBatchPo', canCreatePo, 'Pembuatan PO dibatasi oleh RJAB');
 
     const topRecBtn = document.getElementById('btnTopReceivables');
     if (topRecBtn) topRecBtn.hidden = !canAccessTab('receivables');
@@ -1631,27 +1708,27 @@
     const orderDiscEl = document.getElementById('posOrderDiscountInput');
     if (orderDiscEl) {
       orderDiscEl.readOnly = !canSpecialDisc;
-      orderDiscEl.title = canSpecialDisc ? 'Potongan nota manual (Rp)' : '🔒 Potongan nota dibatasi untuk role ini (RJAB)';
+      orderDiscEl.title = canSpecialDisc ? 'Potongan nota manual (Rp)' : 'Potongan nota dibatasi untuk role ini (RJAB)';
     }
 
     const rjabTabNotice = document.getElementById('cashierMasterRoleNotice');
     if (rjabTabNotice) {
       if (canManageRjab) {
         rjabTabNotice.className = 'shift-role-notice is-unlocked';
-        rjabTabNotice.innerHTML = `🔓 Mode <strong>${escapeHtml(getActiveUserActor().role)}</strong> aktif — Anda dapat mengelola akun, jabatan, status aktif, dan izin khusus RJAB.`;
+        rjabTabNotice.innerHTML = `${uiIconHtml('unlock', { size: 15, cls: 'ui-icon-success' })}<span>Mode <strong>${escapeHtml(getActiveUserActor().role)}</strong> aktif — Anda dapat mengelola akun, jabatan, status aktif, dan izin khusus RJAB.</span>`;
       } else {
         rjabTabNotice.className = 'shift-role-notice is-locked';
-        rjabTabNotice.innerHTML = '🔒 Pengelolaan akun &amp; izin RJAB dikontrol oleh <strong>Owner</strong>. Anda tetap dapat melakukan Login / Absen &amp; melihat log.';
+        rjabTabNotice.innerHTML = `${uiIconHtml('lock', { size: 15 })}<span>Pengelolaan akun &amp; izin RJAB dikontrol oleh <strong>Owner</strong>. Anda tetap dapat melakukan Login / Absen &amp; melihat log.</span>`;
       }
     }
     const rjabMatrixNotice = document.getElementById('rjabOwnerNotice');
     if (rjabMatrixNotice) {
       if (canManageRjab) {
         rjabMatrixNotice.className = 'shift-role-notice is-unlocked';
-        rjabMatrixNotice.innerHTML = '🔓 Mode <strong>Owner</strong> aktif — Centang atau hapus centang izin pada matriks di bawah untuk mengatur batasan per role.';
+        rjabMatrixNotice.innerHTML = `${uiIconHtml('unlock', { size: 15, cls: 'ui-icon-success' })}<span>Mode <strong>Owner</strong> aktif — Centang atau hapus centang izin pada matriks di bawah untuk mengatur batasan per role.</span>`;
       } else {
         rjabMatrixNotice.className = 'shift-role-notice is-locked';
-        rjabMatrixNotice.innerHTML = '🔒 Perubahan Matriks Hak Akses RJAB hanya dapat dilakukan oleh Role <strong>Owner</strong>.';
+        rjabMatrixNotice.innerHTML = `${uiIconHtml('lock', { size: 15 })}<span>Perubahan Matriks Hak Akses RJAB hanya dapat dilakukan oleh Role <strong>Owner</strong>.</span>`;
       }
     }
     const addCashierBtn = document.getElementById('btnAddCashier');
@@ -2196,7 +2273,7 @@
             <td><strong>${escapeHtml(u.unitName)}</strong></td>
             <td class="num">${formatQty(u.conversionQty)} ${escapeHtml(prod.unit)}</td>
             <td class="mono">${escapeHtml(u.unitBarcode || prod.barcode || '-')}</td>
-            <td class="num">${canViewMargin ? formatRupiah(hppUnit) : '<span class="rjab-masked-value">🔒 Terbatas</span>'}</td>
+            <td class="num">${canViewMargin ? formatRupiah(hppUnit) : `<span class="rjab-masked-value">${uiIconHtml('lock', { size: 13, cls: 'ui-icon-muted' })} Terbatas</span>`}</td>
             <td class="num"><strong>${formatRupiah(regPrice)}</strong></td>
           </tr>`;
       })
@@ -2226,7 +2303,7 @@
             <td>${escapeHtml(b.supplierName || prod.supplier || '-')}</td>
             <td>${escapeHtml(b.expiryDate || '-')}</td>
             <td class="num">${formatQty(b.remainingQty)} ${escapeHtml(prod.unit)}</td>
-            <td class="num">${canViewMargin ? formatRupiah(b.unitCost !== undefined ? b.unitCost : b.buyPrice) : '<span class="rjab-masked-value">🔒 Terbatas</span>'}</td>
+            <td class="num">${canViewMargin ? formatRupiah(b.unitCost !== undefined ? b.unitCost : b.buyPrice) : `<span class="rjab-masked-value">${uiIconHtml('lock', { size: 13, cls: 'ui-icon-muted' })} Terbatas</span>`}</td>
           </tr>`
           )
           .join('')
@@ -2239,7 +2316,7 @@
           <div class="sc-stat-box"><span class="sc-stat-label">Barcode</span><span class="sc-stat-val mono">${escapeHtml(prod.barcode || '-')}</span></div>
           <div class="sc-stat-box"><span class="sc-stat-label">Stok Tersedia</span><span class="sc-stat-val">${formatQty(prod.stock)} ${escapeHtml(prod.unit)}</span></div>
           <div class="sc-stat-box"><span class="sc-stat-label">Rak / Jenis</span><span class="sc-stat-val">${escapeHtml(prod.rack || '-')} / ${escapeHtml(prod.category || '-')}</span></div>
-          <div class="sc-stat-box"><span class="sc-stat-label">HPP Aktif (${escapeHtml(prod.hppMethod || 'FEFO')})</span><span class="sc-stat-val">${canViewMargin ? formatRupiah(prod.costPrice) : '<span class="rjab-masked-value">🔒 Terbatas</span>'}</span></div>
+          <div class="sc-stat-box"><span class="sc-stat-label">HPP Aktif (${escapeHtml(prod.hppMethod || 'FEFO')})</span><span class="sc-stat-val">${canViewMargin ? formatRupiah(prod.costPrice) : `<span class="rjab-masked-value">${uiIconHtml('lock', { size: 13, cls: 'ui-icon-muted' })} Terbatas</span>`}</span></div>
           <div class="sc-stat-box"><span class="sc-stat-label">Supplier Aktif</span><span class="sc-stat-val">${escapeHtml(prod.supplier || '-')}</span></div>
         </div>
 
@@ -2305,29 +2382,38 @@
 
     const statusEl = document.getElementById('posTengkulakStatus');
     if (customer?.customerType === 'KHUSUS') {
+      const txt = `Pelanggan Khusus (${customer.name}) — Kolom Harga dapat diketik manual & otomatis menyimpan/memuat harga terakhir per item.`;
       statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner active';
-      statusEl.textContent = `⭐ Pelanggan Khusus (${customer.name}) — Kolom Harga dapat diketik manual & otomatis menyimpan/memuat harga terakhir per item.`;
+      statusEl.textContent = txt;
+      statusEl.innerHTML = `${uiIconHtml('star', { size: 15, cls: 'ui-icon-accent' })}<span>${escapeHtml(txt)}</span>`;
     } else if (!customer || customer.customerType !== 'TENGKULAK') {
       statusEl.hidden = true;
       statusEl.className = 'tengkulak-banner neutral';
       statusEl.textContent = '';
+      statusEl.innerHTML = '';
     } else if (!v.isRegisteredTengkulak) {
+      const txt = 'Pelanggan Tengkulak wajib memiliki Nama Toko terdaftar di Master Pelanggan.';
       statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner pending';
-      statusEl.textContent = '⚠️ Pelanggan Tengkulak wajib memiliki Nama Toko terdaftar di Master Pelanggan.';
+      statusEl.textContent = txt;
+      statusEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 15, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
     } else if (v.isResellerApplied) {
+      const txt = `PROMO TENGKULAK AKTIF (${customer.shopName}): ${evalRes.distinctCount} jenis >= ${v.minItems} & Total >= ${formatRupiah(v.minTotal)} (Potongan -${formatRupiah(v.discPerPcs)}/pcs)`;
       statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner active';
-      statusEl.textContent = `✓ PROMO TENGKULAK AKTIF (${customer.shopName}): ${evalRes.distinctCount} jenis >= ${v.minItems} & Total >= ${formatRupiah(v.minTotal)} (Potongan -${formatRupiah(v.discPerPcs)}/pcs)`;
+      statusEl.textContent = txt;
+      statusEl.innerHTML = `${uiIconHtml('check-circle-2', { size: 15, cls: 'ui-icon-success' })}<span>${escapeHtml(txt)}</span>`;
     } else {
       const needJenis = Math.max(0, v.minItems - evalRes.distinctCount);
       const needRp = Math.max(0, v.minTotal - evalRes.tengkulakProjectedTotal);
-      statusEl.hidden = false;
-      statusEl.className = 'tengkulak-banner pending';
-      statusEl.textContent = `⏳ Tengkulak (${customer.shopName}): ${evalRes.distinctCount}/${v.minItems} jenis` +
+      const txt = `Tengkulak (${customer.shopName}): ${evalRes.distinctCount}/${v.minItems} jenis` +
         (needJenis > 0 ? ` (kurang ${needJenis} jenis)` : '') +
         (needRp > 0 ? ` • kurang ${formatRupiah(needRp)} lagi` : ' • syarat nominal terpenuhi');
+      statusEl.hidden = false;
+      statusEl.className = 'tengkulak-banner pending';
+      statusEl.textContent = txt;
+      statusEl.innerHTML = `${uiIconHtml('clock', { size: 15, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
     }
 
     const nextInvoiceNo = `INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')}`;
@@ -2358,7 +2444,7 @@
 
     if (!evalRes.lines.length) {
       cartContainer.innerHTML =
-        '<tr><td colspan="10" class="empty-state">Belum ada item transaksi. Scan barcode, ketik nama/kode item lalu Enter, atau klik <strong>📋 Daftar Item (F1)</strong>.</td></tr>';
+        `<tr><td colspan="10" class="empty-state">Belum ada item transaksi. Scan barcode, ketik nama/kode item lalu Enter, atau klik <strong>${uiIconHtml('clipboard-list', { size: 14 })} Daftar Item (F1)</strong>.</td></tr>`;
     } else {
       cartContainer.innerHTML = evalRes.lines
         .map((line, idx) => {
@@ -2625,7 +2711,7 @@
       }
     }
     if (autoUnpackMessages.length) {
-      showToast(`📦 Auto-pecah kemasan: ${autoUnpackMessages.join('; ')}`, 'info');
+      showToast(`Auto-pecah kemasan: ${autoUnpackMessages.join('; ')}`, 'info');
     }
 
     const paymentMethod = String(document.getElementById('posPaymentMethod').value || 'TUNAI').toUpperCase();
@@ -3121,7 +3207,7 @@
     const diffStr = r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
     const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
     let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
-    if (r.status === 'MATCH') badge = '<span class="badge badge-optimal">✓ Cocok</span>';
+    if (r.status === 'MATCH') badge = `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Cocok</span>`;
     else if (r.status === 'DIFF') {
       badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
     }
@@ -3221,7 +3307,7 @@
         const diffStr = r.status === 'UNCOUNTED' ? '-' : r.diffQty > 0 ? `+${r.diffQty}` : String(r.diffQty);
         const valStr = r.status === 'UNCOUNTED' ? '-' : formatRupiah(r.diffValue);
         let badge = '<span class="badge badge-neutral">Belum Dihitung</span>';
-        if (r.status === 'MATCH') badge = '<span class="badge badge-optimal">✓ Cocok</span>';
+        if (r.status === 'MATCH') badge = `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Cocok</span>`;
         else if (r.status === 'DIFF') {
           badge = r.diffQty < 0 ? '<span class="badge badge-critical">Selisih Kurang</span>' : '<span class="badge badge-info">Selisih Lebih</span>';
         }
@@ -3538,7 +3624,7 @@
 
     const tbody = document.getElementById('plannerTableBody');
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Tidak ada produk pada filter ini. Gunakan "＋ Tambah Item ke Order" untuk menambah item secara manual.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Tidak ada produk pada filter ini. Gunakan "Tambah Item ke Order" untuk menambah item secara manual.</td></tr>';
     } else {
       tbody.innerHTML = filtered
         .map((p) => {
@@ -3553,7 +3639,7 @@
           const supOptsHtml = resolved.agentOptions
             .map((opt) => {
               const isSel = opt.supplierName.toLowerCase() === String(resolved.effectiveSup || '').toLowerCase();
-              const isBestMark = best && opt.supplierName.toLowerCase() === best.supplierName.toLowerCase() ? '★ ' : '';
+              const isBestMark = best && opt.supplierName.toLowerCase() === best.supplierName.toLowerCase() ? 'Terbaik: ' : '';
               return `<option value="${escapeHtml(opt.supplierName)}" ${isSel ? 'selected' : ''}>${isBestMark}${escapeHtml(opt.supplierName)} — ${formatRupiah(opt.unitCost)} (${escapeHtml(opt.sourceLabel)})</option>`;
             })
             .join('');
@@ -3612,7 +3698,7 @@
     const tbody = document.getElementById('supplierPriceCompareBody');
     const list = (state.supplierPrices || []).slice().sort((a, b) => a.productName.localeCompare(b.productName) || a.effectiveUnitPrice - b.effectiveUnitPrice);
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada penawaran harga agen. Klik "✨ Scan AI OCR Pricelist" atau "+ Input Harga Agen".</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada penawaran harga agen. Klik "Scan AI OCR Pricelist" atau "+ Input Harga Agen".</td></tr>';
       return;
     }
     tbody.innerHTML = list
@@ -3626,7 +3712,7 @@
             <td class="num">${sp.minOrderQty || 1}</td>
             <td>${escapeHtml(sp.bonusRule || 'Tanpa bonus')}</td>
             <td class="num"><strong>${formatRupiah(sp.effectiveUnitPrice)}</strong></td>
-            <td>${isCheapest ? '<span class="badge badge-optimal">✓ Termurah</span>' : '<span class="badge badge-neutral">Pembanding</span>'}</td>
+            <td>${isCheapest ? `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Termurah</span>` : '<span class="badge badge-neutral">Pembanding</span>'}</td>
             <td><button type="button" class="btn btn-sm btn-outline btn-del-sp" data-id="${sp.id}" style="color:var(--danger);">Hapus</button></td>
           </tr>`;
       })
@@ -3638,9 +3724,11 @@
     const batchPoBtn = document.getElementById('btnOpenBatchPoModal');
     if (batchPoBtn) {
       batchPoBtn.disabled = !selectedItems.length;
-      batchPoBtn.textContent = selectedItems.length
-        ? `🚚 Buat PO Semua Terpilih (${selectedItems.length})`
-        : '🚚 Buat PO Semua Terpilih';
+      const lbl = selectedItems.length
+        ? `Buat PO Semua Terpilih (${selectedItems.length})`
+        : 'Buat PO Semua Terpilih';
+      batchPoBtn.textContent = lbl;
+      batchPoBtn.innerHTML = `${uiIconHtml('truck', { size: 15 })}<span>${lbl}</span>`;
     }
     const container = document.getElementById('supplierOrderGroups');
 
@@ -3669,13 +3757,13 @@
         return `
           <div class="supplier-card">
             <div class="supplier-card-header">
-              <div><strong>🏪 ${escapeHtml(supplier)}</strong><div class="muted">${items.length} SKU${phoneTag}</div></div>
+              <div><strong>${uiIconHtml('store', { size: 15, cls: 'ui-icon-muted' })} ${escapeHtml(supplier)}</strong><div class="muted">${items.length} SKU${phoneTag}</div></div>
               <strong>${formatRupiah(subTotal)}</strong>
             </div>
             <ul class="supplier-items-list">${listHtml}</ul>
             <div class="supplier-card-actions">
-              <button type="button" class="btn btn-sm btn-outline btn-wa-supplier" data-supplier="${escapeHtml(supplier)}">💬 Format WhatsApp</button>
-              <button type="button" class="btn btn-sm btn-primary btn-create-po" data-supplier="${escapeHtml(supplier)}">🚚 Buat PO</button>
+              <button type="button" class="btn btn-sm btn-outline btn-wa-supplier" data-supplier="${escapeHtml(supplier)}">${uiIconHtml('message-circle', { size: 14 })}<span>Format WhatsApp</span></button>
+              <button type="button" class="btn btn-sm btn-primary btn-create-po" data-supplier="${escapeHtml(supplier)}">${uiIconHtml('truck', { size: 14 })}<span>Buat PO</span></button>
             </div>
           </div>`;
       })
@@ -3842,7 +3930,7 @@
         const muSub = mu.unitsSummary
           ? `<div class="prod-sub tabular-nums" title="${escapeHtml(mu.text)}">${escapeHtml(mu.unitsSummary)}</div>`
           : '';
-        const hppDisplay = canViewMargin ? formatRupiah(p.costPrice) : '<span class="rjab-masked-value" title="HPP disembunyikan oleh RJAB">🔒 Terbatas</span>';
+        const hppDisplay = canViewMargin ? formatRupiah(p.costPrice) : `<span class="rjab-masked-value" title="HPP disembunyikan oleh RJAB">${uiIconHtml('lock', { size: 13, cls: 'ui-icon-muted' })} Terbatas</span>`;
         return `
           <tr data-id="${p.id}" class="${isActiveRow ? 'is-selected' : ''}">
             <td class="col-center"><input type="checkbox" class="prod-row-check" data-id="${p.id}" ${isChecked ? 'checked' : ''} /></td>
@@ -4141,7 +4229,7 @@
 
   function buildDueCountdownBadge(dueDate, isPaid, settledAt = null) {
     if (isPaid) {
-      return `<span class="badge badge-optimal">✓ Lunas${settledAt ? ` (${escapeHtml(toLocalIsoDate(settledAt))})` : ''}</span>`;
+      return `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Lunas${settledAt ? ` (${escapeHtml(toLocalIsoDate(settledAt))})` : ''}</span>`;
     }
     if (!dueDate) return '<span class="muted">-</span>';
     const diffDays = Planner.daysBetweenToday(dueDate);
@@ -4182,7 +4270,7 @@
       if (overdueCount > 0) {
         alertEl.hidden = false;
         alertEl.innerHTML = `
-          <span>⚠️ <strong>Jatuh Tempo Supplier:</strong> Ada <strong>${overdueCount} faktur pembelian tempo</strong> melewati tanggal jatuh tempo (Total sisa: <strong class="tabular-nums">${formatRupiah(overdueTotal)}</strong>).</span>
+          <span class="ui-inline-row">${uiIconHtml('alert-triangle', { size: 15, cls: 'ui-icon-danger' })}<span><strong>Jatuh Tempo Supplier:</strong> Ada <strong>${overdueCount} faktur pembelian tempo</strong> melewati tanggal jatuh tempo (Total sisa: <strong class="tabular-nums">${formatRupiah(overdueTotal)}</strong>).</span></span>
           <button type="button" class="btn btn-sm btn-danger btn-pur-show-overdue">Lihat Jatuh Tempo</button>
         `;
       } else {
@@ -4247,10 +4335,10 @@
         const rem = Math.max(0, Number(pur.remainingBalance) || 0);
         const isPaid = !isTempo || rem <= 0.005;
 
-        let payStatusHtml = '<span class="badge badge-optimal pur-badge-nowrap">✓ Tunai / Lunas</span>';
+        let payStatusHtml = `<span class="badge badge-optimal pur-badge-nowrap">${uiIconHtml('check', { size: 12 })} Tunai / Lunas</span>`;
         if (isTempo) {
           if (isPaid) {
-            payStatusHtml = '<span class="badge badge-optimal pur-badge-nowrap" title="Klik Riwayat untuk melihat detail pelunasan">✅ Lunas (Tempo)</span>';
+            payStatusHtml = `<span class="badge badge-optimal pur-badge-nowrap" title="Klik Riwayat untuk melihat detail pelunasan">${uiIconHtml('check-circle-2', { size: 12 })} Lunas (Tempo)</span>`;
           } else {
             const statusBadge = paid > 0
               ? '<span class="badge badge-reorder pur-badge-nowrap">Tempo • Sebagian</span>'
@@ -4269,7 +4357,7 @@
 
         const payActionBtn = isTempo
           ? rem > 0.005
-            ? `<button type="button" class="btn btn-sm btn-primary btn-pay-purchase" data-id="${pur.id}">💳 Bayar / Lunasi</button>`
+            ? `<button type="button" class="btn btn-sm btn-primary btn-pay-purchase" data-id="${pur.id}">${uiIconHtml('credit-card', { size: 13 })}<span>Bayar / Lunasi</span></button>`
             : `<button type="button" class="btn btn-sm btn-outline btn-pay-purchase" data-id="${pur.id}" title="Lihat riwayat pelunasan">Riwayat</button>`
           : '';
 
@@ -4312,9 +4400,13 @@
     const activeShift = getActiveShift();
     noticeEl.hidden = false;
     if (activeShift) {
-      noticeEl.innerHTML = `✓ Dana <strong>Kas Laci POS (${formatRupiah(amt)})</strong> otomatis mengurangi estimasi kas laci shift aktif <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}).`;
+      const txt = `Dana Kas Laci POS (${formatRupiah(amt)}) otomatis mengurangi estimasi kas laci shift aktif ${activeShift.cashierName} (${activeShift.shiftNo || activeShift.id}).`;
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('check-circle-2', { size: 14, cls: 'ui-icon-success' })}<span>Dana <strong>Kas Laci POS (${formatRupiah(amt)})</strong> otomatis mengurangi estimasi kas laci shift aktif <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}).</span>`;
     } else {
-      noticeEl.innerHTML = `⚠️ Belum ada shift kasir aktif. Pembayaran tetap dicatat sebagai pengeluaran Kas Laci POS tanpa memotong shift aktif.`;
+      const txt = 'Belum ada shift kasir aktif. Pembayaran tetap dicatat sebagai pengeluaran Kas Laci POS tanpa memotong shift aktif.';
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 14, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
     }
   }
 
@@ -4327,8 +4419,12 @@
     const rem = Math.max(0, Number(pur.remainingBalance) || 0);
 
     document.getElementById('purPayId').value = pur.id;
-    document.getElementById('purPayModalTitle').textContent =
-      rem <= 0.005 ? '📜 Riwayat Pembayaran Tempo Supplier' : '💳 Pembayaran / Pelunasan Tempo Supplier';
+    const purPayTitleEl = document.getElementById('purPayModalTitle');
+    const purPayTitleTxt = rem <= 0.005 ? 'Riwayat Pembayaran Tempo Supplier' : 'Pembayaran / Pelunasan Tempo Supplier';
+    if (purPayTitleEl) {
+      purPayTitleEl.textContent = purPayTitleTxt;
+      purPayTitleEl.innerHTML = `${uiIconHtml(rem <= 0.005 ? 'history' : 'credit-card', { size: 17, cls: 'ui-icon-muted' })}<span>${escapeHtml(purPayTitleTxt)}</span>`;
+    }
     document.getElementById('purPayMeta').textContent =
       `${pur.transactionNo} • ${pur.supplierName || 'Tanpa Supplier'} • Jatuh Tempo: ${pur.dueDate || '-'}`;
     document.getElementById('purPayGrandTotal').textContent = formatRupiah(grand);
@@ -4503,7 +4599,7 @@
             <td>${escapeHtml(c.shopAddress || '-')}</td>
             <td>
               <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-outline btn-customer-history" data-id="${c.id}">📜 Riwayat Transaksi</button>
+                <button type="button" class="btn btn-sm btn-outline btn-customer-history" data-id="${c.id}">${uiIconHtml('history', { size: 13 })}<span>Riwayat Transaksi</span></button>
                 <button type="button" class="btn btn-sm btn-outline btn-edit-customer" data-id="${c.id}">Edit</button>
                 ${c.id !== 'cust_umum' ? `<button type="button" class="btn btn-sm btn-outline btn-del-customer" data-id="${c.id}" style="color:var(--danger);">Hapus</button>` : ''}
               </div>
@@ -4526,29 +4622,29 @@
     const st = log.clockInStatus || 'Tepat Waktu';
     if (st === 'Terlambat') {
       const m = Number(log.lateMinutes) || 0;
-      return `<span class="badge badge-critical">⚠️ Terlambat${m > 0 ? ` (+${m} mnt)` : ''}</span>`;
+      return `<span class="badge badge-critical">${uiIconHtml('alert-triangle', { size: 12 })} Terlambat${m > 0 ? ` (+${m} mnt)` : ''}</span>`;
     }
     if (st === 'Masuk Awal') {
       const m = Number(log.earlyMinutes) || 0;
-      return `<span class="badge badge-info">⏰ Masuk Awal${m > 0 ? ` (-${m} mnt)` : ''}</span>`;
+      return `<span class="badge badge-info">${uiIconHtml('clock', { size: 12 })} Masuk Awal${m > 0 ? ` (-${m} mnt)` : ''}</span>`;
     }
-    return '<span class="badge badge-optimal">✅ Tepat Waktu</span>';
+    return `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Tepat Waktu</span>`;
   }
 
   function getClockOutStatusBadgeHtml(log) {
     if (!log || !log.clockOutAt) {
-      return '<span class="badge badge-info">🟢 Masih Bertugas</span>';
+      return `<span class="badge badge-info">${uiIconHtml('circle-dot', { size: 12 })} Masih Bertugas</span>`;
     }
     const st = log.clockOutStatus || 'Normal';
     if (st === 'Pulang Awal') {
       const m = Number(log.earlyLeaveMinutes) || 0;
-      return `<span class="badge badge-reorder">⚠️ Pulang Awal${m > 0 ? ` (-${m} mnt)` : ''}</span>`;
+      return `<span class="badge badge-reorder">${uiIconHtml('alert-triangle', { size: 12 })} Pulang Awal${m > 0 ? ` (-${m} mnt)` : ''}</span>`;
     }
     if (st === 'Lembur') {
       const m = Number(log.overtimeMinutes) || 0;
-      return `<span class="badge badge-info">🕒 Lembur${m > 0 ? ` (+${m} mnt)` : ''}</span>`;
+      return `<span class="badge badge-info">${uiIconHtml('clock', { size: 12 })} Lembur${m > 0 ? ` (+${m} mnt)` : ''}</span>`;
     }
-    return '<span class="badge badge-optimal">✅ Normal</span>';
+    return `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Normal</span>`;
   }
 
   function performCashierClockIn({
@@ -4921,7 +5017,7 @@
       sessions.length > 1
         ? `${sessions.length} aktif: ${sessions.map((s) => `${escapeHtml(s.cashierName)} (${escapeHtml(s.shiftType)})`).join(' • ')}`
         : sess
-          ? `${escapeHtml(sess.shiftType)} • Masuk ${escapeHtml(sess.clockInLocalTime)}${outgoing.length ? ` • ⏳ ${outgoing.length} shift menunggu rekap` : ''}`
+          ? `${escapeHtml(sess.shiftType)} • Masuk ${escapeHtml(sess.clockInLocalTime)}${outgoing.length ? ` • ${outgoing.length} shift menunggu rekap` : ''}`
           : 'Klik Login / Oper Shift untuk absen masuk';
 
     const kpiEl = document.getElementById('cashierKpis');
@@ -4994,22 +5090,22 @@
       .map((h) => {
         const outBadge =
           h.outgoingClockOutStatus === 'Aktif'
-            ? '<span class="badge badge-info">🟢 Masih Aktif (Menunggu Logout)</span>'
+            ? `<span class="badge badge-info">${uiIconHtml('circle-dot', { size: 12 })} Masih Aktif (Menunggu Logout)</span>`
             : h.outgoingClockOutStatus === 'Pulang Awal'
-              ? `<span class="badge badge-reorder">⚠️ Pulang Awal${h.outgoingEarlyLeaveMinutes ? ` (-${h.outgoingEarlyLeaveMinutes} mnt)` : ''}</span>`
+              ? `<span class="badge badge-reorder">${uiIconHtml('alert-triangle', { size: 12 })} Pulang Awal${h.outgoingEarlyLeaveMinutes ? ` (-${h.outgoingEarlyLeaveMinutes} mnt)` : ''}</span>`
               : h.outgoingClockOutStatus === 'Lembur'
-                ? `<span class="badge badge-info">🕒 Lembur</span>`
-                : `<span class="badge badge-optimal">✅ Normal</span>`;
+                ? `<span class="badge badge-info">${uiIconHtml('clock', { size: 12 })} Lembur</span>`
+                : `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Normal</span>`;
         const outTimeDesc =
           h.outgoingClockOutStatus === 'Aktif'
             ? `Masuk ${escapeHtml(h.outgoingClockInTime || '-')}`
             : `Keluar ${escapeHtml(h.outgoingClockOutTime || '-')}`;
         const inBadge =
           h.incomingClockInStatus === 'Terlambat'
-            ? `<span class="badge badge-critical">⚠️ Terlambat${h.incomingLateMinutes ? ` (+${h.incomingLateMinutes} mnt)` : ''}</span>`
+            ? `<span class="badge badge-critical">${uiIconHtml('alert-triangle', { size: 12 })} Terlambat${h.incomingLateMinutes ? ` (+${h.incomingLateMinutes} mnt)` : ''}</span>`
             : h.incomingClockInStatus === 'Masuk Awal'
-              ? `<span class="badge badge-info">⏰ Masuk Awal</span>`
-              : `<span class="badge badge-optimal">✅ Tepat Waktu</span>`;
+              ? `<span class="badge badge-info">${uiIconHtml('clock', { size: 12 })} Masuk Awal</span>`
+              : `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Tepat Waktu</span>`;
         const varLabel =
           h.drawerVariance === 0
             ? '<span class="badge badge-optimal">Pas</span>'
@@ -5144,7 +5240,7 @@
         const permChipHtml = c.useCustomPermissions
           ? `<span class="badge badge-info" title="Akun ini memakai izin khusus (override RJAB)">Kustom ${grantedCount}/${totalPermCatalog} izin</span>`
           : `<span class="badge badge-neutral">${grantedCount}/${totalPermCatalog} izin</span>`;
-        const manageDisabledAttr = canManageRjab ? '' : 'disabled title="🔒 Perubahan akun RJAB khusus Owner"';
+        const manageDisabledAttr = canManageRjab ? '' : 'disabled title="Perubahan akun RJAB khusus Owner"';
         return `
           <tr>
             <td>
@@ -5168,7 +5264,7 @@
               <div style="display:inline-flex;gap:0.35rem;flex-wrap:wrap;justify-content:center;">
                 ${
                   c.status === 'Aktif'
-                    ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${isCurrent ? '🔄 Shift' : '🔐 Login'}</button>`
+                    ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${uiIconHtml(isCurrent ? 'refresh-cw' : 'key-round', { size: 13 })}<span>${isCurrent ? 'Shift' : 'Login'}</span></button>`
                     : ''
                 }
                 <button type="button" class="btn btn-sm btn-outline btn-edit-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Edit</button>
@@ -5245,7 +5341,7 @@
       const disabledAttr = !canManage || lockedSelf ? 'disabled' : '';
       return `
         <td class="col-center ${clsName}" ${(roleKey === 'owner' && !showOwnerCol) || (roleKey === 'admin' && !showAdminCol) || (roleKey === 'cashier' && !showCashierCol) ? 'hidden' : ''}>
-          <label class="rjab-perm-toggle-label ${checked ? 'is-checked' : ''}" title="${lockedSelf ? 'Owner selalu memegang akses Manajemen RJAB' : canManage ? 'Klik untuk ubah hak akses' : '🔒 Khusus Owner'}">
+          <label class="rjab-perm-toggle-label ${checked ? 'is-checked' : ''}" title="${lockedSelf ? 'Owner selalu memegang akses Manajemen RJAB' : canManage ? 'Klik untuk ubah hak akses' : 'Khusus Owner'}">
             <input type="checkbox" class="rjab-matrix-perm-check" data-role-key="${roleKey}" data-perm-key="${escapeHtml(perm.key)}" ${checked ? 'checked' : ''} ${disabledAttr} />
             <span>${checked ? 'Ya' : 'Tidak'}</span>
           </label>
@@ -5435,7 +5531,7 @@
 
   function openCashierModal(cashierId = null) {
     if (!hasPermission('sys_settings_rjab')) {
-      showToast('🔒 Pengelolaan akun & RJAB khusus Owner.', 'warning');
+      showToast('Pengelolaan akun & RJAB khusus Owner.', 'warning');
       return;
     }
     const form = document.getElementById('cashierForm');
@@ -5527,11 +5623,15 @@
     );
     if (handoverEl) {
       if (outgoing.length > 0 && Store.isHandoverWindow(nowDate)) {
+        const txt = `Pergantian Shift (13:45–15:00): Shift aktif "${outgoing[0].cashierName}" tetap dibiarkan menyelesaikan rekap kas hingga jam 15:00, dan transaksi kasir yang sedang berjalan tidak akan dimatikan.`;
         handoverEl.hidden = false;
-        handoverEl.textContent = `🔄 Pergantian Shift (13:45–15:00): Shift aktif "${outgoing[0].cashierName}" tetap dibiarkan menyelesaikan rekap kas hingga jam 15:00, dan transaksi kasir yang sedang berjalan tidak akan dimatikan.`;
+        handoverEl.textContent = txt;
+        handoverEl.innerHTML = `${uiIconHtml('refresh-cw', { size: 14, cls: 'ui-icon-accent' })}<span>${escapeHtml(txt)}</span>`;
       } else if (outgoing.length > 0) {
+        const txt = `Catatan: Terdapat shift laci terbuka milik "${outgoing[0].cashierName}". Login oper shift tidak akan menghapus keranjang belanja yang sedang aktif.`;
         handoverEl.hidden = false;
-        handoverEl.textContent = `ℹ️ Catatan: Terdapat shift laci terbuka milik "${outgoing[0].cashierName}". Login oper shift tidak akan menghapus keranjang belanja yang sedang aktif.`;
+        handoverEl.textContent = txt;
+        handoverEl.innerHTML = `${uiIconHtml('info', { size: 14, cls: 'ui-icon-muted' })}<span>${escapeHtml(txt)}</span>`;
       } else {
         handoverEl.hidden = true;
       }
@@ -5557,9 +5657,11 @@
       const strict = Boolean(state.settings?.strictShiftEntryRule);
       earlyWrapEl.hidden = !evalIn.isTooEarly || strict;
       if (earlyLabelEl && evalIn.isTooEarly) {
-        earlyLabelEl.textContent = strict
-          ? `⛔ Login diblokir aturan ketat toko sebelum ${evalIn.windowRange}.`
-          : `⚠️ Belum masuk window absen normal (${evalIn.windowRange}). Centang untuk konfirmasi tetap login & catat "Masuk Awal".`;
+        const txt = strict
+          ? `Login diblokir aturan ketat toko sebelum ${evalIn.windowRange}.`
+          : `Belum masuk window absen normal (${evalIn.windowRange}). Centang untuk konfirmasi tetap login & catat "Masuk Awal".`;
+        earlyLabelEl.textContent = txt;
+        earlyLabelEl.innerHTML = `${uiIconHtml(strict ? 'ban' : 'alert-triangle', { size: 14, cls: strict ? 'ui-icon-danger' : 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
       }
       if (!evalIn.isTooEarly && earlyCheckEl) {
         earlyCheckEl.checked = false;
@@ -5715,8 +5817,10 @@
     );
     if (openShiftWarnEl) {
       if (ownOpenShift) {
+        const txt = `Laci Kas ${ownOpenShift.shiftNo} (${ownOpenShift.cashierName}) masih berstatus Terbuka. Disarankan klik "Tutup Shift & Rekap Kas Dulu" agar rekap kasir & absen keluar tercatat bersamaan.`;
         openShiftWarnEl.hidden = false;
-        openShiftWarnEl.textContent = `💰 Laci Kas ${ownOpenShift.shiftNo} (${ownOpenShift.cashierName}) masih berstatus Terbuka. Disarankan klik "Tutup Shift & Rekap Kas Dulu" agar rekap kasir & absen keluar tercatat bersamaan.`;
+        openShiftWarnEl.textContent = txt;
+        openShiftWarnEl.innerHTML = `${uiIconHtml('circle-dollar-sign', { size: 14, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
       } else {
         openShiftWarnEl.hidden = true;
       }
@@ -5821,11 +5925,15 @@
     const bannerEl = document.getElementById('operShiftWindowBanner');
     if (bannerEl) {
       if (ctx.inHandover) {
+        const txt = `Masa Pergantian Shift Aktif (${Store.HANDOVER_WINDOW.label}) • Jam sekarang ${ctx.evalOut.localTime} WIB — Window absen masuk Shift 2: 13:45–14:00 (maks. 14:00).`;
         bannerEl.className = 'shift-meta-notice is-handover';
-        bannerEl.textContent = `🔄 Masa Pergantian Shift Aktif (${Store.HANDOVER_WINDOW.label}) • Jam sekarang ${ctx.evalOut.localTime} WIB — Window absen masuk Shift 2: 13:45–14:00 (maks. 14:00).`;
+        bannerEl.textContent = txt;
+        bannerEl.innerHTML = `${uiIconHtml('refresh-cw', { size: 14, cls: 'ui-icon-accent' })}<span>${escapeHtml(txt)}</span>`;
       } else {
+        const txt = `Di luar jam pergantian reguler (13:45–15:00) • Jam sekarang ${ctx.evalOut.localTime} WIB — Oper shift tetap mencatat absen keluar & masuk secara akurat.`;
         bannerEl.className = 'shift-meta-notice is-warning';
-        bannerEl.textContent = `ℹ️ Di luar jam pergantian reguler (13:45–15:00) • Jam sekarang ${ctx.evalOut.localTime} WIB — Oper shift tetap mencatat absen keluar & masuk secara akurat.`;
+        bannerEl.textContent = txt;
+        bannerEl.innerHTML = `${uiIconHtml('info', { size: 14, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
       }
     }
 
@@ -5881,7 +5989,9 @@
       const strict = Boolean(state.settings?.strictShiftEntryRule);
       earlyWrap.hidden = !evalIn.isTooEarly || strict;
       if (earlyLbl && evalIn.isTooEarly) {
-        earlyLbl.textContent = `⚠️ Belum masuk window normal (${evalIn.windowRange}). Centang untuk konfirmasi tetap login lebih awal.`;
+        const txt = `Belum masuk window normal (${evalIn.windowRange}). Centang untuk konfirmasi tetap login lebih awal.`;
+        earlyLbl.textContent = txt;
+        earlyLbl.innerHTML = `${uiIconHtml('alert-triangle', { size: 14, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
       }
       if (!evalIn.isTooEarly && earlyChk) earlyChk.checked = false;
     }
@@ -5919,14 +6029,20 @@
     const variance = Planner.roundCurrency(accounted - exp);
 
     if (variance === 0) {
+      const txt = `Total Serah Terima (Laci ${formatRupiah(drawerCash)} + Setoran ${formatRupiah(depositCash)}) = ${formatRupiah(accounted)} — Pas dengan Estimasi Laci.`;
       noticeEl.className = 'shift-meta-notice is-ontime';
-      noticeEl.textContent = `✅ Total Serah Terima (Laci ${formatRupiah(drawerCash)} + Setoran ${formatRupiah(depositCash)}) = ${formatRupiah(accounted)} — Pas dengan Estimasi Laci.`;
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('check-circle-2', { size: 14, cls: 'ui-icon-success' })}<span>${escapeHtml(txt)}</span>`;
     } else if (variance > 0) {
+      const txt = `Total Serah Terima ${formatRupiah(accounted)} vs Estimasi ${formatRupiah(exp)} — Selisih Lebih +${formatRupiah(variance)}.`;
       noticeEl.className = 'shift-meta-notice is-warning';
-      noticeEl.textContent = `⚠️ Total Serah Terima ${formatRupiah(accounted)} vs Estimasi ${formatRupiah(exp)} — Selisih Lebih +${formatRupiah(variance)}.`;
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 14, cls: 'ui-icon-warn' })}<span>${escapeHtml(txt)}</span>`;
     } else {
+      const txt = `Total Serah Terima ${formatRupiah(accounted)} vs Estimasi ${formatRupiah(exp)} — Selisih Kurang ${formatRupiah(variance)}.`;
       noticeEl.className = 'shift-meta-notice is-danger';
-      noticeEl.textContent = `⚠️ Total Serah Terima ${formatRupiah(accounted)} vs Estimasi ${formatRupiah(exp)} — Selisih Kurang ${formatRupiah(variance)}.`;
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 14, cls: 'ui-icon-danger' })}<span>${escapeHtml(txt)}</span>`;
     }
   }
 
@@ -6256,7 +6372,7 @@
       ? `Terlambat +${clockInRes.evalIn.lateMinutes} mnt`
       : clockInRes.evalIn.status;
     showToast(
-      `🔄 Oper Shift: ${ctx.outgoingName} & ${incomingCashier.nama} kini aktif bersamaan (${clockInRes.evalIn.shiftType}: ${inBadge}, Saldo Awal ${formatRupiah(handedDrawerCash)}). ${ctx.outgoingName} tetap aktif hingga klik Logout.${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
+      `Oper Shift: ${ctx.outgoingName} & ${incomingCashier.nama} kini aktif bersamaan (${clockInRes.evalIn.shiftType}: ${inBadge}, Saldo Awal ${formatRupiah(handedDrawerCash)}). ${ctx.outgoingName} tetap aktif hingga klik Logout.${autoHeldCart ? ' • Keranjang aktif otomatis di-Hold.' : ''}`
     );
     return true;
   }
@@ -6335,15 +6451,15 @@
           timeStyle: 'short',
         });
 
-        let payStatusBadge = `<span class="badge badge-optimal">✅ Lunas (${escapeHtml(tx.paymentMethod || 'TUNAI')})</span>`;
+        let payStatusBadge = `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Lunas (${escapeHtml(tx.paymentMethod || 'TUNAI')})</span>`;
         if (isCredit) {
           const rem = Math.max(0, Number(tx.remainingBalance) || 0);
           if (rem <= 0.005) {
-            payStatusBadge = '<span class="badge badge-optimal">✅ Lunas (Tempo)</span>';
+            payStatusBadge = `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Lunas (Tempo)</span>`;
           } else if ((Number(tx.paidTotal) || 0) > 0) {
-            payStatusBadge = `<span class="badge badge-reorder">⏳ Tempo • Sebagian (Sisa ${formatRupiah(rem)})</span>`;
+            payStatusBadge = `<span class="badge badge-reorder">${uiIconHtml('clock', { size: 12 })} Tempo • Sebagian (Sisa ${formatRupiah(rem)})</span>`;
           } else {
-            payStatusBadge = `<span class="badge badge-critical">❌ Tempo • Belum Lunas (${formatRupiah(rem)})</span>`;
+            payStatusBadge = `<span class="badge badge-critical">${uiIconHtml('x-circle', { size: 12 })} Tempo • Belum Lunas (${formatRupiah(rem)})</span>`;
           }
         }
 
@@ -6406,7 +6522,11 @@
     const titleEl = document.getElementById('custHistoryModalTitle');
     const metaEl = document.getElementById('custHistoryModalMeta');
     const searchEl = document.getElementById('custHistorySearchInput');
-    if (titleEl) titleEl.textContent = `📜 Riwayat Transaksi — ${customer.name}`;
+    if (titleEl) {
+      const txt = `Riwayat Transaksi — ${customer.name}`;
+      titleEl.textContent = txt;
+      titleEl.innerHTML = `${uiIconHtml('history', { size: 17, cls: 'ui-icon-muted' })}<span>${escapeHtml(txt)}</span>`;
+    }
     if (metaEl) {
       const parts = [typeLabel];
       if (customer.shopName) parts.push(`Toko: ${customer.shopName}`);
@@ -6572,10 +6692,10 @@
               : 'badge-reorder';
         const statusText =
           po.status === 'RECEIVED'
-            ? '✓ Selesai'
+            ? `${uiIconHtml('check', { size: 12 })} Selesai`
             : po.status === 'PARTIAL'
-              ? '📦 Diterima Sebagian'
-              : '🚚 Menunggu Kedatangan';
+              ? `${uiIconHtml('package', { size: 12 })} Diterima Sebagian`
+              : `${uiIconHtml('truck', { size: 12 })} Menunggu Kedatangan`;
         const isExpanded = expandedPoIds.has(po.id);
         const itemCount = (po.items || []).length;
         const receiptsNote = (po.receipts || []).length
@@ -6592,7 +6712,7 @@
               const unitCost = Number(it.costPrice) || 0;
               const lineTotal = Planner.roundCurrency(ord * unitCost);
               const statusBadge = done
-                ? '<span class="badge badge-optimal">✓ Diterima</span>'
+                ? `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Diterima</span>`
                 : rec > 0 || po.status === 'PARTIAL'
                   ? `<span class="badge badge-info">Masuk ${formatQty(rec)} • Sisa ${formatQty(rem)}</span>`
                   : '<span class="badge badge-reorder">Menunggu</span>';
@@ -6611,8 +6731,8 @@
           checkPanelHtml = `
             <div class="po-check-panel" data-po-id="${po.id}">
               <div class="po-check-panel-head">
-                <strong>📋 Daftar Barang PO (${itemCount} item)</strong>
-                <button type="button" class="btn btn-sm btn-outline btn-close-po-check" data-id="${po.id}">✕ Tutup</button>
+                <strong class="ui-inline-row">${uiIconHtml('clipboard-list', { size: 14, cls: 'ui-icon-muted' })}<span>Daftar Barang PO (${itemCount} item)</span></strong>
+                <button type="button" class="btn btn-sm btn-outline btn-close-po-check" data-id="${po.id}">${uiIconHtml('x', { size: 13 })}<span>Tutup</span></button>
               </div>
               <div class="po-check-table">
                 <table class="data-table compact-grid-table">
@@ -6637,8 +6757,8 @@
         const poDp = Math.max(0, Number(normPo.downPaymentAmount) || 0);
         const poBal = Planner.roundCurrency(Math.max(0, (Number(normPo.totalCost) || 0) - poDp));
         const payTermBadge = isPoTempo
-          ? `<span class="badge badge-reorder">⏱️ Tempo ${normPo.creditTermDays || 0} hari</span>${normPo.dueDate && isOpen ? ` ${buildDueCountdownBadge(normPo.dueDate, false)}` : ''}`
-          : '<span class="badge badge-optimal">✓ Tunai / Lunas</span>';
+          ? `<span class="badge badge-reorder">${uiIconHtml('clock', { size: 12 })} Tempo ${normPo.creditTermDays || 0} hari</span>${normPo.dueDate && isOpen ? ` ${buildDueCountdownBadge(normPo.dueDate, false)}` : ''}`
+          : `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Tunai / Lunas</span>`;
         const tempoMetaLine = isPoTempo
           ? `<div class="prod-sub tabular-nums">Jatuh Tempo PO: <strong>${escapeHtml(normPo.dueDate || '-')}</strong>${poDp > 0 ? ` &bull; Rencana DP: ${formatRupiah(poDp)} (${escapeHtml(getSupplierPayMethodLabel(normPo.downPaymentMethod))})` : ''} &bull; Sisa Kewajiban: <strong>${formatRupiah(poBal)}</strong></div>`
           : '';
@@ -6657,9 +6777,9 @@
                 ${receiptsNote}
               </div>
               <div class="po-card-actions">
-                <button type="button" class="btn btn-sm btn-outline btn-check-po ${isExpanded ? 'is-active' : ''}" data-id="${po.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Lihat / sembunyikan daftar barang pada PO ini">${isExpanded ? '▲ Tutup' : '🔍 CEK'}</button>
-                ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">📦 Terima Barang</button>` : ''}
-                <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">💬 WA</button>
+                <button type="button" class="btn btn-sm btn-outline btn-check-po ${isExpanded ? 'is-active' : ''}" data-id="${po.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Lihat / sembunyikan daftar barang pada PO ini">${isExpanded ? `${uiIconHtml('chevron-up', { size: 13 })}<span>Tutup</span>` : `${uiIconHtml('search', { size: 13 })}<span>CEK</span>`}</button>
+                ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">${uiIconHtml('package', { size: 13 })}<span>Terima Barang</span></button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">${uiIconHtml('message-circle', { size: 13 })}<span>WA</span></button>
                 ${po.status === 'PENDING' ? `<button type="button" class="btn btn-sm btn-outline btn-cancel-po" data-id="${po.id}" style="color:var(--danger);">Batal</button>` : ''}
               </div>
             </div>
@@ -7042,7 +7162,7 @@
             <td class="col-hist-pay">${payStatusPill}</td>
             <td class="num col-hist-total tabular-nums"><strong>${formatRupiah(t.grandTotal)}</strong></td>
             <td class="col-hist-audit">${auditHtml}</td>
-            <td class="col-center col-hist-aksi"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}" title="Cetak Ulang Struk ${paperLabel}">🖨️ Struk ${paperLabel}</button></td>
+            <td class="col-center col-hist-aksi"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}" title="Cetak Ulang Struk ${paperLabel}">${uiIconHtml('printer', { size: 13 })}<span>Struk ${paperLabel}</span></button></td>
           </tr>`;
       })
       .join('');
@@ -7107,7 +7227,7 @@
         (lg) => `
         <div class="tx-edit-audit-entry">
           <div class="tx-edit-audit-head">
-            <span>👤 ${escapeHtml(lg.changedBy || '-')}</span>
+            <span class="ui-inline-row">${uiIconHtml('user', { size: 13, cls: 'ui-icon-muted' })}<span>${escapeHtml(lg.changedBy || '-')}</span></span>
             <span class="muted">${escapeHtml(formatSyncTimestamp(lg.changedAt))}</span>
           </div>
           <ul class="tx-edit-audit-changes">
@@ -7159,7 +7279,7 @@
                 <input type="text" inputmode="decimal" class="tx-edit-disc rupiah-input rupiah-live" data-idx="${idx}" value="${line.lineDiscount > 0 ? escapeHtml(formatRupiahInput(line.lineDiscount)) : ''}" placeholder="0" style="width:110px;" />
               </td>
               <td class="num"><strong class="tx-edit-line-sub">${formatRupiah(line.subtotal)}</strong></td>
-              <td class="col-center"><button type="button" class="btn-icon tx-edit-del-row" data-idx="${idx}" title="Hapus item">✕</button></td>
+              <td class="col-center"><button type="button" class="btn-icon tx-edit-del-row" data-idx="${idx}" title="Hapus item" aria-label="Hapus item">${uiIconHtml('x', { size: 15 })}</button></td>
             </tr>`;
         })
         .join('');
@@ -7620,11 +7740,15 @@
       const roleNoticeEl = document.getElementById('shiftApprovalRoleNotice');
       if (roleNoticeEl) {
         if (canApproveVariance) {
+          const txt = `Mode ${activeRoleLabel} Aktif — Dapat memproses persetujuan / penolakan selisih shift.`;
           roleNoticeEl.className = 'shift-role-notice is-unlocked';
-          roleNoticeEl.textContent = `🔓 Mode ${activeRoleLabel} Aktif — Dapat memproses persetujuan / penolakan selisih shift.`;
+          roleNoticeEl.textContent = txt;
+          roleNoticeEl.innerHTML = `${uiIconHtml('unlock', { size: 15, cls: 'ui-icon-success' })}<span>${escapeHtml(txt)}</span>`;
         } else {
+          const txt = 'Persetujuan selisih khusus Admin / Owner (Mode saat ini: Kasir).';
           roleNoticeEl.className = 'shift-role-notice is-locked';
-          roleNoticeEl.textContent = '🔒 Persetujuan selisih khusus Admin / Owner (Mode saat ini: Kasir).';
+          roleNoticeEl.textContent = txt;
+          roleNoticeEl.innerHTML = `${uiIconHtml('lock', { size: 15 })}<span>${escapeHtml(txt)}</span>`;
         }
       }
 
@@ -7661,7 +7785,7 @@
       if (!shifts.length) {
         const emptyMsg = allShiftsRev.length
           ? 'Tidak ada shift yang cocok dengan filter ini.'
-          : 'Belum ada riwayat shift kasir. Klik <strong>🔓 Buka Shift</strong> di header untuk memulai shift pertama.';
+          : `Belum ada riwayat shift kasir. Klik <strong>${uiIconHtml('unlock', { size: 13 })} Buka Shift</strong> di header untuk memulai shift pertama.`;
         shiftBody.innerHTML = `<tr><td colspan="11" class="empty-state">${emptyMsg}</td></tr>`;
       } else {
         shiftBody.innerHTML = shifts
@@ -7689,18 +7813,18 @@
               if (approvalSt === 'not_required') {
                 reviewBadgeHtml = '<span class="badge badge-optimal">Pas / Balance</span>';
               } else if (approvalSt === 'pending_review') {
-                reviewBadgeHtml = '<span class="badge badge-reorder">⏳ Menunggu Review</span>';
+                reviewBadgeHtml = `<span class="badge badge-reorder">${uiIconHtml('clock', { size: 12 })} Menunggu Review</span>`;
               } else if (approvalSt === 'approved') {
-                reviewBadgeHtml = '<span class="badge badge-optimal">✅ Disetujui</span>';
+                reviewBadgeHtml = `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Disetujui</span>`;
               } else if (approvalSt === 'rejected') {
-                reviewBadgeHtml = '<span class="badge badge-critical">❌ Ditolak / Klarifikasi</span>';
+                reviewBadgeHtml = `<span class="badge badge-critical">${uiIconHtml('x-circle', { size: 12 })} Ditolak / Klarifikasi</span>`;
               }
             }
             const reviewMetaHtml =
               !isOpen && (approvalSt === 'approved' || approvalSt === 'rejected') && (s.reviewedBy || s.reviewNote)
                 ? `<div class="prod-sub">${s.reviewedBy ? `Oleh: ${escapeHtml(s.reviewedBy)}${s.reviewerRole ? ` (${s.reviewerRole === 'owner' ? 'Owner' : 'Admin'})` : ''}` : ''}${s.reviewedAt ? ` • ${escapeHtml(formatShiftDateTime(s.reviewedAt))}` : ''}</div>${s.reviewNote ? `<div class="prod-sub">Cat: ${escapeHtml(s.reviewNote)}</div>` : ''}`
                 : !isOpen && approvalSt === 'pending_review' && !canApproveVariance
-                  ? '<div class="prod-sub diff-neg">🔒 Persetujuan selisih khusus Admin / Owner</div>'
+                  ? `<div class="prod-sub diff-neg ui-inline-row">${uiIconHtml('lock', { size: 12, cls: 'ui-icon-danger' })}<span>Persetujuan selisih khusus Admin / Owner</span></div>`
                   : '';
 
             const openBd = s.openingDenominationBreakdown || s.openingCashBreakdown || null;
@@ -7723,7 +7847,7 @@
                   .sort((a, b) => b.d - a.d)
                   .map((x) =>
                     x.isMismatch
-                      ? `${formatRupiah(x.a, { decimals: 2 })} pada ${formatRupiah(x.d, { decimals: 2 })} ⚠️`
+                      ? `${formatRupiah(x.a, { decimals: 2 })} pada ${formatRupiah(x.d, { decimals: 2 })} ${uiIconHtml('alert-triangle', { size: 12, cls: 'ui-icon-warn' })}`
                       : `${x.c} × ${formatRupiah(x.d, { decimals: 2 })}`
                   );
                 if (parts.length) return parts.join(' &bull; ');
@@ -7740,19 +7864,19 @@
             const closeBdText = formatDenomList(closeBd, closeAmts);
             const hasAnyDenom = Boolean(openBdText || closeBdText || openVal || closeVal);
             const denomToggleBtn = hasAnyDenom
-              ? ` <button type="button" class="btn btn-sm btn-outline btn-toggle-shift-denom" data-id="${s.id}" title="Lihat detail rincian pecahan uang">🧮 Rincian${openVal || closeVal ? ' ⚠️' : ''}</button>`
+              ? ` <button type="button" class="btn btn-sm btn-outline btn-toggle-shift-denom" data-id="${s.id}" title="Lihat detail rincian pecahan uang">${uiIconHtml('calculator', { size: 13 })}<span>Rincian</span>${openVal || closeVal ? ` ${uiIconHtml('alert-triangle', { size: 12, cls: 'ui-icon-warn' })}` : ''}</button>`
               : '';
             const reviewBtnHtml =
               !isOpen && variance !== 0
                 ? canApproveVariance
                   ? approvalSt === 'pending_review'
-                    ? ` <button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">⚖️ Review</button>`
-                    : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">✏️ Review</button>`
-                  : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" disabled title="🔒 Persetujuan selisih khusus Admin / Owner">🔒 Review (Admin/Owner)</button>`
+                    ? ` <button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">${uiIconHtml('scale', { size: 13 })}<span>Review</span></button>`
+                    : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">${uiIconHtml('pencil', { size: 13 })}<span>Review</span></button>`
+                  : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" disabled title="Persetujuan selisih khusus Admin / Owner">${uiIconHtml('lock', { size: 13 })}<span>Review (Admin/Owner)</span></button>`
                 : '';
             const actionHtml = isOpen
-              ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">🔒 Tutup</button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara">🖨️</button>${denomToggleBtn}`
-              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">🖨️ Rekap 58mm</button>${reviewBtnHtml}${denomToggleBtn}`;
+              ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">${uiIconHtml('lock', { size: 13 })}<span>Tutup</span></button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara" aria-label="Cetak Rekap Sementara">${uiIconHtml('printer', { size: 14 })}</button>${denomToggleBtn}`
+              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">${uiIconHtml('printer', { size: 13 })}<span>Rekap 58mm</span></button>${reviewBtnHtml}${denomToggleBtn}`;
             const detailRowHtml = hasAnyDenom
               ? `
                 <tr class="shift-denom-detail-row" id="shiftDetailRow_${s.id}" hidden>
@@ -7900,7 +8024,7 @@
         const timeStr = new Date(l.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
         const roleCls = getCashierRoleBadgeClass(l.actorRole);
         const authHtml = l.authorizedByName
-          ? `<div class="prod-sub">🛡️ Otorisasi: <strong>${escapeHtml(l.authorizedByName)}</strong> (${escapeHtml(l.authorizedByRole || 'Admin')})</div>`
+          ? `<div class="prod-sub ui-inline-row">${uiIconHtml('shield', { size: 12, cls: 'ui-icon-muted' })}<span>Otorisasi: <strong>${escapeHtml(l.authorizedByName)}</strong> (${escapeHtml(l.authorizedByRole || 'Admin')})</span></div>`
           : '';
         return `
           <tr>
@@ -8029,11 +8153,15 @@
     noticeEl.hidden = false;
     if (activeShift) {
       const sum = computeShiftSummary(activeShift);
+      const txt = `Shift aktif: ${activeShift.cashierName} (${activeShift.shiftNo || activeShift.id}) • Estimasi kas laci saat ini: ${formatRupiah(sum.expectedCash)} (otomatis terpotong setelah disimpan).`;
       noticeEl.className = 'shift-meta-notice';
-      noticeEl.innerHTML = `✓ Shift aktif: <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}) &bull; Estimasi kas laci saat ini: <strong class="tabular-nums">${formatRupiah(sum.expectedCash)}</strong> (otomatis terpotong setelah disimpan).`;
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('check-circle-2', { size: 14, cls: 'ui-icon-success' })}<span>Shift aktif: <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}) &bull; Estimasi kas laci saat ini: <strong class="tabular-nums">${formatRupiah(sum.expectedCash)}</strong> (otomatis terpotong setelah disimpan).</span>`;
     } else {
+      const txt = 'Belum ada shift kasir aktif. Pengeluaran tetap dicatat sebagai sumber Kas Laci POS tanpa memotong shift aktif.';
       noticeEl.className = 'shift-meta-notice';
-      noticeEl.innerHTML = '⚠️ Belum ada shift kasir aktif. Pengeluaran tetap dicatat sebagai sumber <strong>Kas Laci POS</strong> tanpa memotong shift aktif.';
+      noticeEl.textContent = txt;
+      noticeEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 14, cls: 'ui-icon-warn' })}<span>Belum ada shift kasir aktif. Pengeluaran tetap dicatat sebagai sumber <strong>Kas Laci POS</strong> tanpa memotong shift aktif.</span>`;
     }
   }
 
@@ -8070,7 +8198,12 @@
 
     form.reset();
     document.getElementById('expenseId').value = existing ? existing.id : '';
-    document.getElementById('expenseModalTitle').textContent = existing ? '✏️ Edit Pengeluaran Operasional' : '＋ Catat Pengeluaran Operasional';
+    const expModalTitle = document.getElementById('expenseModalTitle');
+    if (expModalTitle) {
+      const t = existing ? 'Edit Pengeluaran Operasional' : 'Catat Pengeluaran Operasional';
+      expModalTitle.textContent = t;
+      expModalTitle.innerHTML = `${uiIconHtml(existing ? 'pencil' : 'plus', { size: 17, cls: 'ui-icon-muted' })}<span>${escapeHtml(t)}</span>`;
+    }
     document.getElementById('expenseDateInput').value = existing?.date || Store.todayIso();
     document.getElementById('expenseAmountInput').value = existing ? formatRupiahInput(existing.amount) : '';
     document.getElementById('expenseFundingSelect').value = existing?.fundingSource || 'STORE_OWNER';
@@ -8231,11 +8364,15 @@
     const roleNotice = document.getElementById('expenseRoleNotice');
     if (roleNotice) {
       if (canManageExpenses) {
+        const txt = `Mode ${roleLabel} Aktif — Dapat mengedit atau menghapus catatan pengeluaran.`;
         roleNotice.className = 'shift-role-notice is-unlocked';
-        roleNotice.textContent = `🔓 Mode ${roleLabel} Aktif — Dapat mengedit atau menghapus catatan pengeluaran.`;
+        roleNotice.textContent = txt;
+        roleNotice.innerHTML = `${uiIconHtml('unlock', { size: 15, cls: 'ui-icon-success' })}<span>${escapeHtml(txt)}</span>`;
       } else {
+        const txt = 'Edit & Hapus pengeluaran khusus Admin / Owner (Mode saat ini: Kasir).';
         roleNotice.className = 'shift-role-notice is-locked';
-        roleNotice.textContent = '🔒 Edit & Hapus pengeluaran khusus Admin / Owner (Mode saat ini: Kasir).';
+        roleNotice.textContent = txt;
+        roleNotice.innerHTML = `${uiIconHtml('lock', { size: 15 })}<span>${escapeHtml(txt)}</span>`;
       }
     }
 
@@ -8262,8 +8399,8 @@
                 : '<span class="badge badge-neutral">Kas Toko / Owner</span>';
             const userInfo = `<strong>${escapeHtml(ex.createdBy || '-')}</strong>${ex.updatedBy ? `<div class="prod-sub">Ubah: ${escapeHtml(ex.updatedBy)}</div>` : ''}`;
             const actionsHtml = canManageExpenses
-              ? `<button type="button" class="btn btn-sm btn-outline btn-edit-expense" data-id="${ex.id}" title="Edit pengeluaran">✏️</button> <button type="button" class="btn btn-sm btn-danger-outline btn-del-expense" data-id="${ex.id}" title="Hapus pengeluaran">🗑️</button>`
-              : '<button type="button" class="btn btn-sm btn-outline btn-edit-expense" disabled title="Khusus Admin / Owner">🔒</button>';
+              ? `<button type="button" class="btn btn-sm btn-outline btn-edit-expense" data-id="${ex.id}" title="Edit pengeluaran" aria-label="Edit pengeluaran">${uiIconHtml('pencil', { size: 14 })}</button> <button type="button" class="btn btn-sm btn-danger-outline btn-del-expense" data-id="${ex.id}" title="Hapus pengeluaran" aria-label="Hapus pengeluaran">${uiIconHtml('trash-2', { size: 14 })}</button>`
+              : `<button type="button" class="btn btn-sm btn-outline btn-edit-expense" disabled title="Khusus Admin / Owner" aria-label="Khusus Admin / Owner">${uiIconHtml('lock', { size: 14 })}</button>`;
             return `
               <tr>
                 <td class="tabular-nums">${escapeHtml(ex.date)}</td>
@@ -8358,7 +8495,7 @@
       if (overdueCount > 0) {
         alertEl.hidden = false;
         alertEl.innerHTML = `
-          <span>⚠️ <strong>Peringatan Jatuh Tempo:</strong> Terdapat <strong>${overdueCount} nota tempo</strong> melewati tanggal jatuh tempo (Total sisa: <strong class="tabular-nums">${formatRupiah(overdueTotal)}</strong>).</span>
+          <span class="ui-inline-row">${uiIconHtml('alert-triangle', { size: 15, cls: 'ui-icon-danger' })}<span><strong>Peringatan Jatuh Tempo:</strong> Terdapat <strong>${overdueCount} nota tempo</strong> melewati tanggal jatuh tempo (Total sisa: <strong class="tabular-nums">${formatRupiah(overdueTotal)}</strong>).</span></span>
           <button type="button" class="btn btn-sm btn-danger btn-rec-show-overdue">Lihat Jatuh Tempo</button>
         `;
       } else {
@@ -8452,7 +8589,7 @@
         }
 
         const statusBadge = isPaid
-          ? '<span class="badge badge-optimal">✅ Lunas</span>'
+          ? `<span class="badge badge-optimal">${uiIconHtml('check-circle-2', { size: 12 })} Lunas</span>`
           : paid > 0
             ? '<span class="badge badge-reorder">Sebagian (DP)</span>'
             : '<span class="badge badge-critical">Belum Lunas</span>';
@@ -8466,8 +8603,8 @@
           : '';
 
         const actionBtns = isPaid
-          ? `<button type="button" class="btn btn-sm btn-outline btn-rec-pay" data-id="${tx.id}" title="Lihat riwayat pelunasan">📜 Detail</button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk">🖨️</button>`
-          : `<button type="button" class="btn btn-sm btn-primary btn-rec-pay" data-id="${tx.id}">💳 Bayar / Lunasi</button> <button type="button" class="btn btn-sm btn-outline btn-rec-wa" data-id="${tx.id}" title="Kirim / Salin pengingat WhatsApp">📲 WA</button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk">🖨️</button>`;
+          ? `<button type="button" class="btn btn-sm btn-outline btn-rec-pay" data-id="${tx.id}" title="Lihat riwayat pelunasan">${uiIconHtml('history', { size: 13 })}<span>Detail</span></button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk" aria-label="Cetak struk">${uiIconHtml('printer', { size: 14 })}</button>`
+          : `<button type="button" class="btn btn-sm btn-primary btn-rec-pay" data-id="${tx.id}">${uiIconHtml('credit-card', { size: 13 })}<span>Bayar / Lunasi</span></button> <button type="button" class="btn btn-sm btn-outline btn-rec-wa" data-id="${tx.id}" title="Kirim / Salin pengingat WhatsApp">${uiIconHtml('message-circle', { size: 13 })}<span>WA</span></button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk" aria-label="Cetak struk">${uiIconHtml('printer', { size: 14 })}</button>`;
 
         return `
           <tr>
@@ -8534,9 +8671,15 @@
       if (cashEntered > 0) {
         const activeShift = getActiveShift();
         shiftNotice.hidden = false;
-        shiftNotice.innerHTML = activeShift
-          ? `✓ Porsi <strong>Tunai (${formatRupiah(cashEntered)})</strong> otomatis menambah estimasi kas laci shift aktif <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}).`
-          : `⚠️ Belum ada shift aktif. Porsi <strong>Tunai (${formatRupiah(cashEntered)})</strong> dicatat ke penerimaan kas tanpa memengaruhi shift aktif.`;
+        if (activeShift) {
+          const txt = `Porsi Tunai (${formatRupiah(cashEntered)}) otomatis menambah estimasi kas laci shift aktif ${activeShift.cashierName} (${activeShift.shiftNo || activeShift.id}).`;
+          shiftNotice.textContent = txt;
+          shiftNotice.innerHTML = `${uiIconHtml('check-circle-2', { size: 14, cls: 'ui-icon-success' })}<span>Porsi <strong>Tunai (${formatRupiah(cashEntered)})</strong> otomatis menambah estimasi kas laci shift aktif <strong>${escapeHtml(activeShift.cashierName)}</strong> (${escapeHtml(activeShift.shiftNo || activeShift.id)}).</span>`;
+        } else {
+          const txt = `Belum ada shift aktif. Porsi Tunai (${formatRupiah(cashEntered)}) dicatat ke penerimaan kas tanpa memengaruhi shift aktif.`;
+          shiftNotice.textContent = txt;
+          shiftNotice.innerHTML = `${uiIconHtml('alert-triangle', { size: 14, cls: 'ui-icon-warn' })}<span>Belum ada shift aktif. Porsi <strong>Tunai (${formatRupiah(cashEntered)})</strong> dicatat ke penerimaan kas tanpa memengaruhi shift aktif.</span>`;
+        }
       } else {
         shiftNotice.hidden = true;
         shiftNotice.textContent = '';
@@ -8612,7 +8755,12 @@
     const rem = tx.remainingBalance !== undefined ? Math.max(0, Number(tx.remainingBalance) || 0) : Math.max(0, grand - paid);
 
     document.getElementById('recPayTxId').value = tx.id;
-    document.getElementById('recPayModalTitle').textContent = rem <= 0.005 ? '📜 Riwayat Pelunasan Piutang' : '💳 Pelunasan Piutang Nota Tempo';
+    const recTitleEl = document.getElementById('recPayModalTitle');
+    if (recTitleEl) {
+      const t = rem <= 0.005 ? 'Riwayat Pelunasan Piutang' : 'Pelunasan Piutang Nota Tempo';
+      recTitleEl.textContent = t;
+      recTitleEl.innerHTML = `${uiIconHtml(rem <= 0.005 ? 'history' : 'credit-card', { size: 17, cls: 'ui-icon-muted' })}<span>${escapeHtml(t)}</span>`;
+    }
     document.getElementById('recPayMeta').textContent = `${tx.invoiceNo} • ${tx.customerName || 'Umum'} • Jatuh Tempo: ${tx.dueDate || '-'}`;
     document.getElementById('recPayGrandTotal').textContent = formatRupiah(grand);
     document.getElementById('recPayAlreadyPaid').textContent = formatRupiah(paid);
@@ -8796,7 +8944,9 @@
     }
     if (testBtn) {
       const btnSuffix = paperSize === '80mm' ? '80mm' : paperSize === 'a4' ? 'A4' : '58mm';
-      testBtn.textContent = `🧾 Test Print Struk ${btnSuffix}`;
+      const lbl = `Test Print Struk ${btnSuffix}`;
+      testBtn.textContent = lbl;
+      testBtn.innerHTML = `${uiIconHtml('receipt', { size: 15 })}<span>${escapeHtml(lbl)}</span>`;
     }
     if (statusText && typeof Export?.getThermalPrinterStatus === 'function') {
       const st = Export.getThermalPrinterStatus();
@@ -8985,9 +9135,12 @@
       if (badgeEl) {
         let badgeTxt = `Total Pecahan: ${totalStr}`;
         if (issues.length > 0) {
-          badgeTxt += ` • ⚠️ ${issues.length} non-kelipatan`;
+          badgeTxt += ` • ${issues.length} non-kelipatan`;
         }
         badgeEl.textContent = badgeTxt;
+        badgeEl.innerHTML = issues.length > 0
+          ? `Total Pecahan: ${escapeHtml(totalStr)} &bull; ${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })} <span>${issues.length} non-kelipatan</span>`
+          : `Total Pecahan: ${escapeHtml(totalStr)}`;
       }
       if (warnBannerEl) {
         if (!issues.length) {
@@ -8999,7 +9152,7 @@
             .map(
               (issue) => `
               <div class="denom-warn-inline" style="margin-bottom:4px;">
-                <span class="denom-warn-msg">⚠️ Bukan kelipatan ${formatRupiah(issue.denom, { decimals: 2 })} (sisa ${formatRupiah(issue.remainder, { decimals: 2 })})</span>
+                <span class="denom-warn-msg">${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })}<span>Bukan kelipatan ${formatRupiah(issue.denom, { decimals: 2 })} (sisa ${formatRupiah(issue.remainder, { decimals: 2 })})</span></span>
                 <div class="denom-quick-actions">${buildIssueActionButtonsHtml(issue)}</div>
               </div>`
             )
@@ -9030,7 +9183,7 @@
           warnRow.innerHTML = `
             <td colspan="3">
               <div class="denom-warn-inline">
-                <span class="denom-warn-msg">⚠️ Bukan kelipatan ${formatRupiah(d, { decimals: 2 })} (sisa ${formatRupiah(issue.remainder, { decimals: 2 })})</span>
+                <span class="denom-warn-msg">${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })}<span>Bukan kelipatan ${formatRupiah(d, { decimals: 2 })} (sisa ${formatRupiah(issue.remainder, { decimals: 2 })})</span></span>
                 <div class="denom-quick-actions">${buildIssueActionButtonsHtml(issue)}</div>
               </div>
             </td>
@@ -9063,7 +9216,7 @@
             <tr class="denom-warn-row" data-denom-warn="${d}" ${issue ? '' : 'hidden'}>
               ${
                 issue
-                  ? `<td colspan="3"><div class="denom-warn-inline"><span class="denom-warn-msg">⚠️ Bukan kelipatan ${formatRupiah(d, { decimals: 2 })} (sisa ${formatRupiah(issue.remainder, { decimals: 2 })})</span><div class="denom-quick-actions">${buildIssueActionButtonsHtml(issue)}</div></div></td>`
+                  ? `<td colspan="3"><div class="denom-warn-inline"><span class="denom-warn-msg">${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })}<span>Bukan kelipatan ${formatRupiah(d, { decimals: 2 })} (sisa ${formatRupiah(issue.remainder, { decimals: 2 })})</span></span><div class="denom-quick-actions">${buildIssueActionButtonsHtml(issue)}</div></div></td>`
                   : ''
               }
             </tr>
@@ -9728,8 +9881,8 @@
             <td class="num">${usedBadge}</td>
             <td>
               <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-outline btn-edit-master-unit" data-id="${escapeHtml(u.id)}">✏️ Edit</button>
-                <button type="button" class="btn btn-sm btn-outline btn-del-master-unit" data-id="${escapeHtml(u.id)}" ${usedCount > 0 ? 'data-locked="1"' : ''} title="${escapeHtml(delDisabledTitle)}" style="color:var(--danger);">🗑️</button>
+                <button type="button" class="btn btn-sm btn-outline btn-edit-master-unit" data-id="${escapeHtml(u.id)}">${uiIconHtml('pencil', { size: 13 })}<span>Edit</span></button>
+                <button type="button" class="btn btn-sm btn-outline btn-del-master-unit" data-id="${escapeHtml(u.id)}" ${usedCount > 0 ? 'data-locked="1"' : ''} title="${escapeHtml(delDisabledTitle)}" aria-label="${escapeHtml(delDisabledTitle)}" style="color:var(--danger);">${uiIconHtml('trash-2', { size: 14 })}</button>
               </div>
             </td>
           </tr>`;
@@ -9810,7 +9963,7 @@
         <td class="col-unit">
           <div class="u-name-wrap">
             <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
-            <button type="button" class="btn btn-outline btn-unit-inline btn-edit-row-unit" title="Edit satuan ini">✏️</button>
+            <button type="button" class="btn btn-outline btn-unit-inline btn-edit-row-unit" title="Edit satuan ini" aria-label="Edit satuan ini">${uiIconHtml('pencil', { size: 13 })}</button>
             <button type="button" class="btn btn-outline btn-unit-inline btn-add-row-unit" title="Tambah satuan baru">+</button>
           </div>
         </td>
@@ -9824,7 +9977,7 @@
         <td class="col-barcode">
           <div class="u-barcode-wrap">
             <input type="text" class="u-barcode" placeholder="Barcode satuan" value="${escapeHtml(u.unitBarcode || '')}" />
-            <button type="button" class="btn btn-outline btn-sm btn-gen-unit-barcode" title="Buat barcode otomatis untuk satuan ini">⚡</button>
+            <button type="button" class="btn btn-outline btn-sm btn-gen-unit-barcode" title="Buat barcode otomatis untuk satuan ini" aria-label="Buat barcode otomatis">${uiIconHtml('zap', { size: 13 })}</button>
           </div>
         </td>
         <td class="num col-hpp tabular-nums">
@@ -9837,7 +9990,7 @@
           </div>
         </td>
         <td class="col-center col-action">
-          ${isBase ? '<span class="unit-lock-indicator" title="Satuan dasar terkunci">🔒</span>' : '<button type="button" class="btn-icon btn-del-unit" title="Hapus satuan konversi">🗑️</button>'}
+          ${isBase ? `<span class="unit-lock-indicator" title="Satuan dasar terkunci" aria-label="Satuan dasar terkunci">${uiIconHtml('lock', { size: 14, cls: 'ui-icon-muted' })}</span>` : `<button type="button" class="btn-icon btn-del-unit" title="Hapus satuan konversi" aria-label="Hapus satuan konversi">${uiIconHtml('trash-2', { size: 15 })}</button>`}
         </td>
       </tr>`;
   }
@@ -9898,10 +10051,10 @@
       }
       if (sellStatusEl) {
         if (idx === 0) {
-          sellStatusEl.textContent = mode === 'QTY_TIER' ? '📊' : '✓';
+          sellStatusEl.innerHTML = uiIconHtml(mode === 'QTY_TIER' ? 'bar-chart-3' : 'check', { size: 13, cls: 'ui-icon-muted' });
           sellStatusEl.title = mode === 'QTY_TIER' ? 'Harga dasar (tier grosir aktif)' : 'Harga jual satuan dasar';
         } else {
-          sellStatusEl.textContent = mode === 'UNIT' ? '✎' : mode === 'QTY_TIER' ? '📊' : '🔗';
+          sellStatusEl.innerHTML = uiIconHtml(mode === 'UNIT' ? 'pencil' : mode === 'QTY_TIER' ? 'bar-chart-3' : 'link', { size: 13, cls: 'ui-icon-muted' });
           sellStatusEl.title =
             mode === 'UNIT'
               ? 'Harga per satuan aktif'
@@ -10010,7 +10163,7 @@
           <select class="qt-unit">${buildQtyTierUnitSelectHtml(rowUnit, activeUnitEntries)}</select>
         </div>
         <input type="text" inputmode="decimal" class="qt-price rupiah-input tabular-nums" placeholder="Harga Tier (mis. Rp 19.000,00)" value="${escapeHtml(priceVal)}" />
-        <button type="button" class="btn-icon btn-del-qty-tier" title="Hapus tier harga">✕</button>
+        <button type="button" class="btn-icon btn-del-qty-tier" title="Hapus tier harga" aria-label="Hapus tier harga">${uiIconHtml('x', { size: 15 })}</button>
       </div>`;
   }
 
@@ -10052,7 +10205,7 @@
             : formatUnitConversionFormula(entry.unitName, entry.conv, baseUnitName);
         const rowsHtml = unitTiers.length
           ? unitTiers.map((t) => createQtyTierRowHtml(t, entry.unitName, entries)).join('')
-          : `<div class="qty-tier-empty">Belum ada tier grosir khusus untuk <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong> (memakai harga satuan ${formatRupiah(entry.sellPrice)}). Klik <strong>＋ Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.</div>`;
+          : `<div class="qty-tier-empty">Belum ada tier grosir khusus untuk <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong> (memakai harga satuan ${formatRupiah(entry.sellPrice)}). Klik <strong>Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.</div>`;
 
         return `
           <div class="qty-tier-unit-block ${idx === 0 ? 'is-base-block' : ''}" data-unit-group="${escapeHtml(entry.unitName)}">
@@ -10062,7 +10215,7 @@
                 <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong>
                 <span class="muted">(${escapeHtml(convMeta)})</span>
               </div>
-              <button type="button" class="btn btn-xs btn-outline btn-add-tier-for-unit" data-unit-name="${escapeHtml(entry.unitName)}">＋ Tambah Tier / Aturan Harga</button>
+              <button type="button" class="btn btn-xs btn-outline btn-add-tier-for-unit" data-unit-name="${escapeHtml(entry.unitName)}">${uiIconHtml('plus', { size: 13 })}<span>Tambah Tier / Aturan Harga</span></button>
             </div>
             <div class="qty-tier-rows">
               ${rowsHtml}
@@ -10463,7 +10616,7 @@
       const summaryTxt = `HPP Rata-rata: ${formatRupiah(f.prevCost)} → <strong>${formatRupiah(f.newAvgCost)}/${escapeHtml(baseU)}</strong>`;
       return `
         <details class="sc-calc-details">
-          <summary>🧮 ${summaryTxt}</summary>
+          <summary>${uiIconHtml('calculator', { size: 14, cls: 'ui-icon-muted' })} <span>${summaryTxt}</span></summary>
           <div class="sc-calc-box tabular-nums">
             <div><strong>Rumus AVERAGE Tertimbang:</strong></div>
             <div>((Stok Lama × HPP Lama) + (Qty Masuk × Harga Beli Baru)) ÷ Total Qty</div>
@@ -10475,7 +10628,7 @@
     if (calc.kind === 'AVERAGE_OUT') {
       return `
         <details class="sc-calc-details">
-          <summary>🧮 Keluar @ HPP Rata-rata <strong>${formatRupiah(calc.costSnapshot)}/${escapeHtml(baseU)}</strong></summary>
+          <summary>${uiIconHtml('calculator', { size: 14, cls: 'ui-icon-muted' })} <span>Keluar @ HPP Rata-rata <strong>${formatRupiah(calc.costSnapshot)}/${escapeHtml(baseU)}</strong></span></summary>
           <div class="sc-calc-box tabular-nums">
             <div>Metode <strong>AVERAGE</strong> menggunakan HPP berjalan saat transaksi:</div>
             <div class="sc-avg-formula tabular-nums">${formatQty(calc.qtyOut)} ${escapeHtml(baseU)} × ${formatRupiah(calc.costSnapshot)} = Total HPP <strong>${formatRupiah(calc.totalCost)}</strong></div>
@@ -10505,7 +10658,7 @@
         .join('');
       return `
         <details class="sc-calc-details">
-          <summary>📦 ${summaryTxt}</summary>
+          <summary>${uiIconHtml('package', { size: 14, cls: 'ui-icon-muted' })} <span>${summaryTxt}</span></summary>
           <div class="sc-calc-box">
             <div><strong>${escapeHtml(orderDesc)}:</strong></div>
             <ul class="sc-layer-list">${itemsHtml}</ul>
@@ -10519,7 +10672,7 @@
       const summaryTxt = `Masuk Batch ${escapeHtml(l.batchCode || '-')} @ ${formatRupiah(l.buyPrice)}/${escapeHtml(baseU)}`;
       return `
         <details class="sc-calc-details">
-          <summary>📥 ${summaryTxt}</summary>
+          <summary>${uiIconHtml('download', { size: 14, cls: 'ui-icon-muted' })} <span>${summaryTxt}</span></summary>
           <div class="sc-calc-box">
             <div><strong>Layer Stok Masuk (${escapeHtml(method)}):</strong></div>
             <div>Batch <strong>${escapeHtml(l.batchCode || '-')}</strong>${l.receivedAt ? ` (masuk ${escapeHtml(l.receivedAt)})` : ''}${l.expiryDate ? ` &bull; Exp ${escapeHtml(l.expiryDate)}` : ''} sebanyak <strong>+${formatQty(l.qty)} ${escapeHtml(baseU)}</strong> @ <strong>${formatRupiah(l.buyPrice)}/${escapeHtml(baseU)}</strong>.</div>
@@ -10920,7 +11073,7 @@
             <div class="ai-preview-item ${isHigh ? 'conf-high' : 'conf-low'}" data-idx="${idx}">
               <div style="display:flex;justify-content:space-between;gap:0.5rem;align-items:center;">
                 <strong>Teks WA: "${escapeHtml(it.raw_text)}"</strong>
-                <span class="badge ${isHigh ? 'badge-optimal' : 'badge-reorder'}">${isHigh ? '✓ Pasti (Hijau)' : '⚠️ Cek / Ambigu (Kuning)'}</span>
+                <span class="badge ${isHigh ? 'badge-optimal' : 'badge-reorder'}">${isHigh ? `${uiIconHtml('check', { size: 12 })} Pasti (Hijau)` : `${uiIconHtml('alert-triangle', { size: 12 })} Cek / Ambigu (Kuning)`}</span>
               </div>
               <div style="display:flex;gap:0.5rem;align-items:center;">
                 <select class="ai-item-prod" data-idx="${idx}" style="flex:1;">
@@ -10998,7 +11151,7 @@
         <td><input type="text" class="pur-item-batch" value="${escapeHtml(item.batchCode || 'B-' + Store.todayIso().replace(/-/g, '').slice(2))}" style="width:105px;" /></td>
         <td><input type="date" class="pur-item-exp" value="${escapeHtml(item.expiryDate || '')}" /></td>
         <td class="num pur-item-sub">Rp 0,00</td>
-        <td><button type="button" class="btn-icon btn-del-pur-row">✕</button></td>
+        <td><button type="button" class="btn-icon btn-del-pur-row" title="Hapus baris" aria-label="Hapus baris">${uiIconHtml('x', { size: 15 })}</button></td>
       </tr>`;
   }
 
@@ -11143,7 +11296,7 @@
         <td class="num"><input type="number" class="bulk-ads" min="0" step="0.1" value="1" style="width:68px;text-align:right;" /></td>
         <td class="num"><input type="number" class="bulk-cost" min="0" step="100" value="0" style="width:96px;text-align:right;" /></td>
         <td class="num"><input type="number" class="bulk-sell" min="0" step="100" value="0" style="width:96px;text-align:right;" /></td>
-        <td><button type="button" class="btn-icon btn-remove-bulk-row">✕</button></td>
+        <td><button type="button" class="btn-icon btn-remove-bulk-row" title="Hapus baris" aria-label="Hapus baris">${uiIconHtml('x', { size: 15 })}</button></td>
       </tr>`;
   }
 
@@ -12106,7 +12259,7 @@
       const s = (state.shifts || []).find((x) => x.id === shiftId);
       if (!s || s.status !== 'closed') return;
       if (!hasPermission('fin_approve_shift')) {
-        showToast('🔒 Persetujuan selisih khusus Admin / Owner (RJAB). Ubah mode aktif atau login Admin/Owner terlebih dahulu.', 'warning');
+        showToast('Persetujuan selisih khusus Admin / Owner (RJAB). Ubah mode aktif atau login Admin/Owner terlebih dahulu.', 'warning');
       }
       activeReviewShiftId = s.id;
       const variance = Number(s.variance) || 0;
@@ -12152,7 +12305,7 @@
 
     function submitShiftReviewDecision(decision) {
       if (!hasPermission('fin_approve_shift')) {
-        showToast('🔒 Akses ditolak: Persetujuan selisih khusus Admin / Owner (RJAB).', 'warning');
+        showToast('Akses ditolak: Persetujuan selisih khusus Admin / Owner (RJAB).', 'warning');
         syncShiftReviewModalPermissions();
         return false;
       }
@@ -12396,7 +12549,8 @@
         renderAiChatPreview(res);
       } finally {
         btn.disabled = false;
-        btn.textContent = '✨ Proses ke Pratinjau Keranjang';
+        btn.textContent = 'Proses ke Pratinjau Keranjang';
+        btn.innerHTML = `${uiIconHtml('sparkles', { size: 15 })}<span>Proses ke Pratinjau Keranjang</span>`;
       }
     });
     document.getElementById('aiChatPreviewBox').addEventListener('change', (e) => {
@@ -12938,7 +13092,7 @@
           if (emptyEl) {
             const uLabel = (row.querySelector('.u-name')?.value || 'Pcs').trim().toUpperCase();
             const rowSell = Math.max(0, parseRupiah(row.querySelector('.u-price')?.value || 0));
-            emptyEl.innerHTML = `Belum ada tier grosir khusus untuk <strong>${escapeHtml(uLabel)}</strong> (memakai harga satuan ${formatRupiah(rowSell)}). Klik <strong>＋ Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.`;
+            emptyEl.innerHTML = `Belum ada tier grosir khusus untuk <strong>${escapeHtml(uLabel)}</strong> (memakai harga satuan ${formatRupiah(rowSell)}). Klik <strong>Tambah Tier / Aturan Harga</strong> untuk menambah aturan jumlah.`;
           }
         }
         updateModalPlannerPreview();
@@ -13978,7 +14132,8 @@
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '✨ Ekstrak & Hitung Harga Efektif';
+        btn.textContent = 'Ekstrak & Hitung Harga Efektif';
+        btn.innerHTML = `${uiIconHtml('sparkles', { size: 15 })}<span>Ekstrak &amp; Hitung Harga Efektif</span>`;
       }
     });
     document.getElementById('aiPricelistResultBox').addEventListener('change', (e) => {
@@ -15943,7 +16098,7 @@
     document.getElementById('rjabEnforceAccessCheck')?.addEventListener('change', (e) => {
       if (!hasPermission('sys_settings_rjab') && getActiveUserRole() !== 'owner') {
         e.target.checked = true;
-        showToast('🔒 Pengaturan RJAB hanya dapat diubah oleh Owner.', 'warning');
+        showToast('Pengaturan RJAB hanya dapat diubah oleh Owner.', 'warning');
         return;
       }
       state.rjabSettings = Store.normalizeRjabSettings(state.rjabSettings);
@@ -15963,7 +16118,7 @@
     });
     document.getElementById('btnResetRjabDefaults')?.addEventListener('click', () => {
       if (!hasPermission('sys_settings_rjab')) {
-        showToast('🔒 Pengaturan RJAB khusus Owner.', 'warning');
+        showToast('Pengaturan RJAB khusus Owner.', 'warning');
         return;
       }
       if (!confirm('Kembalikan matriks hak akses Owner, Admin, dan Kasir ke pengaturan standar?')) return;
@@ -15987,7 +16142,7 @@
       if (!cb) return;
       if (!hasPermission('sys_settings_rjab')) {
         cb.checked = !cb.checked;
-        showToast('🔒 Perubahan Matriks RJAB hanya diizinkan untuk Owner.', 'warning');
+        showToast('Perubahan Matriks RJAB hanya diizinkan untuk Owner.', 'warning');
         return;
       }
       const roleKey = cb.dataset.roleKey;
@@ -16058,7 +16213,7 @@
     document.getElementById('cashierForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!hasPermission('sys_settings_rjab')) {
-        showToast('🔒 Pengelolaan akun pengguna & RJAB khusus Owner.', 'warning');
+        showToast('Pengelolaan akun pengguna & RJAB khusus Owner.', 'warning');
         return;
       }
       const origId = document.getElementById('cashierEditOriginalId')?.value.trim() || '';
@@ -16187,7 +16342,7 @@
       const editBtn = e.target.closest('.btn-edit-cashier');
       if (editBtn) {
         if (!hasPermission('sys_settings_rjab')) {
-          showToast('🔒 Edit akun & hak akses khusus Owner.', 'warning');
+          showToast('Edit akun & hak akses khusus Owner.', 'warning');
           return;
         }
         openCashierModal(editBtn.dataset.id);
@@ -16196,7 +16351,7 @@
       const toggleBtn = e.target.closest('.btn-toggle-cashier-status');
       if (toggleBtn) {
         if (!hasPermission('sys_settings_rjab')) {
-          showToast('🔒 Ubah status akun khusus Owner.', 'warning');
+          showToast('Ubah status akun khusus Owner.', 'warning');
           return;
         }
         const c = findCashierByIdOrName({ cashierId: toggleBtn.dataset.id });
@@ -16217,7 +16372,7 @@
       const delBtn = e.target.closest('.btn-del-cashier');
       if (delBtn) {
         if (!hasPermission('sys_settings_rjab')) {
-          showToast('🔒 Hapus akun khusus Owner.', 'warning');
+          showToast('Hapus akun khusus Owner.', 'warning');
           return;
         }
         const c = findCashierByIdOrName({ cashierId: delBtn.dataset.id });
