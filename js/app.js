@@ -48,8 +48,9 @@
   let activeHistoryCustomerId = null;
   let cashierSubView = 'master';
   let employeeSubView = 'roster';
-  let employeeRosterMode = 'weekly';
+  let employeeRosterMode = 'monthly';
   let employeeAnchorDate = Store.todayIso();
+  let selectedRosterCell = null;
   let activeClosingShiftId = null;
   let pendingSupervisorAuth = null;
   let loginRoleFilter = 'ALL';
@@ -1131,6 +1132,7 @@
     posTxEditDraft = null;
     cashierSubView = 'master';
     employeeSubView = 'roster';
+    selectedRosterCell = null;
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
     switchTab('pos');
@@ -5669,7 +5671,9 @@
     const datesToCheck =
       employeeRosterMode === 'daily'
         ? [anchorDate]
-        : getEmployeeWeekDays(anchorDate).map((d) => d.date);
+        : employeeRosterMode === 'monthly'
+          ? Store.getMonthDaysMeta(anchorDate).days.map((d) => d.date)
+          : getEmployeeWeekDays(anchorDate).map((d) => d.date);
 
     return cashiers.filter((c) => {
       if (roleFilter !== 'ALL' && Store.normalizeCashierRole(c.role) !== roleFilter) {
@@ -5772,11 +5776,33 @@
     });
 
     const anchorInput = document.getElementById('empAnchorDate');
-    if (anchorInput && anchorInput.value !== employeeAnchorDate) {
-      anchorInput.value = employeeAnchorDate;
+    if (anchorInput) {
+      if (anchorInput.value !== employeeAnchorDate) anchorInput.value = employeeAnchorDate;
+      anchorInput.hidden = employeeRosterMode === 'monthly';
     }
+    const monthInput = document.getElementById('empAnchorMonth');
+    if (monthInput) {
+      const ym = String(employeeAnchorDate || todayStr).slice(0, 7);
+      if (monthInput.value !== ym) monthInput.value = ym;
+      monthInput.hidden = employeeRosterMode !== 'monthly';
+    }
+    const prevLbl = document.getElementById('btnEmpPrevLabel');
+    const thisBtn = document.getElementById('btnEmpThisWeek');
+    const nextLbl = document.getElementById('btnEmpNextLabel');
+    if (prevLbl) {
+      prevLbl.textContent = employeeRosterMode === 'monthly' ? 'Bulan Lalu' : employeeRosterMode === 'weekly' ? 'Minggu Lalu' : 'Kemarin';
+    }
+    if (thisBtn) {
+      thisBtn.textContent = employeeRosterMode === 'monthly' ? 'Bulan Ini' : employeeRosterMode === 'weekly' ? 'Minggu Ini' : 'Hari Ini';
+    }
+    if (nextLbl) {
+      nextLbl.textContent = employeeRosterMode === 'monthly' ? 'Bulan Depan' : employeeRosterMode === 'weekly' ? 'Minggu Depan' : 'Besok';
+    }
+
+    const monthlyBtn = document.getElementById('btnEmpViewMonthly');
     const weeklyBtn = document.getElementById('btnEmpViewWeekly');
     const dailyBtn = document.getElementById('btnEmpViewDaily');
+    if (monthlyBtn) monthlyBtn.classList.toggle('active', employeeRosterMode === 'monthly');
     if (weeklyBtn) weeklyBtn.classList.toggle('active', employeeRosterMode === 'weekly');
     if (dailyBtn) dailyBtn.classList.toggle('active', employeeRosterMode === 'daily');
 
@@ -5786,21 +5812,121 @@
     renderEmployeeHandoverBridge();
   }
 
+  function renderEmployeeCellDetailCard() {
+    const card = document.getElementById('empCellDetailCard');
+    if (!card) return;
+    if (!selectedRosterCell || selectedRosterCell.closed || !selectedRosterCell.cashierId || !selectedRosterCell.date) {
+      card.hidden = true;
+      card.innerHTML = '';
+      return;
+    }
+    const cashier = (state.cashiers || []).find((c) => c && c.id === selectedRosterCell.cashierId);
+    if (!cashier) {
+      card.hidden = true;
+      return;
+    }
+    const dateIso = selectedRosterCell.date;
+    const entry = findRosterEntry(cashier.id, cashier.nama, dateIso);
+    const templates = getShiftTemplatesList();
+    const tpl = entry ? templates.find((t) => t.id === entry.templateId || t.code === entry.shiftCode) : null;
+    const shortCode = entry ? Store.getShortShiftCode(entry.shiftCode, tpl) : '-';
+    const sched = getEmployeeScheduleSettings();
+    const attInfo = getLiveAttendanceForEmployeeDate(cashier, dateIso);
+    const log = attInfo.log;
+    const canEdit = isAdminOrOwnerRole();
+    const parts = dateIso.split('-').map(Number);
+    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const dayLabel = dayNames[dt.getDay()] || '';
+    const isToday = dateIso === Store.todayIso();
+
+    const shiftHours = entry
+      ? entry.shiftCode === 'Libur' || entry.status === 'Libur'
+        ? 'Libur / Off'
+        : `${entry.startTime || '-'} – ${entry.endTime || '-'} WIB`
+      : 'Belum diatur jadwal';
+    const toleranceInfo = tpl && !tpl.isOff
+      ? `Masuk: ${tpl.clockInStart || tpl.start}–${tpl.clockInMax || tpl.start} (Toleransi ${sched.clockInToleranceMinutes} mnt) • Oper Shift: ${sched.handoverStart}–${sched.handoverEnd}`
+      : `Window Oper Shift Toko: ${sched.handoverStart}–${sched.handoverEnd} WIB`;
+    const attDesc = log
+      ? `Masuk ${log.clockInLocalTime || '-'} (${log.clockInStatus})${log.clockOutLocalTime ? ` • Keluar ${log.clockOutLocalTime} (${log.clockOutStatus || 'Normal'})` : ' • Masih Bertugas'}`
+      : attInfo.isActiveSession
+        ? 'Sedang Login & Aktif di Kasir POS'
+        : dateIso > Store.todayIso()
+          ? 'Belum masuk tanggal tugas'
+          : 'Belum ada log absen pada tanggal ini';
+    const statusChip = !entry
+      ? '<span class="badge badge-neutral">Belum Diatur</span>'
+      : entry.status === 'Tukar Shift'
+        ? `<span class="badge badge-reorder">Tukar Shift${entry.swappedWithName ? ` dengan ${escapeHtml(entry.swappedWithName)}` : ''}</span>`
+        : entry.shiftCode === 'Libur' || entry.status === 'Libur'
+          ? '<span class="badge badge-neutral">Libur / OFF</span>'
+          : log?.clockInStatus === 'Terlambat'
+            ? `<span class="badge badge-critical">Terlambat (+${log.lateMinutes || 0} mnt)</span>`
+            : log
+              ? '<span class="badge badge-optimal">Hadir / Tercatat</span>'
+              : '<span class="badge badge-info">Terjadwal</span>';
+
+    card.hidden = false;
+    card.innerHTML = `
+      <div class="emp-detail-head">
+        <div>
+          <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+            <strong>${escapeHtml(cashier.nama)}</strong>
+            <span class="badge ${getCashierRoleBadgeClass(cashier.role)}">${escapeHtml(cashier.role)}</span>
+            <span class="badge badge-neutral tabular-nums">${escapeHtml(dayLabel)}, ${escapeHtml(dateIso)}${isToday ? ' (Hari Ini)' : ''}</span>
+            ${statusChip}
+          </div>
+          <div class="prod-sub" style="margin-top:0.2rem;">@${escapeHtml(cashier.username || Store.sanitizeUsername(cashier.nama))} • ${escapeHtml(cashier.jabatan || '')}</div>
+        </div>
+        <div class="emp-detail-actions">
+          ${canEdit ? `<button type="button" class="btn btn-sm btn-primary" id="btnEmpDetailEdit">${entry ? 'Edit Jadwal Ini' : 'Atur Jadwal Ini'}</button>` : ''}
+          ${canEdit ? `<button type="button" class="btn btn-sm btn-outline" id="btnEmpDetailSwap">Tukar Shift</button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline" id="btnEmpDetailClose">Tutup</button>
+        </div>
+      </div>
+      <div class="emp-detail-grid">
+        <div class="emp-detail-box">
+          <div class="emp-detail-label">Shift &amp; Jam Kerja</div>
+          <div><span class="emp-legend-chip ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}" style="margin-right:0.3rem;">${escapeHtml(shortCode)}</span> <strong>${escapeHtml(entry ? entry.shiftCode : 'Belum Diatur')}</strong></div>
+          <div class="prod-sub tabular-nums" style="margin-top:0.2rem;">${escapeHtml(shiftHours)}</div>
+        </div>
+        <div class="emp-detail-box">
+          <div class="emp-detail-label">Penugasan / Jobdesk</div>
+          <div><strong>${escapeHtml(entry?.taskFocus || (entry?.shiftCode === 'Libur' ? 'Hari Libur Mingguan' : '-'))}</strong></div>
+          <div class="prod-sub" style="margin-top:0.2rem;">${escapeHtml(entry?.note || 'Tidak ada catatan khusus')}</div>
+        </div>
+        <div class="emp-detail-box">
+          <div class="emp-detail-label">Toleransi &amp; Oper Shift</div>
+          <div style="font-size:11.5px;line-height:1.35;">${escapeHtml(toleranceInfo)}</div>
+        </div>
+        <div class="emp-detail-box">
+          <div class="emp-detail-label">Status Absensi Aktual</div>
+          <div class="tabular-nums" style="font-size:11.5px;line-height:1.35;">${escapeHtml(attDesc)}</div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderEmployeeRosterView() {
     const anchorIso = employeeAnchorDate || Store.todayIso();
+    const monthMeta = Store.getMonthDaysMeta(anchorIso);
     const weekDays = getEmployeeWeekDays(anchorIso);
     const templates = getShiftTemplatesList();
     const tplByCode = new Map(templates.map((t) => [t.code, t]));
     const tplById = new Map(templates.map((t) => [t.id, t]));
     const filteredCashiers = getFilteredEmployeeCashiers();
     const canEdit = isAdminOrOwnerRole();
+    const todayStr = Store.todayIso();
 
     const rangeEl = document.getElementById('empWeekRangeLabel');
     if (rangeEl) {
       rangeEl.textContent =
-        employeeRosterMode === 'daily'
-          ? `Tanggal: ${anchorIso}`
-          : `${weekDays[0].dayShort} ${weekDays[0].ddMm} – ${weekDays[6].dayShort} ${weekDays[6].ddMm}`;
+        employeeRosterMode === 'monthly'
+          ? `${monthMeta.monthLabel} (${monthMeta.daysCount} Hari)`
+          : employeeRosterMode === 'daily'
+            ? `Tanggal: ${anchorIso}`
+            : `${weekDays[0].dayShort} ${weekDays[0].ddMm} – ${weekDays[6].dayShort} ${weekDays[6].ddMm}`;
     }
 
     const metaEl = document.getElementById('empRosterCountMeta');
@@ -5808,10 +5934,36 @@
       metaEl.textContent = `${filteredCashiers.length} karyawan`;
     }
 
+    // Legend bar
+    const legendEl = document.getElementById('empShiftLegendBar');
+    if (legendEl) {
+      const tplLegend = templates
+        .filter((t) => t && t.active !== false)
+        .map((t) => {
+          const shortCode = Store.getShortShiftCode(t.code, t);
+          const colorCls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
+          const hourTxt = t.isOff ? 'Libur' : `${t.start}–${t.end}`;
+          return `<span class="emp-legend-item"><span class="emp-legend-chip ${colorCls}">${escapeHtml(shortCode)}</span> <span>${escapeHtml(t.code)} (${escapeHtml(hourTxt)})</span></span>`;
+        });
+      legendEl.innerHTML = `
+        <strong style="font-size:11.5px;color:#475569;">Kode Shift:</strong>
+        ${tplLegend.join('')}
+        <span class="emp-legend-item"><span class="emp-legend-dot is-present"></span> Hadir</span>
+        <span class="emp-legend-item"><span class="emp-legend-dot is-late"></span> Telat</span>
+        <span class="emp-legend-item"><span class="emp-legend-dot is-swap"></span> Tukar Shift</span>
+        <span class="emp-legend-item"><span class="emp-legend-dot is-today"></span> Hari Ini</span>
+      `;
+    }
+
     // Shift distribution coverage bar
     const covEl = document.getElementById('empShiftCoverageBar');
     if (covEl) {
-      const datesForCount = employeeRosterMode === 'daily' ? [anchorIso] : weekDays.map((d) => d.date);
+      const datesForCount =
+        employeeRosterMode === 'monthly'
+          ? monthMeta.days.map((d) => d.date)
+          : employeeRosterMode === 'daily'
+            ? [anchorIso]
+            : weekDays.map((d) => d.date);
       const countMap = new Map();
       templates.forEach((t) => countMap.set(t.code, 0));
       let unsetCount = 0;
@@ -5833,13 +5985,122 @@
       if (unsetCount > 0) {
         pills.push(`<span class="emp-cov-pill is-off">Belum Diatur: <strong class="tabular-nums">${unsetCount}</strong></span>`);
       }
-      covEl.innerHTML = `<span class="muted" style="font-size:12px;font-weight:600;">Ringkasan ${employeeRosterMode === 'daily' ? 'Hari Ini' : 'Slot Mingguan'}:</span>${pills.join('')}`;
+      const modeTitle = employeeRosterMode === 'monthly' ? `Bulan ${monthMeta.monthLabel}` : employeeRosterMode === 'daily' ? 'Hari Ini' : 'Minggu Ini';
+      covEl.innerHTML = `<span class="muted" style="font-size:12px;font-weight:600;">Ringkasan ${escapeHtml(modeTitle)}:</span>${pills.join('')}`;
     }
 
+    const monthlyWrap = document.getElementById('empMonthlyRosterWrap');
     const weeklyWrap = document.getElementById('empWeeklyRosterWrap');
     const dailyWrap = document.getElementById('empDailyRosterWrap');
+    if (monthlyWrap) monthlyWrap.hidden = employeeRosterMode !== 'monthly';
     if (weeklyWrap) weeklyWrap.hidden = employeeRosterMode !== 'weekly';
     if (dailyWrap) dailyWrap.hidden = employeeRosterMode !== 'daily';
+
+    if (employeeRosterMode === 'monthly' && !selectedRosterCell && filteredCashiers.length && monthMeta.days.some((d) => d.date === todayStr)) {
+      const actor = getActiveUserActor();
+      const targetEmp = filteredCashiers.find((c) => c.id === actor.id || c.nama === actor.name) || filteredCashiers[0];
+      const todaySlot = findRosterEntry(targetEmp.id, targetEmp.nama, todayStr);
+      selectedRosterCell = { cashierId: targetEmp.id, date: todayStr, entryId: todaySlot?.id || '' };
+    }
+
+    // Monthly table render (28/29/30/31 days)
+    const monthHead = document.getElementById('empMonthlyRosterHead');
+    const monthBody = document.getElementById('empMonthlyRosterBody');
+    if (monthHead && monthBody) {
+      monthHead.innerHTML = `
+        <tr>
+          <th class="emp-m-staff-col">Karyawan &amp; Jabatan</th>
+          ${monthMeta.days
+            .map((d) => {
+              const colCls = ['emp-m-day-th', d.isWeekend ? 'is-weekend-col' : '', d.isToday ? 'is-today-col' : ''].filter(Boolean).join(' ');
+              return `<th class="${colCls}" title="${escapeHtml(d.dayFull)}, ${escapeHtml(d.date)}"><div style="font-weight:700;" class="tabular-nums">${d.dayNum}</div><div class="prod-sub" style="font-size:10px;">${escapeHtml(d.dayShort)}</div></th>`;
+            })
+            .join('')}
+          <th class="emp-m-sum-col">Rekap Bulan</th>
+        </tr>
+      `;
+      if (!filteredCashiers.length) {
+        monthBody.innerHTML = `<tr><td colspan="${monthMeta.daysCount + 2}" class="empty-state">Tidak ada karyawan yang sesuai filter roster bulan ini.</td></tr>`;
+      } else {
+        monthBody.innerHTML = filteredCashiers
+          .map((c) => {
+            let s1Cnt = 0;
+            let s2Cnt = 0;
+            let flexCnt = 0;
+            let offCnt = 0;
+            let otherCnt = 0;
+            const dayCells = monthMeta.days
+              .map((d) => {
+                const entry = findRosterEntry(c.id, c.nama, d.date);
+                const tpl = entry ? tplById.get(entry.templateId) || tplByCode.get(entry.shiftCode) : null;
+                const colorCls = getShiftCellColorClass(entry, tpl);
+                const attInfo = getLiveAttendanceForEmployeeDate(c, d.date);
+                const shortCode = entry ? Store.getShortShiftCode(entry.shiftCode, tpl) : '-';
+                if (entry) {
+                  if (entry.shiftCode === 'Libur' || entry.status === 'Libur' || tpl?.isOff) offCnt += 1;
+                  else if (entry.shiftCode === 'Shift 1') s1Cnt += 1;
+                  else if (entry.shiftCode === 'Shift 2') s2Cnt += 1;
+                  else if (entry.shiftCode === 'Fleksibel') flexCnt += 1;
+                  else otherCnt += 1;
+                }
+                let dotHtml = '';
+                if (attInfo.log) {
+                  dotHtml = `<span class="emp-m-dot ${attInfo.log.clockInStatus === 'Terlambat' ? 'is-late' : 'is-present'}"></span>`;
+                } else if (attInfo.isActiveSession) {
+                  dotHtml = '<span class="emp-m-dot is-present"></span>';
+                } else if (entry && entry.status === 'Tukar Shift') {
+                  dotHtml = '<span class="emp-m-dot is-swap"></span>';
+                }
+                const isSelected =
+                  selectedRosterCell &&
+                  !selectedRosterCell.closed &&
+                  selectedRosterCell.cashierId === c.id &&
+                  selectedRosterCell.date === d.date;
+                const tdCls = ['emp-m-day-td', d.isWeekend ? 'is-weekend-col' : '', d.isToday ? 'is-today-col' : ''].filter(Boolean).join(' ');
+                const btnCls = ['emp-m-cell-btn', colorCls, 'btn-monthly-cell', isSelected ? 'is-selected' : ''].filter(Boolean).join(' ');
+                const tipParts = [
+                  `${c.nama} (${d.dayFull}, ${d.date})`,
+                  entry ? `${entry.shiftCode}${entry.startTime ? ` ${entry.startTime}–${entry.endTime}` : ''}` : 'Belum Diatur',
+                  entry?.taskFocus || '',
+                  attInfo.log ? `Absen ${attInfo.log.clockInLocalTime} (${attInfo.log.clockInStatus})` : '',
+                ].filter(Boolean);
+                return `
+                  <td class="${tdCls}">
+                    <button type="button" class="${btnCls}"
+                      data-cashier-id="${escapeHtml(c.id)}"
+                      data-date="${escapeHtml(d.date)}"
+                      data-entry-id="${escapeHtml(entry?.id || '')}"
+                      title="${escapeHtml(tipParts.join(' • '))}">
+                      <span>${escapeHtml(shortCode)}</span>
+                      ${dotHtml}
+                    </button>
+                  </td>
+                `;
+              })
+              .join('');
+
+            const extraWork = flexCnt + otherCnt;
+            return `
+              <tr>
+                <td class="emp-m-staff-col">
+                  <strong>${escapeHtml(c.nama)}</strong>
+                  <div class="prod-sub"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span> ${escapeHtml(c.jabatan || '')}</div>
+                </td>
+                ${dayCells}
+                <td class="emp-m-sum-col tabular-nums">
+                  <div class="emp-m-sum-chips">
+                    <span class="emp-sum-tag is-s1" title="Shift 1">S1:${s1Cnt}</span>
+                    <span class="emp-sum-tag is-s2" title="Shift 2">S2:${s2Cnt}</span>
+                    ${extraWork > 0 ? `<span class="emp-sum-tag is-flex" title="Fleksibel / Pola Lain">FLX:${extraWork}</span>` : ''}
+                    <span class="emp-sum-tag is-off" title="Libur / Off">OFF:${offCnt}</span>
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+    }
 
     // Weekly table render
     const weekHead = document.getElementById('empWeeklyRosterHead');
@@ -5991,6 +6252,8 @@
           .join('');
       }
     }
+
+    renderEmployeeCellDetailCard();
   }
 
   function renderEmployeeScheduleSettings() {
@@ -6437,53 +6700,99 @@
 
   function copyPreviousWeekRoster() {
     if (!isAdminOrOwnerRole()) {
-      showToast('Salin jadwal mingguan hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
+      showToast('Salin jadwal hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
-    const targetDays = getEmployeeWeekDays(employeeAnchorDate || Store.todayIso());
-    const targetMonday = targetDays[0].date;
-    const prevMonday = Store.addDaysToIso(targetMonday, -7);
-    const prevDays = getEmployeeWeekDays(prevMonday);
+    const anchorIso = employeeAnchorDate || Store.todayIso();
     if (!Array.isArray(state.employeeRoster)) state.employeeRoster = [];
     const actor = getActiveUserActor();
     let copiedCount = 0;
+    let refLabel = '';
 
-    prevDays.forEach((pd, idx) => {
-      const targetDate = targetDays[idx].date;
-      const sourceEntries = state.employeeRoster.filter((r) => r && r.date === pd.date);
-      sourceEntries.forEach((src) => {
-        const existingIdx = state.employeeRoster.findIndex(
-          (r) => r && r.date === targetDate && ((src.cashierId && r.cashierId === src.cashierId) || r.employeeName === src.employeeName)
-        );
-        const cloned = Store.normalizeEmployeeRosterRecord({
-          ...src,
-          id: existingIdx >= 0 ? state.employeeRoster[existingIdx].id : `ROS-${targetDate.replace(/-/g, '')}-${src.cashierId || Store.uid()}`,
-          date: targetDate,
-          status: src.shiftCode === 'Libur' ? 'Libur' : 'Terjadwal',
-          swappedWithName: '',
-          updatedAt: new Date().toISOString(),
-          updatedBy: actor.name,
+    if (employeeRosterMode === 'monthly') {
+      const targetMonth = Store.getMonthDaysMeta(anchorIso);
+      const prevAnchor = Store.addMonthsToIso(anchorIso, -1);
+      const prevMonth = Store.getMonthDaysMeta(prevAnchor);
+      refLabel = targetMonth.monthLabel;
+
+      targetMonth.days.forEach((td, idx) => {
+        const srcDay = prevMonth.days[idx] || prevMonth.days[prevMonth.days.length - 1];
+        if (!srcDay) return;
+        const sourceEntries = state.employeeRoster.filter((r) => r && r.date === srcDay.date);
+        sourceEntries.forEach((src) => {
+          const existingIdx = state.employeeRoster.findIndex(
+            (r) => r && r.date === td.date && ((src.cashierId && r.cashierId === src.cashierId) || r.employeeName === src.employeeName)
+          );
+          const cloned = Store.normalizeEmployeeRosterRecord({
+            ...src,
+            id: existingIdx >= 0 ? state.employeeRoster[existingIdx].id : `ROS-${td.date.replace(/-/g, '')}-${src.cashierId || Store.uid()}`,
+            date: td.date,
+            status: src.shiftCode === 'Libur' ? 'Libur' : 'Terjadwal',
+            swappedWithName: '',
+            updatedAt: new Date().toISOString(),
+            updatedBy: actor.name,
+          });
+          if (existingIdx >= 0) state.employeeRoster[existingIdx] = cloned;
+          else state.employeeRoster.push(cloned);
+          copiedCount += 1;
         });
-        if (existingIdx >= 0) state.employeeRoster[existingIdx] = cloned;
-        else state.employeeRoster.push(cloned);
-        copiedCount += 1;
       });
-    });
 
-    if (!copiedCount) {
-      showToast('Tidak ditemukan data roster pada minggu sebelumnya untuk disalin.', 'warning');
-      return;
+      if (!copiedCount) {
+        showToast(`Tidak ditemukan data roster pada ${prevMonth.monthLabel} untuk disalin.`, 'warning');
+        return;
+      }
+      recordAuditLog({
+        module: 'Karyawan',
+        action: 'ROSTER_COPY_MONTH',
+        refNo: targetMonth.monthIso,
+        summary: `Menyalin ${copiedCount} jadwal dari ${prevMonth.monthLabel} ke ${targetMonth.monthLabel}.`,
+      });
+    } else {
+      const targetDays = getEmployeeWeekDays(anchorIso);
+      const targetMonday = targetDays[0].date;
+      const prevMonday = Store.addDaysToIso(targetMonday, -7);
+      const prevDays = getEmployeeWeekDays(prevMonday);
+      refLabel = targetMonday;
+
+      prevDays.forEach((pd, idx) => {
+        const targetDate = targetDays[idx].date;
+        const sourceEntries = state.employeeRoster.filter((r) => r && r.date === pd.date);
+        sourceEntries.forEach((src) => {
+          const existingIdx = state.employeeRoster.findIndex(
+            (r) => r && r.date === targetDate && ((src.cashierId && r.cashierId === src.cashierId) || r.employeeName === src.employeeName)
+          );
+          const cloned = Store.normalizeEmployeeRosterRecord({
+            ...src,
+            id: existingIdx >= 0 ? state.employeeRoster[existingIdx].id : `ROS-${targetDate.replace(/-/g, '')}-${src.cashierId || Store.uid()}`,
+            date: targetDate,
+            status: src.shiftCode === 'Libur' ? 'Libur' : 'Terjadwal',
+            swappedWithName: '',
+            updatedAt: new Date().toISOString(),
+            updatedBy: actor.name,
+          });
+          if (existingIdx >= 0) state.employeeRoster[existingIdx] = cloned;
+          else state.employeeRoster.push(cloned);
+          copiedCount += 1;
+        });
+      });
+
+      if (!copiedCount) {
+        showToast('Tidak ditemukan data roster pada minggu sebelumnya untuk disalin.', 'warning');
+        return;
+      }
+      recordAuditLog({
+        module: 'Karyawan',
+        action: 'ROSTER_COPY_WEEK',
+        refNo: targetMonday,
+        summary: `Menyalin ${copiedCount} jadwal dari minggu ${prevMonday} ke minggu ${targetMonday}.`,
+      });
     }
-    recordAuditLog({
-      module: 'Karyawan',
-      action: 'ROSTER_COPY_WEEK',
-      refNo: targetMonday,
-      summary: `Menyalin ${copiedCount} jadwal dari minggu ${prevMonday} ke minggu ${targetMonday}.`,
-    });
+
     persist();
     renderEmployeesTab();
     renderGlobalBadges(getEnrichedProducts());
-    showToast(`Berhasil menyalin ${copiedCount} slot jadwal dari minggu sebelumnya.`);
+    showToast(`Berhasil menyalin ${copiedCount} slot jadwal ke periode ${refLabel}.`);
   }
 
   function generateDefaultWeekRoster() {
@@ -6497,7 +6806,7 @@
       showToast('Belum ada karyawan aktif.', 'warning');
       return;
     }
-    const generated = Store.createDemoEmployeeRoster(cashiers, anchor);
+    const generated = Store.createDemoEmployeeRoster(cashiers, anchor, { fullMonth: true });
     if (!Array.isArray(state.employeeRoster)) state.employeeRoster = [];
     let addedCount = 0;
     generated.forEach((rec) => {
@@ -6509,23 +6818,26 @@
         addedCount += 1;
       }
     });
+    const monthMeta = Store.getMonthDaysMeta(anchor);
     recordAuditLog({
       module: 'Karyawan',
       action: 'ROSTER_GENERATE_DEFAULT',
-      refNo: Store.getWeekMondayIso(anchor),
-      summary: `Mengisi ${addedCount} slot jadwal default minggu ${Store.getWeekMondayIso(anchor)}.`,
+      refNo: monthMeta.monthIso,
+      summary: `Mengisi ${addedCount} slot jadwal default periode ${monthMeta.monthLabel}.`,
     });
     persist();
     renderEmployeesTab();
     renderGlobalBadges(getEnrichedProducts());
-    showToast(addedCount > 0 ? `${addedCount} slot jadwal mingguan default berhasil diisi.` : 'Seluruh slot minggu aktif sudah terisi.');
+    showToast(addedCount > 0 ? `${addedCount} slot jadwal default ${monthMeta.monthLabel} berhasil diisi.` : `Seluruh slot ${monthMeta.monthLabel} sudah terisi.`);
   }
 
   function exportEmployeeRosterCsv() {
     const anchorIso = employeeAnchorDate || Store.todayIso();
-    const days = employeeRosterMode === 'daily'
-      ? [{ date: anchorIso, dayFull: anchorIso }]
-      : getEmployeeWeekDays(anchorIso);
+    const days = employeeRosterMode === 'monthly'
+      ? Store.getMonthDaysMeta(anchorIso).days
+      : employeeRosterMode === 'daily'
+        ? [{ date: anchorIso, dayFull: anchorIso }]
+        : getEmployeeWeekDays(anchorIso);
     const cashiers = getFilteredEmployeeCashiers();
     if (!cashiers.length) {
       showToast('Tidak ada data karyawan untuk diekspor.', 'warning');
@@ -17950,6 +18262,7 @@
         posTxEditDraft = null;
         cashierSubView = 'master';
         employeeSubView = 'roster';
+        selectedRosterCell = null;
         closeAllOverlaysForAuthTransition();
         persist();
         switchTab('pos');
@@ -17976,6 +18289,10 @@
       renderEmployeesTab();
     });
 
+    document.getElementById('btnEmpViewMonthly')?.addEventListener('click', () => {
+      employeeRosterMode = 'monthly';
+      renderEmployeesTab();
+    });
     document.getElementById('btnEmpViewWeekly')?.addEventListener('click', () => {
       employeeRosterMode = 'weekly';
       renderEmployeesTab();
@@ -17985,22 +18302,41 @@
       renderEmployeesTab();
     });
     document.getElementById('btnEmpPrevWeek')?.addEventListener('click', () => {
-      const stepDays = employeeRosterMode === 'daily' ? -1 : -7;
-      employeeAnchorDate = Store.addDaysToIso(employeeAnchorDate || Store.todayIso(), stepDays);
+      if (employeeRosterMode === 'monthly') {
+        employeeAnchorDate = Store.addMonthsToIso(employeeAnchorDate || Store.todayIso(), -1);
+      } else {
+        const stepDays = employeeRosterMode === 'daily' ? -1 : -7;
+        employeeAnchorDate = Store.addDaysToIso(employeeAnchorDate || Store.todayIso(), stepDays);
+      }
+      selectedRosterCell = null;
       renderEmployeesTab();
     });
     document.getElementById('btnEmpThisWeek')?.addEventListener('click', () => {
       employeeAnchorDate = Store.todayIso();
+      selectedRosterCell = null;
       renderEmployeesTab();
     });
     document.getElementById('btnEmpNextWeek')?.addEventListener('click', () => {
-      const stepDays = employeeRosterMode === 'daily' ? 1 : 7;
-      employeeAnchorDate = Store.addDaysToIso(employeeAnchorDate || Store.todayIso(), stepDays);
+      if (employeeRosterMode === 'monthly') {
+        employeeAnchorDate = Store.addMonthsToIso(employeeAnchorDate || Store.todayIso(), 1);
+      } else {
+        const stepDays = employeeRosterMode === 'daily' ? 1 : 7;
+        employeeAnchorDate = Store.addDaysToIso(employeeAnchorDate || Store.todayIso(), stepDays);
+      }
+      selectedRosterCell = null;
       renderEmployeesTab();
+    });
+    document.getElementById('empAnchorMonth')?.addEventListener('change', (e) => {
+      if (e.target.value && /^\d{4}-\d{2}$/.test(e.target.value)) {
+        employeeAnchorDate = `${e.target.value}-01`;
+        selectedRosterCell = null;
+        renderEmployeesTab();
+      }
     });
     document.getElementById('empAnchorDate')?.addEventListener('change', (e) => {
       if (e.target.value) {
         employeeAnchorDate = e.target.value;
+        selectedRosterCell = null;
         renderEmployeesTab();
       }
     });
@@ -18027,12 +18363,62 @@
     const handleRosterCellClick = (e) => {
       const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-roster-cell') : null;
       if (!btn) return;
+      selectedRosterCell = {
+        entryId: btn.dataset.entryId || '',
+        cashierId: btn.dataset.cashierId || '',
+        date: btn.dataset.date || '',
+      };
+      renderEmployeeCellDetailCard();
+      if (isAdminOrOwnerRole()) {
+        openRosterEntryModal({
+          entryId: btn.dataset.entryId || '',
+          cashierId: btn.dataset.cashierId || '',
+          date: btn.dataset.date || '',
+        });
+      }
+    };
+    document.getElementById('empMonthlyRosterBody')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-monthly-cell') : null;
+      if (!btn) return;
+      selectedRosterCell = {
+        entryId: btn.dataset.entryId || '',
+        cashierId: btn.dataset.cashierId || '',
+        date: btn.dataset.date || '',
+      };
+      renderEmployeeRosterView();
+    });
+    document.getElementById('empMonthlyRosterBody')?.addEventListener('dblclick', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-monthly-cell') : null;
+      if (!btn || !isAdminOrOwnerRole()) return;
       openRosterEntryModal({
         entryId: btn.dataset.entryId || '',
         cashierId: btn.dataset.cashierId || '',
         date: btn.dataset.date || '',
       });
-    };
+    });
+    document.getElementById('empCellDetailCard')?.addEventListener('click', (e) => {
+      const target = e.target;
+      const editBtn = typeof target?.closest === 'function' ? target.closest('#btnEmpDetailEdit') : target?.id === 'btnEmpDetailEdit' ? target : null;
+      if (editBtn && selectedRosterCell) {
+        openRosterEntryModal({
+          entryId: selectedRosterCell.entryId || '',
+          cashierId: selectedRosterCell.cashierId || '',
+          date: selectedRosterCell.date || '',
+        });
+        return;
+      }
+      const swapBtn = typeof target?.closest === 'function' ? target.closest('#btnEmpDetailSwap') : target?.id === 'btnEmpDetailSwap' ? target : null;
+      if (swapBtn && selectedRosterCell) {
+        employeeAnchorDate = selectedRosterCell.date || employeeAnchorDate;
+        openRosterSwapModal();
+        return;
+      }
+      const closeBtn = typeof target?.closest === 'function' ? target.closest('#btnEmpDetailClose') : target?.id === 'btnEmpDetailClose' ? target : null;
+      if (closeBtn) {
+        selectedRosterCell = { closed: true };
+        renderEmployeeRosterView();
+      }
+    });
     document.getElementById('empWeeklyRosterBody')?.addEventListener('click', handleRosterCellClick);
     document.getElementById('empDailyRosterBody')?.addEventListener('click', handleRosterCellClick);
 

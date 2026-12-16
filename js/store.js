@@ -1115,6 +1115,78 @@
     return localDateIso(d);
   }
 
+  function getDaysInMonth(year, month1Based) {
+    const y = Number(year);
+    const m = Number(month1Based);
+    if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return 30;
+    return new Date(y, m, 0).getDate();
+  }
+
+  function addMonthsToIso(baseDateInput, monthsOffset = 0) {
+    const baseStr = String(baseDateInput || todayIso()).slice(0, 10);
+    const parts = baseStr.split('-').map(Number);
+    const y = parts.length === 3 && Number.isFinite(parts[0]) ? parts[0] : new Date().getFullYear();
+    const m = parts.length === 3 && Number.isFinite(parts[1]) ? parts[1] - 1 : new Date().getMonth();
+    const d = parts.length === 3 && Number.isFinite(parts[2]) ? parts[2] : new Date().getDate();
+    const targetMonthDate = new Date(y, m + Math.round(Number(monthsOffset) || 0), 1);
+    const maxDay = getDaysInMonth(targetMonthDate.getFullYear(), targetMonthDate.getMonth() + 1);
+    const clampedDay = Math.min(Math.max(1, d), maxDay);
+    return localDateIso(new Date(targetMonthDate.getFullYear(), targetMonthDate.getMonth(), clampedDay));
+  }
+
+  function getMonthDaysMeta(anchorInput = todayIso()) {
+    const str = String(anchorInput || todayIso()).trim();
+    const ymMatch = str.match(/^(\d{4})-(\d{2})/);
+    const now = new Date();
+    const year = ymMatch ? Number(ymMatch[1]) : now.getFullYear();
+    const month = ymMatch ? Math.min(12, Math.max(1, Number(ymMatch[2]))) : now.getMonth() + 1;
+    const daysCount = getDaysInMonth(year, month);
+    const todayStr = todayIso();
+    const shortMap = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const fullMap = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const monthNames = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+    const days = [];
+    for (let dayNum = 1; dayNum <= daysCount; dayNum += 1) {
+      const dt = new Date(year, month - 1, dayNum);
+      const dow = dt.getDay();
+      const dateIso = localDateIso(dt);
+      days.push({
+        date: dateIso,
+        dayNum,
+        dayShort: shortMap[dow],
+        dayFull: fullMap[dow],
+        isToday: dateIso === todayStr,
+        isWeekend: dow === 0 || dow === 6,
+      });
+    }
+    return {
+      year,
+      month,
+      monthIso: `${year}-${String(month).padStart(2, '0')}`,
+      monthLabel: `${monthNames[month - 1]} ${year}`,
+      daysCount,
+      days,
+    };
+  }
+
+  function getShortShiftCode(shiftCode, template = null) {
+    const raw = String(shiftCode || '').trim();
+    if (!raw) return '-';
+    const lower = raw.toLowerCase();
+    if (template?.isOff || lower === 'libur' || lower === 'off') return 'OFF';
+    if (raw === 'Shift 1' || lower === 'shift 1') return 'S1';
+    if (raw === 'Shift 2' || lower === 'shift 2') return 'S2';
+    if (raw === 'Fleksibel' || lower === 'fleksibel') return 'FLX';
+    const words = raw.replace(/^shift\s+/i, '').trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return (words[0] || raw).slice(0, 3).toUpperCase();
+  }
+
   function normalizeShiftTemplateRecord(raw, idx = 0) {
     if (!raw || typeof raw !== 'object') return null;
     const rawCode = String(raw.code || raw.name || `Pola ${idx + 1}`).trim();
@@ -1219,21 +1291,45 @@
     };
   }
 
-  function createDemoEmployeeRoster(cashiers, baseDateInput = todayIso()) {
+  function createDemoEmployeeRoster(cashiers, baseDateInput = todayIso(), opts = {}) {
     const list = Array.isArray(cashiers) ? cashiers.filter((c) => c && c.status !== 'Nonaktif') : [];
     if (!list.length) return [];
-    const mondayIso = getWeekMondayIso(baseDateInput);
-    const baseParts = mondayIso.split('-').map(Number);
-    const monDate = new Date(baseParts[0], baseParts[1] - 1, baseParts[2]);
+    const fullMonth = opts?.fullMonth !== false;
+    let targetDates = [];
+    if (fullMonth) {
+      const monthMeta = getMonthDaysMeta(baseDateInput);
+      targetDates = monthMeta.days.map((d) => d.date);
+      // Ensure full current week is also covered if baseDateInput sits near month boundary
+      const mondayIso = getWeekMondayIso(baseDateInput);
+      const monParts = mondayIso.split('-').map(Number);
+      const monDt = new Date(monParts[0], monParts[1] - 1, monParts[2]);
+      const seen = new Set(targetDates);
+      for (let d = 0; d < 7; d += 1) {
+        const iso = localDateIso(new Date(monDt.getFullYear(), monDt.getMonth(), monDt.getDate() + d));
+        if (!seen.has(iso)) {
+          seen.add(iso);
+          targetDates.push(iso);
+        }
+      }
+      targetDates.sort();
+    } else {
+      const mondayIso = getWeekMondayIso(baseDateInput);
+      const baseParts = mondayIso.split('-').map(Number);
+      const monDate = new Date(baseParts[0], baseParts[1] - 1, baseParts[2]);
+      for (let d = 0; d < 7; d += 1) {
+        targetDates.push(localDateIso(new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + d)));
+      }
+    }
     const records = [];
     list.forEach((emp, empIdx) => {
       const defShift = normalizeShiftType(emp.shift_default || 'Shift 1');
       const role = normalizeCashierRole(emp.role || 'Kasir');
-      const offDayIdx = role === 'Owner' ? -1 : (empIdx + 2) % 7; // Stagger weekly off day for non-owner staff
-      for (let d = 0; d < 7; d += 1) {
-        const dt = new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + d);
-        const dateIso = localDateIso(dt);
-        const isOff = d === offDayIdx;
+      // Deterministic weekday rest day: Kasir/Admin staggered (e.g. Wed, Thu, Fri...), Owner always active/fleksibel
+      const restDow = role === 'Owner' ? -1 : ((empIdx + 3) % 7);
+      targetDates.forEach((dateIso) => {
+        const parts = dateIso.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        const isOff = dt.getDay() === restDow;
         const shiftCode = isOff ? 'Libur' : defShift;
         const tpl = DEFAULT_SHIFT_TEMPLATES.find((t) => t.code === shiftCode) || DEFAULT_SHIFT_TEMPLATES[0];
         records.push(
@@ -1264,7 +1360,7 @@
             updatedBy: 'Sistem',
           })
         );
-      }
+      });
     });
     return records.filter(Boolean);
   }
@@ -3048,6 +3144,10 @@
     DEFAULT_SHIFT_TEMPLATES,
     getWeekMondayIso,
     addDaysToIso,
+    getDaysInMonth,
+    addMonthsToIso,
+    getMonthDaysMeta,
+    getShortShiftCode,
     isoDateOffset,
     normalizeShiftTemplateRecord,
     normalizeScheduleSettings,

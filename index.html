@@ -2260,22 +2260,26 @@
                         height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
                         stroke-linecap="round" stroke-linejoin="round">
                         <path d="m15 18-6-6 6-6" />
-                      </svg></span> Sebelumnya</button>
-                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpThisWeek">Hari / Minggu Ini</button>
+                      </svg></span> <span id="btnEmpPrevLabel">Bulan Lalu</span></button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpThisWeek">Bulan Ini</button>
                   <button type="button" class="btn btn-sm btn-outline" id="btnEmpNextWeek"
-                    title="Periode Berikutnya">Berikutnya <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg
-                        width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    title="Periode Berikutnya"><span id="btnEmpNextLabel">Bulan Depan</span> <span
+                      class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
                         <path d="m9 18 6-6-6-6" />
                       </svg></span></button>
-                  <input type="date" id="empAnchorDate" aria-label="Pilih Tanggal Acuan Roster" />
-                  <span class="badge badge-neutral tabular-nums" id="empWeekRangeLabel">Minggu Ini</span>
+                  <input type="month" id="empAnchorMonth" aria-label="Pilih Bulan dan Tahun Roster" />
+                  <input type="date" id="empAnchorDate" aria-label="Pilih Tanggal Acuan Roster" hidden />
+                  <span class="badge badge-neutral tabular-nums" id="empWeekRangeLabel">Bulan Ini</span>
                 </div>
                 <div class="emp-view-toggle" role="group" aria-label="Mode Tampilan Roster">
-                  <button type="button" class="btn-cust-tab active" id="btnEmpViewWeekly"
-                    data-emp-mode="weekly">Mingguan (Sen–Min)</button>
+                  <button type="button" class="btn-cust-tab active" id="btnEmpViewMonthly"
+                    data-emp-mode="monthly">Bulanan</button>
+                  <button type="button" class="btn-cust-tab" id="btnEmpViewWeekly"
+                    data-emp-mode="weekly">Mingguan</button>
                   <button type="button" class="btn-cust-tab" id="btnEmpViewDaily"
-                    data-emp-mode="daily">Harian (Detail Shift)</button>
+                    data-emp-mode="daily">Harian</button>
                 </div>
               </div>
 
@@ -2321,9 +2325,17 @@
                 </div>
               </div>
 
+              <div class="emp-legend-bar" id="empShiftLegendBar"></div>
               <div class="emp-shift-coverage" id="empShiftCoverageBar"></div>
 
-              <div id="empWeeklyRosterWrap" class="table-responsive">
+              <div id="empMonthlyRosterWrap" class="emp-monthly-wrap">
+                <table class="data-table compact emp-monthly-table">
+                  <thead id="empMonthlyRosterHead"></thead>
+                  <tbody id="empMonthlyRosterBody"></tbody>
+                </table>
+              </div>
+
+              <div id="empWeeklyRosterWrap" class="table-responsive" hidden>
                 <table class="data-table compact emp-roster-table">
                   <thead id="empWeeklyRosterHead"></thead>
                   <tbody id="empWeeklyRosterBody"></tbody>
@@ -2346,6 +2358,8 @@
                   <tbody id="empDailyRosterBody"></tbody>
                 </table>
               </div>
+
+              <div class="emp-detail-drawer" id="empCellDetailCard" hidden></div>
             </div>
 
             <!-- PANE 2: PENGATURAN PENJADWALAN -->
