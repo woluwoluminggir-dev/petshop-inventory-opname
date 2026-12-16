@@ -5907,10 +5907,25 @@ tr.is-denom-warn-row td {
   padding: 0.65rem 0.8rem 0.65rem 1.4rem;
 }
 
+.shift-history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.shift-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .shift-filter-bar {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.375rem;
   flex-wrap: wrap;
 }
 
@@ -5922,8 +5937,123 @@ tr.is-denom-warn-row td {
 }
 
 .btn-shift-filter .badge {
-  margin-left: 3px;
+  margin-left: 2px;
   font-size: 10px;
+  line-height: 1.2;
+}
+
+.shift-table-wrap {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow-x: auto;
+  background: #ffffff;
+}
+
+.shift-history-table {
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.shift-history-table thead th {
+  padding: 0.72rem 0.78rem;
+  vertical-align: middle;
+  background: #f8fafc;
+}
+
+.shift-history-table tbody td {
+  padding: 0.78rem 0.78rem;
+  vertical-align: top;
+  line-height: 1.38;
+}
+
+.shift-history-table tbody td.col-actions-td {
+  vertical-align: middle;
+}
+
+.shift-col-no {
+  min-width: 144px;
+  white-space: nowrap;
+}
+
+.shift-col-cashier {
+  min-width: 118px;
+  white-space: nowrap;
+}
+
+.shift-col-time {
+  min-width: 184px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-col-sales {
+  min-width: 196px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-col-money {
+  min-width: 132px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-col-variance {
+  min-width: 152px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-col-review {
+  min-width: 172px;
+}
+
+.shift-col-note {
+  min-width: 175px;
+  max-width: 240px;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.shift-col-aksi {
+  min-width: 205px;
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.shift-sub-badge {
+  margin-top: 4px;
+}
+
+.shift-cell-meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.shift-history-table .badge {
+  border: 1px solid transparent;
+}
+
+.shift-history-table .badge-optimal {
+  border-color: #a7f3d0;
+}
+
+.shift-history-table .badge-reorder {
+  border-color: #fde68a;
+}
+
+.shift-history-table .badge-critical {
+  border-color: #fecaca;
+}
+
+.shift-history-table .badge-neutral {
+  border-color: #e2e8f0;
 }
 
 .role-switch-pill {
@@ -5953,12 +6083,15 @@ tr.is-denom-warn-row td {
 }
 
 .shift-role-notice {
-  margin-bottom: 0.65rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: var(--radius-sm);
-  font-size: 12px;
+  margin-bottom: 0.85rem;
+  padding: 0.56rem 0.85rem;
+  border-radius: 9px;
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.35;
   border: 1px solid var(--border);
+  align-items: center;
+  gap: 0.45rem;
 }
 
 .shift-role-notice.is-locked {

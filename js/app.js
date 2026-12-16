@@ -1485,7 +1485,7 @@
     if (historyBtn) {
       const hLbl = activeShift ? 'Tutup Shift Aktif' : 'Buka Shift Baru';
       historyBtn.textContent = hLbl;
-      historyBtn.innerHTML = `${uiIconHtml(activeShift ? 'lock' : 'unlock', { size: 14 })}<span>${hLbl}</span>`;
+      historyBtn.innerHTML = `${uiIconHtml(activeShift ? 'lock' : 'unlock', { size: 15 })}<span>${hLbl}</span>`;
     }
   }
 
@@ -7896,32 +7896,32 @@
               : '';
             return `
               <tr>
-                <td><strong>${escapeHtml(s.shiftNo || s.id)}</strong><div>${statusBadge}</div></td>
-                <td><strong>${escapeHtml(s.cashierName || '-')}</strong></td>
-                <td>
+                <td class="shift-col-no"><strong>${escapeHtml(s.shiftNo || s.id)}</strong><div class="shift-sub-badge">${statusBadge}</div></td>
+                <td class="shift-col-cashier"><strong>${escapeHtml(s.cashierName || '-')}</strong></td>
+                <td class="shift-col-time">
                   <div>Buka: ${escapeHtml(formatShiftDateTime(s.openedAt))}</div>
-                  <div class="prod-sub">Tutup: ${isOpen ? 'Masih berjalan' : escapeHtml(formatShiftDateTime(s.closedAt))}</div>
+                  <div class="shift-cell-meta">Tutup: ${isOpen ? 'Masih berjalan' : escapeHtml(formatShiftDateTime(s.closedAt))}</div>
                 </td>
-                <td class="num">
+                <td class="num shift-col-sales">
                   <strong>${sum.txCount} trx &bull; ${formatRupiah(sum.totalSales)}</strong>
-                  <div class="prod-sub">Tunai: ${formatRupiah(sum.cashSalesTotal)} | Non: ${formatRupiah(sum.nonCashSalesTotal)}</div>
+                  <div class="shift-cell-meta">Tunai: ${formatRupiah(sum.cashSalesTotal)} | Non: ${formatRupiah(sum.nonCashSalesTotal)}</div>
                 </td>
-                <td class="num">
-                  ${formatRupiah(sum.openingCash)}
-                  ${openBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
+                <td class="num shift-col-money">
+                  <strong>${formatRupiah(sum.openingCash)}</strong>
+                  ${openBdText ? '<div class="shift-cell-meta">Ada rincian pecahan</div>' : ''}
                 </td>
-                <td class="num tabular-nums">
+                <td class="num shift-col-money">
                   <strong>${formatRupiah(sum.expectedCash)}</strong>
-                  ${sum.cashExpenseTotal > 0 ? `<div class="prod-sub diff-neg">Keluar Laci: -${formatRupiah(sum.cashExpenseTotal)}</div>` : ''}
+                  ${sum.cashExpenseTotal > 0 ? `<div class="shift-cell-meta diff-neg">Keluar Laci: -${formatRupiah(sum.cashExpenseTotal)}</div>` : ''}
                 </td>
-                <td class="num">
+                <td class="num shift-col-money">
                   ${actualCash !== null ? `<strong>${formatRupiah(actualCash)}</strong>` : '<span class="muted">-</span>'}
-                  ${closeBdText ? '<div class="prod-sub">Ada rincian pecahan</div>' : ''}
+                  ${closeBdText ? '<div class="shift-cell-meta">Ada rincian pecahan</div>' : ''}
                 </td>
-                <td class="num">${varianceHtml}</td>
-                <td>${reviewBadgeHtml}${reviewMetaHtml}</td>
-                <td>${escapeHtml(s.closeNote || '-')}</td>
-                <td class="col-center">${actionHtml}</td>
+                <td class="num shift-col-variance">${varianceHtml}</td>
+                <td class="shift-col-review">${reviewBadgeHtml}${reviewMetaHtml}</td>
+                <td class="shift-col-note">${escapeHtml(s.closeNote || '-')}</td>
+                <td class="col-center col-actions-td shift-col-aksi">${actionHtml}</td>
               </tr>${detailRowHtml}`;
           })
           .join('');
