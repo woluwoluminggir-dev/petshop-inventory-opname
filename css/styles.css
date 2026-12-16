@@ -3671,6 +3671,11 @@ body.modal-open {
   background: #f8fafc;
   border-color: #e2e8f0;
   color: #334155;
+  white-space: nowrap;
+}
+
+.pos-action-buttons > .btn {
+  white-space: nowrap;
 }
 
 .pos-quick-cash .pos-cash-btn:hover {

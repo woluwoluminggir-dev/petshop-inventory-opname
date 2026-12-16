@@ -477,20 +477,20 @@
 
               <div class="pos-bottom-summary">
                 <div class="pos-summary-row">
-                  <span>Subtotal Normal</span>
+                  <span>Subtotal</span>
                   <span id="posSubtotalVal">Rp 0,00</span>
                 </div>
                 <div class="pos-summary-row" id="posDiscountRow" hidden>
-                  <span>Potongan Tengkulak</span>
+                  <span>Promo Tengkulak</span>
                   <span class="diff-zero" id="posDiscountVal">-Rp 0,00</span>
                 </div>
                 <div class="pos-summary-input-row">
-                  <label for="posOrderDiscountInput">Potongan Nota (Rp)</label>
+                  <label for="posOrderDiscountInput">Diskon</label>
                   <input type="text" inputmode="decimal" id="posOrderDiscountInput" class="rupiah-input rupiah-live"
                     placeholder="Rp 0,00" autocomplete="off" />
                 </div>
                 <div class="pos-summary-input-row">
-                  <label for="posTaxFeeInput">Pajak / Biaya (Rp)</label>
+                  <label for="posTaxFeeInput">Biaya / Pajak</label>
                   <input type="text" inputmode="decimal" id="posTaxFeeInput" class="rupiah-input rupiah-live"
                     placeholder="Rp 0,00" autocomplete="off" />
                 </div>
@@ -499,25 +499,25 @@
               <div class="pos-bottom-payment">
                 <div class="pos-pay-inputs" id="posPayInputsRow">
                   <div class="form-group">
-                    <label for="posPaymentMethod">Metode Bayar</label>
+                    <label for="posPaymentMethod">Metode</label>
                     <select id="posPaymentMethod">
-                      <option value="TUNAI">Tunai (Cash)</option>
+                      <option value="TUNAI">Tunai</option>
                       <option value="QRIS">QRIS</option>
-                      <option value="TRANSFER">Transfer Bank</option>
-                      <option value="DEBIT">Kartu Debit</option>
-                      <option value="TEMPO">Tempo / Piutang</option>
+                      <option value="TRANSFER">Transfer</option>
+                      <option value="DEBIT">Debit</option>
+                      <option value="TEMPO">Tempo</option>
                     </select>
                   </div>
                   <div class="form-group" id="posPaidGroup">
-                    <label for="posPaidAmount">Jumlah Bayar (Rp) [F6]</label>
+                    <label for="posPaidAmount">Bayar [F6]</label>
                     <input type="text" inputmode="decimal" id="posPaidAmount"
-                      class="rupiah-input rupiah-live tabular-nums" placeholder="Otomatis pas" autocomplete="off" />
+                      class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
                   </div>
                 </div>
                 <div class="pos-tempo-box" id="posTempoBox" hidden>
                   <div class="pos-tempo-grid">
                     <div class="form-group">
-                      <label for="posTempoDaysInput">Jangka Tempo (Hari)</label>
+                      <label for="posTempoDaysInput">Tempo (Hari)</label>
                       <input type="number" id="posTempoDaysInput" class="tabular-nums" min="0" step="1" value="14" />
                     </div>
                     <div class="form-group">
@@ -525,22 +525,22 @@
                       <input type="date" id="posTempoDueDateInput" class="tabular-nums" />
                     </div>
                     <div class="form-group">
-                      <label for="posTempoDpInput">DP / Uang Muka (Rp)</label>
+                      <label for="posTempoDpInput">DP (Rp)</label>
                       <input type="text" inputmode="decimal" id="posTempoDpInput"
                         class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" autocomplete="off" />
                     </div>
                     <div class="form-group">
                       <label for="posTempoDpMethodSelect">Metode DP</label>
                       <select id="posTempoDpMethodSelect">
-                        <option value="TUNAI">Tunai (Cash)</option>
+                        <option value="TUNAI">Tunai</option>
                         <option value="QRIS">QRIS</option>
-                        <option value="TRANSFER">Transfer Bank</option>
-                        <option value="DEBIT">Kartu Debit</option>
+                        <option value="TRANSFER">Transfer</option>
+                        <option value="DEBIT">Debit</option>
                       </select>
                     </div>
                   </div>
                 </div>
-                <div class="pos-quick-cash" id="posQuickCashBar" aria-label="Nominal cepat pembayaran">
+                <div class="pos-quick-cash" id="posQuickCashBar" aria-label="Nominal cepat">
                   <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="EXACT">Uang Pas</button>
                   <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="50000">Rp
                     50.000,00</button>
@@ -548,8 +548,7 @@
                     100.000,00</button>
                   <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="200000">Rp
                     200.000,00</button>
-                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="CLEAR"
-                    title="Kembali ke mode otomatis pas">Reset</button>
+                  <button type="button" class="btn btn-sm btn-outline pos-cash-btn" data-cash="CLEAR">Reset</button>
                 </div>
                 <div class="pos-change-bar">
                   <span id="posChangeLabel">Kembalian:</span>
