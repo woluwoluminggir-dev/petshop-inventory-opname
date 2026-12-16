@@ -2287,20 +2287,25 @@
 
     const statusEl = document.getElementById('posTengkulakStatus');
     if (customer?.customerType === 'KHUSUS') {
+      statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner active';
       statusEl.textContent = `⭐ Pelanggan Khusus (${customer.name}) — Kolom Harga dapat diketik manual & otomatis menyimpan/memuat harga terakhir per item.`;
     } else if (!customer || customer.customerType !== 'TENGKULAK') {
+      statusEl.hidden = true;
       statusEl.className = 'tengkulak-banner neutral';
-      statusEl.textContent = `${getCustomerTypeLabel(customer?.customerType || 'UMUM')} — Pilih Pelanggan Tengkulak terdaftar untuk promo grosir.`;
+      statusEl.textContent = '';
     } else if (!v.isRegisteredTengkulak) {
+      statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner pending';
       statusEl.textContent = '⚠️ Pelanggan Tengkulak wajib memiliki Nama Toko terdaftar di Master Pelanggan.';
     } else if (v.isResellerApplied) {
+      statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner active';
       statusEl.textContent = `✓ PROMO TENGKULAK AKTIF (${customer.shopName}): ${evalRes.distinctCount} jenis >= ${v.minItems} & Total >= ${formatRupiah(v.minTotal)} (Potongan -${formatRupiah(v.discPerPcs)}/pcs)`;
     } else {
       const needJenis = Math.max(0, v.minItems - evalRes.distinctCount);
       const needRp = Math.max(0, v.minTotal - evalRes.tengkulakProjectedTotal);
+      statusEl.hidden = false;
       statusEl.className = 'tengkulak-banner pending';
       statusEl.textContent = `⏳ Tengkulak (${customer.shopName}): ${evalRes.distinctCount}/${v.minItems} jenis` +
         (needJenis > 0 ? ` (kurang ${needJenis} jenis)` : '') +

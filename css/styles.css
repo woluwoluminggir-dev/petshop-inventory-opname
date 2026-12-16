@@ -3227,6 +3227,10 @@ body.modal-open {
   line-height: 1.3;
 }
 
+.tengkulak-banner[hidden] {
+  display: none !important;
+}
+
 .tengkulak-banner.neutral {
   background: var(--surface-alt);
   border: 1px solid var(--border);

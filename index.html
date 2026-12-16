@@ -258,20 +258,15 @@
             <div class="topbar-unified-badge" id="topbarUnifiedSessionBadge">
               <div class="topbar-profile-anchor" id="topbarProfileAnchor">
                 <button type="button" class="cashier-session-pill topbar-unified-cashier" id="onlineStatusPill"
-                  aria-haspopup="true" aria-expanded="false"
-                  title="Klik untuk Profil Kasir, Mode Peran (Kasir / Admin / Owner) &amp; Ganti Kasir">
-                  title="Klik untuk detail akun, mode peran &amp; sinkronisasi Cloud">
+                  aria-haspopup="true" aria-expanded="false">
                   <span class="cashier-dot" aria-hidden="true">●</span>
                   <span class="status-pill shift-status-pill is-shift-closed topbar-unified-status"
                     id="posShiftStatusPill">
                     <strong id="topbarCashierName">Budi</strong>
-                    <span id="topbarCashierShiftMeta" class="topbar-shift-meta">• Shift Belum Dibuka</span>
                     <span class="topbar-user-sep" aria-hidden="true">&bull;</span>
                     <span class="topbar-jabatan-chip" id="topbarJabatanChip">Kasir</span>
-                    <span id="topbarCashierShiftMeta" class="topbar-shift-meta">&bull; Shift Belum Dibuka</span>
+                    <span id="topbarCashierShiftMeta" class="topbar-shift-meta">&bull; Shift 1</span>
                   </span>
-                  <span class="topbar-jabatan-chip" id="topbarJabatanChip">Kasir Shift 1</span>
-                  <span class="role-switch-pill topbar-role-chip" id="topbarRoleChip">Kasir ▾</span>
                   <span class="role-switch-pill topbar-role-chip" id="topbarRoleChip" hidden>Kasir ▾</span>
                 </button>
 
@@ -299,11 +294,9 @@
                 </div>
               </div>
 
-              <span class="unified-sep" aria-hidden="true"></span>
               <span class="unified-sep" aria-hidden="true" hidden></span>
 
-              <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" <button
-                type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" hidden
+              <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" hidden
                 title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️
                 Sync...</button>
             </div>
@@ -311,23 +304,17 @@
             <button type="button" class="status-pill handover-alert-pill" id="topbarHandoverPill" hidden
               title="Shift sebelumnya masih menunggu rekap kas akhir shift — klik untuk selesaikan rekap"></button>
 
-            <div class="topbar-shift-actions">
-              <div class="topbar-shift-actions" role="group" aria-label="Panel Aksi Shift &amp; Sesi">
-                <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
-                  title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
-                <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
-                  title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper</button>
-                <button type="button" class="btn btn-sm btn-outline btn-cashier-outgoing-logout"
-                  id="btnOutgoingCashierLogout" hidden
-                  title="Logout &amp; catat Absen Keluar kasir shift sebelumnya (mis. Shift 1 jam 15:00)">🚪 Logout
-                  S1</button>
-                <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction"
-                  title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
-                <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
-                  title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
-                <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
-                  title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper</button>
-              </div>
+            <div class="topbar-shift-actions" role="group" aria-label="Panel Aksi Shift &amp; Sesi">
+              <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
+                title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
+              <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
+                title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper</button>
+              <button type="button" class="btn btn-sm btn-outline btn-cashier-outgoing-logout"
+                id="btnOutgoingCashierLogout" hidden
+                title="Logout &amp; catat Absen Keluar kasir shift sebelumnya (mis. Shift 1 jam 15:00)">🚪 Logout
+                S1</button>
+              <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction"
+                title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
             </div>
           </div>
 
@@ -393,7 +380,7 @@
                 </div>
               </div>
 
-              <div id="posTengkulakStatus" class="tengkulak-banner neutral"></div>
+              <div id="posTengkulakStatus" class="tengkulak-banner neutral" hidden></div>
 
               <!-- Fast Item Entry Row -->
               <div class="pos-entry-bar">
