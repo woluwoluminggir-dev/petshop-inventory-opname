@@ -433,14 +433,14 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  padding: 2px 4px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   max-width: 100%;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .topbar-unified-badge .unified-sep {
@@ -450,27 +450,40 @@ body {
   flex-shrink: 0;
 }
 
+.topbar-unified-badge .unified-sep[hidden],
+.topbar-unified-badge .cloud-sync-pill[hidden],
+.topbar-unified-badge .topbar-role-chip[hidden] {
+  display: none !important;
+}
+
+.topbar-user-sep {
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
 .topbar-profile-anchor {
   position: relative;
   display: inline-flex;
   align-items: center;
   min-width: 0;
+  max-width: 100%;
 }
 
 .topbar-unified-badge .topbar-unified-cashier {
   background: transparent;
   border: none;
-  padding: 0.14rem 0.42rem;
+  padding: 0.22rem 0.5rem;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
   white-space: nowrap;
   font-family: inherit;
   min-width: 0;
+  max-width: 100%;
 }
 
 .topbar-unified-badge .topbar-unified-cashier:hover {
@@ -601,18 +614,65 @@ body {
 .topbar-shift-actions {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   flex-shrink: 0;
   flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.topbar-shift-actions::-webkit-scrollbar {
+  display: none;
 }
 
 .topbar-shift-actions > .btn {
-  height: 26px;
-  min-height: 26px;
-  padding: 0 0.54rem;
-  font-size: 11px;
-  gap: 0.24rem;
-  border-radius: 8px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 0.62rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 0.28rem;
+  border-radius: 7px;
+  border-color: transparent;
+  background: transparent;
+  color: #334155;
+  box-shadow: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.topbar-shift-actions > .btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: transparent;
+  color: #0f172a;
+}
+
+.topbar-shift-actions > .btn + .btn:not([hidden]) {
+  position: relative;
+}
+
+.topbar-shift-actions > .btn.is-shift-open {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.topbar-shift-actions > .btn.is-shift-open:hover:not(:disabled) {
+  background: #d1fae5;
+}
+
+.topbar-shift-actions > .btn.btn-cashier-auth.is-logged-in {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.topbar-shift-actions > .btn.btn-cashier-auth.is-logged-in:hover:not(:disabled) {
+  background: #ffedd5;
 }
 
 .topbar-shift-actions > .btn[hidden] {
@@ -6273,14 +6333,12 @@ tr.is-denom-warn-row td {
 }
 
 .topbar-jabatan-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  color: #334155;
-  font-size: 11px;
+  display: inline;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
   font-weight: 600;
   white-space: nowrap;
 }

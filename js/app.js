@@ -1255,7 +1255,11 @@
       sessionPill.classList.toggle('is-logged-in', sessions.length > 0);
     }
     if (jabatanChipEl) {
-      jabatanChipEl.textContent = sessions.length > 0 ? (actor.jabatan || actor.role) : (actor.appRole !== 'cashier' ? actor.jabatan : 'Belum Login');
+      const cleanJabatan =
+        actor.role === 'Owner' && (!actor.jabatan || actor.jabatan === 'Owner Toko')
+          ? 'Owner'
+          : actor.jabatan || actor.role;
+      jabatanChipEl.textContent = sessions.length > 0 ? cleanJabatan : (actor.appRole !== 'cashier' ? cleanJabatan : 'Belum Login');
     }
     if (cashierNameEl) {
       if (sessions.length > 1) {
@@ -1274,16 +1278,16 @@
       if (sessions.length > 1) {
         shiftMetaEl.hidden = false;
         shiftMetaEl.textContent = activeShift
-          ? `• ${activeShift.shiftType || 'Shift Aktif'} • ${formatShiftTimeShort(activeShift.openedAt)}`
-          : `• Masuk ${sess?.clockInLocalTime || '-'}`;
+          ? `• ${activeShift.shiftType || 'Shift Aktif'}`
+          : `• ${sess?.shiftType || 'Shift Aktif'}`;
       } else if (sess) {
         shiftMetaEl.hidden = false;
         shiftMetaEl.textContent = activeShift
-          ? `• ${activeShift.shiftType || sess.shiftType} • ${formatShiftTimeShort(activeShift.openedAt)}`
-          : `• ${sess.shiftType} • Masuk ${sess.clockInLocalTime}${actor.appRole === 'cashier' ? ' (Belum Buka)' : ''}`;
+          ? `• ${activeShift.shiftType || sess.shiftType || 'Shift'}`
+          : `• ${sess.shiftType || 'Shift Belum Dibuka'}`;
       } else if (activeShift) {
         shiftMetaEl.hidden = false;
-        shiftMetaEl.textContent = `• ${activeShift.shiftType || 'Shift Aktif'} • ${formatShiftTimeShort(activeShift.openedAt)}`;
+        shiftMetaEl.textContent = `• ${activeShift.shiftType || 'Shift Aktif'}`;
       } else {
         shiftMetaEl.hidden = false;
         shiftMetaEl.textContent = '• Shift Belum Dibuka';
@@ -1654,6 +1658,7 @@
     const labelMap = { cashier: 'Kasir', admin: 'Admin', owner: 'Owner' };
     if (roleSel && roleSel.value !== role) roleSel.value = role;
     if (roleChip) {
+      roleChip.hidden = true;
       roleChip.textContent = `${labelMap[role] || 'Kasir'} ▾`;
       if (roleChip.classList) {
         roleChip.classList.toggle('is-privileged', role === 'admin' || role === 'owner');
