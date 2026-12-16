@@ -3043,6 +3043,29 @@ body.modal-open {
   white-space: nowrap;
 }
 
+.pos-customer-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.pos-customer-points-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 0.04rem 0.45rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .pos-customer-select-wrap {
   display: flex;
   gap: 0.35rem;
@@ -3055,6 +3078,11 @@ body.modal-open {
   min-width: 0;
   padding: 0.26rem 0.48rem;
   font-size: 12.5px;
+}
+
+.pos-customer-select-wrap > .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .pos-top-quick-tools {

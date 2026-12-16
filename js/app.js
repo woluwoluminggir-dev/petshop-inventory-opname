@@ -1926,20 +1926,22 @@
 
   function populatePosCustomerSelect() {
     const sel = document.getElementById('posCustomerSelect');
+    const ptsBadge = document.getElementById('posCustomerPointsBadge');
     const customers = state.customers || [];
     if (!customers.some((c) => c.id === posCustomerId)) {
       posCustomerId = customers[0]?.id || '';
     }
-    sel.innerHTML = customers
-      .map((c) => {
-        const tag =
-          c.customerType === 'TENGKULAK'
-            ? `[TENGKULAK${c.shopName ? ' - ' + c.shopName : ''}]`
-            : `[${getCustomerTypeLabel(c.customerType)}]`;
-        return `<option value="${c.id}">${escapeHtml(c.name)} ${escapeHtml(tag)} (${c.pointsBalance || 0} poin)</option>`;
-      })
-      .join('');
-    sel.value = posCustomerId;
+    if (sel) {
+      sel.innerHTML = customers
+        .map((c) => `<option value="${c.id}">${escapeHtml(c.name || 'Pelanggan')}</option>`)
+        .join('');
+      sel.value = posCustomerId;
+    }
+    if (ptsBadge) {
+      const activeCust = customers.find((c) => c.id === posCustomerId) || customers[0] || null;
+      const pts = Math.max(0, Number(activeCust?.pointsBalance) || 0);
+      ptsBadge.textContent = `Poin: ${pts.toLocaleString('id-ID')}`;
+    }
   }
 
   function getPosExtraPricingOptions() {

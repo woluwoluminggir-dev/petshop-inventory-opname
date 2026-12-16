@@ -259,15 +259,19 @@
               <div class="topbar-profile-anchor" id="topbarProfileAnchor">
                 <button type="button" class="cashier-session-pill topbar-unified-cashier" id="onlineStatusPill"
                   aria-haspopup="true" aria-expanded="false"
+                  title="Klik untuk Profil Kasir, Mode Peran (Kasir / Admin / Owner) &amp; Ganti Kasir">
                   title="Klik untuk detail akun, mode peran &amp; sinkronisasi Cloud">
                   <span class="cashier-dot" aria-hidden="true">●</span>
                   <span class="status-pill shift-status-pill is-shift-closed topbar-unified-status"
                     id="posShiftStatusPill">
                     <strong id="topbarCashierName">Budi</strong>
+                    <span id="topbarCashierShiftMeta" class="topbar-shift-meta">• Shift Belum Dibuka</span>
                     <span class="topbar-user-sep" aria-hidden="true">&bull;</span>
                     <span class="topbar-jabatan-chip" id="topbarJabatanChip">Kasir</span>
                     <span id="topbarCashierShiftMeta" class="topbar-shift-meta">&bull; Shift Belum Dibuka</span>
                   </span>
+                  <span class="topbar-jabatan-chip" id="topbarJabatanChip">Kasir Shift 1</span>
+                  <span class="role-switch-pill topbar-role-chip" id="topbarRoleChip">Kasir ▾</span>
                   <span class="role-switch-pill topbar-role-chip" id="topbarRoleChip" hidden>Kasir ▾</span>
                 </button>
 
@@ -295,9 +299,11 @@
                 </div>
               </div>
 
+              <span class="unified-sep" aria-hidden="true"></span>
               <span class="unified-sep" aria-hidden="true" hidden></span>
 
-              <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" hidden
+              <button type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" <button
+                type="button" class="status-pill cloud-sync-pill is-syncing" id="cloudSyncPill" hidden
                 title="Status sinkronisasi database Cloud terpusat (klik untuk sinkronisasi / pengaturan)">☁️
                 Sync...</button>
             </div>
@@ -305,44 +311,49 @@
             <button type="button" class="status-pill handover-alert-pill" id="topbarHandoverPill" hidden
               title="Shift sebelumnya masih menunggu rekap kas akhir shift — klik untuk selesaikan rekap"></button>
 
-            <div class="topbar-shift-actions" role="group" aria-label="Panel Aksi Shift &amp; Sesi">
-              <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
-                title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
-              <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
-                title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper</button>
-              <button type="button" class="btn btn-sm btn-outline btn-cashier-outgoing-logout"
-                id="btnOutgoingCashierLogout" hidden
-                title="Logout &amp; catat Absen Keluar kasir shift sebelumnya (mis. Shift 1 jam 15:00)">🚪 Logout
-                S1</button>
-              <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction"
-                title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
+            <div class="topbar-shift-actions">
+              <div class="topbar-shift-actions" role="group" aria-label="Panel Aksi Shift &amp; Sesi">
+                <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
+                  title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
+                <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
+                  title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper</button>
+                <button type="button" class="btn btn-sm btn-outline btn-cashier-outgoing-logout"
+                  id="btnOutgoingCashierLogout" hidden
+                  title="Logout &amp; catat Absen Keluar kasir shift sebelumnya (mis. Shift 1 jam 15:00)">🚪 Logout
+                  S1</button>
+                <button type="button" class="btn btn-sm btn-outline btn-cashier-auth" id="btnCashierAuthAction"
+                  title="Login Kasir (Absen Masuk) / Logout (Absen Keluar)">🔐 Login</button>
+                <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
+                  title="Buka / Tutup Shift Kasir">🔓 Buka Shift</button>
+                <button type="button" class="btn btn-sm btn-outline btn-oper-shift" id="btnPosOperShift" hidden
+                  title="Oper Shift &amp; Serah Terima Kasir (Pergantian 13:45–15:00)">🔄 Oper</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- Bagian Bawah / Sekunder: Akses Cepat Utilitas POS -->
-        <div class="topbar-row topbar-secondary" aria-label="Akses Cepat POS">
-          <span class="topbar-quick-label">Akses Cepat</span>
-          <div class="topbar-quick-actions">
-            <button type="button" class="btn btn-sm btn-outline" id="btnPosHistory"
-              title="Buka Riwayat Transaksi Kasir (POS)">
-              <span>🧾</span> Riwayat Transaksi
-            </button>
-            <button type="button" class="btn btn-sm btn-outline btn-top-receivables" id="btnTopReceivables"
-              title="Buka Daftar Piutang / Nota Tempo">
-              <span>📒</span> Piutang <span class="badge badge-critical" id="topReceivablesBadge" hidden>0</span>
-            </button>
-            <button type="button" class="btn btn-sm btn-outline" id="btnQuickSale"
-              title="Catat barang rusak, expired, atau pemakaian internal">
-              <span>➖</span> Barang Keluar
-            </button>
-            <button type="button" class="btn btn-sm btn-outline btn-fullscreen-toggle" id="btnPosFullscreen"
-              aria-pressed="false" title="Masuk / Keluar Mode Layar Penuh (F10)">
-              <span class="fs-icon" aria-hidden="true">⛶</span>
-              <span class="fs-label">Full Screen</span>
-            </button>
+          <!-- Bagian Bawah / Sekunder: Akses Cepat Utilitas POS -->
+          <div class="topbar-row topbar-secondary" aria-label="Akses Cepat POS">
+            <span class="topbar-quick-label">Akses Cepat</span>
+            <div class="topbar-quick-actions">
+              <button type="button" class="btn btn-sm btn-outline" id="btnPosHistory"
+                title="Buka Riwayat Transaksi Kasir (POS)">
+                <span>🧾</span> Riwayat Transaksi
+              </button>
+              <button type="button" class="btn btn-sm btn-outline btn-top-receivables" id="btnTopReceivables"
+                title="Buka Daftar Piutang / Nota Tempo">
+                <span>📒</span> Piutang <span class="badge badge-critical" id="topReceivablesBadge" hidden>0</span>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnQuickSale"
+                title="Catat barang rusak, expired, atau pemakaian internal">
+                <span>➖</span> Barang Keluar
+              </button>
+              <button type="button" class="btn btn-sm btn-outline btn-fullscreen-toggle" id="btnPosFullscreen"
+                aria-pressed="false" title="Masuk / Keluar Mode Layar Penuh (F10)">
+                <span class="fs-icon" aria-hidden="true">⛶</span>
+                <span class="fs-label">Full Screen</span>
+              </button>
+            </div>
           </div>
-        </div>
       </header>
 
       <main class="content-area">
@@ -361,9 +372,13 @@
                   <strong class="pos-meta-value" id="posTxDateVal">-</strong>
                 </div>
                 <div class="pos-meta-field pos-meta-customer">
-                  <label for="posCustomerSelect" class="pos-meta-label">Pelanggan (F2)</label>
+                  <div class="pos-customer-label-row">
+                    <label for="posCustomerSelect" class="pos-meta-label">Pelanggan</label>
+                    <span class="pos-customer-points-pill tabular-nums" id="posCustomerPointsBadge"
+                      title="Saldo poin pelanggan yang dipilih">Poin: 0</span>
+                  </div>
                   <div class="pos-customer-select-wrap">
-                    <select id="posCustomerSelect"></select>
+                    <select id="posCustomerSelect" title="Pilih Pelanggan (F2)"></select>
                     <button type="button" class="btn btn-sm btn-outline" id="btnPosAddCustomer"
                       title="Daftar pelanggan baru">+ Baru</button>
                   </div>
