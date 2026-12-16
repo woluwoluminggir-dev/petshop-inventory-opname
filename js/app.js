@@ -2968,9 +2968,9 @@
               <strong>${escapeHtml(h.label)}</strong>
               <div class="prod-sub">${escapeHtml(new Date(h.timestamp).toLocaleTimeString('id-ID'))}</div>
             </div>
-            <div style="display:flex;gap:0.4rem;">
+            <div class="table-actions-group">
               <button type="button" class="btn btn-sm btn-primary btn-resume-hold" data-id="${h.id}">Lanjutkan</button>
-              <button type="button" class="btn btn-sm btn-outline btn-delete-hold" data-id="${h.id}" style="color:var(--danger);">Hapus</button>
+              <button type="button" class="btn btn-sm btn-danger-outline btn-delete-hold" data-id="${h.id}">Hapus</button>
             </div>
           </div>
         `
@@ -3713,7 +3713,11 @@
             <td>${escapeHtml(sp.bonusRule || 'Tanpa bonus')}</td>
             <td class="num"><strong>${formatRupiah(sp.effectiveUnitPrice)}</strong></td>
             <td>${isCheapest ? `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Termurah</span>` : '<span class="badge badge-neutral">Pembanding</span>'}</td>
-            <td><button type="button" class="btn btn-sm btn-outline btn-del-sp" data-id="${sp.id}" style="color:var(--danger);">Hapus</button></td>
+            <td class="col-center col-actions-td is-compact-actions">
+              <div class="table-actions-group">
+                <button type="button" class="btn btn-sm btn-danger-outline btn-del-sp" data-id="${sp.id}">Hapus</button>
+              </div>
+            </td>
           </tr>`;
       })
       .join('');
@@ -3762,8 +3766,8 @@
             </div>
             <ul class="supplier-items-list">${listHtml}</ul>
             <div class="supplier-card-actions">
-              <button type="button" class="btn btn-sm btn-outline btn-wa-supplier" data-supplier="${escapeHtml(supplier)}">${uiIconHtml('message-circle', { size: 14 })}<span>Format WhatsApp</span></button>
-              <button type="button" class="btn btn-sm btn-primary btn-create-po" data-supplier="${escapeHtml(supplier)}">${uiIconHtml('truck', { size: 14 })}<span>Buat PO</span></button>
+              <button type="button" class="btn btn-sm btn-outline btn-wa-supplier" data-supplier="${escapeHtml(supplier)}">${uiIconHtml('message-circle', { size: 15 })}<span>Format WhatsApp</span></button>
+              <button type="button" class="btn btn-sm btn-primary btn-create-po" data-supplier="${escapeHtml(supplier)}">${uiIconHtml('truck', { size: 15 })}<span>Buat PO</span></button>
             </div>
           </div>`;
       })
@@ -4357,7 +4361,7 @@
 
         const payActionBtn = isTempo
           ? rem > 0.005
-            ? `<button type="button" class="btn btn-sm btn-primary btn-pay-purchase" data-id="${pur.id}">${uiIconHtml('credit-card', { size: 13 })}<span>Bayar / Lunasi</span></button>`
+            ? `<button type="button" class="btn btn-sm btn-primary btn-pay-purchase" data-id="${pur.id}">${uiIconHtml('credit-card', { size: 15 })}<span>Bayar / Lunasi</span></button>`
             : `<button type="button" class="btn btn-sm btn-outline btn-pay-purchase" data-id="${pur.id}" title="Lihat riwayat pelunasan">Riwayat</button>`
           : '';
 
@@ -4379,7 +4383,7 @@
             <div class="pur-actions-inline">
               ${payActionBtn}
               <button type="button" class="btn btn-sm btn-outline btn-edit-purchase" data-id="${pur.id}">Edit</button>
-              <button type="button" class="btn btn-sm btn-outline btn-del-purchase" data-id="${pur.id}" style="color:var(--danger);">Hapus</button>
+              <button type="button" class="btn btn-sm btn-danger-outline btn-del-purchase" data-id="${pur.id}">Hapus</button>
             </div>
           </td>
         </tr>`;
@@ -4597,11 +4601,11 @@
             <td>${escapeHtml(c.phone || '-')}</td>
             <td class="num tabular-nums"><strong>${c.pointsBalance || 0}</strong></td>
             <td>${escapeHtml(c.shopAddress || '-')}</td>
-            <td>
-              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-outline btn-customer-history" data-id="${c.id}">${uiIconHtml('history', { size: 13 })}<span>Riwayat Transaksi</span></button>
+            <td class="col-center col-actions-td">
+              <div class="table-actions-group">
+                <button type="button" class="btn btn-sm btn-outline btn-customer-history" data-id="${c.id}">${uiIconHtml('history', { size: 15 })}<span>Riwayat Transaksi</span></button>
                 <button type="button" class="btn btn-sm btn-outline btn-edit-customer" data-id="${c.id}">Edit</button>
-                ${c.id !== 'cust_umum' ? `<button type="button" class="btn btn-sm btn-outline btn-del-customer" data-id="${c.id}" style="color:var(--danger);">Hapus</button>` : ''}
+                ${c.id !== 'cust_umum' ? `<button type="button" class="btn btn-sm btn-danger-outline btn-del-customer" data-id="${c.id}">Hapus</button>` : ''}
               </div>
             </td>
           </tr>`;
@@ -5260,16 +5264,16 @@
               <div>${permChipHtml}</div>
               <div class="prod-sub">${lastAttText}</div>
             </td>
-            <td class="col-center">
-              <div style="display:inline-flex;gap:0.35rem;flex-wrap:wrap;justify-content:center;">
+            <td class="col-center col-actions-td">
+              <div class="table-actions-group">
                 ${
                   c.status === 'Aktif'
-                    ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${uiIconHtml(isCurrent ? 'refresh-cw' : 'key-round', { size: 13 })}<span>${isCurrent ? 'Shift' : 'Login'}</span></button>`
+                    ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${uiIconHtml(isCurrent ? 'refresh-cw' : 'key-round', { size: 15 })}<span>${isCurrent ? 'Shift' : 'Login'}</span></button>`
                     : ''
                 }
                 <button type="button" class="btn btn-sm btn-outline btn-edit-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Edit</button>
                 <button type="button" class="btn btn-sm btn-outline btn-toggle-cashier-status" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>${toggleLabel}</button>
-                <button type="button" class="btn btn-sm btn-outline btn-del-cashier" data-id="${escapeHtml(c.id)}" style="color:var(--danger);" ${manageDisabledAttr}>Hapus</button>
+                <button type="button" class="btn btn-sm btn-danger-outline btn-del-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Hapus</button>
               </div>
             </td>
           </tr>
@@ -6619,10 +6623,10 @@
             <td class="num"><strong>${Number(s.leadTimeDays) || 0}</strong> hari<div class="prod-sub">${escapeHtml(s.paymentTerms || 'Cash')}</div></td>
             <td class="num"><span class="badge badge-neutral">${count} item</span></td>
             <td>${escapeHtml(s.notes || '-')}</td>
-            <td>
-              <div style="display:flex;gap:0.35rem;">
+            <td class="col-center col-actions-td is-compact-actions">
+              <div class="table-actions-group">
                 <button type="button" class="btn btn-sm btn-outline btn-edit-supplier" data-id="${s.id}">Edit</button>
-                <button type="button" class="btn btn-sm btn-outline btn-delete-supplier" data-id="${s.id}" style="color:var(--danger);">Hapus</button>
+                <button type="button" class="btn btn-sm btn-danger-outline btn-delete-supplier" data-id="${s.id}">Hapus</button>
               </div>
             </td>
           </tr>`;
@@ -6732,7 +6736,7 @@
             <div class="po-check-panel" data-po-id="${po.id}">
               <div class="po-check-panel-head">
                 <strong class="ui-inline-row">${uiIconHtml('clipboard-list', { size: 14, cls: 'ui-icon-muted' })}<span>Daftar Barang PO (${itemCount} item)</span></strong>
-                <button type="button" class="btn btn-sm btn-outline btn-close-po-check" data-id="${po.id}">${uiIconHtml('x', { size: 13 })}<span>Tutup</span></button>
+                <button type="button" class="btn btn-sm btn-outline btn-close-po-check" data-id="${po.id}">${uiIconHtml('x', { size: 15 })}<span>Tutup</span></button>
               </div>
               <div class="po-check-table">
                 <table class="data-table compact-grid-table">
@@ -6777,10 +6781,10 @@
                 ${receiptsNote}
               </div>
               <div class="po-card-actions">
-                <button type="button" class="btn btn-sm btn-outline btn-check-po ${isExpanded ? 'is-active' : ''}" data-id="${po.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Lihat / sembunyikan daftar barang pada PO ini">${isExpanded ? `${uiIconHtml('chevron-up', { size: 13 })}<span>Tutup</span>` : `${uiIconHtml('search', { size: 13 })}<span>CEK</span>`}</button>
-                ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">${uiIconHtml('package', { size: 13 })}<span>Terima Barang</span></button>` : ''}
-                <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">${uiIconHtml('message-circle', { size: 13 })}<span>WA</span></button>
-                ${po.status === 'PENDING' ? `<button type="button" class="btn btn-sm btn-outline btn-cancel-po" data-id="${po.id}" style="color:var(--danger);">Batal</button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline btn-check-po ${isExpanded ? 'is-active' : ''}" data-id="${po.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Lihat / sembunyikan daftar barang pada PO ini">${isExpanded ? `${uiIconHtml('chevron-up', { size: 15 })}<span>Tutup</span>` : `${uiIconHtml('search', { size: 15 })}<span>CEK</span>`}</button>
+                ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">${uiIconHtml('package', { size: 15 })}<span>Terima Barang</span></button>` : ''}
+                <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">${uiIconHtml('message-circle', { size: 15 })}<span>WA</span></button>
+                ${po.status === 'PENDING' ? `<button type="button" class="btn btn-sm btn-danger-outline btn-cancel-po" data-id="${po.id}">Batal</button>` : ''}
               </div>
             </div>
             ${checkPanelHtml}
@@ -7162,7 +7166,7 @@
             <td class="col-hist-pay">${payStatusPill}</td>
             <td class="num col-hist-total tabular-nums"><strong>${formatRupiah(t.grandTotal)}</strong></td>
             <td class="col-hist-audit">${auditHtml}</td>
-            <td class="col-center col-hist-aksi"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}" title="Cetak Ulang Struk ${paperLabel}">${uiIconHtml('printer', { size: 13 })}<span>Struk ${paperLabel}</span></button></td>
+            <td class="col-center col-hist-aksi"><button type="button" class="btn btn-sm btn-outline btn-reprint-tx" data-id="${t.id}" title="Cetak Ulang Struk ${paperLabel}">${uiIconHtml('printer', { size: 15 })}<span>Struk ${paperLabel}</span></button></td>
           </tr>`;
       })
       .join('');
@@ -7864,19 +7868,19 @@
             const closeBdText = formatDenomList(closeBd, closeAmts);
             const hasAnyDenom = Boolean(openBdText || closeBdText || openVal || closeVal);
             const denomToggleBtn = hasAnyDenom
-              ? ` <button type="button" class="btn btn-sm btn-outline btn-toggle-shift-denom" data-id="${s.id}" title="Lihat detail rincian pecahan uang">${uiIconHtml('calculator', { size: 13 })}<span>Rincian</span>${openVal || closeVal ? ` ${uiIconHtml('alert-triangle', { size: 12, cls: 'ui-icon-warn' })}` : ''}</button>`
+              ? `<button type="button" class="btn btn-sm btn-outline btn-toggle-shift-denom" data-id="${s.id}" title="Lihat detail rincian pecahan uang">${uiIconHtml('calculator', { size: 15 })}<span>Rincian</span>${openVal || closeVal ? ` ${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })}` : ''}</button>`
               : '';
             const reviewBtnHtml =
               !isOpen && variance !== 0
                 ? canApproveVariance
                   ? approvalSt === 'pending_review'
-                    ? ` <button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">${uiIconHtml('scale', { size: 13 })}<span>Review</span></button>`
-                    : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">${uiIconHtml('pencil', { size: 13 })}<span>Review</span></button>`
-                  : ` <button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" disabled title="Persetujuan selisih khusus Admin / Owner">${uiIconHtml('lock', { size: 13 })}<span>Review (Admin/Owner)</span></button>`
+                    ? `<button type="button" class="btn btn-sm btn-primary btn-review-shift" data-id="${s.id}">${uiIconHtml('scale', { size: 15 })}<span>Review</span></button>`
+                    : `<button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" title="Ubah atau lihat review admin">${uiIconHtml('pencil', { size: 15 })}<span>Review</span></button>`
+                  : `<button type="button" class="btn btn-sm btn-outline btn-review-shift" data-id="${s.id}" disabled title="Persetujuan selisih khusus Admin / Owner">${uiIconHtml('lock', { size: 15 })}<span>Review (Admin/Owner)</span></button>`
                 : '';
             const actionHtml = isOpen
-              ? `<button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">${uiIconHtml('lock', { size: 13 })}<span>Tutup</span></button> <button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara" aria-label="Cetak Rekap Sementara">${uiIconHtml('printer', { size: 14 })}</button>${denomToggleBtn}`
-              : `<button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">${uiIconHtml('printer', { size: 13 })}<span>Rekap 58mm</span></button>${reviewBtnHtml}${denomToggleBtn}`;
+              ? `<div class="table-actions-group"><button type="button" class="btn btn-sm btn-outline btn-close-shift-row" data-id="${s.id}">${uiIconHtml('lock', { size: 15 })}<span>Tutup</span></button><button type="button" class="btn btn-sm btn-outline btn-icon-sm btn-print-shift" data-id="${s.id}" title="Cetak Rekap Sementara" aria-label="Cetak Rekap Sementara">${uiIconHtml('printer', { size: 15 })}</button>${denomToggleBtn}</div>`
+              : `<div class="table-actions-group"><button type="button" class="btn btn-sm btn-outline btn-print-shift" data-id="${s.id}">${uiIconHtml('printer', { size: 15 })}<span>Rekap 58mm</span></button>${reviewBtnHtml}${denomToggleBtn}</div>`;
             const detailRowHtml = hasAnyDenom
               ? `
                 <tr class="shift-denom-detail-row" id="shiftDetailRow_${s.id}" hidden>
@@ -8399,8 +8403,8 @@
                 : '<span class="badge badge-neutral">Kas Toko / Owner</span>';
             const userInfo = `<strong>${escapeHtml(ex.createdBy || '-')}</strong>${ex.updatedBy ? `<div class="prod-sub">Ubah: ${escapeHtml(ex.updatedBy)}</div>` : ''}`;
             const actionsHtml = canManageExpenses
-              ? `<button type="button" class="btn btn-sm btn-outline btn-edit-expense" data-id="${ex.id}" title="Edit pengeluaran" aria-label="Edit pengeluaran">${uiIconHtml('pencil', { size: 14 })}</button> <button type="button" class="btn btn-sm btn-danger-outline btn-del-expense" data-id="${ex.id}" title="Hapus pengeluaran" aria-label="Hapus pengeluaran">${uiIconHtml('trash-2', { size: 14 })}</button>`
-              : `<button type="button" class="btn btn-sm btn-outline btn-edit-expense" disabled title="Khusus Admin / Owner" aria-label="Khusus Admin / Owner">${uiIconHtml('lock', { size: 14 })}</button>`;
+              ? `<div class="table-actions-group"><button type="button" class="btn btn-sm btn-outline btn-icon-sm btn-edit-expense" data-id="${ex.id}" title="Edit pengeluaran" aria-label="Edit pengeluaran">${uiIconHtml('pencil', { size: 15 })}</button><button type="button" class="btn btn-sm btn-danger-outline btn-icon-sm btn-del-expense" data-id="${ex.id}" title="Hapus pengeluaran" aria-label="Hapus pengeluaran">${uiIconHtml('trash-2', { size: 15 })}</button></div>`
+              : `<div class="table-actions-group"><button type="button" class="btn btn-sm btn-outline btn-icon-sm btn-edit-expense" disabled title="Khusus Admin / Owner" aria-label="Khusus Admin / Owner">${uiIconHtml('lock', { size: 15 })}</button></div>`;
             return `
               <tr>
                 <td class="tabular-nums">${escapeHtml(ex.date)}</td>
@@ -8409,7 +8413,7 @@
                 <td>${fundBadge}</td>
                 <td class="num tabular-nums"><strong>${formatRupiah(ex.amount)}</strong></td>
                 <td>${userInfo}</td>
-                <td class="col-center">${actionsHtml}</td>
+                <td class="col-center col-actions-td is-compact-actions">${actionsHtml}</td>
               </tr>`;
           })
           .join('');
@@ -8603,8 +8607,8 @@
           : '';
 
         const actionBtns = isPaid
-          ? `<button type="button" class="btn btn-sm btn-outline btn-rec-pay" data-id="${tx.id}" title="Lihat riwayat pelunasan">${uiIconHtml('history', { size: 13 })}<span>Detail</span></button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk" aria-label="Cetak struk">${uiIconHtml('printer', { size: 14 })}</button>`
-          : `<button type="button" class="btn btn-sm btn-primary btn-rec-pay" data-id="${tx.id}">${uiIconHtml('credit-card', { size: 13 })}<span>Bayar / Lunasi</span></button> <button type="button" class="btn btn-sm btn-outline btn-rec-wa" data-id="${tx.id}" title="Kirim / Salin pengingat WhatsApp">${uiIconHtml('message-circle', { size: 13 })}<span>WA</span></button> <button type="button" class="btn btn-sm btn-outline btn-rec-print" data-id="${tx.id}" title="Cetak struk" aria-label="Cetak struk">${uiIconHtml('printer', { size: 14 })}</button>`;
+          ? `<div class="table-actions-group"><button type="button" class="btn btn-sm btn-outline btn-rec-pay" data-id="${tx.id}" title="Lihat riwayat pelunasan">${uiIconHtml('history', { size: 15 })}<span>Detail</span></button><button type="button" class="btn btn-sm btn-outline btn-icon-sm btn-rec-print" data-id="${tx.id}" title="Cetak struk" aria-label="Cetak struk">${uiIconHtml('printer', { size: 15 })}</button></div>`
+          : `<div class="table-actions-group"><button type="button" class="btn btn-sm btn-primary btn-rec-pay" data-id="${tx.id}">${uiIconHtml('credit-card', { size: 15 })}<span>Bayar / Lunasi</span></button><button type="button" class="btn btn-sm btn-outline btn-rec-wa" data-id="${tx.id}" title="Kirim / Salin pengingat WhatsApp">${uiIconHtml('message-circle', { size: 15 })}<span>WA</span></button><button type="button" class="btn btn-sm btn-outline btn-icon-sm btn-rec-print" data-id="${tx.id}" title="Cetak struk" aria-label="Cetak struk">${uiIconHtml('printer', { size: 15 })}</button></div>`;
 
         return `
           <tr>
@@ -8617,7 +8621,7 @@
             <td class="tabular-nums">${escapeHtml(tx.dueDate || '-')}</td>
             <td>${dueDaysBadge}</td>
             <td>${statusBadge}</td>
-            <td class="col-center">${actionBtns}</td>
+            <td class="col-center col-actions-td">${actionBtns}</td>
           </tr>`;
       })
       .join('');
@@ -9879,10 +9883,10 @@
             <td><strong>${escapeHtml(u.name)}</strong> <span class="muted" style="font-size:11px;">(${escapeHtml(u.name.toUpperCase())})</span></td>
             <td>${u.note ? escapeHtml(u.note) : '<span class="muted">-</span>'}</td>
             <td class="num">${usedBadge}</td>
-            <td>
-              <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-outline btn-edit-master-unit" data-id="${escapeHtml(u.id)}">${uiIconHtml('pencil', { size: 13 })}<span>Edit</span></button>
-                <button type="button" class="btn btn-sm btn-outline btn-del-master-unit" data-id="${escapeHtml(u.id)}" ${usedCount > 0 ? 'data-locked="1"' : ''} title="${escapeHtml(delDisabledTitle)}" aria-label="${escapeHtml(delDisabledTitle)}" style="color:var(--danger);">${uiIconHtml('trash-2', { size: 14 })}</button>
+            <td class="col-center col-actions-td is-compact-actions">
+              <div class="table-actions-group">
+                <button type="button" class="btn btn-sm btn-outline btn-edit-master-unit" data-id="${escapeHtml(u.id)}">${uiIconHtml('pencil', { size: 15 })}<span>Edit</span></button>
+                <button type="button" class="btn btn-sm btn-danger-outline btn-icon-sm btn-del-master-unit" data-id="${escapeHtml(u.id)}" ${usedCount > 0 ? 'data-locked="1"' : ''} title="${escapeHtml(delDisabledTitle)}" aria-label="${escapeHtml(delDisabledTitle)}">${uiIconHtml('trash-2', { size: 15 })}</button>
               </div>
             </td>
           </tr>`;
@@ -10215,7 +10219,7 @@
                 <strong>${escapeHtml(entry.unitName.toUpperCase())}</strong>
                 <span class="muted">(${escapeHtml(convMeta)})</span>
               </div>
-              <button type="button" class="btn btn-xs btn-outline btn-add-tier-for-unit" data-unit-name="${escapeHtml(entry.unitName)}">${uiIconHtml('plus', { size: 13 })}<span>Tambah Tier / Aturan Harga</span></button>
+              <button type="button" class="btn btn-xs btn-outline btn-add-tier-for-unit" data-unit-name="${escapeHtml(entry.unitName)}">${uiIconHtml('plus', { size: 15 })}<span>Tambah Tier / Aturan Harga</span></button>
             </div>
             <div class="qty-tier-rows">
               ${rowsHtml}
