@@ -64,6 +64,23 @@
           <span class="nav-badge" id="navCashierHandoverBadge" hidden>0</span>
         </button>
 
+        <button class="nav-item" data-tab="employees">
+          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
+              <path d="M16 2v4" />
+              <path d="M8 2v4" />
+              <path d="M3 10h5" />
+              <path d="M17.5 17.5 16 16.3V14" />
+              <circle cx="16" cy="16" r="6" />
+            </svg></span>
+          <span class="nav-text">
+            <span class="nav-label">Karyawan</span>
+            <span class="nav-sub">Roster, jadwal shift &amp; penugasan staf</span>
+          </span>
+          <span class="nav-badge" id="navEmployeeTodayBadge" hidden>0</span>
+        </button>
+
         <div class="nav-group-label">INVENTORI</div>
         <button class="nav-item" data-tab="products">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -2172,6 +2189,343 @@
                   </thead>
                   <tbody id="handoversTableBody"></tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 6C: KARYAWAN (ROSTER & PENJADWALAN) ==================== -->
+        <section class="tab-panel" id="tab-employees">
+          <div class="kpi-grid" id="employeeKpiGrid"></div>
+
+          <div class="card">
+            <div class="emp-panel-head">
+              <div class="customer-subtabs" id="employeeSubTabs">
+                <button type="button" class="btn-cust-tab active" data-emp-view="roster">Roster Karyawan</button>
+                <button type="button" class="btn-cust-tab" data-emp-view="schedule">Pengaturan Penjadwalan</button>
+                <button type="button" class="btn-cust-tab" data-emp-view="handover">Oper Shift &amp; Kehadiran <span
+                    class="nav-badge" id="empActiveAttBadge" hidden>0</span></button>
+              </div>
+              <div class="emp-head-actions">
+                <button type="button" class="btn btn-sm btn-primary" id="btnAddRosterEntry"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M5 12h14" />
+                      <path d="M12 5v14" />
+                    </svg></span> Tambah Jadwal</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnSwapRosterShift"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M8 3 4 7l4 4" />
+                      <path d="M4 7h16" />
+                      <path d="m16 21 4-4-4-4" />
+                      <path d="M20 17H4" />
+                    </svg></span> Tukar Shift</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnCopyPrevWeekRoster"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg></span> Salin Minggu Lalu</button>
+                <button type="button" class="btn btn-sm btn-outline" id="btnExportRosterCsv"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" x2="12" y1="15" y2="3" />
+                    </svg></span> Export CSV</button>
+              </div>
+            </div>
+
+            <!-- PANE 1: ROSTER KARYAWAN -->
+            <div id="empRosterPane">
+              <div class="shift-role-notice is-locked" id="empEditRoleNotice" hidden style="margin-bottom:0.75rem;">
+                <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg></span> Mode Kasir: Anda dapat melihat roster &amp; jadwal shift, sedangkan perubahan jadwal &amp;
+                pengaturan penjadwalan hanya dapat dilakukan oleh <strong>Admin / Owner</strong>.
+              </div>
+
+              <div class="emp-nav-bar">
+                <div class="emp-week-nav">
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpPrevWeek"
+                    title="Periode Sebelumnya"><span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15"
+                        height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m15 18-6-6 6-6" />
+                      </svg></span> Sebelumnya</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpThisWeek">Hari / Minggu Ini</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpNextWeek"
+                    title="Periode Berikutnya">Berikutnya <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg
+                        width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m9 18 6-6-6-6" />
+                      </svg></span></button>
+                  <input type="date" id="empAnchorDate" aria-label="Pilih Tanggal Acuan Roster" />
+                  <span class="badge badge-neutral tabular-nums" id="empWeekRangeLabel">Minggu Ini</span>
+                </div>
+                <div class="emp-view-toggle" role="group" aria-label="Mode Tampilan Roster">
+                  <button type="button" class="btn-cust-tab active" id="btnEmpViewWeekly"
+                    data-emp-mode="weekly">Mingguan (Sen–Min)</button>
+                  <button type="button" class="btn-cust-tab" id="btnEmpViewDaily"
+                    data-emp-mode="daily">Harian (Detail Shift)</button>
+                </div>
+              </div>
+
+              <div class="toolbar emp-filter-toolbar">
+                <div class="toolbar-left emp-filter-grid">
+                  <div class="search-box">
+                    <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                      </svg></span>
+                    <input type="text" id="empRosterSearch"
+                      placeholder="Cari nama, @username, jabatan, atau penugasan..." autocomplete="off" />
+                  </div>
+                  <select id="empRosterShiftFilter" aria-label="Filter Shift Roster">
+                    <option value="ALL">Semua Shift</option>
+                  </select>
+                  <select id="empRosterRoleFilter" aria-label="Filter Role Karyawan">
+                    <option value="ALL">Semua Role / Jabatan</option>
+                    <option value="Owner">Owner</option>
+                    <option value="Admin">Admin</option>
+                    <option value="Kasir">Kasir</option>
+                  </select>
+                  <select id="empRosterStatusFilter" aria-label="Filter Status Jadwal & Kehadiran">
+                    <option value="ALL">Semua Status</option>
+                    <option value="TERJADWAL">Terjadwal Masuk</option>
+                    <option value="HADIR">Sudah Absen / Hadir</option>
+                    <option value="TELAT">Terlambat</option>
+                    <option value="TUKAR">Tukar Shift</option>
+                    <option value="LIBUR">Libur / Off</option>
+                  </select>
+                </div>
+                <div class="toolbar-right emp-filter-right">
+                  <span class="badge badge-neutral tabular-nums" id="empRosterCountMeta">0 staf</span>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnResetEmpRosterFilters"><span
+                      class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                        <path d="M3 3v5h5" />
+                      </svg></span> Reset</button>
+                </div>
+              </div>
+
+              <div class="emp-shift-coverage" id="empShiftCoverageBar"></div>
+
+              <div id="empWeeklyRosterWrap" class="table-responsive">
+                <table class="data-table compact emp-roster-table">
+                  <thead id="empWeeklyRosterHead"></thead>
+                  <tbody id="empWeeklyRosterBody"></tbody>
+                </table>
+              </div>
+
+              <div id="empDailyRosterWrap" class="table-responsive" hidden>
+                <table class="data-table compact emp-daily-table">
+                  <thead>
+                    <tr>
+                      <th style="min-width:185px;">Karyawan &amp; Role</th>
+                      <th style="min-width:130px;">Shift Terjadwal</th>
+                      <th style="min-width:110px;">Jam Kerja</th>
+                      <th style="min-width:185px;">Penugasan / Area</th>
+                      <th style="min-width:170px;">Kehadiran Aktual</th>
+                      <th style="min-width:125px;">Status</th>
+                      <th class="col-actions-th" style="min-width:125px;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="empDailyRosterBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- PANE 2: PENGATURAN PENJADWALAN -->
+            <div id="empSchedulePane" hidden>
+              <div class="emp-sched-grid">
+                <div class="card emp-inner-card">
+                  <div class="emp-subcard-head">
+                    <div>
+                      <strong><span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg></span> Aturan Jam Shift &amp; Toleransi Kehadiran</strong>
+                      <p class="muted" style="font-size:12px;margin-top:0.15rem;">Aturan ini tersinkron langsung dengan
+                        absensi login/logout POS, deteksi terlambat, serta masa oper shift.</p>
+                    </div>
+                  </div>
+                  <form id="empScheduleSettingsForm" class="emp-sched-form">
+                    <div class="form-row-2">
+                      <div class="form-group">
+                        <label for="schedClockInTolInput">Toleransi Absen Awal (Menit Sebelum Shift)</label>
+                        <input type="number" id="schedClockInTolInput" min="0" max="120" step="1" />
+                      </div>
+                      <div class="form-group">
+                        <label for="schedOvertimeGraceInput">Batas Toleransi Lembur (Menit Setelah Shift)</label>
+                        <input type="number" id="schedOvertimeGraceInput" min="0" max="180" step="1" />
+                      </div>
+                      <div class="form-group">
+                        <label for="schedHandoverStartInput">Jam Mulai Masa Oper Shift</label>
+                        <input type="time" id="schedHandoverStartInput" />
+                      </div>
+                      <div class="form-group">
+                        <label for="schedHandoverEndInput">Jam Selesai Masa Oper Shift</label>
+                        <input type="time" id="schedHandoverEndInput" />
+                      </div>
+                    </div>
+                    <div class="emp-sched-checks">
+                      <label class="printer-check-card" for="schedRequireEarlyReasonCheck">
+                        <input type="checkbox" id="schedRequireEarlyReasonCheck" />
+                        <span>Wajibkan alasan saat Pulang Awal sebelum jam selesai shift</span>
+                      </label>
+                      <label class="printer-check-card" for="schedStrictClockInCheck">
+                        <input type="checkbox" id="schedStrictClockInCheck" />
+                        <span>Tandakan peringatan ketat bila absen masuk melewati batas maksimal</span>
+                      </label>
+                      <label class="printer-check-card" for="schedAutoDefaultShiftCheck">
+                        <input type="checkbox" id="schedAutoDefaultShiftCheck" />
+                        <span>Gunakan Shift Default karyawan saat membuat jadwal mingguan otomatis</span>
+                      </label>
+                    </div>
+                    <div class="emp-sched-actions">
+                      <button type="submit" class="btn btn-primary" id="btnSaveScheduleSettings"><span
+                          class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path
+                              d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+                            <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" />
+                            <path d="M7 3v4a1 1 0 0 0 1 1h7" />
+                          </svg></span> Simpan Pengaturan Penjadwalan</button>
+                      <button type="button" class="btn btn-outline" id="btnGenerateDefaultWeekRoster"><span
+                          class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
+                            <path d="M16 2v4" />
+                            <path d="M8 2v4" />
+                            <path d="M3 10h5" />
+                            <path d="M17.5 17.5 16 16.3V14" />
+                            <circle cx="16" cy="16" r="6" />
+                          </svg></span> Isi Roster Minggu Aktif (Default)</button>
+                    </div>
+                  </form>
+                </div>
+
+                <div class="card emp-inner-card">
+                  <div class="emp-subcard-head">
+                    <div>
+                      <strong><span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                          </svg></span> Pola &amp; Template Shift Toko</strong>
+                      <p class="muted" style="font-size:12px;margin-top:0.15rem;">Tambahkan atau sesuaikan pola jam shift
+                        standar maupun jadwal khusus (stok masuk / lembur).</p>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnAddShiftTemplate"><span
+                        class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                          fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <path d="M5 12h14" />
+                          <path d="M12 5v14" />
+                        </svg></span> Tambah Pola</button>
+                  </div>
+                  <div class="table-responsive">
+                    <table class="data-table compact">
+                      <thead>
+                        <tr>
+                          <th>Kode &amp; Nama Pola</th>
+                          <th>Jam Kerja</th>
+                          <th>Window Masuk</th>
+                          <th>Status</th>
+                          <th class="col-actions-th">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody id="empTemplatesTableBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 3: OPER SHIFT & KEHADIRAN -->
+            <div id="empHandoverPane" hidden>
+              <div class="emp-bridge-bar">
+                <div>
+                  <strong>Integrasi Operasional Shift, Kasir &amp; Absensi</strong>
+                  <p class="muted" style="font-size:12px;margin-top:0.15rem;">Sinkron langsung dengan sesi login POS,
+                    perhitungan pecahan laci Oper Shift, dan log absensi kasir.</p>
+                </div>
+                <div class="emp-bridge-actions">
+                  <button type="button" class="btn btn-sm btn-primary" id="btnEmpTriggerOperShift"><span
+                      class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M8 3 4 7l4 4" />
+                        <path d="M4 7h16" />
+                        <path d="m16 21 4-4-4-4" />
+                        <path d="M20 17H4" />
+                      </svg></span> Oper Shift POS</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpGoAttendance">Log Absensi
+                    Lengkap</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpGoHandovers">Riwayat Oper Shift</button>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnEmpGoCashiersMaster">Master Akun &amp;
+                    RJAB</button>
+                </div>
+              </div>
+
+              <div class="card emp-inner-card" style="margin-bottom:0.85rem;">
+                <div class="emp-subcard-head">
+                  <strong>Rekonsiliasi Jadwal vs Absensi Hari Ini</strong>
+                  <span class="badge badge-neutral tabular-nums" id="empTodaySyncDateBadge">Hari Ini</span>
+                </div>
+                <div class="table-responsive">
+                  <table class="data-table compact">
+                    <thead>
+                      <tr>
+                        <th>Karyawan &amp; Role</th>
+                        <th>Jadwal Hari Ini</th>
+                        <th>Absensi Aktual</th>
+                        <th>Keterangan &amp; Catatan</th>
+                      </tr>
+                    </thead>
+                    <tbody id="empTodaySyncTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card emp-inner-card">
+                <div class="emp-subcard-head">
+                  <strong>Ringkasan Oper Shift &amp; Serah Terima Kas Terbaru</strong>
+                </div>
+                <div class="table-responsive">
+                  <table class="data-table compact">
+                    <thead>
+                      <tr>
+                        <th>Tanggal / Jam Oper</th>
+                        <th>Shift 1 (Keluar)</th>
+                        <th>Shift 2 (Masuk)</th>
+                        <th class="num">Serah Terima Laci</th>
+                        <th>Catatan Oper Shift</th>
+                      </tr>
+                    </thead>
+                    <tbody id="empRecentHandoversTableBody"></tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -6397,6 +6751,216 @@
                 <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 9.9-1" />
               </svg></span> Verifikasi &amp; Lanjutkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah / Edit Jadwal Roster Karyawan -->
+  <div class="modal-backdrop" id="rosterEntryModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="rosterEntryModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="rosterEntryModalTitle"><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                stroke-linejoin="round">
+                <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
+                <path d="M16 2v4" />
+                <path d="M8 2v4" />
+                <path d="M3 10h5" />
+                <path d="M17.5 17.5 16 16.3V14" />
+                <circle cx="16" cy="16" r="6" />
+              </svg></span> Atur Jadwal Shift Karyawan</h3>
+          <p class="muted" style="font-size:12px;">Tetapkan shift, jam kerja, dan area penugasan harian karyawan.</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="rosterEntryModal"><span
+            class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg></span></button>
+      </div>
+      <form id="rosterEntryForm">
+        <div class="modal-body">
+          <input type="hidden" id="rosterEntryIdInput" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="rosterEmployeeSelect">Karyawan *</label>
+              <select id="rosterEmployeeSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="rosterDateInput">Tanggal Jadwal *</label>
+              <input type="date" id="rosterDateInput" required />
+            </div>
+            <div class="form-group">
+              <label for="rosterTemplateSelect">Pola Shift *</label>
+              <select id="rosterTemplateSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="rosterStatusSelect">Status Jadwal</label>
+              <select id="rosterStatusSelect">
+                <option value="Terjadwal">Terjadwal</option>
+                <option value="Tukar Shift">Tukar Shift</option>
+                <option value="Libur">Libur</option>
+                <option value="Selesai">Selesai</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="rosterStartTimeInput">Jam Mulai</label>
+              <input type="time" id="rosterStartTimeInput" />
+            </div>
+            <div class="form-group">
+              <label for="rosterEndTimeInput">Jam Selesai</label>
+              <input type="time" id="rosterEndTimeInput" />
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:0.45rem;">
+            <label for="rosterTaskInput">Penugasan / Area Kerja</label>
+            <input type="text" id="rosterTaskInput"
+              placeholder="Contoh: Kasir POS Pagi, Bongkar Barang, Opname Rak" autocomplete="off" />
+          </div>
+          <div class="form-group" style="margin-top:0.45rem;">
+            <label for="rosterNoteInput">Catatan Jadwal (Opsional)</label>
+            <input type="text" id="rosterNoteInput" placeholder="Contoh: Backup masuk awal, tukar dengan staf lain"
+              autocomplete="off" />
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;">
+          <button type="button" class="btn btn-outline-danger" id="btnDeleteRosterEntry" hidden>Hapus Jadwal</button>
+          <div style="display:flex;gap:0.5rem;margin-left:auto;">
+            <button type="button" class="btn btn-outline" data-close="rosterEntryModal">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan Jadwal</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tukar Shift Antar Karyawan -->
+  <div class="modal-backdrop" id="rosterSwapModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="rosterSwapModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="rosterSwapModalTitle"><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                stroke-linejoin="round">
+                <path d="M8 3 4 7l4 4" />
+                <path d="M4 7h16" />
+                <path d="m16 21 4-4-4-4" />
+                <path d="M20 17H4" />
+              </svg></span> Tukar Shift Antar Karyawan</h3>
+          <p class="muted" style="font-size:12px;">Tukar jadwal shift pada tanggal yang sama dan catat ke audit log.</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="rosterSwapModal"><span
+            class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg></span></button>
+      </div>
+      <form id="rosterSwapForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="rosterSwapDateInput">Tanggal Tukar Shift *</label>
+            <input type="date" id="rosterSwapDateInput" required />
+          </div>
+          <div class="form-row-2" style="margin-top:0.45rem;">
+            <div class="form-group">
+              <label for="rosterSwapEmpASelect">Karyawan Pertama *</label>
+              <select id="rosterSwapEmpASelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="rosterSwapEmpBSelect">Karyawan Kedua *</label>
+              <select id="rosterSwapEmpBSelect" required></select>
+            </div>
+          </div>
+          <div class="shift-meta-notice is-handover" id="rosterSwapPreviewBox" style="margin:0.65rem 0;">
+            Pilih tanggal dan kedua karyawan untuk melihat perbandingan shift sebelum ditukar.
+          </div>
+          <div class="form-group">
+            <label for="rosterSwapReasonInput">Alasan Tukar Shift (Opsional)</label>
+            <input type="text" id="rosterSwapReasonInput"
+              placeholder="Contoh: Permintaan pribadi / penyesuaian operasional" autocomplete="off" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="rosterSwapModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Proses Tukar Shift</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah / Edit Pola Shift -->
+  <div class="modal-backdrop" id="shiftTemplateModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="shiftTemplateModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="shiftTemplateModalTitle"><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg></span> Tambah / Edit Pola Shift</h3>
+          <p class="muted" style="font-size:12px;">Kelola kode pola shift, jam operasional, dan window absen masuk.</p>
+        </div>
+        <button type="button" class="btn-icon modal-close" data-close="shiftTemplateModal"><span
+            class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg></span></button>
+      </div>
+      <form id="shiftTemplateForm">
+        <div class="modal-body">
+          <input type="hidden" id="shiftTplIdInput" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="shiftTplCodeInput">Kode Shift *</label>
+              <input type="text" id="shiftTplCodeInput" placeholder="Contoh: Shift Tengah" required autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="shiftTplNameInput">Nama Lengkap Pola *</label>
+              <input type="text" id="shiftTplNameInput" placeholder="Contoh: Shift Tengah (10:00–18:00)" required
+                autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="shiftTplStartInput">Jam Mulai</label>
+              <input type="time" id="shiftTplStartInput" />
+            </div>
+            <div class="form-group">
+              <label for="shiftTplEndInput">Jam Selesai</label>
+              <input type="time" id="shiftTplEndInput" />
+            </div>
+            <div class="form-group">
+              <label for="shiftTplClockInStartInput">Window Masuk Mulai</label>
+              <input type="time" id="shiftTplClockInStartInput" />
+            </div>
+            <div class="form-group">
+              <label for="shiftTplClockInMaxInput">Batas Tepat Waktu</label>
+              <input type="time" id="shiftTplClockInMaxInput" />
+            </div>
+            <div class="form-group">
+              <label for="shiftTplColorSelect">Warna Label</label>
+              <select id="shiftTplColorSelect">
+                <option value="s1">Biru / Pagi (Shift 1)</option>
+                <option value="s2">Oranye / Sore (Shift 2)</option>
+                <option value="flex">Hijau / Fleksibel</option>
+                <option value="custom">Ungu / Pola Khusus</option>
+                <option value="off">Abu-abu / Libur</option>
+              </select>
+            </div>
+            <div class="form-group" style="justify-content:flex-end;">
+              <label class="printer-check-card" for="shiftTplActiveCheck" style="margin:0;">
+                <input type="checkbox" id="shiftTplActiveCheck" checked />
+                <span>Pola Shift Aktif</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="shiftTemplateModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Pola Shift</button>
         </div>
       </form>
     </div>

@@ -1036,6 +1036,239 @@
     };
   }
 
+  const DEFAULT_SHIFT_TEMPLATES = [
+    {
+      id: 'shift_1',
+      code: 'Shift 1',
+      name: 'Shift 1 (Pagi–Sore)',
+      start: '07:00',
+      end: '15:00',
+      clockInStart: '06:45',
+      clockInMax: '07:00',
+      colorKey: 's1',
+      isOff: false,
+      active: true,
+      sortOrder: 1,
+    },
+    {
+      id: 'shift_2',
+      code: 'Shift 2',
+      name: 'Shift 2 (Siang–Malam)',
+      start: '14:00',
+      end: '22:00',
+      clockInStart: '13:45',
+      clockInMax: '14:00',
+      colorKey: 's2',
+      isOff: false,
+      active: true,
+      sortOrder: 2,
+    },
+    {
+      id: 'flexible',
+      code: 'Fleksibel',
+      name: 'Shift Fleksibel / Full',
+      start: '07:00',
+      end: '22:00',
+      clockInStart: '06:45',
+      clockInMax: '22:00',
+      colorKey: 'flex',
+      isOff: false,
+      active: true,
+      sortOrder: 3,
+    },
+    {
+      id: 'off',
+      code: 'Libur',
+      name: 'Libur / Off',
+      start: '',
+      end: '',
+      clockInStart: '',
+      clockInMax: '',
+      colorKey: 'off',
+      isOff: true,
+      active: true,
+      sortOrder: 4,
+    },
+  ];
+
+  function getWeekMondayIso(baseDateInput = todayIso()) {
+    const baseStr = String(baseDateInput || todayIso()).slice(0, 10);
+    const parts = baseStr.split('-').map(Number);
+    const d =
+      parts.length === 3 && parts.every((n) => Number.isFinite(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+    const dow = d.getDay(); // 0=Sun, 1=Mon, ...
+    const diffToMon = dow === 0 ? -6 : 1 - dow;
+    d.setDate(d.getDate() + diffToMon);
+    return localDateIso(d);
+  }
+
+  function addDaysToIso(baseDateInput, daysOffset = 0) {
+    const baseStr = String(baseDateInput || todayIso()).slice(0, 10);
+    const parts = baseStr.split('-').map(Number);
+    const d =
+      parts.length === 3 && parts.every((n) => Number.isFinite(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
+    d.setDate(d.getDate() + Math.round(Number(daysOffset) || 0));
+    return localDateIso(d);
+  }
+
+  function normalizeShiftTemplateRecord(raw, idx = 0) {
+    if (!raw || typeof raw !== 'object') return null;
+    const rawCode = String(raw.code || raw.name || `Pola ${idx + 1}`).trim();
+    if (!rawCode) return null;
+    const isOff = Boolean(raw.isOff) || rawCode.toLowerCase() === 'libur' || rawCode.toLowerCase() === 'off';
+    const validColors = ['s1', 's2', 'flex', 'custom', 'off'];
+    const defaultColor = isOff
+      ? 'off'
+      : rawCode === 'Shift 1'
+        ? 's1'
+        : rawCode === 'Shift 2'
+          ? 's2'
+          : rawCode === 'Fleksibel'
+            ? 'flex'
+            : 'custom';
+    const colorKey = validColors.includes(raw.colorKey) ? raw.colorKey : defaultColor;
+    const normTime = (v, fallback) => {
+      if (isOff) return '';
+      const s = String(v || '').trim();
+      return /^\d{2}:\d{2}$/.test(s) ? s : fallback;
+    };
+    return {
+      id: String(raw.id || `tpl_${rawCode.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim(),
+      code: rawCode,
+      name: String(raw.name || rawCode).trim(),
+      start: normTime(raw.start, '07:00'),
+      end: normTime(raw.end, '15:00'),
+      clockInStart: normTime(raw.clockInStart, normTime(raw.start, '07:00')),
+      clockInMax: normTime(raw.clockInMax, normTime(raw.start, '07:00')),
+      colorKey,
+      isOff,
+      active: raw.active !== false,
+      sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : idx + 1,
+    };
+  }
+
+  function normalizeScheduleSettings(raw, appSettings = null) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const rawTemplates = Array.isArray(src.templates) && src.templates.length ? src.templates : DEFAULT_SHIFT_TEMPLATES;
+    const byId = new Map();
+    rawTemplates.forEach((tpl, idx) => {
+      const norm = normalizeShiftTemplateRecord(tpl, idx);
+      if (norm) byId.set(norm.id, norm);
+    });
+    DEFAULT_SHIFT_TEMPLATES.forEach((defTpl, idx) => {
+      if (!byId.has(defTpl.id)) {
+        byId.set(defTpl.id, normalizeShiftTemplateRecord(defTpl, idx));
+      }
+    });
+    const templates = Array.from(byId.values()).sort((a, b) => (a.sortOrder || 99) - (b.sortOrder || 99));
+    const graceDefault = Number.isFinite(Number(appSettings?.overtimeGraceMinutes))
+      ? Math.max(0, Math.round(Number(appSettings.overtimeGraceMinutes)))
+      : 15;
+    return {
+      clockInToleranceMinutes: Number.isFinite(Number(src.clockInToleranceMinutes))
+        ? Math.max(0, Math.min(120, Math.round(Number(src.clockInToleranceMinutes))))
+        : 15,
+      overtimeGraceMinutes: Number.isFinite(Number(src.overtimeGraceMinutes))
+        ? Math.max(0, Math.min(180, Math.round(Number(src.overtimeGraceMinutes))))
+        : graceDefault,
+      handoverStart: /^\d{2}:\d{2}$/.test(String(src.handoverStart || '')) ? String(src.handoverStart) : '13:45',
+      handoverEnd: /^\d{2}:\d{2}$/.test(String(src.handoverEnd || '')) ? String(src.handoverEnd) : '15:00',
+      strictClockIn: Boolean(src.strictClockIn),
+      requireEarlyLeaveReason: src.requireEarlyLeaveReason !== false,
+      autoAssignDefaultShift: src.autoAssignDefaultShift !== false,
+      templates,
+      updatedAt: src.updatedAt || null,
+      updatedBy: String(src.updatedBy || '').trim(),
+    };
+  }
+
+  function normalizeEmployeeRosterRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const date = String(raw.date || '').trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const shiftCode = String(raw.shiftCode || 'Shift 1').trim() || 'Shift 1';
+    const isOff = shiftCode.toLowerCase() === 'libur' || shiftCode.toLowerCase() === 'off';
+    const defaultStart = isOff ? '' : shiftCode === 'Shift 2' ? '14:00' : '07:00';
+    const defaultEnd = isOff ? '' : shiftCode === 'Shift 2' ? '22:00' : shiftCode === 'Fleksibel' ? '22:00' : '15:00';
+    const validStatuses = ['Terjadwal', 'Tukar Shift', 'Libur', 'Selesai'];
+    const rawStatus = isOff ? 'Libur' : String(raw.status || 'Terjadwal').trim();
+    const status = validStatuses.includes(rawStatus) ? rawStatus : isOff ? 'Libur' : 'Terjadwal';
+    const role = normalizeCashierRole(raw.role || 'Kasir');
+    return {
+      id: String(raw.id || `ROS-${uid()}`).trim(),
+      date,
+      cashierId: String(raw.cashierId || '').trim(),
+      employeeName: String(raw.employeeName || '').trim(),
+      username: sanitizeUsername(raw.username || raw.employeeName || ''),
+      role,
+      jabatan: String(raw.jabatan || getDefaultJabatanByRole(role)).trim(),
+      shiftCode: isOff ? 'Libur' : shiftCode,
+      templateId: String(raw.templateId || (isOff ? 'off' : shiftCode === 'Shift 2' ? 'shift_2' : shiftCode === 'Fleksibel' ? 'flexible' : 'shift_1')).trim(),
+      startTime: isOff ? '' : /^\d{2}:\d{2}$/.test(String(raw.startTime || '')) ? String(raw.startTime) : defaultStart,
+      endTime: isOff ? '' : /^\d{2}:\d{2}$/.test(String(raw.endTime || '')) ? String(raw.endTime) : defaultEnd,
+      taskFocus: String(raw.taskFocus || (isOff ? 'Hari Libur Mingguan' : role === 'Owner' ? 'Supervisi & Keuangan' : role === 'Admin' ? 'Stok, PO & Kontrol Harga' : 'Kasir POS & Pelayanan')).trim(),
+      note: String(raw.note || '').trim(),
+      status,
+      swappedWithName: String(raw.swappedWithName || '').trim(),
+      updatedAt: raw.updatedAt || null,
+      updatedBy: String(raw.updatedBy || '').trim(),
+    };
+  }
+
+  function createDemoEmployeeRoster(cashiers, baseDateInput = todayIso()) {
+    const list = Array.isArray(cashiers) ? cashiers.filter((c) => c && c.status !== 'Nonaktif') : [];
+    if (!list.length) return [];
+    const mondayIso = getWeekMondayIso(baseDateInput);
+    const baseParts = mondayIso.split('-').map(Number);
+    const monDate = new Date(baseParts[0], baseParts[1] - 1, baseParts[2]);
+    const records = [];
+    list.forEach((emp, empIdx) => {
+      const defShift = normalizeShiftType(emp.shift_default || 'Shift 1');
+      const role = normalizeCashierRole(emp.role || 'Kasir');
+      const offDayIdx = role === 'Owner' ? -1 : (empIdx + 2) % 7; // Stagger weekly off day for non-owner staff
+      for (let d = 0; d < 7; d += 1) {
+        const dt = new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + d);
+        const dateIso = localDateIso(dt);
+        const isOff = d === offDayIdx;
+        const shiftCode = isOff ? 'Libur' : defShift;
+        const tpl = DEFAULT_SHIFT_TEMPLATES.find((t) => t.code === shiftCode) || DEFAULT_SHIFT_TEMPLATES[0];
+        records.push(
+          normalizeEmployeeRosterRecord({
+            id: `ROS-${dateIso.replace(/-/g, '')}-${emp.id || empIdx + 1}`,
+            date: dateIso,
+            cashierId: emp.id || '',
+            employeeName: emp.nama,
+            username: emp.username,
+            role,
+            jabatan: emp.jabatan || getDefaultJabatanByRole(role),
+            shiftCode: tpl.code,
+            templateId: tpl.id,
+            startTime: tpl.start,
+            endTime: tpl.end,
+            taskFocus: tpl.isOff
+              ? 'Hari Libur Mingguan'
+              : role === 'Owner'
+                ? 'Supervisi Operasional & Laporan'
+                : role === 'Admin'
+                  ? 'Kontrol Stok, PO & Penerimaan'
+                  : tpl.code === 'Shift 2'
+                    ? 'Kasir POS Sore & Tutup Shift'
+                    : 'Kasir POS Pagi & Kebersihan Rak',
+            note: '',
+            status: tpl.isOff ? 'Libur' : 'Terjadwal',
+            updatedAt: new Date().toISOString(),
+            updatedBy: 'Sistem',
+          })
+        );
+      }
+    });
+    return records.filter(Boolean);
+  }
+
   function getDefaultSettings() {
     return {
       storeName: 'WOLU WOLU PET STORE',
@@ -1820,13 +2053,17 @@
       const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
       const units = normalizeMasterUnits(null, products);
       const batches = createDemoBatches(products);
+      const initSettings = getDefaultSettings();
+      const initCashiers = createDemoCashiers(initSettings);
       return {
-        settings: getDefaultSettings(),
+        settings: initSettings,
         suppliers: createDemoSuppliers(),
         customers: createDemoCustomers(),
         customerCustomPrices: {},
-        cashiers: createDemoCashiers(getDefaultSettings()),
+        cashiers: initCashiers,
         rjabSettings: normalizeRjabSettings(null),
+        scheduleSettings: normalizeScheduleSettings(null, initSettings),
+        employeeRoster: createDemoEmployeeRoster(initCashiers),
         attendanceLogs: [],
         auditLogs: [],
         activeCashierSession: null,
@@ -1999,6 +2236,10 @@
       Array.isArray(parsed.cashiers) && parsed.cashiers.length
         ? parsed.cashiers.map((c, idx) => normalizeCashierRecord(c, idx)).filter(Boolean)
         : createDemoCashiers(settings);
+    const scheduleSettings = normalizeScheduleSettings(parsed.scheduleSettings, settings);
+    const employeeRoster = Array.isArray(parsed.employeeRoster)
+      ? parsed.employeeRoster.map(normalizeEmployeeRosterRecord).filter(Boolean)
+      : createDemoEmployeeRoster(cashiers);
     const attendanceLogs = Array.isArray(parsed.attendanceLogs)
       ? parsed.attendanceLogs.map(normalizeAttendanceRecord).filter(Boolean)
       : [];
@@ -2132,6 +2373,8 @@
       customerCustomPrices,
       cashiers,
       rjabSettings,
+      scheduleSettings,
+      employeeRoster,
       attendanceLogs,
       auditLogs,
       activeCashierSession,
@@ -2802,6 +3045,14 @@
     normalizeAttendanceRecord,
     normalizeActiveCashierSession,
     normalizeShiftHandoverRecord,
+    DEFAULT_SHIFT_TEMPLATES,
+    getWeekMondayIso,
+    addDaysToIso,
+    isoDateOffset,
+    normalizeShiftTemplateRecord,
+    normalizeScheduleSettings,
+    normalizeEmployeeRosterRecord,
+    createDemoEmployeeRoster,
     normalizeCustomerRecord,
     normalizeCustomerCustomPrices,
     recordCustomerCustomPrice,
