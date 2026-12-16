@@ -4997,19 +4997,19 @@ div.unit-row-grid {
 .sc-filter-bar {
   display: flex;
   align-items: flex-end;
-  gap: 0.6rem;
+  gap: 0.65rem;
   flex-wrap: wrap;
-  padding: 0.6rem 0.75rem;
-  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.85rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
 }
 
 .sc-filter-field {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.22rem;
 }
 
 .sc-filter-field label {
@@ -5019,9 +5019,14 @@ div.unit-row-grid {
 }
 
 .sc-filter-field input,
-.sc-filter-field select {
-  padding: 0.34rem 0.5rem;
-  font-size: 12px;
+.sc-filter-field select,
+.sc-filter-bar > .btn {
+  height: 36px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 0 0.62rem;
+  font-size: 12.5px;
+  border-radius: 8px;
 }
 
 .sc-move-table {
@@ -6104,6 +6109,156 @@ tr.is-denom-warn-row td {
   background: #ecfdf5;
   border-color: #6ee7b7;
   color: #065f46;
+}
+
+/* ==================== RIWAYAT OPNAME & LOG KARTU STOK ==================== */
+.opname-hist-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.5fr) minmax(150px, 0.7fr) minmax(155px, 0.7fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+  margin-bottom: 0.85rem;
+}
+
+.opname-hist-toolbar .search-box {
+  width: 100%;
+  min-width: 0;
+}
+
+.opname-hist-toolbar input,
+.opname-hist-toolbar select,
+.opname-hist-toolbar .btn {
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  border-radius: 8px;
+}
+
+.opname-history-table,
+.stock-moves-table {
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.opname-history-table thead th,
+.stock-moves-table thead th {
+  padding: 0.72rem 0.78rem;
+  vertical-align: middle;
+  background: #f8fafc;
+}
+
+.opname-history-table tbody td,
+.stock-moves-table tbody td {
+  padding: 0.75rem 0.78rem;
+  vertical-align: top;
+  line-height: 1.38;
+}
+
+.opname-history-table tbody td.col-actions-td {
+  vertical-align: middle;
+}
+
+.oph-col-date { min-width: 175px; }
+.oph-col-officer { min-width: 140px; white-space: nowrap; }
+.oph-col-sku { min-width: 155px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oph-col-val { min-width: 145px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oph-col-status { min-width: 132px; white-space: nowrap; }
+.oph-col-aksi { min-width: 142px; }
+
+.sc-log-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+
+.sc-log-toolbar .search-box {
+  flex: 1 1 240px;
+  min-width: 210px;
+}
+
+.sc-log-toolbar select {
+  width: auto;
+  min-width: 195px;
+}
+
+.sc-log-date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.sc-log-toolbar input,
+.sc-log-toolbar select,
+.sc-log-toolbar .btn {
+  height: 40px;
+  min-height: 40px;
+  box-sizing: border-box;
+  border-radius: 8px;
+}
+
+.sc-log-date-field input[type="date"] {
+  width: auto;
+  min-width: 142px;
+}
+
+.smv-col-time { min-width: 142px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.smv-col-type { min-width: 148px; white-space: nowrap; }
+.smv-col-prod { min-width: 210px; }
+.smv-col-delta { min-width: 132px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.smv-col-after { min-width: 120px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.smv-col-hpp { min-width: 128px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.smv-col-note { min-width: 210px; max-width: 300px; white-space: normal; word-break: break-word; }
+
+.opname-history-table .badge,
+.stock-moves-table .badge {
+  border: 1px solid transparent;
+}
+
+.opname-history-table .badge-optimal,
+.stock-moves-table .badge-optimal {
+  border-color: #a7f3d0;
+}
+
+.opname-history-table .badge-reorder,
+.stock-moves-table .badge-reorder {
+  border-color: #fde68a;
+}
+
+.opname-history-table .badge-critical,
+.stock-moves-table .badge-critical {
+  border-color: #fecaca;
+}
+
+.opname-history-table .badge-info,
+.stock-moves-table .badge-info {
+  border-color: #bae6fd;
+}
+
+.opname-history-table .badge-neutral,
+.stock-moves-table .badge-neutral {
+  border-color: #e2e8f0;
+}
+
+@media (max-width: 960px) {
+  .opname-hist-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .opname-hist-toolbar .search-box {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .opname-hist-toolbar {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ==================== LAPORAN KEUANGAN & BEBAN OPERASIONAL ==================== */

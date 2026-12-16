@@ -7928,65 +7928,189 @@
       }
     }
 
+    renderOpnameHistoryList();
+    renderStockMovementsLog();
+    renderAuditLogsTable();
+  }
+
+  function renderOpnameHistoryList() {
     const opContainer = document.getElementById('opnameHistoryContainer');
-    if (!state.opnameHistory.length) {
-      opContainer.innerHTML = '<div class="empty-state">Belum ada laporan stok opname.</div>';
-    } else {
-      opContainer.innerHTML = state.opnameHistory
-        .slice()
-        .reverse()
-        .map((op) => {
-          const varCls = op.totalVarianceValue < 0 ? 'diff-neg' : op.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
-          return `
-            <div class="history-item">
-              <div>
-                <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.2rem;">
-                  <strong>Opname ${escapeHtml(op.date)}</strong>
-                  <span class="badge ${op.diffCount === 0 ? 'badge-optimal' : 'badge-reorder'}">${op.diffCount === 0 ? 'Semua Cocok' : `${op.diffCount} SKU Selisih`}</span>
-                </div>
-                <div class="prod-sub">Petugas: ${escapeHtml(op.officer || '-')} &bull; Selisih Nilai: <strong class="${varCls}">${formatRupiah(op.totalVarianceValue)}</strong></div>
-              </div>
-              <button type="button" class="btn btn-sm btn-outline btn-view-opname" data-id="${op.id}">Lihat / Cetak</button>
-            </div>`;
-        })
-        .join('');
+    if (!opContainer) return;
+    const allOps = (state.opnameHistory || []).slice().reverse();
+    const q = (document.getElementById('opnameHistSearch')?.value || '').trim().toLowerCase();
+    const stFilter = document.getElementById('opnameHistStatusFilter')?.value || 'ALL';
+    const dtFilter = (document.getElementById('opnameHistDateFilter')?.value || '').trim();
+
+    const filtered = allOps.filter((op) => {
+      if (!op) return false;
+      const isMatchAll = Number(op.diffCount || 0) === 0;
+      if (stFilter === 'MATCH' && !isMatchAll) return false;
+      if (stFilter === 'DIFF' && isMatchAll) return false;
+      if (dtFilter && String(op.date || '').slice(0, 10) !== dtFilter) return false;
+      if (q && !`${op.date || ''} ${op.officer || ''} ${op.note || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const countEl = document.getElementById('opnameHistoryCountBadge');
+    if (countEl) {
+      countEl.textContent = filtered.length === allOps.length ? `${allOps.length} laporan` : `${filtered.length} dari ${allOps.length} laporan`;
     }
 
-    const mvBody = document.getElementById('stockMovementsBody');
-    const recentMoves = (state.movements || []).slice().reverse().slice(0, 40);
-    if (!recentMoves.length) {
-      mvBody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada log pergerakan stok.</td></tr>';
-    } else {
-      const typeLabel = {
-        SALE: '<span class="badge badge-info">Penjualan</span>',
-        DAMAGED: '<span class="badge badge-critical">Rusak</span>',
-        EXPIRED: '<span class="badge badge-critical">Expired</span>',
-        INTERNAL: '<span class="badge badge-neutral">Internal</span>',
-        OPNAME: '<span class="badge badge-reorder">Opname</span>',
-        PO_CREATE: '<span class="badge badge-neutral">Buat PO</span>',
-        PO_RECEIVE: '<span class="badge badge-optimal">Terima PO</span>',
-        PURCHASE: '<span class="badge badge-optimal">Pembelian</span>',
-        REPACK_OUT: '<span class="badge badge-reorder">Repack Buka</span>',
-        REPACK_IN: '<span class="badge badge-optimal">Repack Hasil</span>',
-      };
-      mvBody.innerHTML = recentMoves
-        .map((mv) => {
-          const timeStr = new Date(mv.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
-          const deltaStr = mv.delta > 0 ? `+${formatQty(mv.delta)}` : formatQty(mv.delta);
-          const cls = mv.delta > 0 ? 'diff-pos' : mv.delta < 0 ? 'diff-neg' : 'muted';
-          return `
-            <tr>
-              <td>${escapeHtml(timeStr)}</td>
-              <td>${typeLabel[mv.type] || escapeHtml(mv.type)}<div class="prod-sub">${escapeHtml(mv.refNo || '-')}</div></td>
-              <td><strong>${escapeHtml(mv.productName)}</strong><div class="prod-sub">Batch: ${escapeHtml(mv.batchCode || '-')}</div></td>
-              <td class="num"><span class="${cls}">${deltaStr}</span></td>
-              <td class="num">${formatQty(mv.afterStock)}</td>
-              <td><strong>${escapeHtml(mv.createdBy || '-')}</strong>${mv.createdByRole ? ` <span class="badge badge-neutral">${escapeHtml(mv.createdByRole)}</span>` : ''}<div class="prod-sub">${escapeHtml(mv.note || '-')}</div></td>
-            </tr>`;
-        })
-        .join('');
+    if (!filtered.length) {
+      opContainer.innerHTML = `<div class="empty-state">${allOps.length ? 'Tidak ada laporan stok opname yang cocok dengan filter.' : 'Belum ada laporan stok opname.'}</div>`;
+      return;
     }
-    renderAuditLogsTable();
+
+    const rowsHtml = filtered
+      .map((op) => {
+        const varCls = op.totalVarianceValue < 0 ? 'diff-neg' : op.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
+        const countedNum = op.counted !== undefined ? Number(op.counted) : Array.isArray(op.items) ? op.items.length : 0;
+        const matchedNum = op.matchedCount !== undefined ? Number(op.matchedCount) : Math.max(0, countedNum - Number(op.diffCount || 0));
+        const diffNum = Number(op.diffCount || 0);
+        const statusBadge =
+          diffNum === 0
+            ? `<span class="badge badge-optimal">${uiIconHtml('check', { size: 13 })}<span>Semua Cocok</span></span>`
+            : `<span class="badge badge-reorder">${uiIconHtml('alert-triangle', { size: 13 })}<span>${diffNum} SKU Selisih</span></span>`;
+        const stockSyncNote = op.stockUpdated === false ? 'Tanpa ubah stok sistem' : 'Stok sistem disinkronkan';
+        return `
+          <tr>
+            <td class="oph-col-date">
+              <strong>Opname ${escapeHtml(op.date || '-')}</strong>
+              <div class="shift-cell-meta">${escapeHtml(op.note || 'Stok Opname')} &bull; ${escapeHtml(stockSyncNote)}</div>
+            </td>
+            <td class="oph-col-officer">
+              <strong>${escapeHtml(op.officer || '-')}</strong>
+              ${op.officerRole ? `<div class="shift-cell-meta">${escapeHtml(op.officerRole)}</div>` : ''}
+            </td>
+            <td class="oph-col-sku">
+              <strong>${countedNum} SKU terhitung</strong>
+              <div class="shift-cell-meta">${matchedNum} cocok${diffNum > 0 ? ` &bull; ${diffNum} selisih` : ''}</div>
+            </td>
+            <td class="num oph-col-val">
+              <strong class="${varCls}">${formatRupiah(op.totalVarianceValue)}</strong>
+            </td>
+            <td class="col-center oph-col-status">${statusBadge}</td>
+            <td class="col-center col-actions-td is-compact-actions oph-col-aksi">
+              <div class="table-actions-group">
+                <button type="button" class="btn btn-sm btn-outline btn-view-opname" data-id="${op.id}">${uiIconHtml('printer', { size: 15 })}<span>Lihat / Cetak</span></button>
+              </div>
+            </td>
+          </tr>`;
+      })
+      .join('');
+
+    opContainer.innerHTML = `
+      <div class="table-responsive shift-table-wrap">
+        <table class="data-table opname-history-table">
+          <thead>
+            <tr>
+              <th class="oph-col-date">Tanggal &amp; Catatan Sesi</th>
+              <th class="oph-col-officer">Petugas</th>
+              <th class="oph-col-sku">Ringkasan SKU</th>
+              <th class="num oph-col-val">Selisih Nilai</th>
+              <th class="col-center oph-col-status">Status</th>
+              <th class="col-center col-actions-th oph-col-aksi">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderStockMovementsLog() {
+    const mvBody = document.getElementById('stockMovementsBody');
+    if (!mvBody) return;
+    const allMoves = (state.movements || []).slice().reverse();
+    const q = (document.getElementById('stockMoveSearch')?.value || '').trim().toLowerCase();
+    const typeFilter = document.getElementById('stockMoveTypeFilter')?.value || 'ALL';
+    const dateFrom = (document.getElementById('stockMoveDateFrom')?.value || '').trim();
+    const dateTo = (document.getElementById('stockMoveDateTo')?.value || '').trim();
+
+    const filtered = allMoves.filter((mv) => {
+      if (!mv) return false;
+      const t = String(mv.type || '').toUpperCase();
+      if (typeFilter === 'SALE' && t !== 'SALE') return false;
+      if (typeFilter === 'INBOUND' && t !== 'PURCHASE' && t !== 'PO_RECEIVE') return false;
+      if (typeFilter === 'OPNAME' && t !== 'OPNAME') return false;
+      if (typeFilter === 'REPACK' && t !== 'REPACK_IN' && t !== 'REPACK_OUT') return false;
+      if (typeFilter === 'OUTBOUND' && !['DAMAGED', 'EXPIRED', 'INTERNAL', 'PO_CREATE'].includes(t)) return false;
+
+      const mvIso = toLocalIsoDate(mv.timestamp);
+      if (dateFrom && mvIso && mvIso < dateFrom) return false;
+      if (dateTo && mvIso && mvIso > dateTo) return false;
+
+      if (q) {
+        const prod = (state.products || []).find((p) => p.id === mv.productId);
+        const hay = `${prod?.sku || ''} ${mv.productName || ''} ${mv.batchCode || ''} ${mv.refNo || ''} ${mv.createdBy || ''} ${mv.note || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = document.getElementById('stockMoveCountMeta');
+    if (countEl) {
+      const shown = Math.min(filtered.length, 80);
+      countEl.textContent = filtered.length === allMoves.length
+        ? `${shown} dari ${allMoves.length} mutasi terbaru`
+        : `${shown} dari ${filtered.length} cocok (${allMoves.length} total)`;
+    }
+
+    const recentMoves = filtered.slice(0, 80);
+    if (!recentMoves.length) {
+      mvBody.innerHTML = `<tr><td colspan="7" class="empty-state">${allMoves.length ? 'Tidak ada log mutasi yang cocok dengan filter ini.' : 'Belum ada log pergerakan stok.'}</td></tr>`;
+      return;
+    }
+
+    const canViewMargin = hasPermission('pos_view_margin');
+    const typeLabel = {
+      SALE: '<span class="badge badge-info">Penjualan</span>',
+      DAMAGED: '<span class="badge badge-critical">Rusak</span>',
+      EXPIRED: '<span class="badge badge-critical">Expired</span>',
+      INTERNAL: '<span class="badge badge-neutral">Internal</span>',
+      OPNAME: '<span class="badge badge-reorder">Opname</span>',
+      PO_CREATE: '<span class="badge badge-neutral">Buat PO</span>',
+      PO_RECEIVE: '<span class="badge badge-optimal">Terima PO</span>',
+      PURCHASE: '<span class="badge badge-optimal">Pembelian</span>',
+      REPACK_OUT: '<span class="badge badge-reorder">Repack Buka</span>',
+      REPACK_IN: '<span class="badge badge-optimal">Repack Hasil</span>',
+    };
+
+    mvBody.innerHTML = recentMoves
+      .map((mv) => {
+        const prod = (state.products || []).find((p) => p.id === mv.productId);
+        const baseUnit = String(prod?.unit || 'Pcs').toUpperCase();
+        const skuTag = prod?.sku ? `<span class="muted">${escapeHtml(prod.sku)}</span> &bull; ` : '';
+        const timeStr = new Date(mv.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+        const deltaNum = Number(mv.delta) || 0;
+        const sign = deltaNum > 0 ? '+' : deltaNum < 0 ? '-' : '';
+        const cls = deltaNum > 0 ? 'diff-pos' : deltaNum < 0 ? 'diff-neg' : 'muted';
+        const txUnit = String(mv.unitName || baseUnit).toUpperCase();
+        const conv = Math.max(0.001, Number(mv.conversionQty) || 1);
+        const isMultiUnit = txUnit !== baseUnit || Math.abs(conv - 1) > 0.001;
+        const txQtyVal = mv.txQty !== undefined ? Number(mv.txQty) : Math.abs(deltaNum);
+        const deltaHtml = isMultiUnit && mv.txQty !== undefined
+          ? `<strong class="${cls}">${sign}${formatQty(txQtyVal)} ${escapeHtml(txUnit)}</strong><div class="shift-cell-meta">(= ${sign}${formatQty(Math.abs(deltaNum))} ${escapeHtml(baseUnit)})</div>`
+          : `<strong class="${cls}">${sign}${formatQty(Math.abs(deltaNum))} ${escapeHtml(baseUnit)}</strong>`;
+
+        const hppRaw = mv.txBasePrice !== null && mv.txBasePrice !== undefined ? mv.txBasePrice : mv.afterHpp;
+        const hppHtml = canViewMargin
+          ? hppRaw !== null && hppRaw !== undefined
+            ? `<strong>${formatRupiah(hppRaw)}</strong><div class="shift-cell-meta">/${escapeHtml(baseUnit)}${mv.hppMethod ? ` (${escapeHtml(mv.hppMethod)})` : ''}</div>`
+            : '<span class="muted">-</span>'
+          : `<span class="rjab-masked-value">${uiIconHtml('lock', { size: 13, cls: 'ui-icon-muted' })} Terbatas</span>`;
+
+        return `
+          <tr>
+            <td class="smv-col-time">${escapeHtml(timeStr)}</td>
+            <td class="smv-col-type">${typeLabel[mv.type] || escapeHtml(mv.type)}<div class="shift-cell-meta">${escapeHtml(mv.refNo || '-')}</div></td>
+            <td class="smv-col-prod"><div class="prod-title">${escapeHtml(mv.productName)}</div><div class="shift-cell-meta">${skuTag}Batch: ${escapeHtml(mv.batchCode || '-')}</div></td>
+            <td class="num smv-col-delta">${deltaHtml}</td>
+            <td class="num smv-col-after"><strong>${formatQty(mv.afterStock)} ${escapeHtml(baseUnit)}</strong></td>
+            <td class="num smv-col-hpp">${hppHtml}</td>
+            <td class="smv-col-note"><strong>${escapeHtml(mv.createdBy || '-')}</strong>${mv.createdByRole ? ` <span class="badge badge-neutral">${escapeHtml(mv.createdByRole)}</span>` : ''}<div class="shift-cell-meta">${escapeHtml(mv.note || '-')}</div></td>
+          </tr>`;
+      })
+      .join('');
   }
 
   function renderAuditLogsTable() {
@@ -10868,7 +10992,7 @@
             <option value="OPNAME" ${typeFilter === 'OPNAME' ? 'selected' : ''}>Stok Opname / Penyesuaian</option>
           </select>
         </div>
-        <button type="button" class="btn btn-sm btn-outline" id="btnScResetFilter">Reset Filter</button>
+        <button type="button" class="btn btn-sm btn-outline" id="btnScResetFilter">${uiIconHtml('refresh-cw', { size: 15 })}<span>Reset Filter</span></button>
         <span class="muted" id="scMoveCountInfo" style="margin-left:auto;font-size:12px;">Menampilkan ${timelineFiltered.length} dari ${timelineAsc.length} mutasi</span>
       </div>
 
@@ -15345,7 +15469,7 @@
       currentViewedOpnameId = op.id;
       document.getElementById('opnameDetailTitle').textContent = `Laporan Stok Opname — ${op.date}`;
       const rowsHtml = (op.items || [])
-        .map((r) => `<tr><td><strong>${escapeHtml(r.sku)}</strong> - ${escapeHtml(r.name)}</td><td class="num">${r.systemQty} ${escapeHtml(r.unit)}</td><td class="num">${r.physicalQty} ${escapeHtml(r.unit)}</td><td class="num">${r.diffQty}</td><td class="num">${formatRupiah(r.diffValue)}</td><td>${escapeHtml(r.reason || '-')}</td></tr>`)
+        .map((r) => `<tr><td><strong>${escapeHtml(r.sku)}</strong> &bull; ${escapeHtml(r.name)}</td><td class="num tabular-nums">${formatQty(r.systemQty)} ${escapeHtml(r.unit)}</td><td class="num tabular-nums">${formatQty(r.physicalQty)} ${escapeHtml(r.unit)}</td><td class="num tabular-nums">${formatQty(r.diffQty)}</td><td class="num tabular-nums">${formatRupiah(r.diffValue)}</td><td>${escapeHtml(r.reason || '-')}</td></tr>`)
         .join('');
       document.getElementById('opnameDetailBody').innerHTML = `<div class="table-responsive"><table class="data-table compact"><thead><tr><th>Produk</th><th class="num">Sistem</th><th class="num">Fisik</th><th class="num">Selisih</th><th class="num">Selisih Nilai</th><th>Alasan</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
       openModal('opnameDetailModal');
@@ -16172,6 +16296,33 @@
       renderGlobalBadges(getEnrichedProducts());
       renderRjabMatrixTable();
       renderCashiersMasterTable();
+    });
+
+    ['opnameHistSearch', 'opnameHistStatusFilter', 'opnameHistDateFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderOpnameHistoryList);
+      if (el.tagName === 'SELECT' || id === 'opnameHistDateFilter') el.addEventListener('change', renderOpnameHistoryList);
+    });
+    document.getElementById('btnResetOpnameHistFilters')?.addEventListener('click', () => {
+      const s = document.getElementById('opnameHistSearch'); if (s) s.value = '';
+      const st = document.getElementById('opnameHistStatusFilter'); if (st) st.value = 'ALL';
+      const dt = document.getElementById('opnameHistDateFilter'); if (dt) dt.value = '';
+      renderOpnameHistoryList();
+    });
+
+    ['stockMoveSearch', 'stockMoveTypeFilter', 'stockMoveDateFrom', 'stockMoveDateTo'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderStockMovementsLog);
+      if (el.tagName === 'SELECT' || el.type === 'date') el.addEventListener('change', renderStockMovementsLog);
+    });
+    document.getElementById('btnResetStockMoveFilters')?.addEventListener('click', () => {
+      const s = document.getElementById('stockMoveSearch'); if (s) s.value = '';
+      const tp = document.getElementById('stockMoveTypeFilter'); if (tp) tp.value = 'ALL';
+      const df = document.getElementById('stockMoveDateFrom'); if (df) df.value = '';
+      const dt = document.getElementById('stockMoveDateTo'); if (dt) dt.value = '';
+      renderStockMovementsLog();
     });
 
     ['auditSearchInput', 'auditRoleFilter', 'auditModuleFilter'].forEach((id) => {
