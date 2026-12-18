@@ -3923,10 +3923,11 @@
         const supOptsHtml = resolved.agentOptions
           .map((opt) => {
             const isSel = opt.supplierName.toLowerCase() === String(resolved.effectiveSup || '').toLowerCase();
-            const isBestMark = best && opt.supplierName.toLowerCase() === best.supplierName.toLowerCase() ? 'Terbaik: ' : '';
-            return `<option value="${escapeHtml(opt.supplierName)}" ${isSel ? 'selected' : ''}>${isBestMark}${escapeHtml(opt.supplierName)} — ${formatRupiah(opt.unitCost)} (${escapeHtml(opt.sourceLabel)})</option>`;
+            const isBestMark = best && opt.supplierName.toLowerCase() === best.supplierName.toLowerCase() ? ' (Termurah)' : '';
+            return `<option value="${escapeHtml(opt.supplierName)}" ${isSel ? 'selected' : ''}>${escapeHtml(opt.supplierName)}${isBestMark}</option>`;
           })
           .join('');
+        const fullSupTitle = `${resolved.effectiveSup} — ${formatRupiah(unitCost)}/${resolved.unitName} (${resolved.sourceLabel})`;
         const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName, { showConvDetail: true });
         const originBadge = sel.manualAdded
           ? '<span class="badge badge-compact badge-info">Manual</span>'
@@ -3942,9 +3943,10 @@
               <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}</div>
             </td>
             <td>
-              <select class="draft-sup-select" data-id="${escapeHtml(p.id)}" title="Ganti supplier/distributor">${supOptsHtml}</select>
-              <div class="compare-source-meta" style="margin-top:0.2rem;">
+              <select class="draft-sup-select" data-id="${escapeHtml(p.id)}" title="${escapeHtml(fullSupTitle)}">${supOptsHtml}</select>
+              <div class="planner-draft-sup-meta">
                 <span class="compare-source-badge ${badgeCls}">${escapeHtml(resolved.sourceLabel)}</span>
+                <span class="tabular-nums">${formatRupiah(unitCost)}/${escapeHtml(resolved.unitName)}</span>
               </div>
             </td>
             <td class="num">
@@ -4164,19 +4166,22 @@
 
   function renderSupplierOrderGroups(selectedItems, totalBudget) {
     document.getElementById('plannerTotalBudget').textContent = formatRupiah(totalBudget);
+    const batchWaBtn = document.getElementById('btnOpenBatchWaModal');
+    if (batchWaBtn) {
+      batchWaBtn.disabled = !selectedItems.length;
+    }
     const batchPoBtn = document.getElementById('btnOpenBatchPoModal');
     if (batchPoBtn) {
       batchPoBtn.disabled = !selectedItems.length;
       const lbl = selectedItems.length
         ? `Buat PO Semua Terpilih (${selectedItems.length})`
         : 'Buat PO Semua Terpilih';
-      batchPoBtn.textContent = lbl;
       batchPoBtn.innerHTML = `${uiIconHtml('truck', { size: 15 })}<span>${lbl}</span>`;
     }
     const container = document.getElementById('supplierOrderGroups');
 
     if (!selectedItems.length) {
-      container.innerHTML = '<div class="empty-state">Centang produk di atas untuk menyusun draf PO per supplier termurah.</div>';
+      container.innerHTML = '<div class="empty-state">Tambahkan item ke Draft PO di atas atau pilih rekomendasi untuk menyusun pesanan per supplier.</div>';
       return;
     }
 
@@ -4189,19 +4194,26 @@
 
     container.innerHTML = Object.entries(bySupplier)
       .map(([supplier, items]) => {
-        const subTotal = items.reduce((acc, it) => acc + it.orderQty * (it.effectiveCostPrice || it.costPrice), 0);
-        const supObj = (state.suppliers || []).find((s) => s.name === supplier);
+        const subTotal = Planner.roundCurrency(
+          items.reduce((acc, it) => acc + it.orderQty * (it.effectiveCostPrice || it.costPrice), 0)
+        );
+        const supObj = (state.suppliers || []).find((s) => String(s.name || '').toLowerCase() === String(supplier || '').toLowerCase());
         const phoneTag = supObj?.phone ? ` &bull; WA: ${escapeHtml(supObj.phone)}` : '';
         const listHtml = items
-          .map(
-            (it) => `<li><span>${escapeHtml(it.name)} <strong>(${it.orderQty} ${escapeHtml(it.unit)})</strong></span><span>${formatRupiah(it.orderQty * (it.effectiveCostPrice || it.costPrice))}</span></li>`
-          )
+          .map((it) => {
+            const lineCost = it.effectiveCostPrice !== undefined ? it.effectiveCostPrice : it.costPrice;
+            const lineSub = Planner.roundCurrency(it.orderQty * lineCost);
+            return `<li><span>${escapeHtml(it.name)} <strong class="tabular-nums">(${formatQty(it.orderQty)} ${escapeHtml(it.unit)})</strong></span><span>${formatRupiah(lineSub)}</span></li>`;
+          })
           .join('');
         return `
           <div class="supplier-card">
             <div class="supplier-card-header">
-              <div><strong>${uiIconHtml('store', { size: 15, cls: 'ui-icon-muted' })} ${escapeHtml(supplier)}</strong><div class="muted">${items.length} SKU${phoneTag}</div></div>
-              <strong>${formatRupiah(subTotal)}</strong>
+              <div class="supplier-card-title-wrap">
+                <div class="supplier-card-title">${uiIconHtml('store', { size: 15, cls: 'ui-icon-muted' })}<span>${escapeHtml(supplier)}</span></div>
+                <div class="muted" style="font-size:12px;margin-top:0.15rem;">${items.length} SKU${phoneTag}</div>
+              </div>
+              <strong class="supplier-card-total">${formatRupiah(subTotal)}</strong>
             </div>
             <ul class="supplier-items-list">${listHtml}</ul>
             <div class="supplier-card-actions">
@@ -16809,14 +16821,69 @@
       syncTempoPaymentFormUi(PO_CREATE_TEMPO_CFG, checkedGrandTotal);
     }
 
+    let activeWaModalPhone = '';
+
+    function buildWaOrderModalForSelection(filterSupplierName = null) {
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+      const selectedEntries = getEnrichedProducts()
+        .filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0)
+        .map((p) => {
+          const sel = plannerSelection[p.id];
+          const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
+          return Object.assign({}, p, {
+            orderQty: sel.orderQty,
+            orderUnit: resolved.unitName,
+            unit: resolved.unitName,
+            baseUnit: p.unit || 'Pcs',
+            conversionQty: resolved.conversionQty,
+            orderConversionQty: resolved.conversionQty,
+            supplier: resolved.effectiveSup || 'Supplier Umum',
+            effectiveCostPrice: resolved.unitCost,
+          });
+        });
+
+      const targetNorm = filterSupplierName ? String(filterSupplierName).trim().toLowerCase() : '';
+      const filtered = targetNorm
+        ? selectedEntries.filter((it) => String(it.supplier || '').trim().toLowerCase() === targetNorm)
+        : selectedEntries;
+
+      if (!filtered.length) {
+        showToast('Pilih minimal 1 item di Draft PO terlebih dahulu.', 'warning');
+        return;
+      }
+
+      const bySupplier = {};
+      filtered.forEach((it) => {
+        const sup = it.supplier || 'Supplier Umum';
+        if (!bySupplier[sup]) bySupplier[sup] = [];
+        bySupplier[sup].push(it);
+      });
+      const supNames = Object.keys(bySupplier);
+      const seq = (state.purchaseOrders || []).length + 1;
+
+      if (filterSupplierName || supNames.length === 1) {
+        const singleSup = filterSupplierName || supNames[0];
+        const supObj = (state.suppliers || []).find((s) => String(s.name || '').trim().toLowerCase() === String(singleSup).trim().toLowerCase());
+        activeWaModalPhone = String(supObj?.phone || '').replace(/[^\d]/g, '').replace(/^0/, '62');
+        document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${singleSup}`;
+        document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(singleSup, bySupplier[singleSup] || filtered, state.settings, { seq });
+      } else {
+        activeWaModalPhone = '';
+        document.getElementById('waOrderTitle').textContent = `Format Pesanan Gabungan (${supNames.length} Supplier)`;
+        document.getElementById('waOrderText').value = Planner.buildCombinedWhatsappOrderText(bySupplier, state.settings, { seq });
+      }
+      openModal('waOrderModal');
+    }
+
     function openPoCreateModal(filterSupplierName = null) {
       const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+      const filterNorm = filterSupplierName ? String(filterSupplierName).trim().toLowerCase() : '';
       const selectedEntries = getEnrichedProducts()
         .map((p) => {
           const sel = plannerSelection[p.id];
           if (!sel?.selected || !(sel?.orderQty > 0)) return null;
           const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
-          if (filterSupplierName && (resolved.effectiveSup || 'Supplier Umum') !== filterSupplierName) {
+          if (filterNorm && String(resolved.effectiveSup || 'Supplier Umum').trim().toLowerCase() !== filterNorm) {
             return null;
           }
           return { p, sel, resolved };
@@ -16892,6 +16959,11 @@
       });
       updatePoCreatePreview();
       openModal('poCreateModal');
+    }
+
+    const btnOpenBatchWaModal = document.getElementById('btnOpenBatchWaModal');
+    if (btnOpenBatchWaModal) {
+      btnOpenBatchWaModal.addEventListener('click', () => buildWaOrderModalForSelection(null));
     }
 
     const btnOpenBatchPoModal = document.getElementById('btnOpenBatchPoModal');
@@ -17064,14 +17136,48 @@
 
         persist();
         closeModal('poCreateModal');
-        showToast(
+        const createdSummaryText =
           createdPoNumbers.length === 1
-            ? `${createdPoNumbers[0]} diterbitkan untuk ${supGroups[0][0]} — lihat di menu Purchase Order (PO).`
-            : `${createdPoNumbers.length} PO diterbitkan (${createdPoNumbers.join(', ')}) — lihat di menu Purchase Order (PO).`
-        );
+            ? `${createdPoNumbers[0]} berhasil dibuat untuk ${supGroups[0][0]} (${formatRupiah(allPoTotal)}).`
+            : `${createdPoNumbers.length} PO berhasil diterbitkan (${createdPoNumbers.join(', ')}) dengan estimasi total ${formatRupiah(allPoTotal)}.`;
+        showToast(`${createdSummaryText} Tersinkron ke menu Purchase Order (PO).`);
+
+        const poBanner = document.getElementById('plannerPoCreatedBanner');
+        if (poBanner) {
+          poBanner.hidden = false;
+          poBanner.innerHTML = `
+            <div class="banner-info">
+              ${uiIconHtml('check-circle-2', { size: 16 })}
+              <span><strong>PO Berhasil Dibuat:</strong> ${escapeHtml(createdSummaryText)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-shrink:0;">
+              <button type="button" class="btn btn-sm btn-primary" id="btnGoToPoAfterCreate">${uiIconHtml('truck', { size: 14 })}<span>Lihat di Purchase Order (PO)</span></button>
+              <button type="button" class="btn btn-sm btn-outline" id="btnDismissPoCreatedBanner">Tutup</button>
+            </div>
+          `;
+        }
+
+        renderGlobalBadges(getEnrichedProducts());
+        if (typeof renderPurchaseOrders === 'function') renderPurchaseOrders();
         renderActiveTab();
       });
     }
+
+    document.getElementById('plannerPoCreatedBanner')?.addEventListener('click', (e) => {
+      const target = e.target;
+      const goBtn = typeof target?.closest === 'function' ? target.closest('#btnGoToPoAfterCreate') : target?.id === 'btnGoToPoAfterCreate' ? target : null;
+      if (goBtn) {
+        const poBanner = document.getElementById('plannerPoCreatedBanner');
+        if (poBanner) poBanner.hidden = true;
+        switchTab('po');
+        return;
+      }
+      const closeBtn = typeof target?.closest === 'function' ? target.closest('#btnDismissPoCreatedBanner') : target?.id === 'btnDismissPoCreatedBanner' ? target : null;
+      if (closeBtn) {
+        const poBanner = document.getElementById('plannerPoCreatedBanner');
+        if (poBanner) poBanner.hidden = true;
+      }
+    });
 
     document.getElementById('supplierOrderGroups').addEventListener('click', (e) => {
       const waBtn = e.target.closest('.btn-wa-supplier');
@@ -17082,33 +17188,19 @@
         openPoCreateModal(supplierName);
         return;
       }
-      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
-      const items = getEnrichedProducts()
-        .filter((p) => {
-          const sel = plannerSelection[p.id];
-          if (!sel?.selected || !(sel?.orderQty > 0)) return false;
-          const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
-          return (resolved.effectiveSup || 'Supplier Umum') === supplierName;
-        })
-        .map((p) => {
-          const sel = plannerSelection[p.id];
-          const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
-          return Object.assign({}, p, {
-            orderQty: sel.orderQty,
-            unit: resolved.unitName,
-            conversionQty: resolved.conversionQty,
-            effectiveCostPrice: resolved.unitCost,
-          });
-        });
-      if (!items.length) return;
-      document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${supplierName}`;
-      document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(supplierName, items, state.settings);
-      openModal('waOrderModal');
+      buildWaOrderModalForSelection(supplierName);
+    });
+
+    document.getElementById('btnOpenWaExternal')?.addEventListener('click', () => {
+      const txt = document.getElementById('waOrderText')?.value || '';
+      if (!txt.trim()) return;
+      const baseWa = activeWaModalPhone ? `https://wa.me/${activeWaModalPhone}` : 'https://wa.me/';
+      window.open(`${baseWa}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
     });
 
     document.getElementById('btnCopyWaText').addEventListener('click', () => {
       const txt = document.getElementById('waOrderText').value;
-      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('Teks disalin!'));
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('Teks pesanan WhatsApp disalin!'));
     });
 
     // PO Page & Goods Receipt Events

@@ -1062,17 +1062,10 @@
                   <div class="hint">Ketik SKU atau nama item (mis. <em>bolt</em>), pilih dari pop-up, isi qty lalu tekan
                     <strong>Enter</strong> untuk langsung masuk ke Draft PO.</div>
                 </div>
-                <button type="button" class="btn-icon" id="btnCloseManualPlannerAdd" title="Bersihkan input"><span
-                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M18 6 6 18" />
-                      <path d="m6 6 12 12" />
-                    </svg></span></button>
               </div>
 
               <div class="planner-manual-grid">
-                <div class="form-group planner-search-combo" id="plannerManualSearchCombo">
+                <div class="form-group planner-search-combo planner-mf-search" id="plannerManualSearchCombo">
                   <label for="plannerManualSearch">Cari Item (SKU / Nama Barang)</label>
                   <div class="search-box planner-manual-searchbox">
                     <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
@@ -1111,34 +1104,35 @@
                   </div>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group planner-mf-unit">
                   <label for="plannerManualUnit">Satuan Order</label>
                   <select id="plannerManualUnit"></select>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group planner-mf-qty">
                   <label for="plannerManualQty">Qty Order</label>
                   <input type="number" id="plannerManualQty" min="0.01" step="any" value="1" class="tabular-nums" />
                 </div>
 
-                <div class="form-group">
+                <div class="form-group planner-mf-supplier">
                   <label for="plannerManualSupplier">Distributor / Supplier</label>
                   <select id="plannerManualSupplier"></select>
                 </div>
 
-                <div class="form-group planner-manual-preview-col">
+                <div class="form-group planner-mf-preview">
                   <label>Estimasi Harga &amp; Subtotal</label>
                   <div class="planner-manual-preview tabular-nums" id="plannerManualPricePreview">Rp 0,00</div>
                 </div>
 
-                <div class="form-group" style="align-self:end;">
-                  <button type="button" class="btn btn-primary" id="btnConfirmManualPlannerAdd"><span
+                <div class="form-group planner-mf-submit">
+                  <label class="planner-mf-spacer-label" aria-hidden="true">&nbsp;</label>
+                  <button type="button" class="btn btn-primary planner-manual-add-btn" id="btnConfirmManualPlannerAdd"><span
                       class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
                         fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                         stroke-linejoin="round">
                         <path d="M5 12h14" />
                         <path d="M12 5v14" />
-                      </svg></span> Masukkan ke Draft</button>
+                      </svg></span><span>Masukkan ke Draft</span></button>
                 </div>
               </div>
             </div>
@@ -1210,8 +1204,8 @@
 
           <!-- CARD 2: RINGKASAN DAFTAR BELANJA PER SUPPLIER (WA & BUAT PO) -->
           <div class="card shopping-summary-card" id="shoppingSummaryCard">
-            <div class="card-header">
-              <div>
+            <div class="card-header shopping-summary-header">
+              <div class="shopping-summary-title">
                 <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
                       fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                       stroke-linejoin="round">
@@ -1223,23 +1217,32 @@
                 <p class="muted">Sinkron otomatis dengan item manual dan rekomendasi terpilih. Kirim via WhatsApp atau
                   buat Purchase Order (PO).</p>
               </div>
-              <div class="shopping-total-box" style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-                <div>
-                  <span>Estimasi Total Belanja:</span>
+              <div class="shopping-header-right">
+                <div class="shopping-total-box">
+                  <span class="shopping-total-label">Estimasi Total Belanja</span>
                   <strong id="plannerTotalBudget" class="tabular-nums">Rp 0,00</strong>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" id="btnOpenBatchPoModal" disabled><span
-                    class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
-                      <path d="M15 18H9" />
-                      <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
-                      <circle cx="17" cy="18" r="2" />
-                      <circle cx="7" cy="18" r="2" />
-                    </svg></span> Buat PO Semua
-                  Terpilih</button>
+                <div class="shopping-summary-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnOpenBatchWaModal" disabled><span
+                      class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                      </svg></span><span>Format WhatsApp</span></button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnOpenBatchPoModal" disabled><span
+                      class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+                        <path d="M15 18H9" />
+                        <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+                        <circle cx="17" cy="18" r="2" />
+                        <circle cx="7" cy="18" r="2" />
+                      </svg></span><span>Buat PO Semua Terpilih</span></button>
+                </div>
               </div>
             </div>
+            <div class="planner-po-created-banner" id="plannerPoCreatedBanner" hidden></div>
             <div id="supplierOrderGroups" class="supplier-groups"></div>
           </div>
 
@@ -5163,6 +5166,11 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" data-close="waOrderModal">Tutup</button>
+        <button type="button" class="btn btn-outline" id="btnOpenWaExternal"><span class="ui-icon ui-icon-sm"
+            aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+            </svg></span><span>Buka di WhatsApp</span></button>
         <button type="button" class="btn btn-primary" id="btnCopyWaText"><span class="ui-icon" aria-hidden="true"><svg
               width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
               stroke-linecap="round" stroke-linejoin="round">

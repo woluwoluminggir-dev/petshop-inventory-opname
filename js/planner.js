@@ -460,30 +460,121 @@
     return map;
   }
 
-  function buildWhatsappOrderText(supplierName, items, storeSettings) {
-    const todayStr = new Date().toLocaleDateString('id-ID', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
+  function formatDateDdMmYyyy(dateInput = new Date()) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+    const dd = String(safe.getDate()).padStart(2, '0');
+    const mm = String(safe.getMonth() + 1).padStart(2, '0');
+    const yyyy = safe.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+  }
+
+  function buildDraftRefCode(dateInput = new Date(), seq = 1) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+    const yyyymmdd = `${safe.getFullYear()}${String(safe.getMonth() + 1).padStart(2, '0')}${String(safe.getDate()).padStart(2, '0')}`;
+    return `DRF-${yyyymmdd}-${String(Math.max(1, Number(seq) || 1)).padStart(2, '0')}`;
+  }
+
+  function buildWhatsappOrderText(supplierName, items, storeSettings = {}, options = {}) {
+    const now = options.date ? new Date(options.date) : new Date();
+    const todayStr = formatDateDdMmYyyy(now);
+    const draftRef = String(options.draftRef || buildDraftRefCode(now, options.seq || 1)).trim();
+    const storeName = String(storeSettings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const cleanSupplier = String(supplierName || 'Supplier').trim() || 'Supplier';
+    const list = Array.isArray(items) ? items : [];
+
     const lines = [
-      `Halo *${supplierName}*,`,
-      `Kami dari *${storeSettings.storeName || 'WOLU WOLU PET STORE'}* ingin melakukan pemesanan restok (${todayStr}):`,
+      `Halo *${cleanSupplier}*,`,
+      `Mohon info ketersediaan & konfirmasi pesanan berikut untuk *${storeName}*:`,
+      '',
+      `Tanggal: ${todayStr}`,
+      `No. Ref Draft: ${draftRef}`,
+      '',
+      '*Daftar Pesanan:*',
+    ];
+
+    let total = 0;
+    list.forEach((it, idx) => {
+      const unitCost = roundCurrency(it.effectiveCostPrice !== undefined ? it.effectiveCostPrice : it.costPrice);
+      const qty = Number(it.orderQty) || 0;
+      const sub = roundCurrency(qty * unitCost);
+      total = roundCurrency(total + sub);
+      const unitLabel = String(it.orderUnit || it.unit || 'Pcs').trim() || 'Pcs';
+      const conv = Number(it.conversionQty || it.orderConversionQty) || 1;
+      const baseUnit = String(it.baseUnit || it.productBaseUnit || 'Pcs').trim() || 'Pcs';
+      const qtyStr = Number.isInteger(qty) ? String(qty) : formatNumber(qty, 2);
+      const convStr = conv > 1 && baseUnit.toLowerCase() !== unitLabel.toLowerCase()
+        ? ` *(isi ${Number.isInteger(conv) ? conv : formatNumber(conv, 2)} ${baseUnit.toLowerCase()}/${unitLabel.toLowerCase()})*`
+        : '';
+
+      lines.push(`${idx + 1}. *${it.name}* (${it.sku || '-'})`);
+      lines.push(`   • Qty: *${qtyStr}* *${unitLabel}*${convStr}`);
+      lines.push(`   • Est. Harga: ${formatRupiah(unitCost)} / ${unitLabel} → *${formatRupiah(sub)}*`);
+    });
+
+    lines.push('');
+    lines.push('*Ringkasan:*');
+    lines.push(`• Total Item: *${list.length}* SKU`);
+    lines.push(`• Estimasi Total: *${formatRupiah(total)}*`);
+    lines.push('');
+    lines.push('Mohon info total net, ongkir, dan estimasi pengiriman ya. Terima kasih 🙏');
+    return lines.join('\n');
+  }
+
+  function buildCombinedWhatsappOrderText(groupedBySupplier, storeSettings = {}, options = {}) {
+    const entries = Object.entries(groupedBySupplier || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+    if (!entries.length) return '';
+    if (entries.length === 1) {
+      return buildWhatsappOrderText(entries[0][0], entries[0][1], storeSettings, options);
+    }
+    const now = options.date ? new Date(options.date) : new Date();
+    const todayStr = formatDateDdMmYyyy(now);
+    const draftRef = String(options.draftRef || buildDraftRefCode(now, options.seq || 1)).trim();
+    const storeName = String(storeSettings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+
+    const lines = [
+      `Halo *Tim Distributor / Supplier*,`,
+      `Mohon info ketersediaan & konfirmasi draft pesanan gabungan berikut untuk *${storeName}*:`,
+      '',
+      `Tanggal: ${todayStr}`,
+      `No. Ref Draft: ${draftRef}`,
       '',
     ];
-    let total = 0;
-    items.forEach((it, idx) => {
-      const unitCost = it.effectiveCostPrice || it.costPrice;
-      const sub = it.orderQty * unitCost;
-      total += sub;
-      lines.push(`${idx + 1}. ${it.name} (${it.sku}) — *${it.orderQty} ${it.unit}*`);
+
+    let grandTotal = 0;
+    let totalSku = 0;
+    entries.forEach(([supName, items], supIdx) => {
+      lines.push(`*${supIdx + 1}. Supplier: ${supName}*`);
+      let supTotal = 0;
+      items.forEach((it, idx) => {
+        const unitCost = roundCurrency(it.effectiveCostPrice !== undefined ? it.effectiveCostPrice : it.costPrice);
+        const qty = Number(it.orderQty) || 0;
+        const sub = roundCurrency(qty * unitCost);
+        supTotal = roundCurrency(supTotal + sub);
+        grandTotal = roundCurrency(grandTotal + sub);
+        totalSku += 1;
+        const unitLabel = String(it.orderUnit || it.unit || 'Pcs').trim() || 'Pcs';
+        const conv = Number(it.conversionQty || it.orderConversionQty) || 1;
+        const baseUnit = String(it.baseUnit || it.productBaseUnit || 'Pcs').trim() || 'Pcs';
+        const qtyStr = Number.isInteger(qty) ? String(qty) : formatNumber(qty, 2);
+        const convStr = conv > 1 && baseUnit.toLowerCase() !== unitLabel.toLowerCase()
+          ? ` *(isi ${Number.isInteger(conv) ? conv : formatNumber(conv, 2)} ${baseUnit.toLowerCase()}/${unitLabel.toLowerCase()})*`
+          : '';
+        lines.push(`   ${idx + 1}. *${it.name}* (${it.sku || '-'})`);
+        lines.push(`      • Qty: *${qtyStr}* *${unitLabel}*${convStr}`);
+        lines.push(`      • Est. Harga: ${formatRupiah(unitCost)} / ${unitLabel} → *${formatRupiah(sub)}*`);
+      });
+      lines.push(`   Subtotal ${supName}: *${formatRupiah(supTotal)}*`);
+      lines.push('');
     });
+
+    lines.push('*Ringkasan:*');
+    lines.push(`• Total Supplier: *${entries.length}* Distributor`);
+    lines.push(`• Total Item: *${totalSku}* SKU`);
+    lines.push(`• Estimasi Total: *${formatRupiah(grandTotal)}*`);
     lines.push('');
-    lines.push(`Estimasi Total: *${formatRupiah(total)}*`);
-    if (storeSettings.storeAddress) {
-      lines.push(`Alamat Kirim: ${storeSettings.storeAddress}`);
-    }
-    lines.push('Mohon konfirmasi ketersediaan & jadwal pengirimannya. Terima kasih 🙏');
+    lines.push('Mohon info total net, ongkir, dan estimasi pengiriman ya. Terima kasih 🙏');
     return lines.join('\n');
   }
 
@@ -938,6 +1029,7 @@
     attachAbcClasses,
     buildPendingPoMap,
     buildWhatsappOrderText,
+    buildCombinedWhatsappOrderText,
     parseBonusRule,
     computeEffectivePrice,
     getBestOffersByProduct,
