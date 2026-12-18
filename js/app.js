@@ -3671,7 +3671,7 @@
     const prevUnit = preserveUnit ? unitSel.value : '';
     const wholesaleUnit = preferWholesale ? Planner.getPreferredWholesaleUnit(p) : null;
     const targetUnit = prevUnit || wholesaleUnit?.unitName || p.unit || 'Pcs';
-    unitSel.innerHTML = buildProductAndMasterUnitOptionsHtml(p, targetUnit, { showConvDetail: true });
+    unitSel.innerHTML = buildProductAndMasterUnitOptionsHtml(p, targetUnit, { showConvDetail: false });
     if (targetUnit) {
       ensureSelectHasOption(unitSel, targetUnit);
     }
@@ -3704,8 +3704,7 @@
       previewEl.innerHTML = `<strong>${formatRupiah(sub)}</strong><span class="preview-sub">${formatRupiah(resolved.unitCost)} / ${escapeHtml(resolved.unitName)}</span>`;
     }
     if (metaEl) {
-      const convNote = resolved.conversionQty > 1 ? ` (1 ${escapeHtml(resolved.unitName)} = ${formatQty(resolved.conversionQty)} × ${escapeHtml(prod.unit)})` : '';
-      metaEl.innerHTML = `Dipilih: <strong>[${escapeHtml(prod.sku)}] ${escapeHtml(prod.name)}</strong> &bull; Stok: <strong>${formatQty(prod.stock)} ${escapeHtml(prod.unit)}</strong> &bull; Agen: ${escapeHtml(resolved.effectiveSup)} (${escapeHtml(resolved.sourceLabel)})${convNote}`;
+      metaEl.innerHTML = `Dipilih: <strong>[${escapeHtml(prod.sku)}] ${escapeHtml(prod.name)}</strong> &bull; Stok: <strong>${formatQty(prod.stock)} ${escapeHtml(prod.unit)}</strong> &bull; Agen: ${escapeHtml(resolved.effectiveSup)} (${escapeHtml(resolved.sourceLabel)})`;
     }
   }
 
@@ -3791,7 +3790,6 @@
         const m = p.metrics;
         const activeCls = idx === plannerPopupActiveIndex ? ' is-active' : '';
         const stockText = `Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}`;
-        const convTag = resolved.conversionQty > 1 ? ` (1 ${escapeHtml(resolved.unitName)} = ${formatQty(resolved.conversionQty)} × ${escapeHtml(p.unit)})` : '';
         return `
           <button type="button" class="planner-popup-item${activeCls}" data-id="${escapeHtml(p.id)}" data-idx="${idx}">
             <div class="planner-popup-item-top">
@@ -3799,7 +3797,7 @@
               ${getStatusBadge(m.status, m.statusLabel)}
             </div>
             <div class="planner-popup-item-meta">
-              <span><strong>${stockText}</strong> &bull; Agen: ${escapeHtml(resolved.effectiveSup)} (${escapeHtml(resolved.sourceLabel)})${convTag}</span>
+              <span><strong>${stockText}</strong> &bull; Agen: ${escapeHtml(resolved.effectiveSup)} (${escapeHtml(resolved.sourceLabel)})</span>
               <span class="planner-popup-price tabular-nums">${formatRupiah(resolved.unitCost)} / ${escapeHtml(resolved.unitName)}</span>
             </div>
           </button>
@@ -3928,23 +3926,15 @@
           })
           .join('');
         const fullSupTitle = `${resolved.effectiveSup} — ${formatRupiah(unitCost)}/${resolved.unitName} (${resolved.sourceLabel})`;
-        const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName, { showConvDetail: true });
-        const originBadge = sel.manualAdded
-          ? '<span class="badge badge-compact badge-info">Manual</span>'
-          : '<span class="badge badge-compact badge-reorder">Rekomendasi</span>';
-        const convSub = resolved.conversionQty > 1
-          ? `1 ${escapeHtml(resolved.unitName)} = ${formatQty(resolved.conversionQty)} × ${escapeHtml(p.unit)}`
-          : `Satuan dasar (${escapeHtml(p.unit)})`;
+        const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName, { showConvDetail: false });
+        const originLabel = sel.manualAdded ? 'Manual' : 'Rekomendasi';
 
         return `
           <tr data-product-id="${escapeHtml(p.id)}">
             <td>
               <div class="draft-prod-col">
-                <div class="draft-prod-title-row">
-                  <span class="prod-title">${escapeHtml(p.name)}</span>
-                  ${originBadge}
-                </div>
-                <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}</div>
+                <div class="prod-title">${escapeHtml(p.name)}</div>
+                <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)} &bull; ${originLabel}</div>
               </div>
             </td>
             <td>
@@ -3954,24 +3944,17 @@
               </div>
             </td>
             <td class="num">
-              <div class="draft-qty-col">
-                <div class="draft-qty-wrap">
-                  <input type="number" min="0.01" step="any" class="draft-qty-input tabular-nums" data-id="${escapeHtml(p.id)}" value="${sel.orderQty}" aria-label="Qty Order ${escapeHtml(p.name)}" />
-                  <select class="draft-unit-select" data-id="${escapeHtml(p.id)}" aria-label="Satuan Order ${escapeHtml(p.name)}">${unitOptions}</select>
-                </div>
-                <div class="draft-conv-sub tabular-nums">${convSub}</div>
+              <div class="draft-qty-wrap">
+                <input type="number" min="0.01" step="any" class="draft-qty-input tabular-nums" data-id="${escapeHtml(p.id)}" value="${sel.orderQty}" aria-label="Qty Order ${escapeHtml(p.name)}" />
+                <select class="draft-unit-select" data-id="${escapeHtml(p.id)}" aria-label="Satuan Order ${escapeHtml(p.name)}">${unitOptions}</select>
               </div>
             </td>
             <td class="num col-num tabular-nums">
-              <div class="draft-price-cell">
-                <div class="draft-price-val"><strong>${formatRupiah(unitCost)}</strong></div>
-                <div class="prod-sub">/ ${escapeHtml(resolved.unitName)}</div>
-              </div>
+              <div class="draft-price-val"><strong>${formatRupiah(unitCost)}</strong></div>
+              <div class="prod-sub">/ ${escapeHtml(resolved.unitName)}</div>
             </td>
             <td class="num col-num tabular-nums">
-              <div class="draft-subtotal-cell">
-                <strong class="draft-subtotal-val">${formatRupiah(subTotal)}</strong>
-              </div>
+              <strong class="draft-subtotal-val">${formatRupiah(subTotal)}</strong>
             </td>
             <td class="col-center col-actions-td is-compact-actions">
               <button type="button" class="btn btn-sm btn-danger-outline btn-remove-draft-item" data-id="${escapeHtml(p.id)}" title="Hapus item dari Draft PO">Hapus</button>
@@ -4115,7 +4098,7 @@
           const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName);
           const recBuyHtml =
             m.recommendedUnitQty > 0
-              ? `<strong>${formatQty(m.recommendedUnitQty)} ${escapeHtml(m.recommendedUnit)}</strong>${m.recommendedIsWholesale ? `<div class="prod-sub tabular-nums">= ${formatQty(m.recommendedUnitQty * m.recommendedConversionQty)} ${escapeHtml(p.unit)}</div>` : ''}`
+              ? `<strong>${formatQty(m.recommendedUnitQty)} ${escapeHtml(m.recommendedUnit)}</strong>`
               : '<span class="muted">0</span>';
 
           return `
@@ -16873,17 +16856,19 @@
       const supNames = Object.keys(bySupplier);
       const seq = (state.purchaseOrders || []).length + 1;
 
+      const waExtBtn = document.getElementById('btnOpenWaExternal');
       if (filterSupplierName || supNames.length === 1) {
         const singleSup = filterSupplierName || supNames[0];
         const supObj = (state.suppliers || []).find((s) => String(s.name || '').trim().toLowerCase() === String(singleSup).trim().toLowerCase());
         activeWaModalPhone = String(supObj?.phone || '').replace(/[^\d]/g, '').replace(/^0/, '62');
         document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${singleSup}`;
-        document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(singleSup, bySupplier[singleSup] || filtered, state.settings, { seq });
+        document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(singleSup, bySupplier[singleSup] || filtered, state.settings);
       } else {
         activeWaModalPhone = '';
         document.getElementById('waOrderTitle').textContent = `Format Pesanan Gabungan (${supNames.length} Supplier)`;
-        document.getElementById('waOrderText').value = Planner.buildCombinedWhatsappOrderText(bySupplier, state.settings, { seq });
+        document.getElementById('waOrderText').value = Planner.buildCombinedWhatsappOrderText(bySupplier, state.settings);
       }
+      if (waExtBtn) waExtBtn.hidden = !activeWaModalPhone;
       openModal('waOrderModal');
     }
 
@@ -17253,6 +17238,10 @@
           costPrice: it.costPrice,
           effectiveCostPrice: it.costPrice,
         }));
+        const supObj = (state.suppliers || []).find((s) => String(s.name || '').trim().toLowerCase() === String(po.supplier || '').trim().toLowerCase());
+        activeWaModalPhone = String(supObj?.phone || '').replace(/[^\d]/g, '').replace(/^0/, '62');
+        const waExtBtn = document.getElementById('btnOpenWaExternal');
+        if (waExtBtn) waExtBtn.hidden = !activeWaModalPhone;
         document.getElementById('waOrderTitle').textContent = `Format Pesanan — ${po.poNumber} (${po.supplier})`;
         document.getElementById('waOrderText').value = Planner.buildWhatsappOrderText(po.supplier, waItems, state.settings);
         openModal('waOrderModal');

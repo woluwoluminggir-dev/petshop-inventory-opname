@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261218b" />
+  <link rel="stylesheet" href="css/styles.css?v=20261218c" />
 </head>
 
 <body>
@@ -1050,7 +1050,7 @@
 
           <!-- CARD 1 (UTAMA): TAMBAH ITEM MANUAL + DAFTAR DRAFT PO -->
           <div class="card planner-manual-primary-card">
-            <div class="subpanel-box planner-manual-bar" id="plannerManualAddBar">
+            <div class="planner-manual-bar" id="plannerManualAddBar">
               <div class="planner-manual-head">
                 <div>
                   <strong class="ui-inline-row"><span class="ui-icon ui-icon-sm ui-icon-accent" aria-hidden="true"><svg
@@ -1191,13 +1191,21 @@
 
               <div class="table-responsive planner-draft-table-wrap">
                 <table class="data-table planner-draft-table">
+                  <colgroup>
+                    <col style="width:24%;" />
+                    <col style="width:23%;" />
+                    <col style="width:21%;" />
+                    <col style="width:12%;" />
+                    <col style="width:12%;" />
+                    <col style="width:8%;" />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th style="min-width:210px;">Nama Barang &amp; SKU</th>
-                      <th style="min-width:225px;">Supplier / Distributor</th>
-                      <th class="num" style="min-width:230px;">Qty &amp; Satuan</th>
-                      <th class="num" style="min-width:135px;">Harga Satuan</th>
-                      <th class="num" style="min-width:135px;">Subtotal</th>
+                      <th>Nama Barang &amp; SKU</th>
+                      <th>Supplier / Distributor</th>
+                      <th class="num">Qty &amp; Satuan</th>
+                      <th class="num">Harga Satuan</th>
+                      <th class="num">Subtotal</th>
                       <th class="col-center col-actions-th is-compact-actions">Aksi</th>
                     </tr>
                   </thead>
@@ -7106,12 +7114,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261218b"></script>
-  <script src="js/store.js?v=20261218b"></script>
-  <script src="js/charts.js?v=20261218b"></script>
-  <script src="js/ai.js?v=20261218b"></script>
-  <script src="js/export.js?v=20261218b"></script>
-  <script src="js/app.js?v=20261218b"></script>
+  <script src="js/planner.js?v=20261218c"></script>
+  <script src="js/store.js?v=20261218c"></script>
+  <script src="js/charts.js?v=20261218c"></script>
+  <script src="js/ai.js?v=20261218c"></script>
+  <script src="js/export.js?v=20261218c"></script>
+  <script src="js/app.js?v=20261218c"></script>
 </body>
 
 </html>
