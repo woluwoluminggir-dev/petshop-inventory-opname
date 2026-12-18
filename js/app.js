@@ -55,6 +55,7 @@
   let activeHistoryCustomerId = null;
   let cashierSubView = 'master';
   let employeeSubView = 'roster';
+  let isKaryawanNavExpanded = false;
   let employeeRosterMode = 'monthly';
   let employeeAnchorDate = Store.todayIso();
   let selectedRosterCell = null;
@@ -880,6 +881,50 @@
     return `${formatNumber(days, 1)} hari`;
   }
 
+  function isKaryawanGroupTab(tab = activeTab) {
+    return tab === 'employees' || tab === 'cashiers';
+  }
+
+  function getActiveKaryawanSubKey() {
+    if (activeTab === 'employees') return 'employees';
+    if (activeTab === 'cashiers') {
+      if (cashierSubView === 'rjab') return 'cashiers:rjab';
+      if (cashierSubView === 'attendance' || cashierSubView === 'handovers') return 'cashiers:attendance';
+      return 'cashiers:master';
+    }
+    return '';
+  }
+
+  function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
+    const hasActiveChild = isKaryawanGroupTab(activeTab);
+    if (autoExpandIfActive && hasActiveChild) {
+      isKaryawanNavExpanded = true;
+    }
+    const groupEl = document.getElementById('navKaryawanGroup');
+    const toggleBtn = document.getElementById('navKaryawanGroupToggle');
+    const submenuEl = document.getElementById('navKaryawanSubmenu');
+    if (groupEl && groupEl.classList) {
+      groupEl.classList.toggle('is-expanded', isKaryawanNavExpanded);
+      groupEl.classList.toggle('has-active-child', hasActiveChild);
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', isKaryawanNavExpanded ? 'true' : 'false');
+      if (toggleBtn.classList) {
+        toggleBtn.classList.toggle('has-active-child', hasActiveChild);
+      }
+    }
+    if (submenuEl) {
+      submenuEl.hidden = !isKaryawanNavExpanded;
+    }
+    const activeKey = getActiveKaryawanSubKey();
+    document.querySelectorAll('.nav-subitem').forEach((btn) => {
+      const subKey = btn.dataset?.subkey || '';
+      const isAct = Boolean(activeKey) && subKey === activeKey;
+      if (btn.classList) btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-current', isAct ? 'page' : 'false');
+    });
+  }
+
   function switchTab(tab) {
     if (!canAccessTab(tab)) {
       const roleLabel = Store.fromAppRole(getActiveUserRole());
@@ -895,8 +940,10 @@
     const appShell = document.getElementById('appShell');
     if (appShell) appShell.classList.toggle('is-pos-active', tab === 'pos');
     document.querySelectorAll('.nav-item').forEach((btn) => {
+      if (!btn.dataset?.tab) return;
       btn.classList.toggle('active', btn.dataset.tab === tab);
     });
+    syncKaryawanNavUi({ autoExpandIfActive: true });
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${tab}`);
     });
@@ -1138,6 +1185,7 @@
     posTxEditDraft = null;
     cashierSubView = 'master';
     employeeSubView = 'roster';
+    isKaryawanNavExpanded = false;
     selectedRosterCell = null;
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
@@ -1689,13 +1737,19 @@
     const canReceivePurchase = hasPermission('inv_receive_purchase');
     const canManageCustSup = hasPermission('master_customers_suppliers');
 
-    document.querySelectorAll('.nav-item').forEach((btn) => {
+    [...document.querySelectorAll('.nav-item'), ...document.querySelectorAll('.nav-subitem')].forEach((btn) => {
       const tab = btn.dataset?.tab;
       if (!tab) return;
       const allowed = canAccessTab(tab);
       if (btn.classList) btn.classList.toggle('is-rjab-restricted', !allowed);
       btn.hidden = !allowed;
     });
+    const karyawanGroupEl = document.getElementById('navKaryawanGroup');
+    if (karyawanGroupEl) {
+      const canSeeKaryawanGroup = canAccessTab('employees') || canAccessTab('cashiers');
+      if (karyawanGroupEl.classList) karyawanGroupEl.classList.toggle('is-rjab-restricted', !canSeeKaryawanGroup);
+      karyawanGroupEl.hidden = !canSeeKaryawanGroup;
+    }
 
     const toggleElState = (id, allowed, lockedTitle = '') => {
       const el = document.getElementById(id);
@@ -1845,10 +1899,15 @@
     opnameBadge.textContent = uncounted;
     opnameBadge.hidden = uncounted === 0;
 
+    const outgoing = getOutgoingOpenShifts();
+    const openShiftsCount = getOpenShifts().length;
+    const activeAttCount = (state.attendanceLogs || []).filter((l) => l && !l.clockOutAt).length;
+    const combinedShiftAttCount = outgoing.length > 0
+      ? outgoing.length
+      : Math.max(activeAttCount, openShiftsCount);
+
     const navCashierBadge = document.getElementById('navCashierHandoverBadge');
     if (navCashierBadge) {
-      const outgoing = getOutgoingOpenShifts();
-      const activeAttCount = (state.attendanceLogs || []).filter((l) => l && !l.clockOutAt).length;
       const badgeVal = outgoing.length > 0 ? outgoing.length : activeAttCount;
       navCashierBadge.textContent = String(badgeVal);
       navCashierBadge.hidden = badgeVal === 0;
@@ -1873,6 +1932,23 @@
       ).length;
       navEmployeeBadge.textContent = String(scheduledToday);
       navEmployeeBadge.hidden = scheduledToday === 0;
+    }
+
+    const navKaryawanActiveBadge = document.getElementById('navKaryawanActiveBadge');
+    const navKaryawanActiveCount = document.getElementById('navKaryawanActiveCount');
+    if (navKaryawanActiveBadge) {
+      if (navKaryawanActiveCount) {
+        navKaryawanActiveCount.textContent = String(combinedShiftAttCount);
+      } else {
+        navKaryawanActiveBadge.textContent = String(combinedShiftAttCount);
+      }
+      navKaryawanActiveBadge.hidden = combinedShiftAttCount === 0;
+      if (navKaryawanActiveBadge.classList) {
+        navKaryawanActiveBadge.classList.toggle('danger', outgoing.length > 0);
+      }
+      navKaryawanActiveBadge.title = outgoing.length > 0
+        ? `${outgoing.length} shift menunggu rekap oper shift • ${activeAttCount} absensi aktif`
+        : `${activeAttCount} absensi aktif • ${openShiftsCount} shift kasir berjalan`;
     }
 
     const optimalCount = enriched.filter((p) => p.metrics.status === 'OPTIMAL').length;
@@ -5494,6 +5570,7 @@
     if (rjabPane) rjabPane.hidden = cashierSubView !== 'rjab';
     if (attPane) attPane.hidden = cashierSubView !== 'attendance';
     if (handoversPane) handoversPane.hidden = cashierSubView !== 'handovers';
+    syncKaryawanNavUi();
 
     const activeAttBadge = document.getElementById('cashierActiveAttendanceBadge');
     if (activeAttBadge) {
@@ -13366,7 +13443,26 @@
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
     bindSidebarEvents();
-    document.querySelectorAll('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      if (!btn.dataset?.tab) return;
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById('navKaryawanGroupToggle')?.addEventListener('click', () => {
+      isKaryawanNavExpanded = !isKaryawanNavExpanded;
+      syncKaryawanNavUi();
+    });
+    document.querySelectorAll('.nav-subitem').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetTab = btn.dataset?.tab;
+        if (!targetTab) return;
+        if (targetTab === 'cashiers' && btn.dataset?.cashierView) {
+          cashierSubView = btn.dataset.cashierView;
+        } else if (targetTab === 'employees' && btn.dataset?.empView) {
+          employeeSubView = btn.dataset.empView;
+        }
+        switchTab(targetTab);
+      });
+    });
     document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
     document.querySelectorAll('.modal-close, [data-close]').forEach((btn) =>
       btn.addEventListener('click', () => {
@@ -18895,6 +18991,7 @@
         posTxEditDraft = null;
         cashierSubView = 'master';
         employeeSubView = 'roster';
+        isKaryawanNavExpanded = false;
         selectedRosterCell = null;
         closeAllOverlaysForAuthTransition();
         persist();
@@ -19131,6 +19228,7 @@
     closeModal('shiftTemplateModal');
     closeModal('topbarProfilePopover');
     bindEvents();
+    syncKaryawanNavUi({ autoExpandIfActive: true });
     syncFullscreenUi();
     renderActiveTab();
     syncAuthGateUi({ focusPin: !isUserAuthenticated() });
