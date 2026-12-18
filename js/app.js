@@ -10,6 +10,13 @@
   let activeTab = 'pos';
   let plannerSelection = {};
   let plannerInitialized = false;
+  let plannerRecommendationsOpen = false;
+  let plannerPopupOpen = false;
+  let plannerPopupStatusFilter = 'ALL';
+  let plannerPopupSupplierFilter = 'ALL';
+  let plannerPopupActiveIndex = 0;
+  let plannerPopupItems = [];
+  let plannerManualSelectedProductId = '';
   let currentViewedOpnameId = null;
   let activeProductId = null;
   let selectedProductIds = new Set();
@@ -834,19 +841,18 @@
       if (!validIds.has(id)) delete plannerSelection[id];
     });
     enriched.forEach((p) => {
+      const recUnit = p.metrics.recommendedUnit || p.metrics.defaultOrderUnit || p.unit || 'Pcs';
+      const recQty = p.metrics.recommendedUnitQty > 0 ? p.metrics.recommendedUnitQty : 1;
       if (!plannerSelection[p.id]) {
-        const autoSelect =
-          !plannerInitialized &&
-          (p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER');
         plannerSelection[p.id] = {
-          selected: autoSelect,
-          orderQty: p.metrics.recommendedOrderQty || 1,
-          unitName: p.unit || 'Pcs',
+          selected: false,
+          orderQty: recQty,
+          unitName: recUnit,
           supplierOverride: '',
           manualAdded: false,
         };
       } else if (!plannerSelection[p.id].unitName) {
-        plannerSelection[p.id].unitName = p.unit || 'Pcs';
+        plannerSelection[p.id].unitName = recUnit;
       }
     });
     plannerInitialized = true;
@@ -3534,62 +3540,432 @@
     };
   }
 
+  function getPlannerProductUnitConversion(prod, unitName) {
+    if (!prod) return 1;
+    const units = Array.isArray(prod.units) && prod.units.length
+      ? prod.units
+      : [{ unitName: prod.unit || 'Pcs', conversionQty: 1 }];
+    const target = String(unitName || prod.unit || '').trim().toLowerCase();
+    const matched = units.find((u) => String(u.unitName || '').trim().toLowerCase() === target);
+    return matched ? Math.max(0.001, Number(matched.conversionQty) || 1) : 1;
+  }
+
+  function applyPlannerUnitChange(pid, nextUnitName) {
+    const p = state.products.find((x) => x.id === pid);
+    if (!p || !nextUnitName) return;
+    const prev = plannerSelection[pid] || {
+      selected: true,
+      orderQty: 1,
+      unitName: p.unit || 'Pcs',
+      supplierOverride: '',
+      manualAdded: false,
+    };
+    const prevConv = getPlannerProductUnitConversion(p, prev.unitName || p.unit || 'Pcs');
+    const nextConv = getPlannerProductUnitConversion(p, nextUnitName);
+    const convertedQty = Planner.convertOrderQtyForUnitChange(prev.orderQty || 1, prevConv, nextConv);
+    plannerSelection[pid] = Object.assign({}, prev, {
+      selected: true,
+      unitName: nextUnitName,
+      orderQty: Store.roundQty(Math.max(0.01, convertedQty || 1)),
+    });
+    renderPlanner(getEnrichedProducts());
+  }
+
   function populatePlannerManualAddOptions(enriched) {
-    const searchEl = document.getElementById('plannerManualSearch');
     const prodSel = document.getElementById('plannerManualProduct');
     const supSel = document.getElementById('plannerManualSupplier');
-    if (!prodSel || !supSel) return;
+    const popupSupSel = document.getElementById('plannerPopupSupplierFilter');
+    const list = (enriched || getEnrichedProducts()).slice().sort((a, b) => a.name.localeCompare(b.name));
 
-    const prevPid = prodSel.value;
-    const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
-    const globalSupFilter = document.getElementById('plannerSupplierFilter')?.value || 'ALL';
-
-    const list = (enriched || getEnrichedProducts())
-      .filter((p) => {
-        if (globalSupFilter !== 'ALL' && p.supplier !== globalSupFilter) return false;
-        if (q) {
-          const hay = `${p.sku} ${p.barcode || ''} ${p.name} ${p.brand || ''} ${p.supplier}`.toLowerCase();
-          if (!hay.includes(q)) return false;
+    if (prodSel) {
+      const prevPid = prodSel.value || plannerManualSelectedProductId;
+      if (!list.length) {
+        prodSel.innerHTML = '<option value="">(Tidak ada item)</option>';
+      } else {
+        prodSel.innerHTML =
+          '<option value="">(Pilih item...)</option>' +
+          list
+            .map((p) => `<option value="${p.id}">[${escapeHtml(p.sku)}] ${escapeHtml(p.name)} — Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)} (${escapeHtml(p.supplier)})</option>`)
+            .join('');
+        if (prevPid && list.some((x) => x.id === prevPid)) {
+          prodSel.value = prevPid;
+        } else {
+          prodSel.value = '';
         }
-        return true;
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    if (!list.length) {
-      prodSel.innerHTML = '<option value="">(Tidak ada item cocok)</option>';
-    } else {
-      prodSel.innerHTML = list
-        .map((p) => `<option value="${p.id}">[${escapeHtml(p.sku)}] ${escapeHtml(p.name)} — Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)} (${escapeHtml(p.supplier)})</option>`)
-        .join('');
-      if (prevPid && list.some((x) => x.id === prevPid)) {
-        prodSel.value = prevPid;
       }
     }
 
-    const supNames = getAllSupplierNames(enriched);
-    const prevSup = supSel.value;
-    supSel.innerHTML =
-      '<option value="">(Ikut Supplier Item / Termurah)</option>' +
-      supNames.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-    if (globalSupFilter !== 'ALL' && supNames.includes(globalSupFilter)) {
-      supSel.value = globalSupFilter;
-    } else if (prevSup && supNames.includes(prevSup)) {
-      supSel.value = prevSup;
+    const supNames = getAllSupplierNames(list);
+    if (popupSupSel) {
+      const prevPopupSup = plannerPopupSupplierFilter || popupSupSel.value || 'ALL';
+      popupSupSel.innerHTML =
+        '<option value="ALL">Berdasarkan Supplier: Semua</option>' +
+        supNames.map((s) => `<option value="${escapeHtml(s)}">Supplier: ${escapeHtml(s)}</option>`).join('');
+      popupSupSel.value = prevPopupSup !== 'ALL' && supNames.includes(prevPopupSup) ? prevPopupSup : 'ALL';
+      plannerPopupSupplierFilter = popupSupSel.value;
     }
 
-    syncPlannerManualUnitSelect();
+    if (supSel) {
+      syncPlannerManualSupplierOptions(list);
+    }
+
+    syncPlannerManualUnitSelect({ preserveUnit: true });
+    updatePlannerManualPreview(list);
+    if (plannerPopupOpen) {
+      renderPlannerManualPopup(list);
+    }
   }
 
-  function syncPlannerManualUnitSelect() {
+  function syncPlannerManualSupplierOptions(enriched = null) {
+    const supSel = document.getElementById('plannerManualSupplier');
+    const prodSel = document.getElementById('plannerManualProduct');
+    const unitSel = document.getElementById('plannerManualUnit');
+    if (!supSel) return;
+    const pool = enriched || getEnrichedProducts();
+    const pid = (prodSel?.value || plannerManualSelectedProductId || '').trim();
+    const prod = pool.find((x) => x.id === pid) || null;
+    const prevSup = supSel.value;
+    const supNames = getAllSupplierNames(pool);
+
+    if (prod) {
+      const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+      const unitName = unitSel?.value || prod.metrics?.defaultOrderUnit || prod.unit || 'Pcs';
+      const resolved = resolvePlannerOrderEntry(prod, { unitName, supplierOverride: '' }, bestOffers);
+      const best = resolved.cheapest;
+      const defaultLabel = best
+        ? `(Termurah: ${best.supplierName} — ${formatRupiah(resolved.unitCost)}/${resolved.unitName})`
+        : `(Ikut Supplier: ${resolved.effectiveSup} — ${formatRupiah(resolved.unitCost)}/${resolved.unitName})`;
+      const agentMap = new Map(resolved.agentOptions.map((o) => [o.supplierName.toLowerCase(), o]));
+      supSel.innerHTML =
+        `<option value="">${escapeHtml(defaultLabel)}</option>` +
+        supNames
+          .map((s) => {
+            const opt = agentMap.get(s.toLowerCase());
+            const suffix = opt ? ` — ${formatRupiah(opt.unitCost)} (${opt.sourceLabel})` : '';
+            return `<option value="${escapeHtml(s)}">${escapeHtml(s)}${escapeHtml(suffix)}</option>`;
+          })
+          .join('');
+    } else {
+      supSel.innerHTML =
+        '<option value="">(Ikut Supplier Termurah / Terakhir)</option>' +
+        supNames.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    }
+
+    if (prevSup && supNames.includes(prevSup)) {
+      supSel.value = prevSup;
+    } else {
+      supSel.value = '';
+    }
+  }
+
+  function syncPlannerManualUnitSelect({ preferWholesale = false, preserveUnit = false } = {}) {
     const prodSel = document.getElementById('plannerManualProduct');
     const unitSel = document.getElementById('plannerManualUnit');
     if (!prodSel || !unitSel) return;
-    const p = state.products.find((x) => x.id === prodSel.value);
+    const pid = (prodSel.value || plannerManualSelectedProductId || '').trim();
+    const p = state.products.find((x) => x.id === pid);
     if (!p) {
       unitSel.innerHTML = buildUnitSelectOptionsHtml('Pcs');
       return;
     }
-    unitSel.innerHTML = buildProductAndMasterUnitOptionsHtml(p, p.unit || 'Pcs', { showConvDetail: true });
+    const prevUnit = preserveUnit ? unitSel.value : '';
+    const wholesaleUnit = preferWholesale ? Planner.getPreferredWholesaleUnit(p) : null;
+    const targetUnit = prevUnit || wholesaleUnit?.unitName || p.unit || 'Pcs';
+    unitSel.innerHTML = buildProductAndMasterUnitOptionsHtml(p, targetUnit, { showConvDetail: true });
+    if (targetUnit) {
+      ensureSelectHasOption(unitSel, targetUnit);
+    }
+  }
+
+  function updatePlannerManualPreview(enriched = null) {
+    const previewEl = document.getElementById('plannerManualPricePreview');
+    const metaEl = document.getElementById('plannerManualSelectedMeta');
+    const prodSel = document.getElementById('plannerManualProduct');
+    const unitSel = document.getElementById('plannerManualUnit');
+    const qtyEl = document.getElementById('plannerManualQty');
+    const supSel = document.getElementById('plannerManualSupplier');
+    const pool = enriched || getEnrichedProducts();
+    const pid = (prodSel?.value || plannerManualSelectedProductId || '').trim();
+    const prod = pool.find((x) => x.id === pid) || null;
+
+    if (!prod) {
+      if (previewEl) previewEl.innerHTML = '<strong>Rp 0,00</strong><span class="preview-sub">Belum ada item dipilih</span>';
+      if (metaEl) metaEl.textContent = 'Ketik SKU / nama barang lalu pilih dari pop-up pencarian instan.';
+      return;
+    }
+    const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+    const unitName = (unitSel?.value || prod.unit || 'Pcs').trim();
+    const supplierOverride = (supSel?.value || '').trim();
+    const qty = Math.max(0.01, Number(qtyEl?.value) || 1);
+    const resolved = resolvePlannerOrderEntry(prod, { unitName, supplierOverride }, bestOffers);
+    const sub = Planner.roundCurrency(qty * resolved.unitCost);
+
+    if (previewEl) {
+      previewEl.innerHTML = `<strong>${formatRupiah(sub)}</strong><span class="preview-sub">${formatRupiah(resolved.unitCost)} / ${escapeHtml(resolved.unitName)}</span>`;
+    }
+    if (metaEl) {
+      const convNote = resolved.conversionQty > 1 ? ` (1 ${escapeHtml(resolved.unitName)} = ${formatQty(resolved.conversionQty)} × ${escapeHtml(prod.unit)})` : '';
+      metaEl.innerHTML = `Dipilih: <strong>[${escapeHtml(prod.sku)}] ${escapeHtml(prod.name)}</strong> &bull; Stok: <strong>${formatQty(prod.stock)} ${escapeHtml(prod.unit)}</strong> &bull; Agen: ${escapeHtml(resolved.effectiveSup)} (${escapeHtml(resolved.sourceLabel)})${convNote}`;
+    }
+  }
+
+  function openPlannerManualPopup(enriched = null) {
+    const popup = document.getElementById('plannerManualSearchPopup');
+    if (!popup) return;
+    plannerPopupOpen = true;
+    popup.hidden = false;
+    renderPlannerManualPopup(enriched || getEnrichedProducts());
+  }
+
+  function closePlannerManualPopup() {
+    const popup = document.getElementById('plannerManualSearchPopup');
+    plannerPopupOpen = false;
+    if (popup) popup.hidden = true;
+  }
+
+  function renderPlannerManualPopup(enriched = null) {
+    const popup = document.getElementById('plannerManualSearchPopup');
+    const listEl = document.getElementById('plannerPopupList');
+    const countEl = document.getElementById('plannerPopupCount');
+    const filterWrap = document.getElementById('plannerPopupFilters');
+    const searchEl = document.getElementById('plannerManualSearch');
+    if (!popup || !listEl) return;
+
+    if (filterWrap && typeof filterWrap.querySelectorAll === 'function') {
+      filterWrap.querySelectorAll('.planner-pf-chip').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.popupFilter === plannerPopupStatusFilter);
+      });
+    }
+
+    const pool = enriched || getEnrichedProducts();
+    const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+    const rawSearch = (searchEl?.value || '').trim();
+    const selectedProd = plannerManualSelectedProductId ? pool.find((x) => x.id === plannerManualSelectedProductId) : null;
+    const selectedFormatted = selectedProd ? `[${selectedProd.sku}] ${selectedProd.name}` : '';
+    const q = rawSearch && rawSearch !== selectedFormatted ? rawSearch.toLowerCase() : '';
+
+    const filtered = pool
+      .map((p) => {
+        const defUnit = p.metrics?.defaultOrderUnit || p.unit || 'Pcs';
+        const resolved = resolvePlannerOrderEntry(p, { unitName: defUnit, supplierOverride: '' }, bestOffers);
+        return { p, resolved };
+      })
+      .filter(({ p, resolved }) => {
+        if (plannerPopupStatusFilter === 'CRITICAL' && p.metrics.status !== 'CRITICAL') return false;
+        if (plannerPopupStatusFilter === 'NEED_RESTOCK' && p.metrics.status !== 'CRITICAL' && p.metrics.status !== 'REORDER') return false;
+        if (
+          plannerPopupSupplierFilter !== 'ALL' &&
+          String(p.supplier || '').toLowerCase() !== plannerPopupSupplierFilter.toLowerCase() &&
+          String(resolved.effectiveSup || '').toLowerCase() !== plannerPopupSupplierFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        if (q) {
+          const hay = `${p.sku} ${p.barcode || ''} ${p.name} ${p.brand || ''} ${p.category || ''} ${p.supplier || ''} ${resolved.effectiveSup || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+    const prio = { CRITICAL: 0, REORDER: 1, OPTIMAL: 2, OVERSTOCK: 3 };
+    filtered.sort((a, b) => prio[a.p.metrics.status] - prio[b.p.metrics.status] || a.p.name.localeCompare(b.p.name));
+
+    const displayList = filtered.slice(0, 50);
+    plannerPopupItems = displayList;
+    if (plannerPopupActiveIndex >= displayList.length) plannerPopupActiveIndex = 0;
+    if (plannerPopupActiveIndex < 0) plannerPopupActiveIndex = 0;
+
+    if (countEl) {
+      countEl.textContent = filtered.length > displayList.length
+        ? `${displayList.length} dari ${filtered.length} item`
+        : `${filtered.length} item`;
+    }
+
+    if (!displayList.length) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:1rem;">Tidak ada produk yang cocok dengan pencarian atau filter.</div>';
+      return;
+    }
+
+    listEl.innerHTML = displayList
+      .map(({ p, resolved }, idx) => {
+        const m = p.metrics;
+        const activeCls = idx === plannerPopupActiveIndex ? ' is-active' : '';
+        const stockText = `Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}`;
+        const convTag = resolved.conversionQty > 1 ? ` (1 ${escapeHtml(resolved.unitName)} = ${formatQty(resolved.conversionQty)} × ${escapeHtml(p.unit)})` : '';
+        return `
+          <button type="button" class="planner-popup-item${activeCls}" data-id="${escapeHtml(p.id)}" data-idx="${idx}">
+            <div class="planner-popup-item-top">
+              <span class="planner-popup-item-title"><span class="planner-popup-sku">[${escapeHtml(p.sku)}]</span> ${escapeHtml(p.name)}</span>
+              ${getStatusBadge(m.status, m.statusLabel)}
+            </div>
+            <div class="planner-popup-item-meta">
+              <span><strong>${stockText}</strong> &bull; Agen: ${escapeHtml(resolved.effectiveSup)} (${escapeHtml(resolved.sourceLabel)})${convTag}</span>
+              <span class="planner-popup-price tabular-nums">${formatRupiah(resolved.unitCost)} / ${escapeHtml(resolved.unitName)}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function selectPlannerManualProduct(productId, { focusQty = true } = {}) {
+    const enriched = getEnrichedProducts();
+    const prod = enriched.find((x) => x.id === productId);
+    if (!prod) return;
+
+    plannerManualSelectedProductId = prod.id;
+    const prodSel = document.getElementById('plannerManualProduct');
+    const searchEl = document.getElementById('plannerManualSearch');
+    const qtyEl = document.getElementById('plannerManualQty');
+    const supSel = document.getElementById('plannerManualSupplier');
+
+    if (prodSel) {
+      ensureSelectHasOption(prodSel, prod.id);
+      prodSel.value = prod.id;
+    }
+    if (searchEl) {
+      searchEl.value = `[${prod.sku}] ${prod.name}`;
+    }
+    closePlannerManualPopup();
+    syncPlannerManualUnitSelect({ preferWholesale: true, preserveUnit: false });
+    if (supSel) {
+      supSel.value = '';
+      syncPlannerManualSupplierOptions(enriched);
+    }
+    if (qtyEl) {
+      qtyEl.value = '1';
+    }
+    updatePlannerManualPreview(enriched);
+
+    if (focusQty && qtyEl) {
+      focusNoScroll(qtyEl);
+      if (typeof qtyEl.select === 'function') qtyEl.select();
+    }
+  }
+
+  function confirmManualPlannerAdd() {
+    const manualProdEl = document.getElementById('plannerManualProduct');
+    const searchEl = document.getElementById('plannerManualSearch');
+    const unitSel = document.getElementById('plannerManualUnit');
+    const qtyEl = document.getElementById('plannerManualQty');
+    const supEl = document.getElementById('plannerManualSupplier');
+
+    const pid = (manualProdEl?.value || plannerManualSelectedProductId || (plannerPopupOpen && plannerPopupItems[plannerPopupActiveIndex]?.p?.id) || '').trim();
+    const prod = state.products.find((p) => p.id === pid);
+    if (!prod) {
+      showToast('Pilih produk terlebih dahulu dari pencarian item.', 'warning');
+      if (searchEl) focusNoScroll(searchEl);
+      return;
+    }
+
+    const unitName = (unitSel ? unitSel.value : prod.unit) || prod.unit || 'Pcs';
+    const orderQty = Store.roundQty(Math.max(0.01, Number(qtyEl ? qtyEl.value : 1) || 1));
+    const supplierOverride = supEl ? supEl.value.trim() : '';
+
+    plannerSelection[prod.id] = {
+      selected: true,
+      orderQty,
+      unitName,
+      supplierOverride,
+      manualAdded: true,
+    };
+
+    plannerManualSelectedProductId = '';
+    if (manualProdEl) manualProdEl.value = '';
+    if (searchEl) searchEl.value = '';
+    if (qtyEl) qtyEl.value = '1';
+    if (supEl) supEl.value = '';
+    closePlannerManualPopup();
+
+    showToast(`"${prod.name}" (${formatQty(orderQty)} ${unitName}) masuk ke Draft PO.`);
+    renderPlanner(getEnrichedProducts());
+    if (searchEl) focusNoScroll(searchEl);
+  }
+
+  function renderPlannerManualDraftTable(enriched, bestOffers) {
+    const tbody = document.getElementById('plannerManualDraftBody');
+    const countBadge = document.getElementById('plannerDraftCountBadge');
+    const subBadge = document.getElementById('plannerDraftSubtotalBadge');
+    if (!tbody) return;
+
+    const draftRows = enriched
+      .filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0)
+      .sort((a, b) => {
+        const aMan = plannerSelection[a.id]?.manualAdded ? -1 : 0;
+        const bMan = plannerSelection[b.id]?.manualAdded ? -1 : 0;
+        if (aMan !== bMan) return aMan - bMan;
+        return a.name.localeCompare(b.name);
+      });
+
+    let totalDraftBudget = 0;
+    draftRows.forEach((p) => {
+      const sel = plannerSelection[p.id];
+      const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
+      totalDraftBudget = Planner.roundCurrency(totalDraftBudget + sel.orderQty * resolved.unitCost);
+    });
+
+    if (countBadge) countBadge.textContent = `${draftRows.length} SKU`;
+    if (subBadge) subBadge.textContent = formatRupiah(totalDraftBudget);
+
+    if (!draftRows.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada item di Draft PO. Cari dan tambahkan item pada kolom di atas, atau buka Rekomendasi Belanja di bawah.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = draftRows
+      .map((p) => {
+        const sel = plannerSelection[p.id];
+        const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
+        const unitCost = resolved.unitCost;
+        const subTotal = Planner.roundCurrency(sel.orderQty * unitCost);
+        const best = resolved.cheapest;
+        const badgeCls = getAgentSourceBadgeClass(resolved.sourceType);
+        const supOptsHtml = resolved.agentOptions
+          .map((opt) => {
+            const isSel = opt.supplierName.toLowerCase() === String(resolved.effectiveSup || '').toLowerCase();
+            const isBestMark = best && opt.supplierName.toLowerCase() === best.supplierName.toLowerCase() ? 'Terbaik: ' : '';
+            return `<option value="${escapeHtml(opt.supplierName)}" ${isSel ? 'selected' : ''}>${isBestMark}${escapeHtml(opt.supplierName)} — ${formatRupiah(opt.unitCost)} (${escapeHtml(opt.sourceLabel)})</option>`;
+          })
+          .join('');
+        const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName, { showConvDetail: true });
+        const originBadge = sel.manualAdded
+          ? '<span class="badge badge-compact badge-info">Manual</span>'
+          : '<span class="badge badge-compact badge-reorder">Rekomendasi</span>';
+        const convSub = resolved.conversionQty > 1
+          ? `1 ${escapeHtml(resolved.unitName)} = ${formatQty(resolved.conversionQty)} × ${escapeHtml(p.unit)}`
+          : `Satuan dasar (${escapeHtml(p.unit)})`;
+
+        return `
+          <tr data-product-id="${escapeHtml(p.id)}">
+            <td>
+              <div class="prod-title">${escapeHtml(p.name)} ${originBadge}</div>
+              <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}</div>
+            </td>
+            <td>
+              <select class="draft-sup-select" data-id="${escapeHtml(p.id)}" title="Ganti supplier/distributor">${supOptsHtml}</select>
+              <div class="compare-source-meta" style="margin-top:0.2rem;">
+                <span class="compare-source-badge ${badgeCls}">${escapeHtml(resolved.sourceLabel)}</span>
+              </div>
+            </td>
+            <td class="num">
+              <div class="draft-qty-wrap">
+                <input type="number" min="0.01" step="any" class="draft-qty-input tabular-nums" data-id="${escapeHtml(p.id)}" value="${sel.orderQty}" />
+                <select class="draft-unit-select" data-id="${escapeHtml(p.id)}">${unitOptions}</select>
+              </div>
+              <div class="prod-sub tabular-nums" style="text-align:right;margin-top:0.15rem;">${convSub}</div>
+            </td>
+            <td class="num tabular-nums">
+              <strong>${formatRupiah(unitCost)}</strong>
+              <div class="prod-sub">/ ${escapeHtml(resolved.unitName)}</div>
+            </td>
+            <td class="num tabular-nums"><strong>${formatRupiah(subTotal)}</strong></td>
+            <td class="col-center col-actions-td">
+              <button type="button" class="btn btn-sm btn-danger-outline btn-remove-draft-item" data-id="${escapeHtml(p.id)}" title="Hapus item dari Draft PO">Hapus</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
   }
 
   function renderPlanner(enriched) {
@@ -3605,6 +3981,25 @@
 
     const counts = { CRITICAL: 0, REORDER: 0, OPTIMAL: 0, OVERSTOCK: 0 };
     enriched.forEach((p) => (counts[p.metrics.status] += 1));
+    const urgentCount = counts.CRITICAL + counts.REORDER;
+
+    // Update collapsible Recommendations toggle state & label
+    const recSection = document.getElementById('plannerRecommendSection');
+    const recToggleBtn = document.getElementById('btnTogglePlannerRecommendations');
+    const recToggleLabel = document.getElementById('plannerRecToggleLabel');
+    if (recSection) recSection.hidden = !plannerRecommendationsOpen;
+    if (recToggleBtn) recToggleBtn.setAttribute('aria-expanded', plannerRecommendationsOpen ? 'true' : 'false');
+    if (recToggleLabel) {
+      const countSummary =
+        counts.CRITICAL > 0 && counts.REORDER > 0
+          ? `${urgentCount} SKU • ${counts.CRITICAL} Kritis`
+          : counts.CRITICAL > 0
+            ? `${counts.CRITICAL} SKU Kritis`
+            : `${urgentCount} SKU Perlu Restok`;
+      recToggleLabel.textContent = plannerRecommendationsOpen
+        ? `Sembunyikan Rekomendasi Belanja (${countSummary})`
+        : `Tampilkan Rekomendasi Belanja (${countSummary})`;
+    }
 
     const selectedItems = [];
     let selectedBudget = 0;
@@ -3622,16 +4017,18 @@
             effectiveCostPrice: resolved.unitCost,
           })
         );
-        selectedBudget += sel.orderQty * resolved.unitCost;
+        selectedBudget = Planner.roundCurrency(selectedBudget + sel.orderQty * resolved.unitCost);
       }
     });
 
     document.getElementById('plannerKpis').innerHTML = `
-      <div class="kpi-card danger"><div class="kpi-label">Kritis / Habis</div><div class="kpi-value">${counts.CRITICAL} SKU</div><div class="kpi-sub">Stok &le; Safety Stock</div></div>
-      <div class="kpi-card warning"><div class="kpi-label">Masuk ROP</div><div class="kpi-value">${counts.REORDER} SKU</div><div class="kpi-sub">Wajib restok sebelum habis</div></div>
-      <div class="kpi-card overstock"><div class="kpi-label">Overstock</div><div class="kpi-value">${counts.OVERSTOCK} SKU</div><div class="kpi-sub">Tahan belanja agar modal sehat</div></div>
-      <div class="kpi-card success"><div class="kpi-label">Rencana Belanja Dipilih</div><div class="kpi-value">${formatRupiah(selectedBudget)}</div><div class="kpi-sub">${selectedItems.length} SKU (termasuk tambahan manual)</div></div>
+      <div class="kpi-card danger"><div class="kpi-label">Kritis / Habis</div><div class="kpi-value tabular-nums">${counts.CRITICAL} SKU</div><div class="kpi-sub">Stok &le; Safety Stock</div></div>
+      <div class="kpi-card warning"><div class="kpi-label">Masuk ROP</div><div class="kpi-value tabular-nums">${counts.REORDER} SKU</div><div class="kpi-sub">Wajib restok sebelum habis</div></div>
+      <div class="kpi-card overstock"><div class="kpi-label">Overstock</div><div class="kpi-value tabular-nums">${counts.OVERSTOCK} SKU</div><div class="kpi-sub">Tahan belanja agar modal sehat</div></div>
+      <div class="kpi-card success"><div class="kpi-label">Rencana Belanja Dipilih</div><div class="kpi-value tabular-nums">${formatRupiah(selectedBudget)}</div><div class="kpi-sub">${selectedItems.length} SKU di Draft PO aktif</div></div>
     `;
+
+    renderPlannerManualDraftTable(enriched, bestOffers);
 
     const filtered = enriched.filter((p) => {
       const sel = plannerSelection[p.id];
@@ -3660,17 +4057,19 @@
 
     const tbody = document.getElementById('plannerTableBody');
     if (!filtered.length) {
-      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Tidak ada produk pada filter ini. Gunakan "Tambah Item ke Order" untuk menambah item secara manual.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Tidak ada produk pada filter ini. Gunakan pencarian Tambah Item Manual di atas untuk menambah item ke Draft PO.</td></tr>';
     } else {
       tbody.innerHTML = filtered
         .map((p) => {
           const m = p.metrics;
-          const sel = plannerSelection[p.id] || { selected: false, orderQty: m.recommendedOrderQty || 1, unitName: p.unit || 'Pcs' };
+          const defaultUnit = m.recommendedUnit || m.defaultOrderUnit || p.unit || 'Pcs';
+          const defaultQty = m.recommendedUnitQty > 0 ? m.recommendedUnitQty : 1;
+          const sel = plannerSelection[p.id] || { selected: false, orderQty: defaultQty, unitName: defaultUnit };
           const resolved = resolvePlannerOrderEntry(p, sel, bestOffers);
           const best = resolved.cheapest;
           const runner = resolved.runnerUp;
           const unitCost = resolved.unitCost;
-          const subTotal = sel.selected ? sel.orderQty * unitCost : 0;
+          const subTotal = sel.selected ? Planner.roundCurrency(sel.orderQty * unitCost) : 0;
 
           const supOptsHtml = resolved.agentOptions
             .map((opt) => {
@@ -3700,6 +4099,10 @@
             </div>`;
           const manualBadge = sel.manualAdded ? ' <span class="badge badge-compact badge-info">Manual</span>' : '';
           const unitOptions = buildProductAndMasterUnitOptionsHtml(p, resolved.unitName);
+          const recBuyHtml =
+            m.recommendedUnitQty > 0
+              ? `<strong>${formatQty(m.recommendedUnitQty)} ${escapeHtml(m.recommendedUnit)}</strong>${m.recommendedIsWholesale ? `<div class="prod-sub tabular-nums">= ${formatQty(m.recommendedUnitQty * m.recommendedConversionQty)} ${escapeHtml(p.unit)}</div>` : ''}`
+              : '<span class="muted">0</span>';
 
           return `
             <tr class="${m.status === 'CRITICAL' ? 'row-critical' : m.status === 'OVERSTOCK' ? 'row-overstock' : ''}">
@@ -3708,19 +4111,19 @@
                 <div class="prod-title">${escapeHtml(p.name)}</div>
                 <div class="prod-sub">${escapeHtml(p.sku)} &bull; ${getAbcBadge(m.abcClass)}</div>
               </td>
-              <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}${m.pendingPoQty > 0 ? `<div class="prod-sub" style="color:var(--info);">+${formatQty(m.pendingPoQty)} PO</div>` : ''}</td>
-              <td class="num">${formatNumber(p.avgDailySales, 1)}/hr<div class="prod-sub">LT ${p.leadTimeDays}h</div></td>
-              <td class="num">${m.reorderPoint} / ${m.maxStock}</td>
+              <td class="num tabular-nums"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}${m.pendingPoQty > 0 ? `<div class="prod-sub" style="color:var(--info);">+${formatQty(m.pendingPoQty)} PO</div>` : ''}</td>
+              <td class="num tabular-nums">${formatNumber(p.avgDailySales, 1)}/hr<div class="prod-sub">LT ${p.leadTimeDays}h</div></td>
+              <td class="num tabular-nums">${m.reorderPoint} / ${m.maxStock}</td>
               <td>${compareHtml}</td>
               <td>${getStatusBadge(m.status, m.statusLabel)}${manualBadge}</td>
-              <td class="num">${m.recommendedOrderQty > 0 ? `<strong>${m.recommendedOrderQty} ${escapeHtml(p.unit)}</strong>` : '<span class="muted">0</span>'}</td>
+              <td class="num tabular-nums">${recBuyHtml}</td>
               <td class="num">
                 <div style="display:inline-flex;align-items:center;gap:0.28rem;">
-                  <input type="number" min="0" step="any" class="qty-plan-input" data-id="${p.id}" value="${sel.orderQty}" />
+                  <input type="number" min="0" step="any" class="qty-plan-input tabular-nums" data-id="${p.id}" value="${sel.orderQty}" />
                   <select class="unit-plan-select" data-id="${p.id}">${unitOptions}</select>
                 </div>
               </td>
-              <td class="num"><strong>${formatRupiah(subTotal)}</strong></td>
+              <td class="num tabular-nums"><strong>${formatRupiah(subTotal)}</strong></td>
             </tr>`;
         })
         .join('');
@@ -16052,62 +16455,198 @@
       guardPermission('inv_opname_approve', 'Approve & Finalisasi Stok Opname', executeOpnameFinalize);
     });
 
-    // Planner Table, Manual Add Item & Supplier PO Events
+    // Planner Table, Manual Add Item Popup, Draft PO & Supplier PO Events
     ['plannerSearch', 'plannerStatusFilter', 'plannerSupplierFilter'].forEach((id) =>
-      document.getElementById(id).addEventListener('input', () => renderPlanner(getEnrichedProducts()))
+      document.getElementById(id)?.addEventListener('input', () => renderPlanner(getEnrichedProducts()))
     );
+
+    const btnToggleRec = document.getElementById('btnTogglePlannerRecommendations');
+    if (btnToggleRec) {
+      btnToggleRec.addEventListener('click', () => {
+        plannerRecommendationsOpen = !plannerRecommendationsOpen;
+        renderPlanner(getEnrichedProducts());
+      });
+    }
 
     const btnToggleManualAdd = document.getElementById('btnToggleManualPlannerAdd');
     const btnCloseManualAdd = document.getElementById('btnCloseManualPlannerAdd');
     const manualAddBar = document.getElementById('plannerManualAddBar');
     if (btnToggleManualAdd && manualAddBar) {
       btnToggleManualAdd.addEventListener('click', () => {
-        const opening = manualAddBar.hidden;
-        manualAddBar.hidden = !opening;
-        if (opening) {
-          populatePlannerManualAddOptions(getEnrichedProducts());
-          focusNoScroll(document.getElementById('plannerManualSearch'));
+        manualAddBar.hidden = false;
+        populatePlannerManualAddOptions(getEnrichedProducts());
+        const searchEl = document.getElementById('plannerManualSearch');
+        if (searchEl) {
+          focusNoScroll(searchEl);
+          openPlannerManualPopup(getEnrichedProducts());
         }
       });
     }
     if (btnCloseManualAdd && manualAddBar) {
       btnCloseManualAdd.addEventListener('click', () => {
-        manualAddBar.hidden = true;
-      });
-    }
-    const manualSearchEl = document.getElementById('plannerManualSearch');
-    const manualProdEl = document.getElementById('plannerManualProduct');
-    if (manualSearchEl) {
-      manualSearchEl.addEventListener('input', () => populatePlannerManualAddOptions(getEnrichedProducts()));
-    }
-    if (manualProdEl) {
-      manualProdEl.addEventListener('change', syncPlannerManualUnitSelect);
-    }
-    const btnConfirmManualAdd = document.getElementById('btnConfirmManualPlannerAdd');
-    if (btnConfirmManualAdd) {
-      btnConfirmManualAdd.addEventListener('click', () => {
-        const pid = manualProdEl ? manualProdEl.value : '';
-        const prod = state.products.find((p) => p.id === pid);
-        if (!prod) {
-          showToast('Pilih produk yang akan ditambahkan ke order.', 'warning');
-          return;
-        }
-        const unitSel = document.getElementById('plannerManualUnit');
+        plannerManualSelectedProductId = '';
+        const prodEl = document.getElementById('plannerManualProduct');
+        const searchEl = document.getElementById('plannerManualSearch');
         const qtyEl = document.getElementById('plannerManualQty');
         const supEl = document.getElementById('plannerManualSupplier');
-        const unitName = (unitSel ? unitSel.value : prod.unit) || prod.unit || 'Pcs';
-        const orderQty = Store.roundQty(Math.max(0.01, Number(qtyEl ? qtyEl.value : 1) || 1));
-        const supplierOverride = supEl ? supEl.value.trim() : '';
+        if (prodEl) prodEl.value = '';
+        if (searchEl) searchEl.value = '';
+        if (qtyEl) qtyEl.value = '1';
+        if (supEl) supEl.value = '';
+        closePlannerManualPopup();
+        updatePlannerManualPreview(getEnrichedProducts());
+      });
+    }
 
-        plannerSelection[prod.id] = {
-          selected: true,
-          orderQty,
-          unitName,
-          supplierOverride,
-          manualAdded: true,
-        };
-        showToast(`"${prod.name}" (${formatQty(orderQty)} ${unitName}) masuk ke Draft PO.`);
+    const manualSearchEl = document.getElementById('plannerManualSearch');
+    const manualProdEl = document.getElementById('plannerManualProduct');
+    const manualUnitEl = document.getElementById('plannerManualUnit');
+    const manualQtyEl = document.getElementById('plannerManualQty');
+    const manualSupEl = document.getElementById('plannerManualSupplier');
+    const popupFiltersEl = document.getElementById('plannerPopupFilters');
+    const popupSupFilterEl = document.getElementById('plannerPopupSupplierFilter');
+    const popupListEl = document.getElementById('plannerPopupList');
+
+    if (manualSearchEl) {
+      manualSearchEl.addEventListener('focus', () => {
+        openPlannerManualPopup(getEnrichedProducts());
+      });
+      manualSearchEl.addEventListener('click', () => {
+        openPlannerManualPopup(getEnrichedProducts());
+      });
+      manualSearchEl.addEventListener('input', () => {
+        plannerPopupActiveIndex = 0;
+        openPlannerManualPopup(getEnrichedProducts());
+      });
+      manualSearchEl.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (!plannerPopupOpen) openPlannerManualPopup(getEnrichedProducts());
+          else if (plannerPopupItems.length) {
+            plannerPopupActiveIndex = (plannerPopupActiveIndex + 1) % plannerPopupItems.length;
+            renderPlannerManualPopup(getEnrichedProducts());
+          }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!plannerPopupOpen) openPlannerManualPopup(getEnrichedProducts());
+          else if (plannerPopupItems.length) {
+            plannerPopupActiveIndex = (plannerPopupActiveIndex - 1 + plannerPopupItems.length) % plannerPopupItems.length;
+            renderPlannerManualPopup(getEnrichedProducts());
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!plannerPopupOpen) openPlannerManualPopup(getEnrichedProducts());
+          const chosen = plannerPopupItems[plannerPopupActiveIndex] || plannerPopupItems[0];
+          if (chosen && chosen.p) {
+            selectPlannerManualProduct(chosen.p.id, { focusQty: true });
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closePlannerManualPopup();
+        }
+      });
+    }
+
+    if (popupFiltersEl) {
+      popupFiltersEl.addEventListener('click', (e) => {
+        const chip = typeof e.target?.closest === 'function' ? e.target.closest('.planner-pf-chip') : null;
+        if (!chip || !chip.dataset?.popupFilter) return;
+        plannerPopupStatusFilter = chip.dataset.popupFilter;
+        plannerPopupActiveIndex = 0;
+        openPlannerManualPopup(getEnrichedProducts());
+      });
+    }
+    if (popupSupFilterEl) {
+      popupSupFilterEl.addEventListener('change', (e) => {
+        plannerPopupSupplierFilter = e.target.value || 'ALL';
+        plannerPopupActiveIndex = 0;
+        openPlannerManualPopup(getEnrichedProducts());
+      });
+    }
+    if (popupListEl) {
+      popupListEl.addEventListener('click', (e) => {
+        const btn = typeof e.target?.closest === 'function' ? e.target.closest('.planner-popup-item') : null;
+        if (!btn || !btn.dataset?.id) return;
+        selectPlannerManualProduct(btn.dataset.id, { focusQty: true });
+      });
+    }
+    document.addEventListener('click', (e) => {
+      if (!plannerPopupOpen) return;
+      const combo = document.getElementById('plannerManualSearchCombo');
+      if (combo && typeof combo.contains === 'function' && !combo.contains(e.target)) {
+        closePlannerManualPopup();
+      }
+    });
+
+    if (manualProdEl) {
+      manualProdEl.addEventListener('change', () => {
+        plannerManualSelectedProductId = manualProdEl.value || '';
+        syncPlannerManualUnitSelect({ preferWholesale: false, preserveUnit: false });
+        syncPlannerManualSupplierOptions(getEnrichedProducts());
+        updatePlannerManualPreview(getEnrichedProducts());
+      });
+    }
+    if (manualUnitEl) {
+      manualUnitEl.addEventListener('change', () => {
+        syncPlannerManualSupplierOptions(getEnrichedProducts());
+        updatePlannerManualPreview(getEnrichedProducts());
+      });
+    }
+    if (manualQtyEl) {
+      manualQtyEl.addEventListener('input', () => updatePlannerManualPreview(getEnrichedProducts()));
+      manualQtyEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          confirmManualPlannerAdd();
+        }
+      });
+    }
+    if (manualSupEl) {
+      manualSupEl.addEventListener('change', () => updatePlannerManualPreview(getEnrichedProducts()));
+    }
+
+    const btnConfirmManualAdd = document.getElementById('btnConfirmManualPlannerAdd');
+    if (btnConfirmManualAdd) {
+      btnConfirmManualAdd.addEventListener('click', confirmManualPlannerAdd);
+    }
+
+    const draftBody = document.getElementById('plannerManualDraftBody');
+    if (draftBody) {
+      draftBody.addEventListener('change', (e) => {
+        const qtyInput = typeof e.target?.closest === 'function' ? e.target.closest('.draft-qty-input') : null;
+        const unitSelect = typeof e.target?.closest === 'function' ? e.target.closest('.draft-unit-select') : null;
+        const supSelect = typeof e.target?.closest === 'function' ? e.target.closest('.draft-sup-select') : null;
+        if (qtyInput) {
+          const pid = qtyInput.dataset.id;
+          const p = state.products.find((x) => x.id === pid);
+          const val = Store.roundQty(Math.max(0, Number(qtyInput.value) || 0));
+          const prev = plannerSelection[pid] || { unitName: p?.unit || 'Pcs', manualAdded: true };
+          plannerSelection[pid] = Object.assign({}, prev, { selected: val > 0, orderQty: val });
+          renderPlanner(getEnrichedProducts());
+        } else if (unitSelect) {
+          applyPlannerUnitChange(unitSelect.dataset.id, unitSelect.value);
+        } else if (supSelect) {
+          const pid = supSelect.dataset.id;
+          const p = state.products.find((x) => x.id === pid);
+          const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+          const cheapestName = bestOffers[pid]?.cheapest?.supplierName || '';
+          const chosenSup = supSelect.value.trim();
+          plannerSelection[pid] = plannerSelection[pid] || { selected: true, orderQty: 1, unitName: p?.unit || 'Pcs', manualAdded: true };
+          plannerSelection[pid].supplierOverride =
+            cheapestName && chosenSup.toLowerCase() === cheapestName.toLowerCase() ? '' : chosenSup;
+          renderPlanner(getEnrichedProducts());
+        }
+      });
+      draftBody.addEventListener('click', (e) => {
+        const delBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-remove-draft-item') : null;
+        if (!delBtn || !delBtn.dataset?.id) return;
+        const pid = delBtn.dataset.id;
+        if (plannerSelection[pid]) {
+          plannerSelection[pid].selected = false;
+          plannerSelection[pid].manualAdded = false;
+        }
         renderPlanner(getEnrichedProducts());
+        showToast('Item dihapus dari Draft PO.');
       });
     }
 
@@ -16119,7 +16658,8 @@
       if (check) {
         const pid = check.dataset.id;
         const p = state.products.find((x) => x.id === pid);
-        plannerSelection[pid] = plannerSelection[pid] || { selected: false, orderQty: 1, unitName: p?.unit || 'Pcs' };
+        const defaultUnit = p?.metrics?.recommendedUnit || p?.unit || 'Pcs';
+        plannerSelection[pid] = plannerSelection[pid] || { selected: false, orderQty: 1, unitName: defaultUnit };
         plannerSelection[pid].selected = check.checked;
         renderPlanner(getEnrichedProducts());
       } else if (qtyInput) {
@@ -16130,10 +16670,7 @@
         plannerSelection[pid] = Object.assign({}, prev, { selected: val > 0, orderQty: val });
         renderPlanner(getEnrichedProducts());
       } else if (unitSelect) {
-        const pid = unitSelect.dataset.id;
-        plannerSelection[pid] = plannerSelection[pid] || { selected: true, orderQty: 1 };
-        plannerSelection[pid].unitName = unitSelect.value;
-        renderPlanner(getEnrichedProducts());
+        applyPlannerUnitChange(unitSelect.dataset.id, unitSelect.value);
       } else if (supSelect) {
         const pid = supSelect.dataset.id;
         const p = state.products.find((x) => x.id === pid);
@@ -16156,12 +16693,15 @@
     });
     document.getElementById('btnAutoSelectRestock').addEventListener('click', () => {
       const enriched = getEnrichedProducts();
+      plannerRecommendationsOpen = true;
       enriched.forEach((p) => {
         const need = p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER';
+        const recUnit = p.metrics.recommendedUnit || p.metrics.defaultOrderUnit || p.unit || 'Pcs';
+        const recQty = need ? (p.metrics.recommendedUnitQty > 0 ? p.metrics.recommendedUnitQty : 1) : 0;
         plannerSelection[p.id] = {
           selected: need,
-          orderQty: need ? p.metrics.recommendedOrderQty : 0,
-          unitName: p.unit || 'Pcs',
+          orderQty: recQty,
+          unitName: recUnit,
           supplierOverride: '',
           manualAdded: false,
         };

@@ -286,6 +286,8 @@
         ? Math.max(1, Math.ceil(maxStock - effectiveStock))
         : 0;
 
+    const orderPlan = getRecommendedOrderPlan(product, recommendedOrderQty);
+
     const overstockQty = status === 'OVERSTOCK' ? Math.max(0, stock - maxStock) : 0;
     const overstockValue = overstockQty * costPrice;
     const stockValue = stock * costPrice;
@@ -335,7 +337,13 @@
       status,
       statusLabel,
       recommendedOrderQty,
-      recommendedCost: recommendedOrderQty * costPrice,
+      recommendedUnit: orderPlan.unitName,
+      recommendedUnitQty: orderPlan.orderQty,
+      recommendedConversionQty: orderPlan.conversionQty,
+      recommendedIsWholesale: orderPlan.isWholesale,
+      defaultOrderUnit: orderPlan.defaultUnitName,
+      defaultOrderConversionQty: orderPlan.defaultConversionQty,
+      recommendedCost: (orderPlan.equivalentBaseQty || recommendedOrderQty) * costPrice,
       overstockQty,
       overstockValue,
       stockValue,
@@ -347,6 +355,63 @@
       isDeadStock,
       monthlyRevenue: avgDailySales * 30 * sellPrice,
     };
+  }
+
+  function getPreferredWholesaleUnit(product) {
+    const units = Array.isArray(product?.units) ? product.units : [];
+    const bulkUnits = units.filter((u) => u && String(u.unitName || '').trim() && Number(u.conversionQty) > 1);
+    if (!bulkUnits.length) return null;
+    const sakMatches = bulkUnits
+      .filter((u) => /\b(sak|karung|zak|bal)\b/i.test(String(u.unitName || '')))
+      .sort((a, b) => Number(b.conversionQty) - Number(a.conversionQty));
+    if (sakMatches.length) return sakMatches[0];
+    const packMatches = bulkUnits
+      .filter((u) => /\b(dus|karton|ctn|box|krat|ball|pack|lusin)\b/i.test(String(u.unitName || '')))
+      .sort((a, b) => Number(b.conversionQty) - Number(a.conversionQty));
+    if (packMatches.length) return packMatches[0];
+    return null;
+  }
+
+  function getRecommendedOrderPlan(product, recommendedBaseQty) {
+    const baseQty = Math.max(0, Math.round(Number(recommendedBaseQty) || 0));
+    const baseUnit = String(product?.unit || 'Pcs').trim() || 'Pcs';
+    const wholesaleUnit = getPreferredWholesaleUnit(product);
+    if (wholesaleUnit) {
+      const conv = Math.max(1, Number(wholesaleUnit.conversionQty) || 1);
+      const unitName = String(wholesaleUnit.unitName).trim();
+      const orderQty = baseQty > 0 ? Math.max(1, Math.ceil(baseQty / conv)) : 0;
+      return {
+        unitName,
+        conversionQty: conv,
+        orderQty,
+        defaultUnitName: unitName,
+        defaultConversionQty: conv,
+        isWholesale: true,
+        equivalentBaseQty: orderQty * conv,
+      };
+    }
+    return {
+      unitName: baseUnit,
+      conversionQty: 1,
+      orderQty: baseQty,
+      defaultUnitName: baseUnit,
+      defaultConversionQty: 1,
+      isWholesale: false,
+      equivalentBaseQty: baseQty,
+    };
+  }
+
+  function convertOrderQtyForUnitChange(prevQty, prevConv, nextConv) {
+    const q = Math.max(0, Number(prevQty) || 0);
+    const pConv = Math.max(0.001, Number(prevConv) || 1);
+    const nConv = Math.max(0.001, Number(nextConv) || 1);
+    if (q <= 0) return 0;
+    if (Math.abs(pConv - nConv) < 0.0001) return q;
+    const baseEquiv = q * pConv;
+    if (nConv > pConv) {
+      return Math.max(1, Math.ceil(baseEquiv / nConv));
+    }
+    return Math.round((baseEquiv / nConv) * 1000) / 1000;
   }
 
   /**
@@ -866,6 +931,9 @@
     parseQtyTiers,
     formatNumber,
     daysBetweenToday,
+    getPreferredWholesaleUnit,
+    getRecommendedOrderPlan,
+    convertOrderQtyForUnitChange,
     calculateProductMetrics,
     attachAbcClasses,
     buildPendingPoMap,
