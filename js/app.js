@@ -3939,8 +3939,13 @@
         return `
           <tr data-product-id="${escapeHtml(p.id)}">
             <td>
-              <div class="prod-title">${escapeHtml(p.name)} ${originBadge}</div>
-              <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}</div>
+              <div class="draft-prod-col">
+                <div class="draft-prod-title-row">
+                  <span class="prod-title">${escapeHtml(p.name)}</span>
+                  ${originBadge}
+                </div>
+                <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}</div>
+              </div>
             </td>
             <td>
               <div class="draft-sup-col">
@@ -3958,11 +3963,15 @@
               </div>
             </td>
             <td class="num col-num tabular-nums">
-              <div class="draft-price-val"><strong>${formatRupiah(unitCost)}</strong></div>
-              <div class="prod-sub">/ ${escapeHtml(resolved.unitName)}</div>
+              <div class="draft-price-cell">
+                <div class="draft-price-val"><strong>${formatRupiah(unitCost)}</strong></div>
+                <div class="prod-sub">/ ${escapeHtml(resolved.unitName)}</div>
+              </div>
             </td>
             <td class="num col-num tabular-nums">
-              <strong class="draft-subtotal-val">${formatRupiah(subTotal)}</strong>
+              <div class="draft-subtotal-cell">
+                <strong class="draft-subtotal-val">${formatRupiah(subTotal)}</strong>
+              </div>
             </td>
             <td class="col-center col-actions-td is-compact-actions">
               <button type="button" class="btn btn-sm btn-danger-outline btn-remove-draft-item" data-id="${escapeHtml(p.id)}" title="Hapus item dari Draft PO">Hapus</button>

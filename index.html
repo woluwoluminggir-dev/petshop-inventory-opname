@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=20261218b" />
 </head>
 
 <body>
@@ -1065,75 +1065,79 @@
                 </div>
               </div>
 
-              <div class="planner-manual-grid">
-                <div class="form-group planner-search-combo planner-mf-search" id="plannerManualSearchCombo">
-                  <label for="plannerManualSearch">Cari Item (SKU / Nama Barang)</label>
-                  <div class="search-box planner-manual-searchbox">
-                    <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                        stroke-linejoin="round">
-                        <circle cx="11" cy="11" r="8" />
-                        <path d="m21 21-4.3-4.3" />
-                      </svg></span>
-                    <input type="text" id="plannerManualSearch"
-                      placeholder="Ketik SKU atau nama item (mis. bolt) lalu Enter..." autocomplete="off" />
-                  </div>
-                  <select id="plannerManualProduct" hidden aria-hidden="true" tabindex="-1"></select>
-                  <div class="planner-selected-meta" id="plannerManualSelectedMeta">Pilih item dari daftar pencarian
-                    instan.</div>
+              <div class="planner-manual-rows">
+                <div class="planner-manual-row-1">
+                  <div class="form-group planner-search-combo" id="plannerManualSearchCombo">
+                    <label for="plannerManualSearch">Cari Item (SKU / Nama Barang)</label>
+                    <div class="search-box planner-manual-searchbox">
+                      <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                          fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                          stroke-linejoin="round">
+                          <circle cx="11" cy="11" r="8" />
+                          <path d="m21 21-4.3-4.3" />
+                        </svg></span>
+                      <input type="text" id="plannerManualSearch"
+                        placeholder="Ketik SKU atau nama item (mis. bolt) lalu Enter..." autocomplete="off" />
+                    </div>
+                    <select id="plannerManualProduct" hidden aria-hidden="true" tabindex="-1"></select>
+                    <div class="planner-selected-meta" id="plannerManualSelectedMeta">Pilih item dari daftar pencarian
+                      instan.</div>
 
-                  <!-- Instant Search Pop-up Dropdown -->
-                  <div class="planner-search-popup" id="plannerManualSearchPopup" hidden>
-                    <div class="planner-popup-header">
-                      <div class="planner-popup-filters" id="plannerPopupFilters">
-                        <button type="button" class="planner-pf-chip active" data-popup-filter="ALL">Semua</button>
-                        <button type="button" class="planner-pf-chip" data-popup-filter="CRITICAL">Kritis /
-                          Habis</button>
-                        <button type="button" class="planner-pf-chip" data-popup-filter="NEED_RESTOCK">Perlu
-                          Restok</button>
+                    <!-- Instant Search Pop-up Dropdown -->
+                    <div class="planner-search-popup" id="plannerManualSearchPopup" hidden>
+                      <div class="planner-popup-header">
+                        <div class="planner-popup-filters" id="plannerPopupFilters">
+                          <button type="button" class="planner-pf-chip active" data-popup-filter="ALL">Semua</button>
+                          <button type="button" class="planner-pf-chip" data-popup-filter="CRITICAL">Kritis /
+                            Habis</button>
+                          <button type="button" class="planner-pf-chip" data-popup-filter="NEED_RESTOCK">Perlu
+                            Restok</button>
+                        </div>
+                        <select id="plannerPopupSupplierFilter" class="planner-popup-sup-select"
+                          aria-label="Filter Berdasarkan Supplier">
+                          <option value="ALL">Berdasarkan Supplier: Semua</option>
+                        </select>
                       </div>
-                      <select id="plannerPopupSupplierFilter" class="planner-popup-sup-select"
-                        aria-label="Filter Berdasarkan Supplier">
-                        <option value="ALL">Berdasarkan Supplier: Semua</option>
-                      </select>
+                      <div class="planner-popup-list" id="plannerPopupList"></div>
+                      <div class="planner-popup-footer">
+                        <span>Panah Atas/Bawah: Navigasi &bull; Enter: Pilih Item &bull; Esc: Tutup</span>
+                        <span id="plannerPopupCount" class="tabular-nums">0 item</span>
+                      </div>
                     </div>
-                    <div class="planner-popup-list" id="plannerPopupList"></div>
-                    <div class="planner-popup-footer">
-                      <span>Panah Atas/Bawah: Navigasi &bull; Enter: Pilih Item &bull; Esc: Tutup</span>
-                      <span id="plannerPopupCount" class="tabular-nums">0 item</span>
-                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="plannerManualUnit">Satuan Order</label>
+                    <select id="plannerManualUnit"></select>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="plannerManualQty">Qty Order</label>
+                    <input type="number" id="plannerManualQty" min="0.01" step="any" value="1" class="tabular-nums" />
                   </div>
                 </div>
 
-                <div class="form-group planner-mf-unit">
-                  <label for="plannerManualUnit">Satuan Order</label>
-                  <select id="plannerManualUnit"></select>
-                </div>
+                <div class="planner-manual-row-2">
+                  <div class="form-group">
+                    <label for="plannerManualSupplier">Distributor / Supplier</label>
+                    <select id="plannerManualSupplier"></select>
+                  </div>
 
-                <div class="form-group planner-mf-qty">
-                  <label for="plannerManualQty">Qty Order</label>
-                  <input type="number" id="plannerManualQty" min="0.01" step="any" value="1" class="tabular-nums" />
-                </div>
+                  <div class="form-group">
+                    <label>Estimasi Harga &amp; Subtotal</label>
+                    <div class="planner-manual-preview tabular-nums" id="plannerManualPricePreview"><strong>Rp
+                        0,00</strong><span class="preview-sub">Belum ada item dipilih</span></div>
+                  </div>
 
-                <div class="form-group planner-mf-supplier">
-                  <label for="plannerManualSupplier">Distributor / Supplier</label>
-                  <select id="plannerManualSupplier"></select>
-                </div>
-
-                <div class="form-group planner-mf-preview">
-                  <label>Estimasi Harga &amp; Subtotal</label>
-                  <div class="planner-manual-preview tabular-nums" id="plannerManualPricePreview">Rp 0,00</div>
-                </div>
-
-                <div class="form-group planner-mf-submit">
-                  <label class="planner-mf-spacer-label" aria-hidden="true">&nbsp;</label>
-                  <button type="button" class="btn btn-primary planner-manual-add-btn"
-                    id="btnConfirmManualPlannerAdd"><span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15"
-                        height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M5 12h14" />
-                        <path d="M12 5v14" />
-                      </svg></span><span>Masukkan ke Draft</span></button>
+                  <div class="form-group planner-mf-submit">
+                    <button type="button" class="btn btn-primary planner-manual-add-btn"
+                      id="btnConfirmManualPlannerAdd"><span class="ui-icon ui-icon-sm" aria-hidden="true"><svg
+                          width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                          stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M5 12h14" />
+                          <path d="M12 5v14" />
+                        </svg></span><span>Masukkan ke Draft</span></button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -7102,12 +7106,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/charts.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/export.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/planner.js?v=20261218b"></script>
+  <script src="js/store.js?v=20261218b"></script>
+  <script src="js/charts.js?v=20261218b"></script>
+  <script src="js/ai.js?v=20261218b"></script>
+  <script src="js/export.js?v=20261218b"></script>
+  <script src="js/app.js?v=20261218b"></script>
 </body>
 
 </html>
