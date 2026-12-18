@@ -5076,51 +5076,144 @@ div.unit-row-grid {
   flex-wrap: wrap;
 }
 
-.planner-draft-table .draft-qty-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  justify-content: flex-end;
+.planner-draft-table-wrap {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
 }
 
-.planner-draft-table .draft-qty-input {
-  width: 72px;
-  height: 32px;
-  padding: 0.25rem 0.45rem;
-  text-align: right;
-  font-size: 12.5px;
-  font-weight: 700;
+.planner-draft-table {
+  margin: 0;
 }
 
+.planner-draft-table th {
+  padding: 0.72rem 1rem !important;
+  vertical-align: middle;
+}
+
+.planner-draft-table td {
+  padding: 0.8rem 1rem !important;
+  vertical-align: middle;
+}
+
+.planner-draft-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.planner-draft-table .draft-sup-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.planner-draft-table .draft-sup-select,
+.planner-draft-table .draft-qty-input,
 .planner-draft-table .draft-unit-select {
-  width: auto !important;
-  min-width: 96px;
-  height: 32px;
-  padding: 0.25rem 0.45rem !important;
-  font-size: 12px !important;
-  font-weight: 600;
+  height: 36px !important;
+  min-height: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.2;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.planner-draft-table .draft-sup-select:focus,
+.planner-draft-table .draft-qty-input:focus,
+.planner-draft-table .draft-unit-select:focus {
+  outline: none;
+  border-color: #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
 }
 
 .planner-draft-table .draft-sup-select {
   width: 100%;
-  max-width: 245px;
-  min-width: 175px;
-  height: 32px;
-  font-size: 12px;
-  padding: 0.22rem 0.5rem;
+  max-width: 260px;
+  min-width: 185px;
+  padding: 0 0.65rem !important;
+  font-weight: 500;
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
 }
 
 .planner-draft-sup-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-  margin-top: 0.22rem;
-  font-size: 11px;
+  font-size: 11.5px;
   color: #64748b;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.planner-draft-table .draft-qty-col {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.28rem;
+}
+
+.planner-draft-table .draft-qty-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.planner-draft-table .draft-qty-input {
+  width: 72px !important;
+  min-width: 72px;
+  flex-shrink: 0;
+  padding: 0 0.5rem !important;
+  text-align: center;
+  font-weight: 700;
+}
+
+.planner-draft-table .draft-unit-select {
+  width: auto !important;
+  min-width: 136px;
+  max-width: 195px;
+  padding: 0 0.6rem !important;
+  font-weight: 600;
+}
+
+.planner-draft-table .draft-conv-sub {
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.25;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.planner-draft-table .draft-price-val,
+.planner-draft-table .draft-subtotal-val {
+  font-size: 13.5px;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.planner-draft-table th.col-actions-th,
+.planner-draft-table td.col-actions-td {
+  width: 96px;
+  min-width: 96px !important;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.planner-draft-table .btn-remove-draft-item {
+  height: 36px;
+  padding: 0 0.85rem;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .planner-rec-toggle-bar {

@@ -3943,25 +3943,28 @@
               <div class="prod-sub tabular-nums">${escapeHtml(p.sku)} &bull; Stok: ${formatQty(p.stock)} ${escapeHtml(p.unit)}</div>
             </td>
             <td>
-              <select class="draft-sup-select" data-id="${escapeHtml(p.id)}" title="${escapeHtml(fullSupTitle)}">${supOptsHtml}</select>
-              <div class="planner-draft-sup-meta">
-                <span class="compare-source-badge ${badgeCls}">${escapeHtml(resolved.sourceLabel)}</span>
-                <span class="tabular-nums">${formatRupiah(unitCost)}/${escapeHtml(resolved.unitName)}</span>
+              <div class="draft-sup-col">
+                <select class="draft-sup-select" data-id="${escapeHtml(p.id)}" title="${escapeHtml(fullSupTitle)}">${supOptsHtml}</select>
+                <div class="planner-draft-sup-meta tabular-nums">${escapeHtml(resolved.sourceLabel)} &bull; ${formatRupiah(unitCost)}/${escapeHtml(resolved.unitName)}</div>
               </div>
             </td>
             <td class="num">
-              <div class="draft-qty-wrap">
-                <input type="number" min="0.01" step="any" class="draft-qty-input tabular-nums" data-id="${escapeHtml(p.id)}" value="${sel.orderQty}" />
-                <select class="draft-unit-select" data-id="${escapeHtml(p.id)}">${unitOptions}</select>
+              <div class="draft-qty-col">
+                <div class="draft-qty-wrap">
+                  <input type="number" min="0.01" step="any" class="draft-qty-input tabular-nums" data-id="${escapeHtml(p.id)}" value="${sel.orderQty}" aria-label="Qty Order ${escapeHtml(p.name)}" />
+                  <select class="draft-unit-select" data-id="${escapeHtml(p.id)}" aria-label="Satuan Order ${escapeHtml(p.name)}">${unitOptions}</select>
+                </div>
+                <div class="draft-conv-sub tabular-nums">${convSub}</div>
               </div>
-              <div class="prod-sub tabular-nums" style="text-align:right;margin-top:0.15rem;">${convSub}</div>
             </td>
-            <td class="num tabular-nums">
-              <strong>${formatRupiah(unitCost)}</strong>
+            <td class="num col-num tabular-nums">
+              <div class="draft-price-val"><strong>${formatRupiah(unitCost)}</strong></div>
               <div class="prod-sub">/ ${escapeHtml(resolved.unitName)}</div>
             </td>
-            <td class="num tabular-nums"><strong>${formatRupiah(subTotal)}</strong></td>
-            <td class="col-center col-actions-td">
+            <td class="num col-num tabular-nums">
+              <strong class="draft-subtotal-val">${formatRupiah(subTotal)}</strong>
+            </td>
+            <td class="col-center col-actions-td is-compact-actions">
               <button type="button" class="btn btn-sm btn-danger-outline btn-remove-draft-item" data-id="${escapeHtml(p.id)}" title="Hapus item dari Draft PO">Hapus</button>
             </td>
           </tr>
