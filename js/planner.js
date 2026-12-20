@@ -321,6 +321,87 @@
     // Potensi Dead Stock (> 60 hari atau tidak bergerak dengan stok > 0)
     const isDeadStock = stock > 0 && (daysOfSupply === Infinity || daysOfSupply > 60);
 
+    // Klasifikasi Stok Menipis & Habis (Mode: manual | rop | hybrid + Pre-PO Opname terverifikasi)
+    const lowStockModeRaw = String(product.lowStockMode || 'hybrid').trim().toLowerCase();
+    const lowStockMode = ['manual', 'rop', 'hybrid'].includes(lowStockModeRaw) ? lowStockModeRaw : 'hybrid';
+    const hasManualMin =
+      product.manualMinStock !== null &&
+      product.manualMinStock !== undefined &&
+      product.manualMinStock !== '' &&
+      Number.isFinite(Number(product.manualMinStock));
+    const manualMinStock = hasManualMin ? Math.max(0, Number(product.manualMinStock)) : null;
+
+    const verifyValidDays = Math.max(1, Number(settings.opnameVerifyValidDays) || 7);
+    let verifiedAgeDays = null;
+    if (product.lastOpnameVerifiedAt) {
+      const vt = new Date(product.lastOpnameVerifiedAt).getTime();
+      if (Number.isFinite(vt)) verifiedAgeDays = Math.floor((Date.now() - vt) / 86400000);
+    }
+    const hasVerifiedOpname = Boolean(
+      product.lastOpnameVerifiedAt &&
+      verifiedAgeDays !== null &&
+      verifiedAgeDays <= verifyValidDays &&
+      product.lastOpnamePhysicalQty !== null &&
+      product.lastOpnamePhysicalQty !== undefined &&
+      Number.isFinite(Number(product.lastOpnamePhysicalQty))
+    );
+    const verifiedPhysicalQty = hasVerifiedOpname ? Math.max(0, Number(product.lastOpnamePhysicalQty)) : null;
+    const effectiveBaseStockForPlan =
+      hasVerifiedOpname && !product.lastOpnameSyncedToStock ? verifiedPhysicalQty : stock;
+    const verifiedEffectiveStock = effectiveBaseStockForPlan + Math.max(0, Number(pendingPoQty) || 0);
+
+    const ropNearThreshold =
+      reorderPoint > 0
+        ? Math.max(reorderPoint + 2, Math.ceil(reorderPoint * 1.25))
+        : 0;
+    const manualTriggered = hasManualMin && effectiveBaseStockForPlan <= manualMinStock;
+    const ropTriggered =
+      effectiveBaseStockForPlan <= 0 ||
+      (avgDailySales > 0 && verifiedEffectiveStock <= reorderPoint);
+    const ropNearTriggered =
+      avgDailySales > 0 &&
+      verifiedEffectiveStock > reorderPoint &&
+      verifiedEffectiveStock <= ropNearThreshold;
+
+    let lowStockAlertLevel = 'SAFE';
+    let lowStockAlertLabel = 'Stok Aman';
+    if (effectiveBaseStockForPlan <= 0) {
+      lowStockAlertLevel = 'OUT_OF_STOCK';
+      lowStockAlertLabel = 'Habis (0)';
+    } else if (
+      (lowStockMode === 'manual' && manualTriggered) ||
+      (lowStockMode === 'rop' && ropTriggered) ||
+      (lowStockMode === 'hybrid' && (manualTriggered || ropTriggered))
+    ) {
+      lowStockAlertLevel = 'LOW_STOCK';
+      lowStockAlertLabel = 'Menipis';
+    } else if (lowStockMode !== 'manual' && ropNearTriggered) {
+      lowStockAlertLevel = 'NEAR_ROP';
+      lowStockAlertLabel = 'Mendekati ROP';
+    }
+
+    let lowStockTriggerSource = 'NONE';
+    if (effectiveBaseStockForPlan <= 0) {
+      lowStockTriggerSource = 'OUT';
+    } else if (lowStockMode === 'hybrid' && manualTriggered && (ropTriggered || ropNearTriggered)) {
+      lowStockTriggerSource = 'BOTH';
+    } else if (lowStockMode !== 'rop' && manualTriggered) {
+      lowStockTriggerSource = 'MANUAL';
+    } else if (lowStockMode !== 'manual' && (ropTriggered || ropNearTriggered)) {
+      lowStockTriggerSource = 'ROP';
+    }
+
+    const isLowStockWatch = lowStockAlertLevel !== 'SAFE';
+    const verifiedTargetStock = Math.max(
+      maxStock,
+      hasManualMin ? Math.max(manualMinStock * 2, manualMinStock + 1) : 0,
+      ropNearThreshold
+    );
+    const verifiedRecommendedBaseQty = isLowStockWatch
+      ? Math.max(1, Math.ceil(Math.max(verifiedTargetStock - verifiedEffectiveStock, 1)))
+      : 0;
+    const verifiedOrderPlan = getRecommendedOrderPlan(product, verifiedRecommendedBaseQty);
+
     return {
       stock,
       pendingPoQty,
@@ -344,6 +425,26 @@
       defaultOrderUnit: orderPlan.defaultUnitName,
       defaultOrderConversionQty: orderPlan.defaultConversionQty,
       recommendedCost: (orderPlan.equivalentBaseQty || recommendedOrderQty) * costPrice,
+      lowStockMode,
+      manualMinStock,
+      hasVerifiedOpname,
+      verifiedAgeDays,
+      verifiedPhysicalQty,
+      effectiveBaseStockForPlan,
+      verifiedEffectiveStock,
+      ropNearThreshold,
+      manualTriggered,
+      ropTriggered,
+      ropNearTriggered,
+      lowStockAlertLevel,
+      lowStockAlertLabel,
+      lowStockTriggerSource,
+      isLowStockWatch,
+      verifiedRecommendedBaseQty,
+      verifiedRecommendedUnit: verifiedOrderPlan.unitName,
+      verifiedRecommendedUnitQty: verifiedOrderPlan.orderQty,
+      verifiedRecommendedConversionQty: verifiedOrderPlan.conversionQty,
+      verifiedRecommendedCost: (verifiedOrderPlan.equivalentBaseQty || verifiedRecommendedBaseQty) * costPrice,
       overstockQty,
       overstockValue,
       stockValue,
@@ -449,7 +550,8 @@
         (po.items || []).forEach((item) => {
           const ordered = Math.max(0, Number(item.qty) || 0);
           const received = Math.max(0, Number(item.receivedQty) || 0);
-          const remaining = Math.max(0, ordered - received);
+          const shortClosed = Math.max(0, Number(item.shortClosedQty) || 0);
+          const remaining = Math.max(0, ordered - received - shortClosed);
           const conv = Math.max(0.001, Number(item.conversionQty) || 1);
           if (remaining > 0) {
             map[item.productId] = (map[item.productId] || 0) + remaining * conv;

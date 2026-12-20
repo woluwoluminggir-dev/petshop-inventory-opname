@@ -63,13 +63,13 @@
       .map((l) => {
         const payments = Array.isArray(l.payments)
           ? l.payments
-              .filter((p) => p && typeof p === 'object' && (Number(p.amount) || 0) > 0)
-              .map((p) => ({
-                method: ['TUNAI', 'QRIS', 'TRANSFER', 'DEBIT'].includes(String(p.method || '').toUpperCase())
-                  ? String(p.method).toUpperCase()
-                  : 'TUNAI',
-                amount: Math.max(0, round2(p.amount)),
-              }))
+            .filter((p) => p && typeof p === 'object' && (Number(p.amount) || 0) > 0)
+            .map((p) => ({
+              method: ['TUNAI', 'QRIS', 'TRANSFER', 'DEBIT'].includes(String(p.method || '').toUpperCase())
+                ? String(p.method).toUpperCase()
+                : 'TUNAI',
+              amount: Math.max(0, round2(p.amount)),
+            }))
           : [];
         const totalCollected = payments.length
           ? round2(payments.reduce((s, p) => s + p.amount, 0))
@@ -246,13 +246,69 @@
     return null;
   }
 
+  function normalizePoShortageLogRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const statusRaw = String(raw.status || 'OPEN').trim().toUpperCase();
+    const status = ['OPEN', 'SOURCED_ALT', 'RESOLVED'].includes(statusRaw) ? statusRaw : 'OPEN';
+    const orderedQty = roundQty(Math.max(0, Number(raw.orderedQty) || 0));
+    const receivedQty = roundQty(Math.max(0, Number(raw.receivedQty) || 0));
+    const shortageQty = roundQty(
+      Math.max(0, raw.shortageQty !== undefined ? Number(raw.shortageQty) || 0 : orderedQty - receivedQty)
+    );
+    return {
+      id: String(raw.id || uid('shrt')),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim()) ? String(raw.date).trim() : todayIso(),
+      poId: String(raw.poId || ''),
+      poNumber: String(raw.poNumber || '-'),
+      purchaseId: String(raw.purchaseId || ''),
+      purchaseTransactionNo: String(raw.purchaseTransactionNo || ''),
+      supplierName: String(raw.supplierName || 'Tanpa Supplier').trim() || 'Tanpa Supplier',
+      productId: String(raw.productId || ''),
+      sku: String(raw.sku || '-'),
+      name: String(raw.name || 'Item'),
+      unit: String(raw.unit || 'Pcs'),
+      conversionQty: Math.max(0.001, Number(raw.conversionQty) || 1),
+      orderedQty,
+      receivedQty,
+      shortageQty,
+      poPriceSnapshot: Math.max(0, round2(raw.poPriceSnapshot ?? raw.costPrice ?? 0)),
+      reason: String(raw.reason || (receivedQty <= 0 ? 'TIDAK_DATANG' : 'KURANG_QTY')).trim(),
+      note: String(raw.note || '').trim(),
+      status,
+      altSupplierName: String(raw.altSupplierName || '').trim(),
+      altPoNumber: String(raw.altPoNumber || '').trim(),
+      resolvedAt: String(raw.resolvedAt || ''),
+      actorName: String(raw.actorName || ''),
+      actorRole: String(raw.actorRole || ''),
+    };
+  }
+
   function normalizePurchaseOrderPaymentFields(po) {
     if (!po || typeof po !== 'object') return po;
     const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
     const paymentType = String(po.paymentType || '').trim().toUpperCase() === 'TEMPO' ? 'TEMPO' : 'CASH';
     const totalCost = Math.max(0, round2(po.totalCost));
+    const items = Array.isArray(po.items)
+      ? po.items.map((it) => {
+          if (!it || typeof it !== 'object') return it;
+          const cp = Math.max(0, round2(it.costPrice));
+          const initCp = it.initialCostPrice !== undefined && it.initialCostPrice !== null ? Math.max(0, round2(it.initialCostPrice)) : cp;
+          return Object.assign({}, it, {
+            costPrice: cp,
+            initialCostPrice: initCp,
+            shortClosedQty: roundQty(Math.max(0, Number(it.shortClosedQty) || 0)),
+          });
+        })
+      : [];
+    const baseSnapshot = {
+      initialSupplier: String(po.initialSupplier || po.supplier || '').trim(),
+      initialTotalCost: po.initialTotalCost !== undefined && po.initialTotalCost !== null ? Math.max(0, round2(po.initialTotalCost)) : totalCost,
+      items,
+    };
     if (paymentType === 'CASH') {
-      return Object.assign({}, po, {
+      return Object.assign({}, po, baseSnapshot, {
         paymentType: 'CASH',
         creditTermDays: 0,
         dueDate: '',
@@ -267,7 +323,7 @@
     const dpMethodRaw = String(po.downPaymentMethod || 'TRANSFER').trim().toUpperCase();
     const downPaymentMethod = ['TUNAI', 'TRANSFER', 'QRIS', 'DEBIT'].includes(dpMethodRaw) ? dpMethodRaw : 'TRANSFER';
     const downPaymentFundingSource = String(po.downPaymentFundingSource || '').trim().toUpperCase() === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
-    return Object.assign({}, po, {
+    return Object.assign({}, po, baseSnapshot, {
       paymentType: 'TEMPO',
       creditTermDays,
       dueDate,
@@ -406,12 +462,12 @@
     if (!raw || typeof raw !== 'object') return null;
     const issues = Array.isArray(raw.issues)
       ? raw.issues
-          .filter((x) => x && typeof x === 'object' && Number(x.denom) > 0)
-          .map((x) => ({
-            denom: Number(x.denom),
-            enteredAmount: Math.max(0, Number(x.enteredAmount) || 0),
-            remainder: Math.max(0, Number(x.remainder) || 0),
-          }))
+        .filter((x) => x && typeof x === 'object' && Number(x.denom) > 0)
+        .map((x) => ({
+          denom: Number(x.denom),
+          enteredAmount: Math.max(0, Number(x.enteredAmount) || 0),
+          remainder: Math.max(0, Number(x.remainder) || 0),
+        }))
       : [];
     if (!issues.length && !raw.hasNonMultiple) return null;
     return {
@@ -2006,15 +2062,15 @@
       Array.isArray(p.units) && p.units.length
         ? p.units
         : [
-            {
-              id: uid('u'),
-              unitName: unit,
-              conversionQty: 1,
-              unitBarcode: p.barcode || p.sku || '',
-              unitCostPrice: costPrice,
-              unitSellingPrice: sellPrice,
-            },
-          ];
+          {
+            id: uid('u'),
+            unitName: unit,
+            conversionQty: 1,
+            unitBarcode: p.barcode || p.sku || '',
+            unitCostPrice: costPrice,
+            unitSellingPrice: sellPrice,
+          },
+        ];
     const units = rawUnits.map((u, uIdx) => {
       const conv = uIdx === 0 ? 1 : Math.max(0.001, Number(u.conversionQty) || 1);
       const uCost =
@@ -2038,6 +2094,27 @@
       p.allowRepack !== undefined
         ? Boolean(p.allowRepack)
         : units.length > 1 && units.some((u) => Number(u.conversionQty) > 1);
+    const lowStockModeRaw = String(p.lowStockMode || '').trim().toLowerCase();
+    const lowStockMode = ['manual', 'rop', 'hybrid'].includes(lowStockModeRaw) ? lowStockModeRaw : 'hybrid';
+    const manualMinStock =
+      p.manualMinStock !== null && p.manualMinStock !== undefined && p.manualMinStock !== '' && Number.isFinite(Number(p.manualMinStock))
+        ? roundQty(Math.max(0, Number(p.manualMinStock)))
+        : '';
+    const lastOpnamePhysicalQty =
+      p.lastOpnamePhysicalQty !== null &&
+      p.lastOpnamePhysicalQty !== undefined &&
+      p.lastOpnamePhysicalQty !== '' &&
+      Number.isFinite(Number(p.lastOpnamePhysicalQty))
+        ? roundQty(Math.max(0, Number(p.lastOpnamePhysicalQty)))
+        : null;
+    const lastOpnameSystemQty =
+      p.lastOpnameSystemQty !== null &&
+      p.lastOpnameSystemQty !== undefined &&
+      p.lastOpnameSystemQty !== '' &&
+      Number.isFinite(Number(p.lastOpnameSystemQty))
+        ? roundQty(Math.max(0, Number(p.lastOpnameSystemQty)))
+        : null;
+    const lastOpnameVariance = Number.isFinite(Number(p.lastOpnameVariance)) ? roundQty(Number(p.lastOpnameVariance)) : 0;
     return Object.assign(
       {
         id: p.id || uid('prod'),
@@ -2053,6 +2130,14 @@
         leadTimeDays: Math.max(0, Number(p.leadTimeDays) || 2),
         safetyStock: p.safetyStock ?? '',
         targetCoverDays: p.targetCoverDays ?? '',
+        lowStockMode,
+        manualMinStock,
+        lastOpnameVerifiedAt: String(p.lastOpnameVerifiedAt || ''),
+        lastOpnamePhysicalQty,
+        lastOpnameSystemQty,
+        lastOpnameVariance,
+        lastOpnameBy: String(p.lastOpnameBy || ''),
+        lastOpnameSyncedToStock: Boolean(p.lastOpnameSyncedToStock),
         costPrice,
         sellPrice,
         hppMethod: p.hppMethod || 'FEFO',
@@ -2080,6 +2165,14 @@
       {
         unit,
         units,
+        lowStockMode,
+        manualMinStock,
+        lastOpnameVerifiedAt: String(p.lastOpnameVerifiedAt || ''),
+        lastOpnamePhysicalQty,
+        lastOpnameSystemQty,
+        lastOpnameVariance,
+        lastOpnameBy: String(p.lastOpnameBy || ''),
+        lastOpnameSyncedToStock: Boolean(p.lastOpnameSyncedToStock),
         flexiblePrice: Boolean(p.flexiblePrice),
         allowRepack,
       }
@@ -2145,28 +2238,28 @@
   }
 
   function createInitialState() {
-      const migrations = { supplierSyncedFromPurchasesV1: true };
-      const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
-      const units = normalizeMasterUnits(null, products);
-      const batches = createDemoBatches(products);
-      const initSettings = getDefaultSettings();
-      const initCashiers = createDemoCashiers(initSettings);
-      return {
-        settings: initSettings,
-        suppliers: createDemoSuppliers(),
-        customers: createDemoCustomers(),
-        customerCustomPrices: {},
-        cashiers: initCashiers,
-        rjabSettings: normalizeRjabSettings(null),
-        scheduleSettings: normalizeScheduleSettings(null, initSettings),
-        employeeRoster: createDemoEmployeeRoster(initCashiers),
-        attendanceLogs: [],
-        auditLogs: [],
-        activeCashierSession: null,
-        activeCashierSessions: [],
-        migrations,
-        units,
-        products,
+    const migrations = { supplierSyncedFromPurchasesV1: true };
+    const products = createDemoProducts().map((p, idx) => normalizeProduct(p, idx));
+    const units = normalizeMasterUnits(null, products);
+    const batches = createDemoBatches(products);
+    const initSettings = getDefaultSettings();
+    const initCashiers = createDemoCashiers(initSettings);
+    return {
+      settings: initSettings,
+      suppliers: createDemoSuppliers(),
+      customers: createDemoCustomers(),
+      customerCustomPrices: {},
+      cashiers: initCashiers,
+      rjabSettings: normalizeRjabSettings(null),
+      scheduleSettings: normalizeScheduleSettings(null, initSettings),
+      employeeRoster: createDemoEmployeeRoster(initCashiers),
+      attendanceLogs: [],
+      auditLogs: [],
+      activeCashierSession: null,
+      activeCashierSessions: [],
+      migrations,
+      units,
+      products,
       productBatches: batches,
       repackRecords: [],
       transactions: [],
@@ -2220,8 +2313,10 @@
           poNumber: 'PO-' + todayIso().replace(/-/g, '') + '-01',
           createdAt: isoDateOffset(-1),
           supplier: 'Agen Sumber Rezeki',
+          initialSupplier: 'Agen Sumber Rezeki',
           status: 'PENDING',
           totalCost: 340900,
+          initialTotalCost: 340900,
           items: [
             {
               productId: 'p_08',
@@ -2230,10 +2325,12 @@
               unit: 'Sak',
               qty: 10,
               costPrice: 34090,
+              initialCostPrice: 34090,
             },
           ],
         },
       ],
+      poShortageLogs: [],
       movements: [
         {
           id: 'mv_1',
@@ -2413,48 +2510,48 @@
 
     const shifts = Array.isArray(parsed.shifts)
       ? parsed.shifts
-          .filter((s) => s && typeof s === 'object')
-          .map((s) => {
-            const statusVal = s.status === 'closed' ? 'closed' : 'open';
-            const varianceVal = Number(s.variance) || 0;
-            const approvalStatus = ['not_required', 'pending_review', 'approved', 'rejected'].includes(s.approvalStatus)
-              ? s.approvalStatus
-              : statusVal === 'closed' && varianceVal !== 0
-                ? 'pending_review'
-                : 'not_required';
-            return {
-              id: String(s.id || uid('shf')),
-              shiftNo: String(s.shiftNo || ''),
-              cashierId: String(s.cashierId || '').trim(),
-              cashierName: String(s.cashierName || settings.cashierName || 'Kasir'),
-              shiftType: s.shiftType ? normalizeShiftType(s.shiftType) : '',
-              attendanceLogId: String(s.attendanceLogId || '').trim(),
-              openingCash: Math.max(0, Number(s.openingCash) || 0),
-              openedAt: String(s.openedAt || new Date().toISOString()),
-              closedAt: s.closedAt ? String(s.closedAt) : null,
-              status: statusVal,
-              txCount: Math.max(0, Number(s.txCount) || 0),
-              cashSalesTotal: Number(s.cashSalesTotal) || 0,
-              nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
-              cashExpenseTotal: Math.max(0, Number(s.cashExpenseTotal) || 0),
-              totalSales: Number(s.totalSales) || 0,
-              expectedCash: Number(s.expectedCash) || Math.max(0, Number(s.openingCash) || 0),
-              closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
-              variance: varianceVal,
-              closeNote: String(s.closeNote || ''),
-              approvalStatus,
-              reviewedBy: String(s.reviewedBy || ''),
-              reviewerRole: ['admin', 'owner'].includes(String(s.reviewerRole || '').toLowerCase()) ? String(s.reviewerRole).toLowerCase() : '',
-              reviewedAt: s.reviewedAt ? String(s.reviewedAt) : null,
-              reviewNote: String(s.reviewNote || ''),
-              openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),
-              closingDenominationBreakdown: normalizeDenomBreakdown(s.closingDenominationBreakdown ?? s.closingCashBreakdown),
-              openingDenominationAmounts: normalizeDenomAmounts(s.openingDenominationAmounts),
-              closingDenominationAmounts: normalizeDenomAmounts(s.closingDenominationAmounts),
-              openingDenominationValidation: normalizeDenomValidation(s.openingDenominationValidation),
-              closingDenominationValidation: normalizeDenomValidation(s.closingDenominationValidation),
-            };
-          })
+        .filter((s) => s && typeof s === 'object')
+        .map((s) => {
+          const statusVal = s.status === 'closed' ? 'closed' : 'open';
+          const varianceVal = Number(s.variance) || 0;
+          const approvalStatus = ['not_required', 'pending_review', 'approved', 'rejected'].includes(s.approvalStatus)
+            ? s.approvalStatus
+            : statusVal === 'closed' && varianceVal !== 0
+              ? 'pending_review'
+              : 'not_required';
+          return {
+            id: String(s.id || uid('shf')),
+            shiftNo: String(s.shiftNo || ''),
+            cashierId: String(s.cashierId || '').trim(),
+            cashierName: String(s.cashierName || settings.cashierName || 'Kasir'),
+            shiftType: s.shiftType ? normalizeShiftType(s.shiftType) : '',
+            attendanceLogId: String(s.attendanceLogId || '').trim(),
+            openingCash: Math.max(0, Number(s.openingCash) || 0),
+            openedAt: String(s.openedAt || new Date().toISOString()),
+            closedAt: s.closedAt ? String(s.closedAt) : null,
+            status: statusVal,
+            txCount: Math.max(0, Number(s.txCount) || 0),
+            cashSalesTotal: Number(s.cashSalesTotal) || 0,
+            nonCashSalesTotal: Number(s.nonCashSalesTotal) || 0,
+            cashExpenseTotal: Math.max(0, Number(s.cashExpenseTotal) || 0),
+            totalSales: Number(s.totalSales) || 0,
+            expectedCash: Number(s.expectedCash) || Math.max(0, Number(s.openingCash) || 0),
+            closingCashActual: s.closingCashActual !== null && s.closingCashActual !== undefined ? Number(s.closingCashActual) : null,
+            variance: varianceVal,
+            closeNote: String(s.closeNote || ''),
+            approvalStatus,
+            reviewedBy: String(s.reviewedBy || ''),
+            reviewerRole: ['admin', 'owner'].includes(String(s.reviewerRole || '').toLowerCase()) ? String(s.reviewerRole).toLowerCase() : '',
+            reviewedAt: s.reviewedAt ? String(s.reviewedAt) : null,
+            reviewNote: String(s.reviewNote || ''),
+            openingDenominationBreakdown: normalizeDenomBreakdown(s.openingDenominationBreakdown ?? s.openingCashBreakdown),
+            closingDenominationBreakdown: normalizeDenomBreakdown(s.closingDenominationBreakdown ?? s.closingCashBreakdown),
+            openingDenominationAmounts: normalizeDenomAmounts(s.openingDenominationAmounts),
+            closingDenominationAmounts: normalizeDenomAmounts(s.closingDenominationAmounts),
+            openingDenominationValidation: normalizeDenomValidation(s.openingDenominationValidation),
+            closingDenominationValidation: normalizeDenomValidation(s.closingDenominationValidation),
+          };
+        })
       : [];
 
     const expenses = Array.isArray(parsed.expenses)
@@ -2501,6 +2598,9 @@
       opnameHistory: Array.isArray(parsed.opnameHistory) ? parsed.opnameHistory : [],
       purchaseOrders: Array.isArray(parsed.purchaseOrders)
         ? parsed.purchaseOrders.map(normalizePurchaseOrderPaymentFields)
+        : [],
+      poShortageLogs: Array.isArray(parsed.poShortageLogs)
+        ? parsed.poShortageLogs.map(normalizePoShortageLogRecord).filter(Boolean)
         : [],
       movements: Array.isArray(parsed.movements) ? parsed.movements : [],
     };
@@ -3160,6 +3260,7 @@
     normalizeExpenseCategories,
     normalizeExpenseRecord,
     normalizeTransactionCreditFields,
+    normalizePoShortageLogRecord,
     normalizePurchaseOrderPaymentFields,
     normalizePurchasePaymentFields,
     normalizeDenomBreakdown,

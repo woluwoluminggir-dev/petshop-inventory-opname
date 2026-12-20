@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261218d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261219a" />
 </head>
 
 <body>
@@ -142,6 +142,19 @@
             <span class="nav-sub">Katalog produk, stok &amp; FEFO</span>
           </span>
         </button>
+        <button class="nav-item" data-tab="lowstock">
+          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+              <path d="M12 9v4" />
+              <path d="M12 17h.01" />
+            </svg></span>
+          <span class="nav-text">
+            <span class="nav-label">Stok Menipis &amp; Habis</span>
+            <span class="nav-sub">Cek fisik &amp; rencana PO</span>
+          </span>
+          <span class="nav-badge danger" id="navLowStockBadge" hidden>0</span>
+        </button>
         <button class="nav-item" data-tab="opname">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -182,6 +195,7 @@
             <span class="nav-sub">Order distributor &amp; terima barang</span>
           </span>
           <span class="nav-badge" id="navPendingPoBadge" hidden>0</span>
+          <span class="nav-badge danger" id="navShortageBadge" title="Item PO tidak datang / kurang" hidden>0</span>
         </button>
         <button class="nav-item" data-tab="purchases">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -394,6 +408,9 @@
 
             <button type="button" class="status-pill handover-alert-pill" id="topbarHandoverPill" hidden
               title="Shift sebelumnya masih menunggu rekap kas akhir shift — klik untuk selesaikan rekap"></button>
+
+            <button type="button" class="status-pill handover-alert-pill shortage-alert-pill" id="topbarShortagePill" hidden
+              title="Ada item PO yang tidak datang / kurang — klik untuk membuka riwayat"></button>
 
             <div class="topbar-shift-actions" role="group" aria-label="Panel Aksi Shift &amp; Sesi">
               <button type="button" class="btn btn-sm btn-outline btn-shift-toggle" id="btnPosShiftAction"
@@ -883,7 +900,93 @@
         </section>
 
         <!-- ==================== TAB 2: STOK OPNAME ==================== -->
+        <!-- ==================== TAB: STOK MENIPIS & HABIS ==================== -->
+        <section class="tab-panel" id="tab-lowstock">
+          <div class="kpi-grid" id="lowStockKpis"></div>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left" style="flex-wrap:wrap;gap:0.5rem;">
+                <div class="search-box">
+                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg></span>
+                  <input type="text" id="lowStockSearch" placeholder="Cari SKU, nama item, atau supplier..." />
+                </div>
+                <select id="lowStockLevelFilter" aria-label="Filter Level Stok">
+                  <option value="ALL">Semua Level</option>
+                  <option value="OUT_OF_STOCK">Habis (0)</option>
+                  <option value="LOW_STOCK">Menipis</option>
+                  <option value="NEAR_ROP">Mendekati ROP</option>
+                </select>
+                <select id="lowStockVerifyFilter" aria-label="Filter Verifikasi Fisik">
+                  <option value="ALL">Semua Status Cek Fisik</option>
+                  <option value="UNVERIFIED">Belum Dicek Fisik</option>
+                  <option value="VERIFIED">Sudah Diverifikasi</option>
+                </select>
+              </div>
+              <div class="toolbar-right lowstock-actions">
+                <button type="button" class="btn btn-outline" id="btnLowStockBulkOpname" disabled>
+                  <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                      <path d="m9 14 2 2 4-4" />
+                    </svg></span>
+                  <span id="btnLowStockBulkOpnameLabel">Cek Fisik (Pre-PO Opname)</span>
+                </button>
+                <button type="button" class="btn btn-primary" id="btnLowStockBulkPo" disabled>
+                  <span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+                      <path d="M15 18H9" />
+                      <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+                      <circle cx="17" cy="18" r="2" />
+                      <circle cx="7" cy="18" r="2" />
+                    </svg></span>
+                  <span id="btnLowStockBulkPoLabel">Masukkan ke Rencana PO</span>
+                </button>
+              </div>
+            </div>
+            <div class="hint lowstock-hint">
+              Kategori <strong>Menipis</strong> mengikuti mode per item (<strong>Manual</strong>, <strong>ROP</strong>, atau
+              <strong>Hybrid</strong>) yang diatur di <strong>Daftar Item</strong> atau langsung pada kolom
+              <em>Batas &amp; Mode</em>. Lakukan <strong>Cek Fisik (Pre-PO Opname)</strong> sebelum membuat PO agar saran
+              order memakai stok fisik terverifikasi.
+            </div>
+            <div class="table-responsive">
+              <table class="data-table lowstock-table">
+                <thead>
+                  <tr>
+                    <th class="col-center" style="width:36px;"><input type="checkbox" id="lowStockCheckAll"
+                        title="Centang / lepas semua item" /></th>
+                    <th>Item</th>
+                    <th class="num">Stok Sistem</th>
+                    <th class="num">Stok Fisik (Pre-PO)</th>
+                    <th>Batas &amp; Mode</th>
+                    <th>Status</th>
+                    <th class="num">Saran Order</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="lowStockTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <section class="tab-panel" id="tab-opname">
+          <div class="card opname-prepo-banner" id="opnamePrePoBanner" hidden>
+            <div class="opname-prepo-text">
+              <strong id="opnamePrePoTitle">Mode Pre-PO Opname</strong>
+              <span class="muted" id="opnamePrePoMeta">Verifikasi fisik item menipis / habis sebelum membuat PO.</span>
+            </div>
+            <div class="opname-prepo-actions">
+              <button type="button" class="btn btn-primary" id="btnSavePrePoVerify">Simpan Verifikasi Pre-PO</button>
+              <button type="button" class="btn btn-outline" id="btnExitPrePoOpname">Keluar Mode Pre-PO</button>
+            </div>
+          </div>
           <div class="card opname-header-card">
             <div class="opname-meta-grid">
               <div class="form-group">
@@ -1644,6 +1747,39 @@
               </div>
             </div>
             <div id="poListContainer" class="history-list"></div>
+          </div>
+
+          <div class="card po-shortage-card" id="poShortageCard">
+            <div class="toolbar">
+              <div class="toolbar-left" style="flex-wrap:wrap;gap:0.5rem;">
+                <h3 class="po-shortage-title">Riwayat Item Tidak Datang / Kurang
+                  <span class="badge badge-critical" id="poShortageCountBadge" hidden>0</span></h3>
+                <select id="poShortageStatusFilter" aria-label="Filter Status Item Tidak Datang">
+                  <option value="OPEN">Belum Ditangani</option>
+                  <option value="ALL">Semua Status</option>
+                  <option value="SOURCED_ALT">Sudah Dicari Supplier Lain</option>
+                  <option value="RESOLVED">Selesai</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact po-shortage-table">
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>No. PO &amp; Supplier</th>
+                    <th>Item</th>
+                    <th class="num">Dipesan</th>
+                    <th class="num">Datang</th>
+                    <th class="num">Kurang</th>
+                    <th class="num">Harga PO</th>
+                    <th>Alasan &amp; Status</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="poShortageBody"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -4104,6 +4240,22 @@
                     placeholder="Otomatis" />
                 </div>
               </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="prodLowStockMode">Mode Kategori Stok Menipis</label>
+                  <select id="prodLowStockMode">
+                    <option value="hybrid">Hybrid (Manual atau ROP, mana lebih dulu)</option>
+                    <option value="rop">ROP Otomatis saja</option>
+                    <option value="manual">Manual (batas minimum saja)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="prodManualMinStock">Batas Minimum Manual (Satuan Dasar)</label>
+                  <input type="number" id="prodManualMinStock" class="tabular-nums" min="0" step="any"
+                    placeholder="Kosong = tanpa batas manual" />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -4335,6 +4487,7 @@
       </div>
       <form id="poCreateForm" novalidate>
         <div class="modal-body">
+          <div class="po-unverified-warn" id="poCreateUnverifiedWarn" hidden></div>
           <div class="po-create-toolbar">
             <div class="po-create-bulk-wrap">
               <label for="poCreateBulkSupplier">Ganti Semua ke 1 Agen (Opsional):</label>
@@ -4442,6 +4595,7 @@
               </svg></span> Konfirmasi Penerimaan Barang (Terima PO)</h3>
           <div class="muted" id="poReceiveSubInfo">Pilih item yang benar-benar datang dan sesuaikan qty/harga terbaru.
           </div>
+          <span class="badge badge-info" id="poRecModeBadge" hidden>Mode Cek Barang Datang</span>
         </div>
         <button type="button" class="btn-icon modal-close" data-close="poReceiveModal"><span class="ui-icon ui-icon-sm"
             aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -4527,9 +4681,12 @@
                   <th>Satuan</th>
                   <th class="num">Sisa PO</th>
                   <th class="num">Qty Terima</th>
-                  <th class="num">Harga Satuan (HPP)</th>
+                  <th class="num">Harga PO</th>
+                  <th class="num">Cek Harga Datang</th>
+                  <th class="num">Selisih</th>
                   <th>Kode Batch &amp; Exp</th>
                   <th class="num">Subtotal</th>
+                  <th class="col-center">Aksi</th>
                 </tr>
               </thead>
               <tbody id="poReceiveItemsBody"></tbody>
@@ -4537,8 +4694,21 @@
           </div>
           <div class="hint" style="margin-top:0.55rem;">
             Item yang <strong>tidak dicentang</strong> (atau diterima sebagian) tetap tersimpan sebagai sisa/backorder
-            di Purchase Order, sedangkan item tercentang langsung tercatat ke <strong>Daftar Pembelian</strong> &amp;
-            memperbarui stok/batch FEFO.
+            terbuka di Purchase Order. Tekan <strong>Tidak Datang</strong> untuk menutup sisa item sebagai
+            <strong>kekurangan</strong> (tercatat di Riwayat Item Tidak Datang tanpa mengubah total faktur datang).
+            Item tercentang langsung tercatat ke <strong>Daftar Pembelian</strong> &amp; memperbarui stok/batch FEFO.
+          </div>
+          <div class="subpanel-box po-rec-reconcile-box" style="margin-top:0.6rem;">
+            <label class="po-rec-hpp-toggle">
+              <input type="checkbox" id="poRecApplyHpp" checked />
+              <span>Gunakan <strong>harga datang</strong> untuk HPP &amp; batch (jika dimatikan, HPP/batch tetap memakai
+                harga PO dan selisih hanya dicatat)</span>
+            </label>
+            <div class="form-group" style="margin:0.5rem 0 0;">
+              <label for="poRecShortNote">Catatan Item Tidak Datang / Kurang (Opsional)</label>
+              <input type="text" id="poRecShortNote" placeholder="Misal: Stok distributor kosong, dikirim minggu depan" />
+            </div>
+            <div class="po-rec-variance-summary tabular-nums" id="poRecPriceVarianceSummary" hidden></div>
           </div>
         </div>
         <div class="modal-footer modal-footer-split">
@@ -7160,12 +7330,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261218d"></script>
-  <script src="js/store.js?v=20261218d"></script>
-  <script src="js/charts.js?v=20261218d"></script>
-  <script src="js/ai.js?v=20261218d"></script>
-  <script src="js/export.js?v=20261218d"></script>
-  <script src="js/app.js?v=20261218d"></script>
+  <script src="js/planner.js?v=20261219a"></script>
+  <script src="js/store.js?v=20261219a"></script>
+  <script src="js/charts.js?v=20261219a"></script>
+  <script src="js/ai.js?v=20261219a"></script>
+  <script src="js/export.js?v=20261219a"></script>
+  <script src="js/app.js?v=20261219a"></script>
 </body>
 
 </html>

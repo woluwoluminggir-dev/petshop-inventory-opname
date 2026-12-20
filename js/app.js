@@ -56,6 +56,10 @@
   let cashierSubView = 'master';
   let employeeSubView = 'roster';
   let isKaryawanNavExpanded = false;
+  let opnameScopeIds = null; // Set productId saat mode Pre-PO Opname aktif
+  let lowStockSelectedIds = new Set();
+  let poReceiveCheckMode = false;
+  let poCreateUnverifiedIds = [];
   let employeeRosterMode = 'monthly';
   let employeeAnchorDate = Store.todayIso();
   let selectedRosterCell = null;
@@ -345,6 +349,10 @@
     opname: {
       title: 'Stok Opname Toko / Petshop',
       subtitle: 'Bandingkan stok sistem dengan stok fisik di rak/gudang dan buat laporan resmi.',
+    },
+    lowstock: {
+      title: 'Stok Menipis & Habis',
+      subtitle: 'Pantau item habis, menipis, dan mendekati ROP; cek fisik sebelum PO lalu masukkan ke Rencana PO.',
     },
     planner: {
       title: 'Inventory Planner & Pembanding Harga Agen',
@@ -842,8 +850,10 @@
       if (!validIds.has(id)) delete plannerSelection[id];
     });
     enriched.forEach((p) => {
-      const recUnit = p.metrics.recommendedUnit || p.metrics.defaultOrderUnit || p.unit || 'Pcs';
-      const recQty = p.metrics.recommendedUnitQty > 0 ? p.metrics.recommendedUnitQty : 1;
+      const useVerified = Boolean(p.metrics.hasVerifiedOpname && p.metrics.isLowStockWatch && p.metrics.verifiedRecommendedUnitQty > 0);
+      const recUnit = (useVerified ? p.metrics.verifiedRecommendedUnit : p.metrics.recommendedUnit) || p.metrics.defaultOrderUnit || p.unit || 'Pcs';
+      const recQtyRaw = useVerified ? p.metrics.verifiedRecommendedUnitQty : p.metrics.recommendedUnitQty;
+      const recQty = recQtyRaw > 0 ? recQtyRaw : 1;
       if (!plannerSelection[p.id]) {
         plannerSelection[p.id] = {
           selected: false,
@@ -1186,6 +1196,7 @@
     cashierSubView = 'master';
     employeeSubView = 'roster';
     isKaryawanNavExpanded = false;
+    opnameScopeIds = null;
     selectedRosterCell = null;
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
@@ -1564,6 +1575,7 @@
     employees: [],
     products: ['inv_view_products'],
     opname: ['inv_opname_input', 'inv_opname_approve'],
+    lowstock: ['inv_view_products'],
     planner: ['inv_planner_po'],
     po: ['inv_planner_po', 'inv_receive_purchase'],
     purchases: ['inv_receive_purchase'],
@@ -1858,6 +1870,28 @@
       poBadge.hidden = openPoCount === 0;
     }
 
+    const lowWatchList = getLowStockWatchList(enriched);
+    const lowOutCount = lowWatchList.filter((p) => p.metrics.lowStockAlertLevel === 'OUT_OF_STOCK').length;
+    const lowBadge = document.getElementById('navLowStockBadge');
+    if (lowBadge) {
+      lowBadge.textContent = String(lowWatchList.length);
+      lowBadge.hidden = lowWatchList.length === 0;
+      lowBadge.classList.toggle('danger', lowOutCount > 0);
+      lowBadge.title = `${lowOutCount} habis \u2022 ${lowWatchList.length - lowOutCount} menipis / mendekati ROP`;
+    }
+
+    const openShortCount = getOpenShortageLogs().length;
+    const shortBadge = document.getElementById('navShortageBadge');
+    if (shortBadge) {
+      shortBadge.textContent = String(openShortCount);
+      shortBadge.hidden = openShortCount === 0;
+    }
+    const shortPill = document.getElementById('topbarShortagePill');
+    if (shortPill) {
+      shortPill.hidden = openShortCount === 0;
+      shortPill.innerHTML = `${uiIconHtml('alert-triangle', { size: 14 })}<span>${openShortCount} item PO tidak datang</span>`;
+    }
+
     const todayIsoStr = Store.todayIso();
     const creditTxs = (state.transactions || []).filter((t) => t && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO'));
     const unpaidCredit = creditTxs.filter((t) => (Number(t.remainingBalance) || 0) > 0.005);
@@ -2101,6 +2135,7 @@
     if (activeTab === 'pos') renderPos(enriched);
     else if (activeTab === 'dashboard') renderDashboard(enriched);
     else if (activeTab === 'opname') renderOpname(enriched);
+    else if (activeTab === 'lowstock') renderLowStock(enriched);
     else if (activeTab === 'planner') renderPlanner(enriched);
     else if (activeTab === 'po') renderPurchaseOrders();
     else if (activeTab === 'products') renderProducts(enriched);
@@ -3300,10 +3335,29 @@
     });
   }
 
+  function scopeOpnameRows(rows) {
+    if (!opnameScopeIds) return rows;
+    return rows.filter((r) => opnameScopeIds.has(r.productId));
+  }
+
+  function syncOpnamePrePoUi() {
+    const banner = document.getElementById('opnamePrePoBanner');
+    const active = Boolean(opnameScopeIds);
+    if (banner) {
+      banner.hidden = !active;
+      const meta = document.getElementById('opnamePrePoMeta');
+      if (meta && active) {
+        meta.textContent = `${opnameScopeIds.size} item menipis/habis terpilih \u2022 isi stok fisik per satuan, lalu simpan verifikasi. Stok sistem tidak diubah kecuali Anda memilih sinkronisasi.`;
+      }
+    }
+    const finalizeBtn = document.getElementById('btnFinalizeOpname');
+    if (finalizeBtn) finalizeBtn.hidden = active;
+  }
+
   function updateOpnameSummaryBarOnly(allRows) {
     const summaryEl = document.getElementById('opnameSummaryBar');
     if (!summaryEl) return;
-    const summary = computeOpnameSummary(allRows);
+    const summary = computeOpnameSummary(scopeOpnameRows(allRows));
     const varClass = summary.totalVarianceValue < 0 ? 'diff-neg' : summary.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
     summaryEl.innerHTML = `
       <div class="opname-stat"><span>Progres Hitung</span><strong>${summary.counted} / ${summary.totalSkus} SKU</strong></div>
@@ -3391,7 +3445,8 @@
     document.getElementById('opnameOfficer').value = state.opnameDraft.officer || '';
     document.getElementById('opnameNote').value = state.opnameDraft.note || '';
 
-    const allRows = computeOpnameRows(enriched);
+    const allRows = scopeOpnameRows(computeOpnameRows(enriched));
+    syncOpnamePrePoUi();
     const summary = computeOpnameSummary(allRows);
     const varClass = summary.totalVarianceValue < 0 ? 'diff-neg' : summary.totalVarianceValue > 0 ? 'diff-pos' : 'diff-zero';
 
@@ -3468,6 +3523,420 @@
           </tr>`;
       })
       .join('');
+  }
+
+  // ==================== STOK MENIPIS & HABIS, PRE-PO OPNAME, RIWAYAT TIDAK DATANG ====================
+  const LOW_STOCK_LEVEL_META = {
+    OUT_OF_STOCK: { label: 'Habis (0)', cls: 'badge-critical', rank: 0 },
+    LOW_STOCK: { label: 'Menipis', cls: 'badge-reorder', rank: 1 },
+    NEAR_ROP: { label: 'Mendekati ROP', cls: 'badge-info', rank: 2 },
+  };
+
+  function getLowStockWatchList(enriched) {
+    return (enriched || []).filter((p) => p && p.metrics && p.metrics.isLowStockWatch);
+  }
+
+  function getOpenShortageLogs() {
+    return (state.poShortageLogs || []).filter((l) => l && l.status === 'OPEN');
+  }
+
+  function getLowStockTriggerLabel(src) {
+    if (src === 'OUT') return 'Stok 0';
+    if (src === 'MANUAL') return 'Batas manual';
+    if (src === 'BOTH') return 'Manual + ROP';
+    if (src === 'ROP') return 'Perhitungan ROP';
+    return '-';
+  }
+
+  function getVisibleLowStockRows(enriched) {
+    const q = (document.getElementById('lowStockSearch')?.value || '').trim().toLowerCase();
+    const level = document.getElementById('lowStockLevelFilter')?.value || 'ALL';
+    const verify = document.getElementById('lowStockVerifyFilter')?.value || 'ALL';
+    return getLowStockWatchList(enriched)
+      .filter((p) => {
+        const m = p.metrics;
+        if (level !== 'ALL' && m.lowStockAlertLevel !== level) return false;
+        if (verify === 'UNVERIFIED' && m.hasVerifiedOpname) return false;
+        if (verify === 'VERIFIED' && !m.hasVerifiedOpname) return false;
+        if (q && !`${p.sku} ${p.name} ${p.supplier} ${p.brand}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const ra = LOW_STOCK_LEVEL_META[a.metrics.lowStockAlertLevel]?.rank ?? 9;
+        const rb = LOW_STOCK_LEVEL_META[b.metrics.lowStockAlertLevel]?.rank ?? 9;
+        if (ra !== rb) return ra - rb;
+        return String(a.name).localeCompare(String(b.name));
+      });
+  }
+
+  function updateLowStockBulkButtons(visibleRows) {
+    const selCount = [...lowStockSelectedIds].filter((id) => visibleRows.some((p) => p.id === id)).length;
+    const total = visibleRows.length;
+    const opBtn = document.getElementById('btnLowStockBulkOpname');
+    const poBtn = document.getElementById('btnLowStockBulkPo');
+    const opLbl = document.getElementById('btnLowStockBulkOpnameLabel');
+    const poLbl = document.getElementById('btnLowStockBulkPoLabel');
+    const suffix = selCount > 0 ? `${selCount} terpilih` : `Semua ${total}`;
+    if (opBtn) opBtn.disabled = total === 0;
+    if (poBtn) poBtn.disabled = total === 0;
+    if (opLbl) opLbl.textContent = `Cek Fisik (Pre-PO Opname) \u2022 ${suffix}`;
+    if (poLbl) poLbl.textContent = `Masukkan ke Rencana PO \u2022 ${suffix}`;
+    const checkAll = document.getElementById('lowStockCheckAll');
+    if (checkAll) checkAll.checked = total > 0 && visibleRows.every((p) => lowStockSelectedIds.has(p.id));
+  }
+
+  function renderLowStock(enriched) {
+    const all = getLowStockWatchList(enriched);
+    const validIds = new Set(all.map((p) => p.id));
+    [...lowStockSelectedIds].forEach((id) => {
+      if (!validIds.has(id)) lowStockSelectedIds.delete(id);
+    });
+
+    const outCount = all.filter((p) => p.metrics.lowStockAlertLevel === 'OUT_OF_STOCK').length;
+    const lowCount = all.filter((p) => p.metrics.lowStockAlertLevel === 'LOW_STOCK').length;
+    const nearCount = all.filter((p) => p.metrics.lowStockAlertLevel === 'NEAR_ROP').length;
+    const unverifiedCount = all.filter((p) => !p.metrics.hasVerifiedOpname).length;
+    const estCost = Planner.roundCurrency(all.reduce((s, p) => s + (Number(p.metrics.verifiedRecommendedCost) || 0), 0));
+
+    const kpiEl = document.getElementById('lowStockKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card ${outCount ? 'danger' : ''}"><div class="kpi-label">Habis (0)</div><div class="kpi-value tabular-nums">${outCount} SKU</div><div class="kpi-sub">Stok efektif nol</div></div>
+        <div class="kpi-card ${lowCount ? 'warning' : ''}"><div class="kpi-label">Menipis</div><div class="kpi-value tabular-nums">${lowCount} SKU</div><div class="kpi-sub">Di bawah batas manual / ROP</div></div>
+        <div class="kpi-card"><div class="kpi-label">Mendekati ROP</div><div class="kpi-value tabular-nums">${nearCount} SKU</div><div class="kpi-sub">Segera siapkan PO</div></div>
+        <div class="kpi-card ${unverifiedCount ? 'warning' : 'success'}"><div class="kpi-label">Belum Dicek Fisik</div><div class="kpi-value tabular-nums">${unverifiedCount} SKU</div><div class="kpi-sub">Estimasi kebutuhan ${formatRupiah(estCost)}</div></div>
+      `;
+    }
+
+    const rows = getVisibleLowStockRows(enriched);
+    const tbody = document.getElementById('lowStockTableBody');
+    if (!tbody) return;
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${all.length ? 'Tidak ada item yang cocok dengan filter.' : 'Semua stok aman. Tidak ada item habis, menipis, atau mendekati ROP.'}</td></tr>`;
+      updateLowStockBulkButtons(rows);
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((p) => {
+        const m = p.metrics;
+        const meta = LOW_STOCK_LEVEL_META[m.lowStockAlertLevel] || LOW_STOCK_LEVEL_META.LOW_STOCK;
+        const pendingTag = m.pendingPoQty > 0 ? `<div class="prod-sub" style="color:var(--info);">+${formatQty(m.pendingPoQty)} ${escapeHtml(p.unit)} PO berjalan</div>` : '';
+        let physHtml;
+        if (m.hasVerifiedOpname) {
+          const variance = Number(p.lastOpnameVariance) || 0;
+          const varCls = variance < 0 ? 'diff-neg' : variance > 0 ? 'diff-pos' : 'diff-zero';
+          const varTxt = variance === 0 ? 'Cocok' : `${variance > 0 ? '+' : ''}${formatQty(variance)} selisih`;
+          physHtml = `<strong>${formatQty(m.verifiedPhysicalQty)}</strong> ${escapeHtml(p.unit)}<div class="prod-sub"><span class="${varCls}">${varTxt}</span> \u2022 ${escapeHtml(String(p.lastOpnameVerifiedAt).slice(0, 10))}</div>`;
+        } else if (p.lastOpnameVerifiedAt) {
+          physHtml = '<span class="badge badge-neutral">Perlu cek ulang</span><div class="prod-sub">Verifikasi sudah kedaluwarsa</div>';
+        } else {
+          physHtml = '<span class="badge badge-neutral">Belum dicek</span>';
+        }
+        const ropBadge = m.ropTriggered
+          ? '<span class="badge badge-reorder">ROP: Perlu restok</span>'
+          : m.ropNearTriggered
+            ? '<span class="badge badge-info">ROP: Mendekati</span>'
+            : '<span class="badge badge-optimal">ROP: Aman</span>';
+        const manualBadge = m.manualMinStock !== null
+          ? (m.manualTriggered ? '<span class="badge badge-critical">Manual: \u2264 min</span>' : '<span class="badge badge-optimal">Manual: Aman</span>')
+          : '';
+        const minVal = p.manualMinStock === '' || p.manualMinStock === undefined || p.manualMinStock === null ? '' : p.manualMinStock;
+        const modeOpts = [['hybrid', 'Hybrid'], ['rop', 'ROP'], ['manual', 'Manual']]
+          .map(([v, l]) => `<option value="${v}" ${m.lowStockMode === v ? 'selected' : ''}>${l}</option>`)
+          .join('');
+        return `
+          <tr data-id="${escapeHtml(p.id)}">
+            <td class="col-center"><input type="checkbox" class="ls-row-check" data-id="${escapeHtml(p.id)}" ${lowStockSelectedIds.has(p.id) ? 'checked' : ''} /></td>
+            <td><div class="prod-title">${escapeHtml(p.name)}</div><div class="prod-sub">${escapeHtml(p.sku)} \u2022 ${escapeHtml(p.supplier || '-')}</div></td>
+            <td class="num tabular-nums"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}${pendingTag}</td>
+            <td class="num tabular-nums">${physHtml}</td>
+            <td>
+              <div class="ls-limit-edit">
+                <select class="ls-mode-select" data-id="${escapeHtml(p.id)}" aria-label="Mode menipis ${escapeHtml(p.name)}">${modeOpts}</select>
+                <input type="number" class="ls-min-input tabular-nums" data-id="${escapeHtml(p.id)}" min="0" step="any" value="${escapeHtml(String(minVal))}" placeholder="Min" aria-label="Batas minimum manual ${escapeHtml(p.name)}" />
+              </div>
+              <div class="prod-sub tabular-nums">ROP ${formatQty(m.reorderPoint)} \u2022 Safety ${formatQty(m.safetyStock)}</div>
+              <div class="ls-badges">${ropBadge}${manualBadge}</div>
+            </td>
+            <td><span class="badge ${meta.cls}">${meta.label}</span><div class="prod-sub">${escapeHtml(getLowStockTriggerLabel(m.lowStockTriggerSource))}</div></td>
+            <td class="num tabular-nums"><strong>${formatQty(m.verifiedRecommendedUnitQty)} ${escapeHtml(m.verifiedRecommendedUnit)}</strong><div class="prod-sub">${formatRupiah(m.verifiedRecommendedCost)}</div><div class="prod-sub">${m.hasVerifiedOpname ? 'Basis stok fisik' : 'Basis stok sistem'}</div></td>
+            <td class="col-center ls-actions">
+              <button type="button" class="btn btn-sm btn-outline btn-ls-opname" data-id="${escapeHtml(p.id)}">Cek Fisik</button>
+              <button type="button" class="btn btn-sm btn-primary btn-ls-po" data-id="${escapeHtml(p.id)}">Ke Rencana PO</button>
+            </td>
+          </tr>`;
+      })
+      .join('');
+    updateLowStockBulkButtons(rows);
+  }
+
+  function resolveLowStockTargetIds() {
+    const enriched = getEnrichedProducts();
+    const rows = getVisibleLowStockRows(enriched);
+    const selected = rows.filter((p) => lowStockSelectedIds.has(p.id));
+    return (selected.length ? selected : rows).map((p) => p.id);
+  }
+
+  function openPrePoOpname(ids) {
+    const valid = (ids || []).filter((id) => state.products.some((p) => p.id === id));
+    if (!valid.length) {
+      showToast('Pilih minimal 1 item menipis/habis untuk dicek fisik.', 'warning');
+      return;
+    }
+    opnameScopeIds = new Set(valid);
+    if (!state.opnameDraft) {
+      state.opnameDraft = { date: Store.todayIso(), officer: '', note: '', items: {} };
+    }
+    const actor = getActiveUserActor();
+    state.opnameDraft.date = Store.todayIso();
+    if (!state.opnameDraft.officer) state.opnameDraft.officer = actor.name || state.settings.defaultOfficer || '';
+    state.opnameDraft.note = `Pre-PO Opname (${valid.length} item menipis/habis)`;
+    persist();
+    switchTab('opname');
+    showToast(`Mode Pre-PO Opname: ${valid.length} item. Isi stok fisik lalu simpan verifikasi.`, 'info');
+  }
+
+  function exitPrePoOpname() {
+    opnameScopeIds = null;
+    if (state.opnameDraft && String(state.opnameDraft.note || '').startsWith('Pre-PO Opname')) {
+      state.opnameDraft.note = '';
+    }
+    persist();
+    renderActiveTab();
+  }
+
+  function savePrePoVerification() {
+    if (!opnameScopeIds) return;
+    guardPermission('inv_opname_input', 'Simpan Verifikasi Pre-PO Opname', (authorizedBy) => {
+      const rows = scopeOpnameRows(computeOpnameRows(getEnrichedProducts()));
+      const counted = rows.filter((r) => r.status !== 'UNCOUNTED');
+      if (!counted.length) {
+        showToast('Belum ada item yang dihitung fisiknya.', 'warning');
+        return;
+      }
+      const uncounted = rows.length - counted.length;
+      if (uncounted > 0 && !confirm(`Masih ada ${uncounted} item belum dihitung. Simpan verifikasi untuk ${counted.length} item yang sudah dihitung?`)) {
+        return;
+      }
+      const diffCount = counted.filter((r) => r.status === 'DIFF').length;
+      const syncStock = diffCount > 0 && confirm(`${diffCount} item punya selisih. OK = perbarui stok sistem sesuai fisik. Batal = hanya simpan verifikasi (stok sistem tidak diubah).`);
+      const actor = getActiveUserActor();
+      const nowIso = new Date().toISOString();
+      const opDate = state.opnameDraft?.date || Store.todayIso();
+      const summary = computeOpnameSummary(rows);
+
+      counted.forEach((r) => {
+        const prod = state.products.find((p) => p.id === r.productId);
+        if (!prod) return;
+        const systemBefore = Store.roundQty(Number(prod.stock) || 0);
+        if (syncStock && Math.abs(systemBefore - r.physicalQty) >= 0.001) {
+          const prevHpp = Number(prod.costPrice) || 0;
+          const adj = Store.applyOpnameBatchAdjustment(state, prod, r.physicalQty, { date: opDate });
+          const phySummary = r.multiUnitPhysical?.text || `${formatQty(r.physicalQty)} ${prod.unit}`;
+          logMovement('OPNAME', prod, adj.delta, `Pre-PO Opname ${opDate} (Fisik: ${phySummary})`, {
+            unitName: prod.unit,
+            txQty: Math.abs(adj.delta),
+            conversionQty: 1,
+            txPrice: prevHpp,
+            txBasePrice: prevHpp,
+            hppMethod: prod.hppMethod || 'FEFO',
+            prevStock: adj.prevStock,
+            prevHpp,
+            afterHpp: Number(prod.costPrice) || prevHpp,
+          });
+        }
+        prod.lastOpnameVerifiedAt = nowIso;
+        prod.lastOpnamePhysicalQty = r.physicalQty;
+        prod.lastOpnameSystemQty = systemBefore;
+        prod.lastOpnameVariance = Store.roundQty(r.physicalQty - systemBefore);
+        prod.lastOpnameBy = actor.name || '';
+        prod.lastOpnameSyncedToStock = Boolean(syncStock);
+        if (state.opnameDraft?.items) delete state.opnameDraft.items[r.productId];
+      });
+
+      const opId = Store.uid('op');
+      state.opnameHistory.push({
+        id: opId,
+        type: 'PRE_PO',
+        date: opDate,
+        officer: state.opnameDraft?.officer || actor.name || state.settings.defaultOfficer,
+        officerRole: actor.role,
+        officerJabatan: actor.jabatan,
+        authorizedBy: authorizedBy ? `${authorizedBy.nama} (${authorizedBy.role})` : '',
+        note: state.opnameDraft?.note || 'Pre-PO Opname',
+        totalSkus: summary.totalSkus,
+        counted: summary.counted,
+        matchedCount: summary.matchedCount,
+        diffCount: summary.diffCount,
+        totalVarianceQty: summary.totalVarianceQty,
+        totalVarianceValue: summary.totalVarianceValue,
+        totalSystemValue: summary.totalSystemValue,
+        totalPhysicalValue: summary.totalPhysicalValue,
+        stockUpdated: Boolean(syncStock),
+        items: counted,
+      });
+      recordAuditLog({
+        module: 'OPNAME',
+        action: 'PRE_PO_VERIFY',
+        refNo: opId,
+        summary: `Verifikasi Pre-PO Opname ${counted.length} item (${diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}, stok sistem diperbarui: ${syncStock ? 'Ya' : 'Tidak'})`,
+        authorizedBy,
+      });
+      opnameScopeIds = null;
+      if (state.opnameDraft) state.opnameDraft.note = '';
+      persist();
+      showToast(`Verifikasi Pre-PO tersimpan untuk ${counted.length} item. Saran order kini memakai stok fisik terverifikasi.`);
+      switchTab('lowstock');
+    });
+  }
+
+  function addLowStockItemsToPlannerDraft(ids) {
+    const targets = getEnrichedProducts().filter((p) => (ids || []).includes(p.id));
+    if (!targets.length) {
+      showToast('Tidak ada item menipis/habis untuk dimasukkan ke Rencana PO.', 'warning');
+      return;
+    }
+    const unverified = targets.filter((p) => !p.metrics.hasVerifiedOpname);
+    if (unverified.length) {
+      if (!isAdminOrOwnerRole()) {
+        showToast(`${unverified.length} item belum dicek fisik. Lakukan Cek Fisik (Pre-PO Opname) dahulu; hanya Owner/Admin yang dapat melanjutkan tanpa cek fisik.`, 'warning');
+        return;
+      }
+      if (!confirm(`${unverified.length} dari ${targets.length} item belum dicek fisik (qty memakai stok sistem). Lanjutkan ke Rencana PO tanpa cek fisik?`)) {
+        return;
+      }
+    }
+    targets.forEach((p) => {
+      const m = p.metrics;
+      const prev = plannerSelection[p.id] || {};
+      plannerSelection[p.id] = Object.assign({}, prev, {
+        selected: true,
+        orderQty: Store.roundQty(m.verifiedRecommendedUnitQty > 0 ? m.verifiedRecommendedUnitQty : 1),
+        unitName: m.verifiedRecommendedUnit || m.recommendedUnit || p.unit || 'Pcs',
+        supplierOverride: prev.supplierOverride || '',
+        manualAdded: true,
+        fromLowStock: true,
+      });
+    });
+    plannerInitialized = true;
+    recordAuditLog({
+      module: 'PO',
+      action: 'PO_DRAFT_FROM_LOWSTOCK',
+      refNo: 'RENCANA-PO',
+      summary: `${targets.length} item menipis/habis masuk Rencana PO (${targets.length - unverified.length} berbasis stok fisik terverifikasi).`,
+    });
+    persist();
+    lowStockSelectedIds.clear();
+    switchTab('planner');
+    showToast(`${targets.length} item masuk Draft PO (Planner). Periksa supplier & qty lalu terbitkan PO.`);
+  }
+
+  function renderPoShortageLog() {
+    const tbody = document.getElementById('poShortageBody');
+    if (!tbody) return;
+    const logs = (state.poShortageLogs || []).slice().reverse();
+    const filter = document.getElementById('poShortageStatusFilter')?.value || 'OPEN';
+    const filtered = filter === 'ALL' ? logs : logs.filter((l) => l.status === filter);
+    const openCount = getOpenShortageLogs().length;
+    const badge = document.getElementById('poShortageCountBadge');
+    if (badge) {
+      badge.textContent = String(openCount);
+      badge.hidden = openCount === 0;
+    }
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-state">Belum ada item tidak datang / kurang pada filter ini.</td></tr>';
+      return;
+    }
+    const statusMap = {
+      OPEN: '<span class="badge badge-critical">Belum ditangani</span>',
+      SOURCED_ALT: '<span class="badge badge-info">Cari supplier lain</span>',
+      RESOLVED: '<span class="badge badge-optimal">Selesai</span>',
+    };
+    tbody.innerHTML = filtered
+      .map((l) => {
+        const reasonTxt = l.reason === 'TIDAK_DATANG' ? 'Tidak datang' : 'Qty kurang';
+        const alt = l.altSupplierName
+          ? `<div class="prod-sub">Alternatif: ${escapeHtml(l.altSupplierName)}${l.altPoNumber ? ` (${escapeHtml(l.altPoNumber)})` : ''}</div>`
+          : '';
+        const note = l.note ? `<div class="prod-sub">${escapeHtml(l.note)}</div>` : '';
+        const actions = l.status === 'RESOLVED'
+          ? '<span class="muted">-</span>'
+          : `<div class="po-shortage-actions">
+              <button type="button" class="btn btn-sm btn-primary btn-shortage-alt" data-id="${escapeHtml(l.id)}">Cari di Supplier Lain</button>
+              <button type="button" class="btn btn-sm btn-outline btn-shortage-resolve" data-id="${escapeHtml(l.id)}">Tandai Selesai</button>
+            </div>`;
+        return `
+          <tr>
+            <td class="tabular-nums" style="white-space:nowrap;">${escapeHtml(l.date)}</td>
+            <td><strong>${escapeHtml(l.poNumber)}</strong><div class="prod-sub">${escapeHtml(l.supplierName)}</div></td>
+            <td><div class="prod-title">${escapeHtml(l.name)}</div><div class="prod-sub">${escapeHtml(l.sku)}</div></td>
+            <td class="num tabular-nums">${formatQty(l.orderedQty)} ${escapeHtml(l.unit)}</td>
+            <td class="num tabular-nums">${formatQty(l.receivedQty)} ${escapeHtml(l.unit)}</td>
+            <td class="num tabular-nums"><strong class="diff-neg">${formatQty(l.shortageQty)} ${escapeHtml(l.unit)}</strong></td>
+            <td class="num tabular-nums">${formatRupiah(l.poPriceSnapshot)}<div class="prod-sub">/ ${escapeHtml(l.unit)}</div></td>
+            <td>${escapeHtml(reasonTxt)} ${statusMap[l.status] || ''}${alt}${note}</td>
+            <td class="col-center">${actions}</td>
+          </tr>`;
+      })
+      .join('');
+  }
+
+  function searchAlternativeSupplierForShortage(logId) {
+    const log = (state.poShortageLogs || []).find((l) => l.id === logId);
+    if (!log) return;
+    const prod = state.products.find((p) => p.id === log.productId);
+    if (!prod) {
+      showToast('Item tidak ditemukan di Daftar Item.', 'warning');
+      return;
+    }
+    const bestOffers = Planner.getBestOffersByProduct(state.supplierPrices, state.purchases, state.products);
+    const conv = getPlannerProductUnitConversion(prod, log.unit);
+    const matchedUnit = (prod.units || []).find((u) => String(u.unitName).toLowerCase() === String(log.unit).toLowerCase()) || null;
+    const options = buildProductAgentOptions(prod, bestOffers, conv, matchedUnit)
+      .filter((o) => String(o.supplierName).trim().toLowerCase() !== String(log.supplierName).trim().toLowerCase())
+      .sort((a, b) => a.unitCost - b.unitCost);
+    const alt = options[0] || null;
+    plannerSelection[prod.id] = Object.assign({}, plannerSelection[prod.id] || {}, {
+      selected: true,
+      orderQty: Store.roundQty(Math.max(0.01, log.shortageQty)),
+      unitName: log.unit,
+      supplierOverride: alt ? alt.supplierName : '',
+      manualAdded: true,
+      fromShortage: log.id,
+    });
+    plannerInitialized = true;
+    log.status = 'SOURCED_ALT';
+    log.altSupplierName = alt ? alt.supplierName : '';
+    recordAuditLog({
+      module: 'PO',
+      action: 'PO_SHORTAGE_ALT_SUPPLIER',
+      refNo: log.poNumber,
+      summary: `${log.name}: kurang ${formatQty(log.shortageQty)} ${log.unit} dari ${log.supplierName}; draft PO alternatif ${alt ? `ke ${alt.supplierName} (${formatRupiah(alt.unitCost)}/${log.unit})` : 'dibuat tanpa supplier alternatif, pilih manual di Planner'}.`,
+    });
+    persist();
+    switchTab('planner');
+    showToast(
+      alt
+        ? `Draft PO ${log.name} dibuat ke ${alt.supplierName} (${formatRupiah(alt.unitCost)}/${log.unit}). Bandingkan harga di Planner.`
+        : `Belum ada supplier alternatif tercatat untuk ${log.name}. Pilih supplier & bandingkan harga di Planner.`,
+      alt ? 'success' : 'info'
+    );
+  }
+
+  function resolveShortageLog(logId) {
+    const log = (state.poShortageLogs || []).find((l) => l.id === logId);
+    if (!log) return;
+    log.status = 'RESOLVED';
+    log.resolvedAt = new Date().toISOString();
+    recordAuditLog({
+      module: 'PO',
+      action: 'PO_SHORTAGE_RESOLVE',
+      refNo: log.poNumber,
+      summary: `Item tidak datang ${log.name} (${formatQty(log.shortageQty)} ${log.unit}) ditandai selesai.`,
+    });
+    persist();
+    renderActiveTab();
   }
 
   // ==================== INVENTORY PLANNER & COMPARE ====================
@@ -8628,6 +9097,7 @@
   // ==================== PURCHASE ORDER (PO) ====================
   function renderPurchaseOrders() {
     const pos = state.purchaseOrders || [];
+    renderPoShortageLog();
     const pendingCount = pos.filter((p) => p.status === 'PENDING').length;
     const partialCount = pos.filter((p) => p.status === 'PARTIAL').length;
     const receivedCount = pos.filter((p) => p.status === 'RECEIVED').length;
@@ -8635,7 +9105,7 @@
       .filter((p) => p.status === 'PENDING' || p.status === 'PARTIAL')
       .reduce((sum, p) => {
         const remVal = (p.items || []).reduce((s, it) => {
-          const remQty = Math.max(0, (Number(it.qty) || 0) - (Number(it.receivedQty) || 0));
+          const remQty = Math.max(0, (Number(it.qty) || 0) - (Number(it.receivedQty) || 0) - (Number(it.shortClosedQty) || 0));
           return s + remQty * (Number(it.costPrice) || 0);
         }, 0);
         return sum + remVal;
@@ -8702,11 +9172,18 @@
             .map((it, idx) => {
               const ord = Math.max(0, Number(it.qty) || 0);
               const rec = Math.max(0, Number(it.receivedQty) || 0);
-              const rem = Math.max(0, Store.roundQty(ord - rec));
+              const sc = Math.max(0, Number(it.shortClosedQty) || 0);
+              const rem = Math.max(0, Store.roundQty(ord - rec - sc));
               const done = rem <= 0.001;
               const unitCost = Number(it.costPrice) || 0;
+              const initCost = Number(it.initialCostPrice);
+              const initPriceTag = Number.isFinite(initCost) && Math.abs(initCost - unitCost) > 0.004
+                ? `<div class="prod-sub tabular-nums">PO awal: ${formatRupiah(initCost)}</div>`
+                : '';
               const lineTotal = Planner.roundCurrency(ord * unitCost);
-              const statusBadge = done
+              const statusBadge = done && rec <= 0.001 && sc > 0.001
+                ? '<span class="badge badge-critical">Tidak Datang</span>'
+                : done
                 ? `<span class="badge badge-optimal">${uiIconHtml('check', { size: 12 })} Diterima</span>`
                 : rec > 0 || po.status === 'PARTIAL'
                   ? `<span class="badge badge-info">Masuk ${formatQty(rec)} • Sisa ${formatQty(rem)}</span>`
@@ -8717,8 +9194,8 @@
                   <td><strong>${escapeHtml(it.sku || '-')}</strong></td>
                   <td>${escapeHtml(it.name || '-')}</td>
                   <td class="num"><strong>${formatQty(ord)} ${escapeHtml(it.unit || '')}</strong></td>
-                  <td>${statusBadge}</td>
-                  <td class="num">${formatRupiah(unitCost)}</td>
+                  <td>${statusBadge}${sc > 0.001 && !(done && rec <= 0.001) ? ` <span class="badge badge-critical">Tidak datang ${formatQty(sc)}</span>` : ''}</td>
+                  <td class="num">${formatRupiah(unitCost)}${initPriceTag}</td>
                   <td class="num"><strong>${formatRupiah(lineTotal)}</strong></td>
                 </tr>`;
             })
@@ -8749,6 +9226,15 @@
         }
         const normPo = Store.normalizePurchaseOrderPaymentFields(po);
         const isPoTempo = normPo.paymentType === 'TEMPO';
+        const poOpenShort = getOpenShortageLogs().filter((l) => l.poId === po.id).length;
+        const shortPoBadge = poOpenShort
+          ? `<span class="badge badge-critical">${uiIconHtml('alert-triangle', { size: 12 })} ${poOpenShort} item tidak datang</span>`
+          : po.closedWithShortage
+            ? '<span class="badge badge-neutral">Ada kekurangan (ditangani)</span>'
+            : '';
+        const initSupTxt = normPo.initialSupplier && normPo.initialSupplier.toLowerCase() !== String(po.supplier || '').toLowerCase()
+          ? ` &bull; Supplier awal: ${escapeHtml(normPo.initialSupplier)}`
+          : '';
         const poDp = Math.max(0, Number(normPo.downPaymentAmount) || 0);
         const poBal = Planner.roundCurrency(Math.max(0, (Number(normPo.totalCost) || 0) - poDp));
         const payTermBadge = isPoTempo
@@ -8766,13 +9252,15 @@
                   <span class="badge ${badgeCls}">${statusText}</span>
                   ${payTermBadge}
                   <span class="badge badge-neutral">${itemCount} item</span>
+                  ${shortPoBadge}
                 </div>
-                <div class="prod-sub tabular-nums"><strong>${escapeHtml(po.supplier)}</strong> &bull; Tgl PO: ${escapeHtml(po.createdAt)} &bull; Nilai PO: <strong>${formatRupiah(po.totalCost)}</strong></div>
+                <div class="prod-sub tabular-nums"><strong>${escapeHtml(po.supplier)}</strong> &bull; Tgl PO: ${escapeHtml(po.createdAt)} &bull; Nilai PO: <strong>${formatRupiah(po.totalCost)}</strong>${initSupTxt}</div>
                 ${tempoMetaLine}
                 ${receiptsNote}
               </div>
               <div class="po-card-actions">
                 <button type="button" class="btn btn-sm btn-outline btn-check-po ${isExpanded ? 'is-active' : ''}" data-id="${po.id}" aria-expanded="${isExpanded ? 'true' : 'false'}" title="Lihat / sembunyikan daftar barang pada PO ini">${isExpanded ? `${uiIconHtml('chevron-up', { size: 15 })}<span>Tutup</span>` : `${uiIconHtml('search', { size: 15 })}<span>CEK</span>`}</button>
+                ${isOpen ? `<button type="button" class="btn btn-sm btn-outline btn-check-arrival" data-id="${po.id}" title="Cek qty & harga barang yang datang">${uiIconHtml('clipboard-list', { size: 15 })}<span>Cek Barang Datang</span></button>` : ''}
                 ${isOpen ? `<button type="button" class="btn btn-sm btn-primary btn-receive-po" data-id="${po.id}">${uiIconHtml('package', { size: 15 })}<span>Terima Barang</span></button>` : ''}
                 <button type="button" class="btn btn-sm btn-outline btn-wa-po" data-id="${po.id}" title="Kirim ulang / salin teks WA">${uiIconHtml('message-circle', { size: 15 })}<span>WA</span></button>
                 ${po.status === 'PENDING' ? `<button type="button" class="btn btn-sm btn-danger-outline btn-cancel-po" data-id="${po.id}">Batal</button>` : ''}
@@ -8840,7 +9328,8 @@
       const qty = Store.roundQty(Math.max(0.001, Number(it.qty) || 0));
       const baseQty = Store.roundQty(it.baseQty !== undefined ? Number(it.baseQty) : qty * conv);
       const buyPrice = Math.max(0, Number(it.buyPrice) || 0);
-      const baseCostPrice = Planner.roundCurrency(buyPrice / conv);
+      const hppBuyPrice = it.hppBuyPrice !== undefined && it.hppBuyPrice !== null ? Math.max(0, Number(it.hppBuyPrice) || 0) : buyPrice;
+      const baseCostPrice = Planner.roundCurrency(hppBuyPrice / conv);
       const batchId = Store.uid('bat');
       const batchCode = it.batchCode || `${poNumber || 'BL'}-${purDate.slice(5).replace('-', '')}`;
       const prod = state.products.find(
@@ -8959,11 +9448,23 @@
     return newPur;
   }
 
+  function getPoRecRowConv(tr) {
+    const prod = state.products.find((p) => p.id === tr.dataset.productId);
+    const unitName = tr.querySelector('.po-rec-unit')?.value;
+    const unitObj = (prod?.units || []).find(
+      (u) => String(u.unitName).toLowerCase() === String(unitName || '').toLowerCase()
+    );
+    return Math.max(0.001, Number(unitObj?.conversionQty) || Number(tr.dataset.poConv) || 1);
+  }
+
   function updatePoReceiveTotals() {
     const tbody = document.getElementById('poReceiveItemsBody');
     if (!tbody) return;
     let selectedCount = 0;
     let backorderCount = 0;
+    let shortCount = 0;
+    let totalVariance = 0;
+    let varianceItemCount = 0;
     let grandTotal = 0;
 
     tbody.querySelectorAll('tr[data-po-idx]').forEach((tr) => {
@@ -8981,13 +9482,39 @@
         if (el) el.disabled = !checked;
       });
 
-      if (checked) {
+      const shortClose = Boolean(tr.dataset && tr.dataset.shortClose === '1');
+      tr.classList.toggle('is-short-closed', shortClose);
+      const shortBtn = tr.querySelector('.btn-po-rec-short');
+      if (shortBtn) shortBtn.textContent = shortClose ? 'Batal Tutup' : 'Tidak Datang';
+      const diffEl = tr.querySelector('.po-rec-diff');
+      const poPriceEl = tr.querySelector('.po-rec-poprice');
+      const poBaseRaw = tr.dataset ? tr.dataset.poPriceBase : undefined;
+      const hasPoBase = poBaseRaw !== undefined && poBaseRaw !== '' && Number.isFinite(Number(poBaseRaw));
+      const qtyVal = Math.max(0, Number(qtyIn ? qtyIn.value : 0) || 0);
+      const priceVal = Math.max(0, parseRupiah(priceIn ? priceIn.value : 0));
+      if (hasPoBase) {
+        const poUnitPrice = Planner.roundCurrency(Number(poBaseRaw) * getPoRecRowConv(tr));
+        const diff = Planner.roundCurrency(priceVal - poUnitPrice);
+        if (poPriceEl) poPriceEl.textContent = formatRupiah(poUnitPrice);
+        if (diffEl) {
+          if (!checked || qtyVal <= 0) diffEl.innerHTML = '<span class="muted">-</span>';
+          else if (Math.abs(diff) < 0.005) diffEl.innerHTML = '<span class="muted">Sama</span>';
+          else diffEl.innerHTML = `<span class="${diff > 0 ? 'diff-neg' : 'diff-pos'}">${diff > 0 ? '+' : '-'}${formatRupiah(Math.abs(diff))}</span>`;
+        }
+        if (checked && qtyVal > 0 && Math.abs(diff) >= 0.005) {
+          totalVariance = Planner.roundCurrency(totalVariance + diff * qtyVal);
+          varianceItemCount += 1;
+        }
+      }
+      if (shortClose) shortCount += 1;
+
+      if (checked && qtyVal > 0) {
         selectedCount += 1;
-        const qty = Math.max(0, Number(qtyIn ? qtyIn.value : 0) || 0);
-        const price = Math.max(0, parseRupiah(priceIn ? priceIn.value : 0));
-        const sub = Planner.roundCurrency(qty * price);
+        const sub = Planner.roundCurrency(qtyVal * priceVal);
         grandTotal = Planner.roundCurrency(grandTotal + sub);
         if (subEl) subEl.innerHTML = `<strong>${formatRupiah(sub)}</strong>`;
+      } else if (shortClose) {
+        if (subEl) subEl.innerHTML = '<span class="badge badge-critical">Tidak datang</span>';
       } else {
         backorderCount += 1;
         if (subEl) subEl.innerHTML = '<span class="muted">Backorder</span>';
@@ -8996,7 +9523,17 @@
 
     const summaryEl = document.getElementById('poRecSummaryMeta');
     const totalEl = document.getElementById('poRecGrandTotal');
-    if (summaryEl) summaryEl.textContent = `${selectedCount} item diterima • ${backorderCount} item backorder`;
+    if (summaryEl) summaryEl.textContent = `${selectedCount} item diterima • ${backorderCount} item backorder${shortCount ? ` • ${shortCount} item tidak datang` : ''}`;
+    const varianceEl = document.getElementById('poRecPriceVarianceSummary');
+    if (varianceEl) {
+      if (Math.abs(totalVariance) >= 0.005) {
+        varianceEl.hidden = false;
+        varianceEl.innerHTML = `Selisih harga datang vs PO: <strong class="${totalVariance > 0 ? 'diff-neg' : 'diff-pos'}">${totalVariance > 0 ? '+' : '-'}${formatRupiah(Math.abs(totalVariance))}</strong> pada ${varianceItemCount} item (${totalVariance > 0 ? 'harga naik' : 'harga turun'})`;
+      } else {
+        varianceEl.hidden = true;
+        varianceEl.textContent = '';
+      }
+    }
     if (totalEl) totalEl.textContent = formatRupiah(grandTotal);
     syncTempoPaymentFormUi(PO_REC_TEMPO_CFG, grandTotal);
 
@@ -9007,7 +9544,7 @@
     }
   }
 
-  function openPoReceiveModal(poId) {
+  function openPoReceiveModal(poId, { checkMode = false } = {}) {
     const po = (state.purchaseOrders || []).find((x) => x.id === poId);
     if (!po || (po.status !== 'PENDING' && po.status !== 'PARTIAL')) return;
 
@@ -9031,16 +9568,19 @@
 
     const rowsHtml = (po.items || [])
       .map((it, idx) => {
-        const remQty = Math.max(0, Store.roundQty((Number(it.qty) || 0) - (Number(it.receivedQty) || 0)));
+        const remQty = Math.max(0, Store.roundQty((Number(it.qty) || 0) - (Number(it.receivedQty) || 0) - (Number(it.shortClosedQty) || 0)));
         if (remQty <= 0.001) return '';
         const prod = state.products.find((p) => p.id === it.productId || (it.sku && p.sku === it.sku));
         const unitOpts = buildProductAndMasterUnitOptionsHtml(prod, it.unit || prod?.unit || 'Pcs', {
           fallbackConv: it.conversionQty || 1,
         });
         const poConv = Math.max(0.001, Number(it.conversionQty) || 1);
-        const defaultPrice = Math.max(0, Number(it.costPrice) || 0);
+        const poInitPrice = Math.max(0, Number(it.initialCostPrice !== undefined && it.initialCostPrice !== null ? it.initialCostPrice : it.costPrice) || 0);
+        const poPriceBase = poInitPrice / poConv;
+        const defaultPrice = checkMode ? poInitPrice : Math.max(0, Number(it.costPrice) || 0);
+        const qtyInitial = checkMode ? '' : remQty;
         return `
-          <tr data-po-idx="${idx}" data-product-id="${escapeHtml(it.productId)}" data-po-conv="${poConv}">
+          <tr data-po-idx="${idx}" data-product-id="${escapeHtml(it.productId)}" data-po-conv="${poConv}" data-po-price-base="${poPriceBase}" data-rem-qty="${remQty}" data-short-close="0">
             <td class="col-center"><input type="checkbox" class="po-rec-check" checked /></td>
             <td>
               <div class="prod-title">${escapeHtml(it.name)}</div>
@@ -9048,15 +9588,18 @@
             </td>
             <td><select class="po-rec-unit">${unitOpts}</select></td>
             <td class="num col-num">${formatQty(remQty)} ${escapeHtml(it.unit)}</td>
-            <td class="num"><input type="number" min="0.01" step="any" class="po-rec-qty" value="${remQty}" /></td>
+            <td class="num"><input type="number" min="0" step="any" class="po-rec-qty" value="${qtyInitial}" placeholder="${remQty}" /></td>
+            <td class="num col-num po-rec-poprice tabular-nums">${formatRupiah(poInitPrice)}</td>
             <td class="num"><input type="text" inputmode="decimal" class="po-rec-price rupiah-input" value="${escapeHtml(formatRupiahInput(defaultPrice))}" /></td>
+            <td class="num col-num po-rec-diff tabular-nums"><span class="muted">-</span></td>
             <td>
               <div class="po-receive-batch-cell">
                 <input type="text" class="po-rec-batch" value="${escapeHtml(po.poNumber)}" placeholder="Kode Batch" />
                 <input type="date" class="po-rec-exp" value="${escapeHtml(prod?.expiryDate || '')}" />
               </div>
             </td>
-            <td class="num col-num po-rec-sub"><strong>${formatRupiah(remQty * defaultPrice)}</strong></td>
+            <td class="num col-num po-rec-sub"><strong>${formatRupiah((checkMode ? 0 : remQty) * defaultPrice)}</strong></td>
+            <td class="col-center"><button type="button" class="btn btn-sm btn-danger-outline btn-po-rec-short" title="Tutup sisa item ini sebagai tidak datang / kurang (tercatat di riwayat)">Tidak Datang</button></td>
           </tr>`;
       })
       .filter(Boolean)
@@ -9068,6 +9611,13 @@
     }
 
     document.getElementById('poReceiveItemsBody').innerHTML = rowsHtml;
+    poReceiveCheckMode = Boolean(checkMode);
+    const recModeBadge = document.getElementById('poRecModeBadge');
+    if (recModeBadge) recModeBadge.hidden = !poReceiveCheckMode;
+    const recApplyHpp = document.getElementById('poRecApplyHpp');
+    if (recApplyHpp) recApplyHpp.checked = true;
+    const recShortNote = document.getElementById('poRecShortNote');
+    if (recShortNote) recShortNote.value = '';
     updatePoReceiveTotals();
     openModal('poReceiveModal');
   }
@@ -12476,6 +13026,10 @@
       document.getElementById('prodLeadTime').value = p.leadTimeDays;
       document.getElementById('prodTargetDays').value = p.targetCoverDays || '';
       document.getElementById('prodSafetyStock').value = p.safetyStock !== undefined && p.safetyStock !== null ? p.safetyStock : '';
+      const lowModeEl = document.getElementById('prodLowStockMode');
+      if (lowModeEl) lowModeEl.value = p.lowStockMode || 'hybrid';
+      const manualMinEl = document.getElementById('prodManualMinStock');
+      if (manualMinEl) manualMinEl.value = p.manualMinStock !== undefined && p.manualMinStock !== null ? p.manualMinStock : '';
       document.getElementById('prodHppMethod').value = p.hppMethod || 'FEFO';
       setSelectedProductPricingMode(p.pricingMode || 'SINGLE');
       if (flexEl) flexEl.checked = Boolean(p.flexiblePrice);
@@ -12519,6 +13073,10 @@
       document.getElementById('prodStock').value = 0;
       document.getElementById('prodAvgDailySales').value = 1;
       document.getElementById('prodLeadTime').value = 2;
+      const newLowModeEl = document.getElementById('prodLowStockMode');
+      if (newLowModeEl) newLowModeEl.value = 'hybrid';
+      const newManualMinEl = document.getElementById('prodManualMinStock');
+      if (newManualMinEl) newManualMinEl.value = '';
       populateUnitSelect(unitSelect, 'Pcs');
       setSelectedProductPricingMode('SINGLE');
       if (flexEl) flexEl.checked = false;
@@ -15428,6 +15986,13 @@
         leadTimeDays: Math.max(0, Number(document.getElementById('prodLeadTime').value) || 0),
         targetCoverDays: document.getElementById('prodTargetDays').value.trim(),
         safetyStock: document.getElementById('prodSafetyStock').value.trim(),
+        lowStockMode: ['manual', 'rop', 'hybrid'].includes(String(document.getElementById('prodLowStockMode')?.value || '').trim())
+          ? String(document.getElementById('prodLowStockMode').value).trim()
+          : 'hybrid',
+        manualMinStock: (() => {
+          const raw = String(document.getElementById('prodManualMinStock')?.value ?? '').trim();
+          return raw === '' || !Number.isFinite(Number(raw)) ? '' : Store.roundQty(Math.max(0, Number(raw)));
+        })(),
         costPrice,
         sellPrice,
         hppMethod: document.getElementById('prodHppMethod').value,
@@ -16445,6 +17010,7 @@
     });
     document.getElementById('btnOpnameFillAllMatch').addEventListener('click', () => {
       state.products.forEach((p) => {
+        if (opnameScopeIds && !opnameScopeIds.has(p.id)) return;
         const entry = state.opnameDraft.items[p.id];
         const resolved = resolveOpnameEntryPhysicalQty(p, entry);
         if (!resolved.hasCount) {
@@ -16523,6 +17089,17 @@
           });
         }
         const actor = getActiveUserActor();
+        const verifiedNowIso = new Date().toISOString();
+        countedRows.forEach((r) => {
+          const prod = state.products.find((p) => p.id === r.productId);
+          if (!prod) return;
+          prod.lastOpnameVerifiedAt = verifiedNowIso;
+          prod.lastOpnamePhysicalQty = r.physicalQty;
+          prod.lastOpnameSystemQty = r.systemQty;
+          prod.lastOpnameVariance = r.diffQty;
+          prod.lastOpnameBy = state.opnameDraft.officer || actor.name || '';
+          prod.lastOpnameSyncedToStock = Boolean(syncStock);
+        });
         const opId = Store.uid('op');
         state.opnameHistory.push({
           id: opId,
@@ -16798,15 +17375,23 @@
       const enriched = getEnrichedProducts();
       plannerRecommendationsOpen = true;
       enriched.forEach((p) => {
-        const need = p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER';
-        const recUnit = p.metrics.recommendedUnit || p.metrics.defaultOrderUnit || p.unit || 'Pcs';
-        const recQty = need ? (p.metrics.recommendedUnitQty > 0 ? p.metrics.recommendedUnitQty : 1) : 0;
+        const m = p.metrics;
+        const need =
+          m.status === 'CRITICAL' ||
+          m.status === 'REORDER' ||
+          m.lowStockAlertLevel === 'OUT_OF_STOCK' ||
+          m.lowStockAlertLevel === 'LOW_STOCK';
+        const useVerified = Boolean(m.hasVerifiedOpname && m.verifiedRecommendedUnitQty > 0);
+        const recUnit = (useVerified ? m.verifiedRecommendedUnit : m.recommendedUnit) || m.verifiedRecommendedUnit || m.defaultOrderUnit || p.unit || 'Pcs';
+        const rawRecQty = useVerified ? m.verifiedRecommendedUnitQty : (m.recommendedUnitQty || m.verifiedRecommendedUnitQty);
+        const recQty = need ? (rawRecQty > 0 ? rawRecQty : 1) : 0;
         plannerSelection[p.id] = {
           selected: need,
           orderQty: recQty,
           unitName: recUnit,
           supplierOverride: '',
           manualAdded: false,
+          fromLowStock: need && m.isLowStockWatch,
         };
       });
       renderPlanner(enriched);
@@ -16989,6 +17574,24 @@
       }
 
       const subInfo = document.getElementById('poCreateSubInfo');
+      poCreateUnverifiedIds = selectedEntries
+        .filter(({ p }) => p.metrics && p.metrics.isLowStockWatch && !p.metrics.hasVerifiedOpname)
+        .map(({ p }) => p.id);
+      const unverifiedWarnEl = document.getElementById('poCreateUnverifiedWarn');
+      if (unverifiedWarnEl) {
+        if (poCreateUnverifiedIds.length) {
+          const names = selectedEntries
+            .filter(({ p }) => poCreateUnverifiedIds.includes(p.id))
+            .slice(0, 3)
+            .map(({ p }) => p.name)
+            .join(', ');
+          unverifiedWarnEl.hidden = false;
+          unverifiedWarnEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 15 })}<span><strong>${poCreateUnverifiedIds.length} item menipis/habis belum dicek fisik</strong> (${escapeHtml(names)}${poCreateUnverifiedIds.length > 3 ? ', ...' : ''}). Qty memakai stok sistem. ${isAdminOrOwnerRole() ? 'Owner/Admin dapat melanjutkan tanpa cek fisik.' : 'Hanya Owner/Admin yang dapat melanjutkan tanpa cek fisik.'}</span><button type="button" class="btn btn-sm btn-outline" id="btnPoCreateGoPrePo">Cek Fisik Dulu</button>`;
+        } else {
+          unverifiedWarnEl.hidden = true;
+          unverifiedWarnEl.innerHTML = '';
+        }
+      }
       if (subInfo) {
         subInfo.textContent = filterSupplierName
           ? `Draf PO untuk ${filterSupplierName} (${selectedEntries.length} item) — Anda masih bisa mengganti agen per item atau mengelompokkan ulang sebelum PO diterbitkan.`
@@ -17136,6 +17739,10 @@
       poCreateForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const rows = [...document.querySelectorAll('#poCreateItemsBody tr[data-product-id]')];
+        if (poCreateUnverifiedIds.length && !isAdminOrOwnerRole()) {
+          showToast('Ada item menipis/habis yang belum dicek fisik. Hanya Owner/Admin yang dapat menerbitkan PO tanpa cek fisik.', 'warning');
+          return;
+        }
         const groupedBySup = {};
 
         rows.forEach((tr) => {
@@ -17198,6 +17805,9 @@
               supplier: supplierName,
               status: 'PENDING',
               totalCost,
+              initialSupplier: supplierName,
+              initialTotalCost: totalCost,
+              sourceLowStock: groupItems.some((it) => plannerSelection[it.prod.id]?.fromLowStock),
               paymentType: poPayTerms.paymentType,
               creditTermDays: poPayTerms.creditTermDays,
               dueDate: poPayTerms.dueDate,
@@ -17205,23 +17815,39 @@
               downPaymentMethod: poPayTerms.downPaymentMethod,
               downPaymentFundingSource: poPayTerms.downPaymentFundingSource,
               receipts: [],
-              items: groupItems.map((it) => ({
-                productId: it.prod.id,
-                sku: it.prod.sku,
-                name: it.prod.name,
-                unit: it.unit,
-                conversionQty: it.conversionQty || 1,
-                qty: it.qty,
-                receivedQty: 0,
-                costPrice: it.costPrice,
-              })),
+              items: groupItems.map((it) => {
+                const mm = Planner.calculateProductMetrics(it.prod, state.settings, 0);
+                return {
+                  productId: it.prod.id,
+                  sku: it.prod.sku,
+                  name: it.prod.name,
+                  unit: it.unit,
+                  conversionQty: it.conversionQty || 1,
+                  qty: it.qty,
+                  receivedQty: 0,
+                  costPrice: it.costPrice,
+                  initialCostPrice: it.costPrice,
+                  basisSource: mm.hasVerifiedOpname ? 'FISIK_TERVERIFIKASI' : 'SISTEM',
+                  basisStockQty: mm.effectiveBaseStockForPlan,
+                };
+              }),
             })
           );
           groupItems.forEach((it) => {
             logMovement('PO_CREATE', it.prod, 0, `Dibuat ${poNum} (${it.qty} ${it.unit}) ke ${supplierName}`, { refNo: poNum });
+            const shrtId = plannerSelection[it.prod.id]?.fromShortage;
+            if (shrtId) {
+              const matchedLog = (state.poShortageLogs || []).find((l) => l && l.id === shrtId);
+              if (matchedLog) {
+                matchedLog.status = 'SOURCED_ALT';
+                matchedLog.altSupplierName = supplierName;
+                matchedLog.altPoNumber = poNum;
+              }
+            }
             if (plannerSelection[it.prod.id]) {
               plannerSelection[it.prod.id].selected = false;
               plannerSelection[it.prod.id].manualAdded = false;
+              plannerSelection[it.prod.id].fromShortage = '';
               plannerSelection[it.prod.id].supplierOverride = supplierName;
             }
           });
@@ -17311,6 +17937,7 @@
       const checkBtn = e.target.closest('.btn-check-po');
       const closeCheckBtn = e.target.closest('.btn-close-po-check');
       const recBtn = e.target.closest('.btn-receive-po');
+      const arrivalBtn = e.target.closest('.btn-check-arrival');
       const waBtn = e.target.closest('.btn-wa-po');
       const cancelBtn = e.target.closest('.btn-cancel-po');
       if (checkBtn) {
@@ -17321,6 +17948,8 @@
       } else if (closeCheckBtn) {
         expandedPoIds.delete(closeCheckBtn.dataset.id);
         renderPurchaseOrders();
+      } else if (arrivalBtn) {
+        openPoReceiveModal(arrivalBtn.dataset.id, { checkMode: true });
       } else if (recBtn) {
         openPoReceiveModal(recBtn.dataset.id);
       } else if (waBtn) {
@@ -17384,7 +18013,127 @@
         updatePoReceiveTotals();
       });
       poRecBody.addEventListener('input', () => updatePoReceiveTotals());
+      poRecBody.addEventListener('click', (e) => {
+        const shortBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-po-rec-short') : null;
+        if (!shortBtn) return;
+        const tr = shortBtn.closest('tr[data-po-idx]');
+        if (!tr) return;
+        const nowFlag = tr.dataset.shortClose !== '1';
+        tr.dataset.shortClose = nowFlag ? '1' : '0';
+        const cb = tr.querySelector('.po-rec-check');
+        const qtyIn = tr.querySelector('.po-rec-qty');
+        const rem = Math.max(0, Number(tr.dataset.remQty) || 0);
+        const curQty = Math.max(0, Number(qtyIn ? qtyIn.value : 0) || 0);
+        if (cb) cb.checked = true;
+        if (qtyIn) {
+          if (nowFlag) {
+            qtyIn.value = curQty > 0 && curQty < rem - 0.001 ? String(curQty) : '0';
+          } else {
+            qtyIn.value = poReceiveCheckMode ? '' : tr.dataset.remQty || '';
+          }
+        }
+        updatePoReceiveTotals();
+      });
     }
+
+    // Riwayat Item Tidak Datang / Kurang
+    document.getElementById('poShortageStatusFilter')?.addEventListener('change', renderPoShortageLog);
+    document.getElementById('poShortageBody')?.addEventListener('click', (e) => {
+      const closest = (sel) => (typeof e.target?.closest === 'function' ? e.target.closest(sel) : null);
+      const altBtn = closest('.btn-shortage-alt');
+      if (altBtn) {
+        searchAlternativeSupplierForShortage(altBtn.dataset.id);
+        return;
+      }
+      const resBtn = closest('.btn-shortage-resolve');
+      if (resBtn) resolveShortageLog(resBtn.dataset.id);
+    });
+    document.getElementById('topbarShortagePill')?.addEventListener('click', () => {
+      const f = document.getElementById('poShortageStatusFilter');
+      if (f) f.value = 'OPEN';
+      switchTab('po');
+      const card = document.getElementById('poShortageCard');
+      if (card && typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    // Stok Menipis & Habis + Pre-PO Opname
+    ['lowStockSearch', 'lowStockLevelFilter', 'lowStockVerifyFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => renderLowStock(getEnrichedProducts()));
+      el.addEventListener('change', () => renderLowStock(getEnrichedProducts()));
+    });
+    const lowBody = document.getElementById('lowStockTableBody');
+    if (lowBody) {
+      lowBody.addEventListener('click', (e) => {
+        const closest = (sel) => (typeof e.target?.closest === 'function' ? e.target.closest(sel) : null);
+        const opBtn = closest('.btn-ls-opname');
+        if (opBtn) {
+          openPrePoOpname([opBtn.dataset.id]);
+          return;
+        }
+        const poBtn = closest('.btn-ls-po');
+        if (poBtn) addLowStockItemsToPlannerDraft([poBtn.dataset.id]);
+      });
+      lowBody.addEventListener('change', (e) => {
+        const closest = (sel) => (typeof e.target?.closest === 'function' ? e.target.closest(sel) : null);
+        const chk = closest('.ls-row-check');
+        if (chk) {
+          if (chk.checked) lowStockSelectedIds.add(chk.dataset.id);
+          else lowStockSelectedIds.delete(chk.dataset.id);
+          updateLowStockBulkButtons(getVisibleLowStockRows(getEnrichedProducts()));
+          return;
+        }
+        const modeSel = closest('.ls-mode-select');
+        const minIn = closest('.ls-min-input');
+        const el = modeSel || minIn;
+        if (!el) return;
+        const pid = el.dataset.id;
+        const newVal = el.value;
+        const apply = () => {
+          const p = state.products.find((x) => x.id === pid);
+          if (!p) return;
+          if (modeSel) {
+            p.lowStockMode = ['manual', 'rop', 'hybrid'].includes(newVal) ? newVal : 'hybrid';
+          } else {
+            const raw = String(newVal).trim();
+            p.manualMinStock = raw === '' || !Number.isFinite(Number(raw)) ? '' : Store.roundQty(Math.max(0, Number(raw)));
+          }
+          recordAuditLog({
+            module: 'ITEM',
+            action: 'LOWSTOCK_LIMIT',
+            refNo: p.sku,
+            summary: `${p.name}: mode menipis ${p.lowStockMode || 'hybrid'}, batas manual ${p.manualMinStock === '' || p.manualMinStock === undefined ? '-' : formatQty(p.manualMinStock)} ${p.unit}.`,
+          });
+          persist();
+          renderActiveTab();
+        };
+        if (hasPermission('inv_manage_items')) apply();
+        else {
+          renderActiveTab();
+          guardPermission('inv_manage_items', 'Ubah Mode / Batas Stok Menipis', apply);
+        }
+      });
+    }
+    document.getElementById('lowStockCheckAll')?.addEventListener('change', (e) => {
+      const rows = getVisibleLowStockRows(getEnrichedProducts());
+      rows.forEach((p) => {
+        if (e.target.checked) lowStockSelectedIds.add(p.id);
+        else lowStockSelectedIds.delete(p.id);
+      });
+      renderLowStock(getEnrichedProducts());
+    });
+    document.getElementById('btnLowStockBulkOpname')?.addEventListener('click', () => openPrePoOpname(resolveLowStockTargetIds()));
+    document.getElementById('btnLowStockBulkPo')?.addEventListener('click', () => addLowStockItemsToPlannerDraft(resolveLowStockTargetIds()));
+    document.getElementById('btnSavePrePoVerify')?.addEventListener('click', savePrePoVerification);
+    document.getElementById('btnExitPrePoOpname')?.addEventListener('click', exitPrePoOpname);
+    document.getElementById('poCreateUnverifiedWarn')?.addEventListener('click', (e) => {
+      const goBtn = typeof e.target?.closest === 'function' ? e.target.closest('#btnPoCreateGoPrePo') : null;
+      if (!goBtn) return;
+      const ids = poCreateUnverifiedIds.slice();
+      closeModal('poCreateModal');
+      openPrePoOpname(ids);
+    });
 
     const poReceiveForm = document.getElementById('poReceiveForm');
     if (poReceiveForm) {
@@ -17397,14 +18146,17 @@
         const rows = [...document.querySelectorAll('#poReceiveItemsBody tr[data-po-idx]')];
         const purchaseItems = [];
         const updatesByPoIdx = [];
+        const shortageEntries = [];
+        const applyHppEl = document.getElementById('poRecApplyHpp');
+        const applyHpp = applyHppEl ? applyHppEl.checked !== false : true;
 
         rows.forEach((tr) => {
           const cb = tr.querySelector('.po-rec-check');
-          if (!cb || !cb.checked) return;
-
           const poIdx = Number(tr.dataset.poIdx);
           const poItem = po.items[poIdx];
           if (!poItem) return;
+          if (tr.dataset.shortClose === '1') shortageEntries.push({ poItem });
+          if (!cb || !cb.checked) return;
 
           const prod = state.products.find((p) => p.id === poItem.productId);
           const unitSel = tr.querySelector('.po-rec-unit');
@@ -17415,6 +18167,11 @@
           if (qty <= 0) return;
 
           const buyPrice = Math.max(0, parseRupiah(tr.querySelector('.po-rec-price')?.value));
+          const poBaseRaw = tr.dataset.poPriceBase;
+          const hasPoBase = poBaseRaw !== undefined && poBaseRaw !== '' && Number.isFinite(Number(poBaseRaw));
+          const poPriceUnit = hasPoBase ? Planner.roundCurrency(Number(poBaseRaw) * recConv) : null;
+          const priceVariance = poPriceUnit !== null ? Planner.roundCurrency(buyPrice - poPriceUnit) : 0;
+          const hppBuyPrice = !applyHpp && poPriceUnit !== null ? poPriceUnit : buyPrice;
           const batchCode = (tr.querySelector('.po-rec-batch')?.value || '').trim() || po.poNumber;
           const expiryDate = (tr.querySelector('.po-rec-exp')?.value || '').trim();
           const baseQty = Store.roundQty(qty * recConv);
@@ -17433,17 +18190,21 @@
             batchCode,
             expiryDate,
             subtotal: Planner.roundCurrency(qty * buyPrice),
+            poBuyPrice: poPriceUnit,
+            priceVariance,
+            priceVarianceTotal: Planner.roundCurrency(priceVariance * qty),
+            hppBuyPrice,
           });
           updatesByPoIdx.push({ poItem, receivedInPoUnit, unitName, buyPrice, recConv, poConv });
         });
 
-        if (!purchaseItems.length) {
-          showToast('Centang minimal 1 item dengan Qty > 0 yang benar-benar diterima.', 'warning');
+        if (!purchaseItems.length && !shortageEntries.length) {
+          showToast('Centang minimal 1 item dengan Qty > 0 yang benar-benar diterima, atau tandai item Tidak Datang.', 'warning');
           return;
         }
 
         const recGrandTotal = Planner.roundCurrency(purchaseItems.reduce((s, it) => s + (Number(it.subtotal) || 0), 0));
-        const recPayTerms = readTempoPaymentPayload(PO_REC_TEMPO_CFG, recGrandTotal);
+        const recPayTerms = purchaseItems.length ? readTempoPaymentPayload(PO_REC_TEMPO_CFG, recGrandTotal) : { ok: true };
         if (!recPayTerms.ok) {
           showToast(recPayTerms.error, 'warning');
           return;
@@ -17462,7 +18223,7 @@
           po.supplier = supObj?.name || resolvedSupplierName;
         }
 
-        const newPur = recordNewPurchaseTransaction({
+        const newPur = !purchaseItems.length ? null : recordNewPurchaseTransaction({
           supplierId: supObj?.id || '',
           supplierName: supObj?.name || resolvedSupplierName,
           purchaseDate: recDate,
@@ -17478,7 +18239,7 @@
           downPaymentMethod: recPayTerms.downPaymentMethod,
           downPaymentFundingSource: recPayTerms.downPaymentFundingSource,
         });
-        if (newPur.downPaymentShiftId) recomputeClosedShiftCash(newPur.downPaymentShiftId);
+        if (newPur && newPur.downPaymentShiftId) recomputeClosedShiftCash(newPur.downPaymentShiftId);
 
         updatesByPoIdx.forEach(({ poItem, receivedInPoUnit, unitName, buyPrice, recConv, poConv }) => {
           poItem.receivedQty = Store.roundQty((Number(poItem.receivedQty) || 0) + receivedInPoUnit);
@@ -17487,26 +18248,104 @@
           }
         });
 
-        const allFulfilled = (po.items || []).every((it) => (Number(it.receivedQty) || 0) >= (Number(it.qty) || 0) - 0.001);
-        po.status = allFulfilled ? 'RECEIVED' : 'PARTIAL';
-        if (allFulfilled) po.receivedAt = recDate;
-        else po.lastReceivedAt = recDate;
-        po.receipts = po.receipts || [];
-        po.receipts.push({
-          purchaseId: newPur.id,
-          transactionNo: newPur.transactionNo,
-          receivedAt: recDate,
-          grandTotal: newPur.grandTotal,
+        const priceVarianceTotal = Planner.roundCurrency(
+          purchaseItems.reduce((s, it) => s + (Number(it.priceVarianceTotal) || 0), 0)
+        );
+        const noteShort = (document.getElementById('poRecShortNote')?.value || '').trim();
+        const actorForShort = getActiveUserActor();
+        const shortLogsCreated = [];
+        const seenShort = new Set();
+        shortageEntries.forEach(({ poItem }) => {
+          if (seenShort.has(poItem)) return;
+          seenShort.add(poItem);
+          const ordered = Number(poItem.qty) || 0;
+          const recQ = Number(poItem.receivedQty) || 0;
+          const closedBefore = Number(poItem.shortClosedQty) || 0;
+          const shortQty = Store.roundQty(Math.max(0, ordered - recQ - closedBefore));
+          if (shortQty <= 0.001) return;
+          poItem.shortClosedQty = Store.roundQty(closedBefore + shortQty);
+          const logRec = Store.normalizePoShortageLogRecord({
+            date: recDate,
+            poId: po.id,
+            poNumber: po.poNumber,
+            purchaseId: newPur ? newPur.id : '',
+            purchaseTransactionNo: newPur ? newPur.transactionNo : '',
+            supplierName: po.supplier,
+            productId: poItem.productId,
+            sku: poItem.sku,
+            name: poItem.name,
+            unit: poItem.unit,
+            conversionQty: poItem.conversionQty || 1,
+            orderedQty: ordered,
+            receivedQty: recQ,
+            shortageQty: shortQty,
+            poPriceSnapshot: poItem.initialCostPrice !== undefined && poItem.initialCostPrice !== null ? poItem.initialCostPrice : poItem.costPrice,
+            reason: recQ <= 0.001 ? 'TIDAK_DATANG' : 'KURANG_QTY',
+            note: noteShort,
+            status: 'OPEN',
+            actorName: actorForShort.name,
+            actorRole: actorForShort.role,
+          });
+          state.poShortageLogs = state.poShortageLogs || [];
+          state.poShortageLogs.push(logRec);
+          shortLogsCreated.push(logRec);
+          recordAuditLog({
+            module: 'PO',
+            action: 'PO_SHORTAGE',
+            refNo: po.poNumber,
+            summary: `${poItem.name}: ${formatQty(shortQty)} ${poItem.unit} ${recQ <= 0.001 ? 'tidak datang' : 'kurang'} dari ${po.supplier} (dipesan ${formatQty(ordered)}, datang ${formatQty(recQ)}).`,
+          });
         });
+
+        const itemsList = po.items || [];
+        const allFulfilled = itemsList.every(
+          (it) => (Number(it.receivedQty) || 0) + (Number(it.shortClosedQty) || 0) >= (Number(it.qty) || 0) - 0.001
+        );
+        const anyReceived = itemsList.some((it) => (Number(it.receivedQty) || 0) > 0.001);
+        po.status = allFulfilled ? 'RECEIVED' : anyReceived ? 'PARTIAL' : 'PENDING';
+        if (itemsList.some((it) => (Number(it.shortClosedQty) || 0) > 0.001)) po.closedWithShortage = true;
+        if (allFulfilled) po.receivedAt = recDate;
+        else if (newPur) po.lastReceivedAt = recDate;
+        po.receipts = po.receipts || [];
+        if (newPur) {
+          po.receipts.push({
+            purchaseId: newPur.id,
+            transactionNo: newPur.transactionNo,
+            receivedAt: recDate,
+            grandTotal: newPur.grandTotal,
+            priceVarianceTotal,
+            hppUpdatedFromArrivalPrice: applyHpp,
+          });
+          recordAuditLog({
+            module: 'PO',
+            action: 'PO_RECEIVE',
+            refNo: po.poNumber,
+            summary: `Penerimaan ${po.poNumber} → ${newPur.transactionNo} (${purchaseItems.length} item, ${formatRupiah(newPur.grandTotal)}${poReceiveCheckMode ? ', mode cek barang datang' : ''}).`,
+          });
+          if (Math.abs(priceVarianceTotal) >= 0.005) {
+            recordAuditLog({
+              module: 'PO',
+              action: 'PO_PRICE_VARIANCE',
+              refNo: po.poNumber,
+              summary: `Selisih harga datang vs PO ${priceVarianceTotal > 0 ? '+' : '-'}${formatRupiah(Math.abs(priceVarianceTotal))}; HPP/batch ${applyHpp ? 'memakai harga datang' : 'tetap memakai harga PO'}.`,
+            });
+          }
+        }
 
         persist();
         closeModal('poReceiveModal');
         renderShiftStatusBanner();
-        showToast(
-          allFulfilled
-            ? `${po.poNumber} selesai diterima & masuk ke Daftar Pembelian (${newPur.transactionNo})!`
-            : `${po.poNumber} diterima sebagian → masuk ke Daftar Pembelian (${newPur.transactionNo}), item lain tersisa sebagai backorder.`
-        );
+        const shortTail = shortLogsCreated.length ? ` ${shortLogsCreated.length} item tidak datang/kurang tercatat di Riwayat Item Tidak Datang.` : '';
+        const varTail = Math.abs(priceVarianceTotal) >= 0.005 ? ` Selisih harga ${priceVarianceTotal > 0 ? '+' : '-'}${formatRupiah(Math.abs(priceVarianceTotal))} dicatat.` : '';
+        if (!newPur) {
+          showToast(`${po.poNumber}: tidak ada barang masuk.${shortTail}`, 'warning');
+        } else {
+          showToast(
+            (allFulfilled
+              ? `${po.poNumber} selesai diterima & masuk ke Daftar Pembelian (${newPur.transactionNo})!`
+              : `${po.poNumber} diterima sebagian → masuk ke Daftar Pembelian (${newPur.transactionNo}), item lain tersisa sebagai backorder.`) + shortTail + varTail
+          );
+        }
         renderActiveTab();
         renderProducts(getEnrichedProducts());
       });
@@ -17940,6 +18779,7 @@
           opnameDraft: { date: Store.todayIso(), officer: state.settings.defaultOfficer || '', note: '', items: {} },
           opnameHistory: [],
           purchaseOrders: [],
+          poShortageLogs: [],
           movements: [],
         };
         posCart = [];
@@ -18992,6 +19832,7 @@
         cashierSubView = 'master';
         employeeSubView = 'roster';
         isKaryawanNavExpanded = false;
+        opnameScopeIds = null;
         selectedRosterCell = null;
         closeAllOverlaysForAuthTransition();
         persist();
