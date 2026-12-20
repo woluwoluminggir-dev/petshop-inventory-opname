@@ -9520,3 +9520,66 @@ tr.is-denom-warn-row td {
     flex: 1 1 100%;
   }
 }
+
+
+/* ==================== ORDER & STOK SUB-MODULE QUICK SWITCHER ==================== */
+.order-route-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.48rem 0.65rem;
+  margin-bottom: 0.85rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.order-route-switcher[hidden] {
+  display: none !important;
+}
+
+.order-route-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.order-route-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  height: 36px;
+  padding: 0 0.78rem;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.order-route-pill:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.order-route-pill.is-active {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #d95d00;
+  font-weight: 700;
+}
+
+.order-route-pill .badge[hidden] {
+  display: none !important;
+}
+
+.nav-subitem .nav-badge + .nav-badge {
+  margin-left: -0.22rem;
+}

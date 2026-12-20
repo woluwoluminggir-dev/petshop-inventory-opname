@@ -56,6 +56,8 @@
   let cashierSubView = 'master';
   let employeeSubView = 'roster';
   let isKaryawanNavExpanded = false;
+  let isStokNavExpanded = false;
+  let isOrderNavExpanded = false;
   let opnameScopeIds = null; // Set productId saat mode Pre-PO Opname aktif
   let lowStockSelectedIds = new Set();
   let poReceiveCheckMode = false;
@@ -393,6 +395,10 @@
     history: {
       title: 'Riwayat & Audit Operasional',
       subtitle: 'Pantau riwayat shift kasir & rekonsiliasi kas, arsip stok opname, dan log kartu stok.',
+    },
+    stocklog: {
+      title: 'Log Aktivitas Stok (Opname & Kartu Stok)',
+      subtitle: 'Riwayat laporan stok opname dan log mutasi kartu stok (penjualan FEFO, pembelian/PO, repack & opname).',
     },
     finance: {
       title: 'Laporan Keuangan & Laba Bersih',
@@ -895,38 +901,59 @@
     return tab === 'employees' || tab === 'cashiers';
   }
 
-  function getActiveKaryawanSubKey() {
+  function isStokGroupTab(tab = activeTab) {
+    return tab === 'lowstock' || tab === 'opname' || tab === 'stocklog';
+  }
+
+  function isOrderGroupTab(tab = activeTab) {
+    return tab === 'planner' || tab === 'po';
+  }
+
+  function getActiveSubmenuKey() {
     if (activeTab === 'employees') return 'employees';
     if (activeTab === 'cashiers') {
       if (cashierSubView === 'rjab') return 'cashiers:rjab';
       if (cashierSubView === 'attendance' || cashierSubView === 'handovers') return 'cashiers:attendance';
       return 'cashiers:master';
     }
+    if (activeTab === 'lowstock' || activeTab === 'opname' || activeTab === 'stocklog') return activeTab;
+    if (activeTab === 'planner' || activeTab === 'po') return activeTab;
     return '';
   }
 
-  function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
-    const hasActiveChild = isKaryawanGroupTab(activeTab);
-    if (autoExpandIfActive && hasActiveChild) {
-      isKaryawanNavExpanded = true;
-    }
-    const groupEl = document.getElementById('navKaryawanGroup');
-    const toggleBtn = document.getElementById('navKaryawanGroupToggle');
-    const submenuEl = document.getElementById('navKaryawanSubmenu');
+  function syncAccordionGroupDom(groupId, toggleId, submenuId, isExpanded, hasActiveChild) {
+    const groupEl = document.getElementById(groupId);
+    const toggleBtn = document.getElementById(toggleId);
+    const submenuEl = document.getElementById(submenuId);
     if (groupEl && groupEl.classList) {
-      groupEl.classList.toggle('is-expanded', isKaryawanNavExpanded);
+      groupEl.classList.toggle('is-expanded', isExpanded);
       groupEl.classList.toggle('has-active-child', hasActiveChild);
     }
     if (toggleBtn) {
-      toggleBtn.setAttribute('aria-expanded', isKaryawanNavExpanded ? 'true' : 'false');
+      toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
       if (toggleBtn.classList) {
         toggleBtn.classList.toggle('has-active-child', hasActiveChild);
       }
     }
     if (submenuEl) {
-      submenuEl.hidden = !isKaryawanNavExpanded;
+      submenuEl.hidden = !isExpanded;
     }
-    const activeKey = getActiveKaryawanSubKey();
+  }
+
+  function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
+    const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
+    const hasActiveStok = isStokGroupTab(activeTab);
+    const hasActiveOrder = isOrderGroupTab(activeTab);
+    if (autoExpandIfActive) {
+      if (hasActiveKaryawan) isKaryawanNavExpanded = true;
+      if (hasActiveStok) isStokNavExpanded = true;
+      if (hasActiveOrder) isOrderNavExpanded = true;
+    }
+    syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
+    syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
+    syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
+
+    const activeKey = getActiveSubmenuKey();
     document.querySelectorAll('.nav-subitem').forEach((btn) => {
       const subKey = btn.dataset?.subkey || '';
       const isAct = Boolean(activeKey) && subKey === activeKey;
@@ -955,7 +982,8 @@
     });
     syncKaryawanNavUi({ autoExpandIfActive: true });
     document.querySelectorAll('.tab-panel').forEach((panel) => {
-      panel.classList.toggle('active', panel.id === `tab-${tab}`);
+      const isTarget = panel.id === `tab-${tab}` || (tab === 'stocklog' && panel.id === 'tab-history');
+      panel.classList.toggle('active', isTarget);
     });
     const meta = TAB_META[tab] || TAB_META.pos;
     const titleEl = document.getElementById('pageTitle');
@@ -1196,6 +1224,8 @@
     cashierSubView = 'master';
     employeeSubView = 'roster';
     isKaryawanNavExpanded = false;
+    isStokNavExpanded = false;
+    isOrderNavExpanded = false;
     opnameScopeIds = null;
     selectedRosterCell = null;
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
@@ -1582,6 +1612,7 @@
     receivables: ['fin_receivables'],
     finance: ['fin_view_reports'],
     history: ['fin_history_audit'],
+    stocklog: ['inv_view_products', 'inv_opname_input', 'inv_opname_approve', 'fin_history_audit'],
     suppliers: ['master_customers_suppliers'],
     customers: ['master_customers_suppliers'],
     settings: ['sys_settings_rjab'],
@@ -1762,6 +1793,18 @@
       if (karyawanGroupEl.classList) karyawanGroupEl.classList.toggle('is-rjab-restricted', !canSeeKaryawanGroup);
       karyawanGroupEl.hidden = !canSeeKaryawanGroup;
     }
+    const stokGroupEl = document.getElementById('navStokGroup');
+    if (stokGroupEl) {
+      const canSeeStokGroup = canAccessTab('lowstock') || canAccessTab('opname') || canAccessTab('stocklog');
+      if (stokGroupEl.classList) stokGroupEl.classList.toggle('is-rjab-restricted', !canSeeStokGroup);
+      stokGroupEl.hidden = !canSeeStokGroup;
+    }
+    const orderGroupEl = document.getElementById('navOrderGroup');
+    if (orderGroupEl) {
+      const canSeeOrderGroup = canAccessTab('planner') || canAccessTab('po');
+      if (orderGroupEl.classList) orderGroupEl.classList.toggle('is-rjab-restricted', !canSeeOrderGroup);
+      orderGroupEl.hidden = !canSeeOrderGroup;
+    }
 
     const toggleElState = (id, allowed, lockedTitle = '') => {
       const el = document.getElementById(id);
@@ -1932,6 +1975,48 @@
     const opnameBadge = document.getElementById('navOpnameBadge');
     opnameBadge.textContent = uncounted;
     opnameBadge.hidden = uncounted === 0;
+
+    const stokParentLowBadge = document.getElementById('navStokParentLowBadge');
+    if (stokParentLowBadge) {
+      stokParentLowBadge.textContent = String(lowWatchList.length);
+      stokParentLowBadge.hidden = lowWatchList.length === 0;
+    }
+    const stokParentOpBadge = document.getElementById('navStokParentOpnameBadge');
+    if (stokParentOpBadge) {
+      stokParentOpBadge.textContent = String(uncounted);
+      stokParentOpBadge.hidden = uncounted === 0;
+    }
+    const orderParentRestockBadge = document.getElementById('navOrderParentRestockBadge');
+    if (orderParentRestockBadge) {
+      orderParentRestockBadge.textContent = String(restockCount);
+      orderParentRestockBadge.hidden = restockCount === 0;
+    }
+    const orderParentPoBadge = document.getElementById('navOrderParentPoBadge');
+    if (orderParentPoBadge) {
+      const poAlertVal = openPoCount > 0 ? openPoCount : openShortCount;
+      orderParentPoBadge.textContent = String(poAlertVal);
+      orderParentPoBadge.hidden = poAlertVal === 0;
+      if (orderParentPoBadge.classList) {
+        orderParentPoBadge.classList.toggle('danger', openShortCount > 0);
+      }
+    }
+
+    const activeDraftCount = enriched.filter((p) => plannerSelection[p.id]?.selected && plannerSelection[p.id]?.orderQty > 0).length;
+    const plannerSwitchVal = activeDraftCount > 0 ? `${activeDraftCount} Draft` : (restockCount > 0 ? String(restockCount) : '');
+    ['orderSwitchPlannerBadge', 'orderSwitchPlannerBadge2'].forEach((bid) => {
+      const el = document.getElementById(bid);
+      if (el) {
+        el.textContent = plannerSwitchVal;
+        el.hidden = !plannerSwitchVal;
+      }
+    });
+    ['orderSwitchPoBadge1', 'orderSwitchPoBadge2'].forEach((bid) => {
+      const el = document.getElementById(bid);
+      if (el) {
+        el.textContent = String(openPoCount);
+        el.hidden = openPoCount === 0;
+      }
+    });
 
     const outgoing = getOutgoingOpenShifts();
     const openShiftsCount = getOpenShifts().length;
@@ -2145,7 +2230,7 @@
     else if (activeTab === 'employees') renderEmployeesTab();
     else if (activeTab === 'receivables') renderReceivables();
     else if (activeTab === 'suppliers') renderSuppliers(enriched);
-    else if (activeTab === 'history') renderHistory();
+    else if (activeTab === 'history' || activeTab === 'stocklog') renderHistory();
     else if (activeTab === 'finance') renderFinance(enriched);
     else if (activeTab === 'settings') renderSettings();
 
@@ -3706,7 +3791,7 @@
     renderActiveTab();
   }
 
-  function savePrePoVerification() {
+  function savePrePoVerification({ goToPlanner = false } = {}) {
     if (!opnameScopeIds) return;
     guardPermission('inv_opname_input', 'Simpan Verifikasi Pre-PO Opname', (authorizedBy) => {
       const rows = scopeOpnameRows(computeOpnameRows(getEnrichedProducts()));
@@ -3783,9 +3868,17 @@
         summary: `Verifikasi Pre-PO Opname ${counted.length} item (${diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}, stok sistem diperbarui: ${syncStock ? 'Ya' : 'Tidak'})`,
         authorizedBy,
       });
+      const verifiedIds = counted.map((r) => r.productId);
       opnameScopeIds = null;
       if (state.opnameDraft) state.opnameDraft.note = '';
       persist();
+      if (goToPlanner) {
+        const refreshed = getEnrichedProducts().filter((p) => verifiedIds.includes(p.id) && p.metrics.isLowStockWatch);
+        if (refreshed.length) {
+          addLowStockItemsToPlannerDraft(refreshed.map((p) => p.id));
+          return;
+        }
+      }
       showToast(`Verifikasi Pre-PO tersimpan untuk ${counted.length} item. Saran order kini memakai stok fisik terverifikasi.`);
       switchTab('lowstock');
     });
@@ -10278,6 +10371,14 @@
   }
 
   function renderHistory() {
+    const isStockOnlyLog = activeTab === 'stocklog';
+    const shiftCard = document.getElementById('shiftHistoryCard');
+    if (shiftCard) shiftCard.hidden = isStockOnlyLog;
+    const histAuditCard = document.getElementById('historyAuditLogCard');
+    if (histAuditCard) histAuditCard.hidden = isStockOnlyLog;
+    const stockLogQuickBar = document.getElementById('stockLogQuickBar');
+    if (stockLogQuickBar) stockLogQuickBar.hidden = !isStockOnlyLog;
+
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
       const canApproveVariance = hasPermission('fin_approve_shift');
@@ -14007,6 +14108,14 @@
     });
     document.getElementById('navKaryawanGroupToggle')?.addEventListener('click', () => {
       isKaryawanNavExpanded = !isKaryawanNavExpanded;
+      syncKaryawanNavUi();
+    });
+    document.getElementById('navStokGroupToggle')?.addEventListener('click', () => {
+      isStokNavExpanded = !isStokNavExpanded;
+      syncKaryawanNavUi();
+    });
+    document.getElementById('navOrderGroupToggle')?.addEventListener('click', () => {
+      isOrderNavExpanded = !isOrderNavExpanded;
       syncKaryawanNavUi();
     });
     document.querySelectorAll('.nav-subitem').forEach((btn) => {
@@ -18125,7 +18234,8 @@
     });
     document.getElementById('btnLowStockBulkOpname')?.addEventListener('click', () => openPrePoOpname(resolveLowStockTargetIds()));
     document.getElementById('btnLowStockBulkPo')?.addEventListener('click', () => addLowStockItemsToPlannerDraft(resolveLowStockTargetIds()));
-    document.getElementById('btnSavePrePoVerify')?.addEventListener('click', savePrePoVerification);
+    document.getElementById('btnSavePrePoVerify')?.addEventListener('click', () => savePrePoVerification({ goToPlanner: false }));
+    document.getElementById('btnSavePrePoAndPlanPo')?.addEventListener('click', () => savePrePoVerification({ goToPlanner: true }));
     document.getElementById('btnExitPrePoOpname')?.addEventListener('click', exitPrePoOpname);
     document.getElementById('poCreateUnverifiedWarn')?.addEventListener('click', (e) => {
       const goBtn = typeof e.target?.closest === 'function' ? e.target.closest('#btnPoCreateGoPrePo') : null;
@@ -19832,6 +19942,8 @@
         cashierSubView = 'master';
         employeeSubView = 'roster';
         isKaryawanNavExpanded = false;
+        isStokNavExpanded = false;
+        isOrderNavExpanded = false;
         opnameScopeIds = null;
         selectedRosterCell = null;
         closeAllOverlaysForAuthTransition();
