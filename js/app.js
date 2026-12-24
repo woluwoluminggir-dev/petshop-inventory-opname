@@ -57,8 +57,12 @@
   let cashierSubView = 'master';
   let employeeSubView = 'roster';
   let isKaryawanNavExpanded = false;
+  let isAbsensiNavExpanded = false;
   let isStokNavExpanded = false;
   let isOrderNavExpanded = false;
+  let attendanceQuickStatus = 'ALL';
+  let attendanceQuickShift = 'ALL';
+  let isAttendanceDropdownOpen = false;
   let opnameScopeIds = null; // Set productId saat mode Pre-PO Opname aktif
   let lowStockSelectedIds = new Set();
   let poReceiveCheckMode = false;
@@ -968,6 +972,10 @@
     return tab === 'employees' || tab === 'cashiers';
   }
 
+  function isAbsensiGroupTab(tab = activeTab, subView = cashierSubView) {
+    return tab === 'cashiers' && (subView === 'attendance' || subView === 'handovers');
+  }
+
   function isStokGroupTab(tab = activeTab) {
     return tab === 'lowstock' || tab === 'opname' || tab === 'stocklog';
   }
@@ -986,6 +994,171 @@
     if (activeTab === 'lowstock' || activeTab === 'opname' || activeTab === 'stocklog') return activeTab;
     if (activeTab === 'planner' || activeTab === 'po') return activeTab;
     return '';
+  }
+
+  function getCurrentAttendanceDropdownState() {
+    const inEl = document.getElementById('attendanceInStatusFilter');
+    const outEl = document.getElementById('attendanceOutStatusFilter');
+    const shiftEl = document.getElementById('attendanceShiftFilter');
+    const inVal = inEl && inEl.value ? inEl.value : 'ALL';
+    const outVal = outEl && outEl.value ? outEl.value : 'ALL';
+    let statusPreset = attendanceQuickStatus || 'ALL';
+    if (inEl || outEl) {
+      if (inVal === 'ALL' && outVal === 'ALL') statusPreset = 'ALL';
+      else if (inVal === 'ALL' && outVal === 'ACTIVE') statusPreset = 'ACTIVE';
+      else if (inVal === 'Terlambat' && outVal === 'ALL') statusPreset = 'LATE';
+      else if (inVal === 'ALL' && outVal === 'Pulang Awal') statusPreset = 'EARLY_LEAVE';
+      else if (inVal === 'ALL' && outVal === 'Lembur') statusPreset = 'OVERTIME';
+      else statusPreset = 'CUSTOM';
+    }
+    const shiftPreset = shiftEl && shiftEl.value ? shiftEl.value : (attendanceQuickShift || 'ALL');
+    return { statusPreset, shiftPreset };
+  }
+
+  function setAttendanceDropdownOpen(open) {
+    const nextOpen = Boolean(open);
+    isAttendanceDropdownOpen = nextOpen;
+    const pop = document.getElementById('attendanceFilterPopover');
+    const btn = document.getElementById('btnAttendanceFilterDropdown');
+    if (pop) pop.hidden = !nextOpen;
+    if (btn) {
+      if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      if (btn.classList) btn.classList.toggle('is-open', nextOpen);
+    }
+  }
+
+  function syncAttendanceDropdownUi() {
+    const logs = Array.isArray(state?.attendanceLogs) ? state.attendanceLogs : [];
+    const totalCount = logs.length;
+    const activeCount = logs.filter((l) => l && !l.clockOutAt).length;
+    const lateCount = logs.filter((l) => l && l.clockInStatus === 'Terlambat').length;
+    const earlyCount = logs.filter((l) => l && l.clockOutStatus === 'Pulang Awal').length;
+    const overtimeCount = logs.filter((l) => l && l.clockOutStatus === 'Lembur').length;
+
+    const setBadge = (id, count, hideWhenZero = true) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(count);
+      if (hideWhenZero) el.hidden = count === 0;
+    };
+    setBadge('navAbsensiTotalBadge', totalCount, true);
+    setBadge('navAbsensiStatusActiveBadge', activeCount, true);
+    setBadge('navAbsensiStatusLateBadge', lateCount, true);
+    setBadge('navAbsensiStatusEarlyBadge', earlyCount, true);
+    setBadge('navAbsensiStatusOvertimeBadge', overtimeCount, true);
+    setBadge('attPopTotalCount', totalCount, false);
+    setBadge('attPopActiveCount', activeCount, false);
+    setBadge('attPopLateCount', lateCount, false);
+    setBadge('attPopEarlyCount', earlyCount, false);
+    setBadge('attPopOvertimeCount', overtimeCount, false);
+
+    const { statusPreset, shiftPreset } = getCurrentAttendanceDropdownState();
+    attendanceQuickStatus = statusPreset;
+    attendanceQuickShift = shiftPreset;
+
+    const statusLabelMap = {
+      ALL: 'Semua',
+      ACTIVE: 'Masih Bertugas',
+      LATE: 'Terlambat',
+      EARLY_LEAVE: 'Pulang Awal',
+      OVERTIME: 'Lembur',
+      CUSTOM: 'Filter Kustom',
+    };
+    const shiftLabelMap = {
+      'Shift 1': 'Shift 1',
+      'Shift 2': 'Shift 2',
+      Fleksibel: 'Fleksibel',
+    };
+    const summaryParts = [];
+    if (statusPreset !== 'ALL') summaryParts.push(statusLabelMap[statusPreset] || statusPreset);
+    if (shiftPreset !== 'ALL') summaryParts.push(shiftLabelMap[shiftPreset] || shiftPreset);
+    const summaryEl = document.getElementById('attendanceDropdownSummaryBadge');
+    if (summaryEl) {
+      summaryEl.textContent = summaryParts.length ? summaryParts.join(' • ') : 'Semua';
+    }
+
+    const pop = document.getElementById('attendanceFilterPopover');
+    if (pop && typeof pop.querySelectorAll === 'function') {
+      pop.querySelectorAll('.att-dd-item').forEach((item) => {
+        const key = item.dataset?.ddKey || '';
+        let isAct = false;
+        if (key === 'history') {
+          isAct = statusPreset === 'ALL' && shiftPreset === 'ALL';
+        } else if (key.startsWith('status:')) {
+          isAct = statusPreset === key.slice(7);
+        } else if (key.startsWith('shift:')) {
+          isAct = shiftPreset === key.slice(6);
+        }
+        if (item.classList) item.classList.toggle('active', isAct);
+        item.setAttribute('aria-checked', isAct ? 'true' : 'false');
+      });
+    }
+  }
+
+  function applyAttendanceDropdownFilter({
+    statusPreset = undefined,
+    shiftPreset = undefined,
+    resetAll = false,
+    openView = true,
+    closePopover = true,
+  } = {}) {
+    const inEl = document.getElementById('attendanceInStatusFilter');
+    const outEl = document.getElementById('attendanceOutStatusFilter');
+    const shiftEl = document.getElementById('attendanceShiftFilter');
+
+    if (resetAll) {
+      attendanceQuickStatus = 'ALL';
+      attendanceQuickShift = 'ALL';
+      if (inEl) inEl.value = 'ALL';
+      if (outEl) outEl.value = 'ALL';
+      if (shiftEl) shiftEl.value = 'ALL';
+      const searchEl = document.getElementById('attendanceSearch');
+      if (searchEl) searchEl.value = '';
+      const dateQuickEl = document.getElementById('attendanceDateQuick');
+      if (dateQuickEl) dateQuickEl.value = 'ALL';
+      const dateSpecEl = document.getElementById('attendanceDateFilter');
+      if (dateSpecEl) dateSpecEl.value = '';
+      const cashierEl = document.getElementById('attendanceCashierFilter');
+      if (cashierEl) cashierEl.value = 'ALL';
+    } else {
+      if (statusPreset !== undefined) {
+        attendanceQuickStatus = statusPreset;
+        if (statusPreset === 'ACTIVE') {
+          if (inEl) inEl.value = 'ALL';
+          if (outEl) outEl.value = 'ACTIVE';
+        } else if (statusPreset === 'LATE') {
+          if (inEl) inEl.value = 'Terlambat';
+          if (outEl) outEl.value = 'ALL';
+        } else if (statusPreset === 'EARLY_LEAVE') {
+          if (inEl) inEl.value = 'ALL';
+          if (outEl) outEl.value = 'Pulang Awal';
+        } else if (statusPreset === 'OVERTIME') {
+          if (inEl) inEl.value = 'ALL';
+          if (outEl) outEl.value = 'Lembur';
+        } else {
+          if (inEl) inEl.value = 'ALL';
+          if (outEl) outEl.value = 'ALL';
+        }
+      }
+      if (shiftPreset !== undefined) {
+        attendanceQuickShift = shiftPreset;
+        if (shiftEl) shiftEl.value = shiftPreset;
+      }
+    }
+
+    if (closePopover) setAttendanceDropdownOpen(false);
+    if (openView) {
+      cashierSubView = 'attendance';
+      if (activeTab !== 'cashiers') {
+        switchTab('cashiers');
+      } else {
+        renderCashiersTab();
+      }
+    } else {
+      renderAttendanceLogsTable();
+    }
+    syncAttendanceDropdownUi();
+    syncKaryawanNavUi({ autoExpandIfActive: openView });
   }
 
   function syncAccordionGroupDom(groupId, toggleId, submenuId, isExpanded, hasActiveChild) {
@@ -1027,21 +1200,39 @@
   function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
     preserveSidebarNavScroll(() => {
       const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
+      const hasActiveAbsensi = isAbsensiGroupTab(activeTab, cashierSubView);
       const hasActiveStok = isStokGroupTab(activeTab);
       const hasActiveOrder = isOrderGroupTab(activeTab);
       if (autoExpandIfActive) {
         if (hasActiveKaryawan) isKaryawanNavExpanded = true;
+        if (hasActiveAbsensi) isAbsensiNavExpanded = true;
         if (hasActiveStok) isStokNavExpanded = true;
         if (hasActiveOrder) isOrderNavExpanded = true;
       }
       syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
+      syncAccordionGroupDom('navAbsensiGroup', 'navAbsensiGroupToggle', 'navAbsensiSubmenu', isAbsensiNavExpanded, hasActiveAbsensi);
       syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
       syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
 
       const activeKey = getActiveSubmenuKey();
+      const { statusPreset, shiftPreset } = getCurrentAttendanceDropdownState();
+      const isAttendanceRoute = activeTab === 'cashiers' && cashierSubView === 'attendance';
       document.querySelectorAll('.nav-subitem').forEach((btn) => {
         const subKey = btn.dataset?.subkey || '';
-        const isAct = Boolean(activeKey) && subKey === activeKey;
+        let isAct = false;
+        if (subKey.startsWith('absensi:')) {
+          if (isAttendanceRoute) {
+            if (subKey === 'absensi:history') {
+              isAct = statusPreset === 'ALL' && shiftPreset === 'ALL';
+            } else if (subKey.startsWith('absensi:status:')) {
+              isAct = statusPreset === subKey.slice('absensi:status:'.length);
+            } else if (subKey.startsWith('absensi:shift:')) {
+              isAct = shiftPreset === subKey.slice('absensi:shift:'.length);
+            }
+          }
+        } else {
+          isAct = Boolean(activeKey) && subKey === activeKey;
+        }
         if (btn.classList) btn.classList.toggle('active', isAct);
         btn.setAttribute('aria-current', isAct ? 'page' : 'false');
       });
@@ -1803,6 +1994,7 @@
     const reqSeq = ++tabSwitchSeq;
     activeTab = tab;
     clearModuleErrorBoundary();
+    setAttendanceDropdownOpen(false);
     const appShell = document.getElementById('appShell');
     if (appShell) appShell.classList.toggle('is-pos-active', tab === 'pos');
     document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -1953,6 +2145,7 @@
     }
     const pop = document.getElementById('topbarProfilePopover');
     if (pop) pop.hidden = true;
+    setAttendanceDropdownOpen(false);
     const statusPill = document.getElementById('onlineStatusPill');
     if (statusPill && typeof statusPill.setAttribute === 'function') {
       statusPill.setAttribute('aria-expanded', 'false');
@@ -2082,8 +2275,12 @@
     cashierSubView = 'master';
     employeeSubView = 'roster';
     isKaryawanNavExpanded = false;
+    isAbsensiNavExpanded = false;
     isStokNavExpanded = false;
     isOrderNavExpanded = false;
+    attendanceQuickStatus = 'ALL';
+    attendanceQuickShift = 'ALL';
+    setAttendanceDropdownOpen(false);
     opnameScopeIds = null;
     selectedRosterCell = null;
     clearPrivateViewsDom();
@@ -2837,6 +3034,12 @@
       if (karyawanGroupEl.classList) karyawanGroupEl.classList.toggle('is-rjab-restricted', !canSeeKaryawanGroup);
       karyawanGroupEl.hidden = !canSeeKaryawanGroup;
     }
+    const absensiGroupEl = document.getElementById('navAbsensiGroup');
+    if (absensiGroupEl) {
+      const canSeeAbsensiGroup = canAccessTab('cashiers');
+      if (absensiGroupEl.classList) absensiGroupEl.classList.toggle('is-rjab-restricted', !canSeeAbsensiGroup);
+      absensiGroupEl.hidden = !canSeeAbsensiGroup;
+    }
     const stokGroupEl = document.getElementById('navStokGroup');
     if (stokGroupEl) {
       const canSeeStokGroup = canAccessTab('lowstock') || canAccessTab('opname') || canAccessTab('stocklog');
@@ -3157,6 +3360,24 @@
         ? `${outgoing.length} shift menunggu rekap oper shift • ${activeAttCount} absensi aktif`
         : `${activeAttCount} absensi aktif • ${openShiftsCount} shift kasir berjalan`;
     }
+
+    const navAbsensiActiveBadge = document.getElementById('navAbsensiActiveBadge');
+    const navAbsensiActiveCount = document.getElementById('navAbsensiActiveCount');
+    if (navAbsensiActiveBadge) {
+      if (navAbsensiActiveCount) {
+        navAbsensiActiveCount.textContent = String(activeAttCount);
+      } else {
+        navAbsensiActiveBadge.textContent = String(activeAttCount);
+      }
+      navAbsensiActiveBadge.hidden = activeAttCount === 0;
+      if (navAbsensiActiveBadge.classList) {
+        navAbsensiActiveBadge.classList.toggle('danger', outgoing.length > 0);
+      }
+      navAbsensiActiveBadge.title = outgoing.length > 0
+        ? `${activeAttCount} kasir masih bertugas • ${outgoing.length} shift menunggu rekap`
+        : `${activeAttCount} kasir masih bertugas saat ini`;
+    }
+    syncAttendanceDropdownUi();
 
     const optimalCount = enriched.filter((p) => p.metrics.status === 'OPTIMAL').length;
     const pct = enriched.length ? Math.round((optimalCount / enriched.length) * 100) : 0;
@@ -7319,6 +7540,7 @@
         state.activeCashierSession = null;
       }
       syncPrimaryActiveSession(remaining[remaining.length - 1] || null, { clearAuthSettings: remaining.length === 0 });
+      const cleanLogoutNote = String(note || '').trim();
       recordAuditLog({
         module: 'AUTH',
         action: 'LOGOUT',
@@ -7334,9 +7556,9 @@
           earlyLeaveMinutes: evalOut.earlyLeaveMinutes,
           overtimeMinutes: evalOut.overtimeMinutes,
           attendanceLogId: targetLog?.id || '',
-          note: String(note || '').trim(),
+          note: cleanLogoutNote,
         },
-        summary: `Logout ${resolvedLogoutName} (${resolvedLogoutRole} • ${resolvedShiftType}) • ${evalOut.status}`,
+        summary: `Logout ${resolvedLogoutName} (${resolvedLogoutRole} • ${resolvedShiftType}) • ${evalOut.status}${cleanLogoutNote ? ` • ${cleanLogoutNote}` : ''}`,
       });
     }
 
@@ -7746,6 +7968,7 @@
     const dateQuick = document.getElementById('attendanceDateQuick')?.value || 'ALL';
     const dateSpecific = (document.getElementById('attendanceDateFilter')?.value || '').trim();
     const cashierFilter = document.getElementById('attendanceCashierFilter')?.value || 'ALL';
+    const shiftFilter = document.getElementById('attendanceShiftFilter')?.value || attendanceQuickShift || 'ALL';
     const inStatusFilter = document.getElementById('attendanceInStatusFilter')?.value || 'ALL';
     const outStatusFilter = document.getElementById('attendanceOutStatusFilter')?.value || 'ALL';
     const todayLocal = Store.localDateIso(new Date());
@@ -7765,6 +7988,7 @@
         const matchName = l.cashierName && l.cashierName === cashierFilter;
         if (!matchId && !matchName) return false;
       }
+      if (shiftFilter !== 'ALL' && l.shiftType !== shiftFilter) return false;
       if (inStatusFilter !== 'ALL' && l.clockInStatus !== inStatusFilter) return false;
       if (outStatusFilter !== 'ALL') {
         if (outStatusFilter === 'ACTIVE') {
@@ -7802,6 +8026,7 @@
       cashierFilterEl.value = Array.from(cashierFilterEl.options || []).some((o) => o.value === prevVal) ? prevVal : 'ALL';
     }
 
+    syncAttendanceDropdownUi();
     const tbody = document.getElementById('attendanceLogsTableBody');
     if (!tbody) return;
     const filtered = getFilteredAttendanceLogs();
@@ -7816,20 +8041,20 @@
         const noteText = [l.earlyLeaveReason ? `Alasan: ${l.earlyLeaveReason}` : '', l.note || ''].filter(Boolean).join(' • ') || '-';
         return `
           <tr>
-            <td class="tabular-nums" style="white-space:nowrap;"><strong>${escapeHtml(l.date)}</strong></td>
-            <td>
+            <td class="att-col-date tabular-nums"><strong>${escapeHtml(l.date)}</strong></td>
+            <td class="att-col-cashier">
               <strong>${escapeHtml(l.cashierName)}</strong>
               <div class="prod-sub">${escapeHtml(l.cashierId || '-')} &bull; ${escapeHtml(l.role || 'Kasir')}</div>
             </td>
-            <td style="white-space:nowrap;">
+            <td class="att-col-shift">
               <strong>${escapeHtml(l.shiftType)}</strong>
               <div class="prod-sub tabular-nums">${escapeHtml(winCfg.timeRange)}</div>
             </td>
-            <td class="col-center tabular-nums"><strong>${escapeHtml(l.clockInLocalTime || '-')}</strong></td>
-            <td>${getClockInStatusBadgeHtml(l)}</td>
-            <td class="col-center tabular-nums">${l.clockOutAt ? `<strong>${escapeHtml(l.clockOutLocalTime)}</strong>` : '<span class="muted">-</span>'}</td>
-            <td>${getClockOutStatusBadgeHtml(l)}</td>
-            <td>${escapeHtml(noteText)}</td>
+            <td class="col-center att-col-time tabular-nums"><strong>${escapeHtml(l.clockInLocalTime || '-')}</strong></td>
+            <td class="att-col-status">${getClockInStatusBadgeHtml(l)}</td>
+            <td class="col-center att-col-time tabular-nums">${l.clockOutAt ? `<strong>${escapeHtml(l.clockOutLocalTime)}</strong>` : '<span class="muted">-</span>'}</td>
+            <td class="att-col-status">${getClockOutStatusBadgeHtml(l)}</td>
+            <td class="att-col-note">${escapeHtml(noteText)}</td>
           </tr>
         `;
       })
@@ -15537,6 +15762,12 @@
         syncKaryawanNavUi();
       });
     });
+    document.getElementById('navAbsensiGroupToggle')?.addEventListener('click', () => {
+      preserveSidebarNavScroll(() => {
+        isAbsensiNavExpanded = !isAbsensiNavExpanded;
+        syncKaryawanNavUi();
+      });
+    });
     document.getElementById('navStokGroupToggle')?.addEventListener('click', () => {
       preserveSidebarNavScroll(() => {
         isStokNavExpanded = !isStokNavExpanded;
@@ -15553,6 +15784,23 @@
       btn.addEventListener('click', () => {
         const targetTab = btn.dataset?.tab;
         if (!targetTab) return;
+        const subKey = btn.dataset?.subkey || '';
+        if (subKey.startsWith('absensi:')) {
+          if (btn.dataset?.attReset === 'true') {
+            applyAttendanceDropdownFilter({ resetAll: true, openView: true, closePopover: true });
+            return;
+          }
+          if (btn.dataset?.attStatus !== undefined) {
+            applyAttendanceDropdownFilter({ statusPreset: btn.dataset.attStatus, openView: true, closePopover: true });
+            return;
+          }
+          if (btn.dataset?.attShift !== undefined) {
+            const currentShift = getCurrentAttendanceDropdownState().shiftPreset;
+            const nextShift = currentShift === btn.dataset.attShift ? 'ALL' : btn.dataset.attShift;
+            applyAttendanceDropdownFilter({ shiftPreset: nextShift, openView: true, closePopover: true });
+            return;
+          }
+        }
         if (targetTab === 'cashiers' && btn.dataset?.cashierView) {
           cashierSubView = btn.dataset.cashierView;
         } else if (targetTab === 'employees' && btn.dataset?.empView) {
@@ -21032,8 +21280,10 @@
     document.getElementById('cashierSubTabs')?.addEventListener('click', (e) => {
       const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
       if (!btn || !btn.dataset?.cashierView) return;
+      setAttendanceDropdownOpen(false);
       cashierSubView = btn.dataset.cashierView;
       renderCashiersTab();
+      syncKaryawanNavUi({ autoExpandIfActive: true });
     });
     document.getElementById('btnAddCashier')?.addEventListener('click', () => openCashierModal(null));
     document.getElementById('btnCashierPanelLogin')?.addEventListener('click', () => openCashierLoginModal());
@@ -21199,12 +21449,51 @@
       }
     });
 
-    ['attendanceSearch', 'attendanceDateQuick', 'attendanceDateFilter', 'attendanceCashierFilter', 'attendanceInStatusFilter', 'attendanceOutStatusFilter'].forEach((id) => {
+    ['attendanceSearch', 'attendanceDateQuick', 'attendanceDateFilter', 'attendanceCashierFilter', 'attendanceShiftFilter', 'attendanceInStatusFilter', 'attendanceOutStatusFilter'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
-      el.addEventListener('input', renderAttendanceLogsTable);
+      const onAttFilterChange = () => {
+        renderAttendanceLogsTable();
+        syncKaryawanNavUi();
+      };
+      el.addEventListener('input', onAttFilterChange);
       if (el.tagName === 'SELECT' || id === 'attendanceDateFilter') {
-        el.addEventListener('change', renderAttendanceLogsTable);
+        el.addEventListener('change', onAttFilterChange);
+      }
+    });
+    document.getElementById('btnAttendanceFilterDropdown')?.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      const pop = document.getElementById('attendanceFilterPopover');
+      const willOpen = pop ? Boolean(pop.hidden) : !isAttendanceDropdownOpen;
+      syncAttendanceDropdownUi();
+      setAttendanceDropdownOpen(willOpen);
+    });
+    document.getElementById('attendanceFilterPopover')?.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      const item = typeof e.target?.closest === 'function' ? e.target.closest('.att-dd-item') : (e.target?.classList?.contains('att-dd-item') ? e.target : null);
+      if (!item) return;
+      if (item.dataset?.attReset === 'true') {
+        applyAttendanceDropdownFilter({ resetAll: true, openView: false, closePopover: true });
+        return;
+      }
+      if (item.dataset?.attStatus !== undefined) {
+        applyAttendanceDropdownFilter({ statusPreset: item.dataset.attStatus, openView: false, closePopover: true });
+        return;
+      }
+      if (item.dataset?.attShift !== undefined) {
+        applyAttendanceDropdownFilter({ shiftPreset: item.dataset.attShift, openView: false, closePopover: true });
+      }
+    });
+    document.addEventListener('click', (e) => {
+      const pop = document.getElementById('attendanceFilterPopover');
+      if (!pop || pop.hidden) return;
+      const wrap = document.getElementById('attendanceFilterDropdownWrap');
+      if (wrap && typeof wrap.contains === 'function' && wrap.contains(e.target)) return;
+      setAttendanceDropdownOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isAttendanceDropdownOpen) {
+        setAttendanceDropdownOpen(false);
       }
     });
     document.getElementById('btnExportAttendanceCsv')?.addEventListener('click', exportAttendanceLogsCsv);
@@ -21608,8 +21897,12 @@
         cashierSubView = 'master';
         employeeSubView = 'roster';
         isKaryawanNavExpanded = false;
+        isAbsensiNavExpanded = false;
         isStokNavExpanded = false;
         isOrderNavExpanded = false;
+        attendanceQuickStatus = 'ALL';
+        attendanceQuickShift = 'ALL';
+        setAttendanceDropdownOpen(false);
         opnameScopeIds = null;
         selectedRosterCell = null;
         clearPrivateViewsDom();

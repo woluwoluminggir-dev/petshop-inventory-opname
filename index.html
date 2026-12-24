@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261224d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261224e" />
 </head>
 
 <body class="is-auth-locked">
@@ -125,6 +125,131 @@
                 </svg></span>
               <span class="nav-sublabel">Log Absensi &amp; Oper Shift</span>
               <span class="nav-badge" id="navCashierHandoverBadge" hidden>0</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="nav-accordion" id="navAbsensiGroup">
+          <button type="button" class="nav-item nav-accordion-trigger" id="navAbsensiGroupToggle" aria-expanded="false"
+            aria-controls="navAbsensiSubmenu">
+            <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg></span>
+            <span class="nav-text">
+              <span class="nav-label">Absensi &amp; Shift</span>
+              <span class="nav-sub">Riwayat absensi, status &amp; shift</span>
+            </span>
+            <span class="nav-accordion-meta">
+              <span class="nav-badge nav-badge-live" id="navAbsensiActiveBadge" title="Kasir masih bertugas saat ini"
+                hidden><span class="nav-live-dot" aria-hidden="true"></span><span
+                  id="navAbsensiActiveCount">0</span></span>
+              <span class="nav-chevron" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6" />
+                </svg></span>
+            </span>
+          </button>
+
+          <div class="nav-submenu nav-submenu-absensi" id="navAbsensiSubmenu" role="region"
+            aria-label="Submenu Absensi &amp; Shift" hidden>
+            <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="attendance"
+              data-att-reset="true" data-subkey="absensi:history">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <path d="M12 11h4" />
+                  <path d="M12 16h4" />
+                  <path d="M8 11h.01" />
+                  <path d="M8 16h.01" />
+                </svg></span>
+              <span class="nav-sublabel">Riwayat Absensi</span>
+              <span class="nav-badge" id="navAbsensiTotalBadge" hidden>0</span>
+            </button>
+
+            <div class="nav-submenu-section">Filter Status</div>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-status="ALL" data-subkey="absensi:status:ALL">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="8" x2="21" y1="6" y2="6" />
+                  <line x1="8" x2="21" y1="12" y2="12" />
+                  <line x1="8" x2="21" y1="18" y2="18" />
+                  <line x1="3" x2="3.01" y1="6" y2="6" />
+                  <line x1="3" x2="3.01" y1="12" y2="12" />
+                  <line x1="3" x2="3.01" y1="18" y2="18" />
+                </svg></span>
+              <span class="nav-sublabel">Semua</span>
+            </button>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-status="ACTIVE" data-subkey="absensi:status:ACTIVE">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg></span>
+              <span class="nav-sublabel">Masih Bertugas</span>
+              <span class="nav-badge" id="navAbsensiStatusActiveBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-status="LATE" data-subkey="absensi:status:LATE">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg></span>
+              <span class="nav-sublabel">Terlambat</span>
+              <span class="nav-badge danger" id="navAbsensiStatusLateBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-status="EARLY_LEAVE" data-subkey="absensi:status:EARLY_LEAVE">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" x2="9" y1="12" y2="12" />
+                </svg></span>
+              <span class="nav-sublabel">Pulang Awal</span>
+              <span class="nav-badge" id="navAbsensiStatusEarlyBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-status="OVERTIME" data-subkey="absensi:status:OVERTIME">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg></span>
+              <span class="nav-sublabel">Lembur</span>
+              <span class="nav-badge" id="navAbsensiStatusOvertimeBadge" hidden>0</span>
+            </button>
+
+            <div class="nav-submenu-section">Filter Shift</div>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-shift="Shift 1" data-subkey="absensi:shift:Shift 1">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2" />
+                  <path d="M12 20v2" />
+                  <path d="m4.93 4.93 1.41 1.41" />
+                  <path d="m17.66 17.66 1.41 1.41" />
+                  <path d="M2 12h2" />
+                  <path d="M20 12h2" />
+                  <path d="m6.34 17.66-1.41 1.41" />
+                  <path d="m19.07 4.93-1.41 1.41" />
+                </svg></span>
+              <span class="nav-sublabel">Shift 1 (07:00&#8211;15:00)</span>
+            </button>
+            <button type="button" class="nav-subitem nav-subitem-filter" data-tab="cashiers"
+              data-cashier-view="attendance" data-att-shift="Shift 2" data-subkey="absensi:shift:Shift 2">
+              <span class="nav-subicon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg></span>
+              <span class="nav-sublabel">Shift 2 (14:00&#8211;22:00)</span>
             </button>
           </div>
         </div>
@@ -2320,8 +2445,95 @@
 
             <!-- Sub-Pane 2: Log Absensi Kasir -->
             <div id="cashierAttendancePane" hidden>
-              <div class="toolbar" style="flex-wrap:wrap;gap:0.55rem;">
+              <div class="toolbar attendance-toolbar" style="flex-wrap:wrap;gap:0.55rem;">
                 <div class="toolbar-left" style="flex-wrap:wrap;gap:0.45rem;">
+                  <div class="attendance-dropdown-wrap" id="attendanceFilterDropdownWrap">
+                    <button type="button" class="btn btn-sm btn-outline attendance-dropdown-trigger"
+                      id="btnAttendanceFilterDropdown" aria-haspopup="true" aria-expanded="false"
+                      aria-controls="attendanceFilterPopover">
+                      <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15"
+                          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="21" x2="14" y1="4" y2="4" />
+                          <line x1="10" x2="3" y1="4" y2="4" />
+                          <line x1="21" x2="12" y1="12" y2="12" />
+                          <line x1="8" x2="3" y1="12" y2="12" />
+                          <line x1="21" x2="16" y1="20" y2="20" />
+                          <line x1="12" x2="3" y1="20" y2="20" />
+                          <line x1="14" x2="14" y1="2" y2="6" />
+                          <line x1="8" x2="8" y1="10" y2="14" />
+                          <line x1="16" x2="16" y1="18" y2="22" />
+                        </svg></span>
+                      <span>Absensi &amp; Shift</span>
+                      <span class="attendance-dropdown-summary" id="attendanceDropdownSummaryBadge">Semua</span>
+                      <span class="attendance-dropdown-chevron" aria-hidden="true"><svg width="14" height="14"
+                          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg></span>
+                    </button>
+                    <div class="attendance-dropdown-popover" id="attendanceFilterPopover" role="menu"
+                      aria-label="Menu Dropdown Absensi &amp; Shift" hidden>
+                      <div class="att-dd-section">Menu</div>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-reset="true"
+                        data-dd-key="history">
+                        <span class="att-dd-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                            <path d="M12 11h4" />
+                            <path d="M12 16h4" />
+                            <path d="M8 11h.01" />
+                            <path d="M8 16h.01" />
+                          </svg></span>
+                        <span class="att-dd-label">Riwayat Absensi</span>
+                        <span class="att-dd-count tabular-nums" id="attPopTotalCount">0</span>
+                      </button>
+
+                      <div class="att-dd-divider"></div>
+                      <div class="att-dd-section">Filter Status</div>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="ALL"
+                        data-dd-key="status:ALL">
+                        <span class="att-dd-label">Semua</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="ACTIVE"
+                        data-dd-key="status:ACTIVE">
+                        <span class="att-dd-label">Masih Bertugas</span>
+                        <span class="att-dd-count tabular-nums" id="attPopActiveCount">0</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="LATE"
+                        data-dd-key="status:LATE">
+                        <span class="att-dd-label">Terlambat</span>
+                        <span class="att-dd-count tabular-nums is-danger" id="attPopLateCount">0</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="EARLY_LEAVE"
+                        data-dd-key="status:EARLY_LEAVE">
+                        <span class="att-dd-label">Pulang Awal</span>
+                        <span class="att-dd-count tabular-nums is-warn" id="attPopEarlyCount">0</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="OVERTIME"
+                        data-dd-key="status:OVERTIME">
+                        <span class="att-dd-label">Lembur</span>
+                        <span class="att-dd-count tabular-nums" id="attPopOvertimeCount">0</span>
+                      </button>
+
+                      <div class="att-dd-divider"></div>
+                      <div class="att-dd-section">Filter Shift</div>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-shift="ALL"
+                        data-dd-key="shift:ALL">
+                        <span class="att-dd-label">Semua Shift</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-shift="Shift 1"
+                        data-dd-key="shift:Shift 1">
+                        <span class="att-dd-label">Shift 1 (07:00&#8211;15:00)</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-shift="Shift 2"
+                        data-dd-key="shift:Shift 2">
+                        <span class="att-dd-label">Shift 2 (14:00&#8211;22:00)</span>
+                      </button>
+                    </div>
+                  </div>
                   <div class="search-box" style="min-width:200px;">
                     <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
                         fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
@@ -2341,6 +2553,12 @@
                     title="Filter tanggal tertentu" />
                   <select id="attendanceCashierFilter" aria-label="Filter Nama Kasir">
                     <option value="ALL">Semua Kasir</option>
+                  </select>
+                  <select id="attendanceShiftFilter" aria-label="Filter Shift">
+                    <option value="ALL">Semua Shift</option>
+                    <option value="Shift 1">Shift 1 (07:00&#8211;15:00)</option>
+                    <option value="Shift 2">Shift 2 (14:00&#8211;22:00)</option>
+                    <option value="Fleksibel">Fleksibel</option>
                   </select>
                   <select id="attendanceInStatusFilter" aria-label="Filter Status Masuk">
                     <option value="ALL">Semua Status Masuk</option>
@@ -2367,18 +2585,18 @@
                     CSV</button>
                 </div>
               </div>
-              <div class="table-responsive">
-                <table class="data-table compact">
+              <div class="table-responsive attendance-table-wrap">
+                <table class="data-table compact attendance-logs-table">
                   <thead>
                     <tr>
-                      <th>Tanggal</th>
-                      <th>Kasir</th>
-                      <th>Shift</th>
-                      <th class="col-center">Jam Masuk</th>
-                      <th>Status Masuk</th>
-                      <th class="col-center">Jam Keluar</th>
-                      <th>Status Keluar</th>
-                      <th>Catatan</th>
+                      <th class="att-col-date">Tanggal</th>
+                      <th class="att-col-cashier">Kasir</th>
+                      <th class="att-col-shift">Shift</th>
+                      <th class="col-center att-col-time">Jam Masuk</th>
+                      <th class="att-col-status">Status Masuk</th>
+                      <th class="col-center att-col-time">Jam Keluar</th>
+                      <th class="att-col-status">Status Keluar</th>
+                      <th class="att-col-note">Catatan</th>
                     </tr>
                   </thead>
                   <tbody id="attendanceLogsTableBody"></tbody>
@@ -7292,12 +7510,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261224d"></script>
-  <script src="js/store.js?v=20261224d"></script>
-  <script src="js/charts.js?v=20261224d"></script>
-  <script src="js/ai.js?v=20261224d"></script>
-  <script src="js/export.js?v=20261224d"></script>
-  <script src="js/app.js?v=20261224d"></script>
+  <script src="js/planner.js?v=20261224e"></script>
+  <script src="js/store.js?v=20261224e"></script>
+  <script src="js/charts.js?v=20261224e"></script>
+  <script src="js/ai.js?v=20261224e"></script>
+  <script src="js/export.js?v=20261224e"></script>
+  <script src="js/app.js?v=20261224e"></script>
 </body>
 
 </html>
