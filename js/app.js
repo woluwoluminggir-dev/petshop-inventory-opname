@@ -1007,25 +1007,44 @@
     }
   }
 
-  function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
-    const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
-    const hasActiveStok = isStokGroupTab(activeTab);
-    const hasActiveOrder = isOrderGroupTab(activeTab);
-    if (autoExpandIfActive) {
-      if (hasActiveKaryawan) isKaryawanNavExpanded = true;
-      if (hasActiveStok) isStokNavExpanded = true;
-      if (hasActiveOrder) isOrderNavExpanded = true;
+  function getSidebarNavMenuEl() {
+    if (typeof document === 'undefined') return null;
+    if (typeof document.querySelector === 'function') {
+      return document.querySelector('#sidebar .nav-menu') || document.querySelector('.nav-menu');
     }
-    syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
-    syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
-    syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
+    return null;
+  }
 
-    const activeKey = getActiveSubmenuKey();
-    document.querySelectorAll('.nav-subitem').forEach((btn) => {
-      const subKey = btn.dataset?.subkey || '';
-      const isAct = Boolean(activeKey) && subKey === activeKey;
-      if (btn.classList) btn.classList.toggle('active', isAct);
-      btn.setAttribute('aria-current', isAct ? 'page' : 'false');
+  function preserveSidebarNavScroll(fn) {
+    const navEl = getSidebarNavMenuEl();
+    const prevTop = navEl && typeof navEl.scrollTop === 'number' ? navEl.scrollTop : null;
+    fn();
+    if (navEl && prevTop !== null) {
+      navEl.scrollTop = prevTop;
+    }
+  }
+
+  function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
+    preserveSidebarNavScroll(() => {
+      const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
+      const hasActiveStok = isStokGroupTab(activeTab);
+      const hasActiveOrder = isOrderGroupTab(activeTab);
+      if (autoExpandIfActive) {
+        if (hasActiveKaryawan) isKaryawanNavExpanded = true;
+        if (hasActiveStok) isStokNavExpanded = true;
+        if (hasActiveOrder) isOrderNavExpanded = true;
+      }
+      syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
+      syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
+      syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
+
+      const activeKey = getActiveSubmenuKey();
+      document.querySelectorAll('.nav-subitem').forEach((btn) => {
+        const subKey = btn.dataset?.subkey || '';
+        const isAct = Boolean(activeKey) && subKey === activeKey;
+        if (btn.classList) btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-current', isAct ? 'page' : 'false');
+      });
     });
   }
 
@@ -15513,16 +15532,22 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
     document.getElementById('navKaryawanGroupToggle')?.addEventListener('click', () => {
-      isKaryawanNavExpanded = !isKaryawanNavExpanded;
-      syncKaryawanNavUi();
+      preserveSidebarNavScroll(() => {
+        isKaryawanNavExpanded = !isKaryawanNavExpanded;
+        syncKaryawanNavUi();
+      });
     });
     document.getElementById('navStokGroupToggle')?.addEventListener('click', () => {
-      isStokNavExpanded = !isStokNavExpanded;
-      syncKaryawanNavUi();
+      preserveSidebarNavScroll(() => {
+        isStokNavExpanded = !isStokNavExpanded;
+        syncKaryawanNavUi();
+      });
     });
     document.getElementById('navOrderGroupToggle')?.addEventListener('click', () => {
-      isOrderNavExpanded = !isOrderNavExpanded;
-      syncKaryawanNavUi();
+      preserveSidebarNavScroll(() => {
+        isOrderNavExpanded = !isOrderNavExpanded;
+        syncKaryawanNavUi();
+      });
     });
     document.querySelectorAll('.nav-subitem').forEach((btn) => {
       btn.addEventListener('click', () => {
