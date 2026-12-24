@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261220b" />
+  <link rel="stylesheet" href="css/styles.css?v=20261224a" />
 </head>
 
-<body>
+<body class="is-auth-locked">
   <div class="app-shell is-pos-active" id="appShell" hidden>
     <!-- Sidebar Navigation -->
     <aside class="sidebar" id="sidebar">
@@ -343,7 +343,7 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Pengaturan &amp; AI</span>
-            <span class="nav-sub">Printer 58mm, toko &amp; sinkronisasi</span>
+            <span class="nav-sub">Keamanan sesi, printer &amp; sinkronisasi</span>
           </span>
         </button>
       </nav>
@@ -1159,74 +1159,6 @@
             </div>
           </div>
 
-          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
-            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
-              <div>
-                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path
-                        d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg></span> Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
-                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
-                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
-              </div>
-              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
-            </div>
-            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
-              <div class="toolbar-left rjab-filter-grid">
-                <div class="search-box">
-                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg></span>
-                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
-                    autocomplete="off" />
-                </div>
-                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
-                  <option value="ALL">Semua Role</option>
-                  <option value="Owner">Owner</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Kasir">Kasir</option>
-                </select>
-                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
-                  <option value="ALL">Semua Modul</option>
-                  <option value="AUTH">Login / Role / Otorisasi</option>
-                  <option value="POS">Kasir (POS)</option>
-                  <option value="OPNAME">Stok Opname</option>
-                  <option value="SHIFT">Shift Kasir</option>
-                  <option value="RJAB">Manajemen RJAB</option>
-                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
-                </select>
-              </div>
-              <div class="toolbar-right">
-                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters"><span
-                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg></span> Reset Filter</button>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
-                <thead>
-                  <tr>
-                    <th>Waktu</th>
-                    <th>Pengguna</th>
-                    <th>Role &amp; Jabatan</th>
-                    <th>Modul &amp; Aksi</th>
-                    <th>Referensi &amp; Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody id="auditLogsTableBody"></tbody>
-              </table>
-            </div>
-          </div>
         </section>
 
         <!-- ==================== TAB 3: INVENTORY PLANNER & AI COMPARE ==================== -->
@@ -1959,74 +1891,6 @@
             </div>
           </div>
 
-          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
-            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
-              <div>
-                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path
-                        d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg></span> Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
-                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
-                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
-              </div>
-              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
-            </div>
-            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
-              <div class="toolbar-left rjab-filter-grid">
-                <div class="search-box">
-                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg></span>
-                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
-                    autocomplete="off" />
-                </div>
-                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
-                  <option value="ALL">Semua Role</option>
-                  <option value="Owner">Owner</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Kasir">Kasir</option>
-                </select>
-                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
-                  <option value="ALL">Semua Modul</option>
-                  <option value="AUTH">Login / Role / Otorisasi</option>
-                  <option value="POS">Kasir (POS)</option>
-                  <option value="OPNAME">Stok Opname</option>
-                  <option value="SHIFT">Shift Kasir</option>
-                  <option value="RJAB">Manajemen RJAB</option>
-                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
-                </select>
-              </div>
-              <div class="toolbar-right">
-                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters"><span
-                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg></span> Reset Filter</button>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
-                <thead>
-                  <tr>
-                    <th>Waktu</th>
-                    <th>Pengguna</th>
-                    <th>Role &amp; Jabatan</th>
-                    <th>Modul &amp; Aksi</th>
-                    <th>Referensi &amp; Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody id="auditLogsTableBody"></tbody>
-              </table>
-            </div>
-          </div>
         </section>
 
         <!-- ==================== TAB 6: DAFTAR PELANGGAN ==================== -->
@@ -2130,74 +1994,6 @@
             </div>
           </div>
 
-          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
-            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
-              <div>
-                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path
-                        d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg></span> Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
-                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
-                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
-              </div>
-              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
-            </div>
-            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
-              <div class="toolbar-left rjab-filter-grid">
-                <div class="search-box">
-                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg></span>
-                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
-                    autocomplete="off" />
-                </div>
-                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
-                  <option value="ALL">Semua Role</option>
-                  <option value="Owner">Owner</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Kasir">Kasir</option>
-                </select>
-                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
-                  <option value="ALL">Semua Modul</option>
-                  <option value="AUTH">Login / Role / Otorisasi</option>
-                  <option value="POS">Kasir (POS)</option>
-                  <option value="OPNAME">Stok Opname</option>
-                  <option value="SHIFT">Shift Kasir</option>
-                  <option value="RJAB">Manajemen RJAB</option>
-                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
-                </select>
-              </div>
-              <div class="toolbar-right">
-                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters"><span
-                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg></span> Reset Filter</button>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
-                <thead>
-                  <tr>
-                    <th>Waktu</th>
-                    <th>Pengguna</th>
-                    <th>Role &amp; Jabatan</th>
-                    <th>Modul &amp; Aksi</th>
-                    <th>Referensi &amp; Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody id="auditLogsTableBody"></tbody>
-              </table>
-            </div>
-          </div>
         </section>
 
         <!-- ==================== TAB 6B: DAFTAR KASIR & ABSENSI ==================== -->
@@ -3023,74 +2819,6 @@
             </div>
           </div>
 
-          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
-            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
-              <div>
-                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path
-                        d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg></span> Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
-                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
-                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
-              </div>
-              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
-            </div>
-            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
-              <div class="toolbar-left rjab-filter-grid">
-                <div class="search-box">
-                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg></span>
-                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
-                    autocomplete="off" />
-                </div>
-                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
-                  <option value="ALL">Semua Role</option>
-                  <option value="Owner">Owner</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Kasir">Kasir</option>
-                </select>
-                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
-                  <option value="ALL">Semua Modul</option>
-                  <option value="AUTH">Login / Role / Otorisasi</option>
-                  <option value="POS">Kasir (POS)</option>
-                  <option value="OPNAME">Stok Opname</option>
-                  <option value="SHIFT">Shift Kasir</option>
-                  <option value="RJAB">Manajemen RJAB</option>
-                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
-                </select>
-              </div>
-              <div class="toolbar-right">
-                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters"><span
-                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg></span> Reset Filter</button>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
-                <thead>
-                  <tr>
-                    <th>Waktu</th>
-                    <th>Pengguna</th>
-                    <th>Role &amp; Jabatan</th>
-                    <th>Modul &amp; Aksi</th>
-                    <th>Referensi &amp; Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody id="auditLogsTableBody"></tbody>
-              </table>
-            </div>
-          </div>
         </section>
 
         <!-- ==================== TAB 7B: DAFTAR PIUTANG / TEMPO ==================== -->
@@ -3148,74 +2876,6 @@
             </div>
           </div>
 
-          <div class="card" id="auditLogCard" style="margin-top: 1.25rem;">
-            <div class="card-header" style="flex-wrap:wrap;gap:0.75rem;">
-              <div>
-                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path
-                        d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg></span> Log Aktivitas &amp; Audit Pengguna (RJAB)</h3>
-                <p class="muted">Rekam jejak pengguna, role, jabatan, dan otorisasi pada aksi login, transaksi,
-                  edit/void, opname, shift, &amp; pengaturan RJAB</p>
-              </div>
-              <span class="badge badge-neutral tabular-nums" id="auditCountMeta">0 log tercatat</span>
-            </div>
-            <div class="toolbar rjab-filter-toolbar" style="margin-bottom:0.75rem;">
-              <div class="toolbar-left rjab-filter-grid">
-                <div class="search-box">
-                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.3-4.3" />
-                    </svg></span>
-                  <input type="text" id="auditSearchInput" placeholder="Cari nama, @username, jabatan, no. ref, aksi..."
-                    autocomplete="off" />
-                </div>
-                <select id="auditRoleFilter" aria-label="Filter Role Audit Log">
-                  <option value="ALL">Semua Role</option>
-                  <option value="Owner">Owner</option>
-                  <option value="Admin">Admin</option>
-                  <option value="Kasir">Kasir</option>
-                </select>
-                <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
-                  <option value="ALL">Semua Modul</option>
-                  <option value="AUTH">Login / Role / Otorisasi</option>
-                  <option value="POS">Kasir (POS)</option>
-                  <option value="OPNAME">Stok Opname</option>
-                  <option value="SHIFT">Shift Kasir</option>
-                  <option value="RJAB">Manajemen RJAB</option>
-                  <option value="INVENTORI">Inventori &amp; Pembelian</option>
-                </select>
-              </div>
-              <div class="toolbar-right">
-                <button type="button" class="btn btn-sm btn-outline" id="btnResetAuditFilters"><span
-                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
-                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                      stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg></span> Reset Filter</button>
-              </div>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
-                <thead>
-                  <tr>
-                    <th>Waktu</th>
-                    <th>Pengguna</th>
-                    <th>Role &amp; Jabatan</th>
-                    <th>Modul &amp; Aksi</th>
-                    <th>Referensi &amp; Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody id="auditLogsTableBody"></tbody>
-              </table>
-            </div>
-          </div>
         </section>
 
         <!-- ==================== TAB 8: RIWAYAT & AUDIT ==================== -->
@@ -3841,6 +3501,90 @@
                       58mm</button>
                   </div>
                   <small class="hint">Tersimpan di browser &amp; tersinkron otomatis ke Cloud D1 + Backup JSON.</small>
+                </div>
+              </form>
+            </div>
+
+            <div class="card settings-security-card" id="securitySettingsCard">
+              <div class="card-header">
+                <div>
+                  <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18"
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path
+                          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                        <path d="m9 12 2 2 4-4" />
+                      </svg></span> Keamanan Sesi, Auto-Logout &amp; Session Lock</h3>
+                  <p class="muted">Otomatis keluar saat Chrome ditutup atau aplikasi ditinggalkan terlalu lama tanpa
+                    memutus refresh biasa (F5) maupun Shift aktif. Transaksi POS berjalan diamankan ke daftar Hold (F8).
+                  </p>
+                </div>
+                <span class="badge badge-optimal" id="securityStatusBadge">Auto-Logout ON</span>
+              </div>
+              <form id="securitySettingsForm" class="settings-form">
+                <div class="security-policy-grid">
+                  <label class="printer-check-card is-highlight" for="setSecurityAutoLogoutOnClose">
+                    <input type="checkbox" id="setSecurityAutoLogoutOnClose" checked />
+                    <div>
+                      <strong>Auto-logout saat tutup Chrome</strong>
+                      <small class="hint" style="display:block;margin-top:2px;">Sesi aktif hanya disimpan sementara di
+                        memori / sessionStorage (tidak tersimpan permanen di localStorage), namun tetap aman saat
+                        refresh (F5).</small>
+                    </div>
+                  </label>
+                  <label class="printer-check-card" for="setSecurityLockOnHiddenTab">
+                    <input type="checkbox" id="setSecurityLockOnHiddenTab" checked />
+                    <div>
+                      <strong>Kunci otomatis saat pindah tab / minimize</strong>
+                      <small class="hint" style="display:block;margin-top:2px;">Mengunci sesi ke layar Login bila tab
+                        aplikasi tersembunyi atau Chrome di-minimize melebihi grace period.</small>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="form-row-2 security-timing-row">
+                  <div class="form-group">
+                    <label for="setSecurityHiddenGraceMinutes">Grace Period Pindah Tab / Minimize</label>
+                    <select id="setSecurityHiddenGraceMinutes">
+                      <option value="1">1 Menit</option>
+                      <option value="3">3 Menit</option>
+                      <option value="5" selected>5 Menit (Default)</option>
+                      <option value="10">10 Menit</option>
+                      <option value="15">15 Menit</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="setSecurityIdleTimeoutMinutes">Batas Waktu Idle (Menit)</label>
+                    <select id="setSecurityIdleTimeoutMinutes">
+                      <option value="0">Nonaktif (Tidak Kunci Otomatis)</option>
+                      <option value="5">5 Menit</option>
+                      <option value="15">15 Menit</option>
+                      <option value="30" selected>30 Menit (Default)</option>
+                      <option value="60">60 Menit</option>
+                      <option value="120">120 Menit</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-actions printer-form-actions">
+                  <div class="printer-actions-left">
+                    <button type="submit" class="btn btn-primary" id="btnSaveSecuritySettings"><span class="ui-icon"
+                        aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <path
+                            d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+                          <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" />
+                          <path d="M7 3v4a1 1 0 0 0 1 1h7" />
+                        </svg></span> Simpan Pengaturan Keamanan</button>
+                    <button type="button" class="btn btn-outline" id="btnLockSessionNow"><span class="ui-icon"
+                        aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg></span> Kunci Layar Sekarang</button>
+                  </div>
+                  <small class="hint">Shift kasir tetap aktif saat terkunci — kasir cukup login ulang untuk melanjutkan
+                    Rekap Shift.</small>
                 </div>
               </form>
             </div>
@@ -6828,6 +6572,18 @@
             </p>
           </div>
 
+          <div class="auth-security-banner" id="loginSecurityNotice" role="status" aria-live="polite" hidden>
+            <div class="auth-security-banner-head">
+              <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg></span>
+              <strong id="loginSecurityNoticeTitle">Sesi berakhir demi keamanan.</strong>
+            </div>
+            <div class="auth-security-banner-meta" id="loginSecurityNoticeDetail"></div>
+          </div>
+
           <div class="auth-error-banner" id="loginErrorBanner" role="alert" hidden></div>
 
           <form id="cashierLoginForm" class="auth-minimal-form" novalidate>
@@ -7514,12 +7270,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261220b"></script>
-  <script src="js/store.js?v=20261220b"></script>
-  <script src="js/charts.js?v=20261220b"></script>
-  <script src="js/ai.js?v=20261220b"></script>
-  <script src="js/export.js?v=20261220b"></script>
-  <script src="js/app.js?v=20261220b"></script>
+  <script src="js/planner.js?v=20261224a"></script>
+  <script src="js/store.js?v=20261224a"></script>
+  <script src="js/charts.js?v=20261224a"></script>
+  <script src="js/ai.js?v=20261224a"></script>
+  <script src="js/export.js?v=20261224a"></script>
+  <script src="js/app.js?v=20261224a"></script>
 </body>
 
 </html>

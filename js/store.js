@@ -3,6 +3,10 @@
 
   const PetStock = (global.PetStock = global.PetStock || {});
   const STORAGE_KEY = 'petstock_pro_db_v1';
+  const SESSION_STORAGE_KEY = 'wolu_pos_ephemeral_session_v1';
+  const SESSION_SENTINEL_KEY = 'wolu_pos_session_sentinel_v1';
+  const POS_AUTO_HOLD_DRAFT_KEY = 'wolu_pos_autohold_draft_v1';
+  const POS_RELOAD_CART_KEY = 'wolu_pos_reload_cart_v1';
 
   const CASH_DENOMINATIONS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
   const DEFAULT_EXPENSE_CATEGORIES = [
@@ -709,6 +713,10 @@
       action: String(entry.action || 'ACTIVITY').trim().toUpperCase(),
       refNo: String(entry.refNo || '').trim(),
       summary: String(entry.summary || '').trim(),
+      reason: String(entry.reason || '').trim(),
+      shiftId: String(entry.shiftId || '').trim(),
+      shiftNo: String(entry.shiftNo || '').trim(),
+      shiftType: String(entry.shiftType || '').trim(),
       actorId: String(entry.actorId || '').trim(),
       actorUsername: String(entry.actorUsername || '').trim(),
       actorName,
@@ -1453,6 +1461,10 @@
       printerShowCashier: true,
       printerShowDiscountDetail: true,
       printerAutoCutFeed: true,
+      securityAutoLogoutOnClose: true,
+      securityLockOnHiddenTab: true,
+      securityHiddenGraceMinutes: 5,
+      securityIdleTimeoutMinutes: 30,
     };
   }
 
@@ -2423,6 +2435,12 @@
     settings.activeCashierId = String(settings.activeCashierId || '').trim();
     settings.activeUsername = String(settings.activeUsername || '').trim();
     settings.activeJabatan = String(settings.activeJabatan || getDefaultJabatanByRole(fromAppRole(settings.activeRole))).trim();
+    settings.securityAutoLogoutOnClose = settings.securityAutoLogoutOnClose !== false;
+    settings.securityLockOnHiddenTab = settings.securityLockOnHiddenTab !== false;
+    const rawGrace = Math.round(Number(settings.securityHiddenGraceMinutes));
+    settings.securityHiddenGraceMinutes = Number.isFinite(rawGrace) && rawGrace >= 1 ? Math.min(120, rawGrace) : 5;
+    const rawIdle = Math.round(Number(settings.securityIdleTimeoutMinutes));
+    settings.securityIdleTimeoutMinutes = Number.isFinite(rawIdle) && rawIdle >= 0 ? Math.min(480, rawIdle) : 30;
 
     const rjabSettings = normalizeRjabSettings(parsed.rjabSettings);
     const cashiers =
@@ -2616,6 +2634,252 @@
   }
 
   let _lastLoadFromSeed = false;
+  let _memoryEphemeralSession = null;
+
+  function getSessionStorageSafe() {
+    try {
+      const ss = global.sessionStorage;
+      if (ss && typeof ss.getItem === 'function' && typeof ss.setItem === 'function') {
+        return ss;
+      }
+    } catch (err) {
+      // Abaikan bila sessionStorage dibatasi
+    }
+    return null;
+  }
+
+  function getLocalStorageSafe() {
+    try {
+      const ls = global.localStorage;
+      if (ls && typeof ls.getItem === 'function' && typeof ls.setItem === 'function') {
+        return ls;
+      }
+    } catch (err) {
+      // Abaikan bila localStorage dibatasi
+    }
+    return null;
+  }
+
+  function normalizeEphemeralEnvelope(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const sessions = Array.isArray(raw.activeCashierSessions)
+      ? raw.activeCashierSessions.map(normalizeActiveCashierSession).filter(Boolean)
+      : [];
+    const primary = normalizeActiveCashierSession(raw.activeCashierSession) || sessions[sessions.length - 1] || null;
+    if (primary && !sessions.some((s) => (s.cashierId && primary.cashierId && s.cashierId === primary.cashierId) || s.cashierName === primary.cashierName)) {
+      sessions.push(primary);
+    }
+    if (!primary && !sessions.length) return null;
+    const nowMs = Date.now();
+    const authSrc = raw.authSettings && typeof raw.authSettings === 'object' ? raw.authSettings : {};
+    return {
+      token: String(raw.token || uid('wses')),
+      issuedAt: Number.isFinite(Number(raw.issuedAt)) ? Number(raw.issuedAt) : nowMs,
+      lastActivityAt: Number.isFinite(Number(raw.lastActivityAt)) ? Number(raw.lastActivityAt) : nowMs,
+      hiddenSince: raw.hiddenSince !== null && raw.hiddenSince !== undefined && Number.isFinite(Number(raw.hiddenSince))
+        ? Number(raw.hiddenSince)
+        : null,
+      unloadedAt: raw.unloadedAt !== null && raw.unloadedAt !== undefined && Number.isFinite(Number(raw.unloadedAt))
+        ? Number(raw.unloadedAt)
+        : null,
+      activeCashierSession: primary,
+      activeCashierSessions: sessions,
+      authSettings: {
+        cashierName: String(authSrc.cashierName || primary?.cashierName || 'Kasir'),
+        activeCashierId: String(authSrc.activeCashierId || primary?.cashierId || '').trim(),
+        activeUsername: String(authSrc.activeUsername || primary?.username || '').trim(),
+        activeJabatan: String(authSrc.activeJabatan || primary?.jabatan || getDefaultJabatanByRole(primary?.role || 'Kasir', primary?.shiftType || 'Fleksibel')).trim(),
+        activeRole: ['cashier', 'admin', 'owner'].includes(String(authSrc.activeRole || '').toLowerCase())
+          ? String(authSrc.activeRole).toLowerCase()
+          : toAppRole(primary?.role || 'Kasir'),
+      },
+    };
+  }
+
+  function loadEphemeralSession() {
+    const ss = getSessionStorageSafe();
+    if (ss) {
+      try {
+        const raw = ss.getItem(SESSION_STORAGE_KEY);
+        if (!raw) {
+          _memoryEphemeralSession = null;
+          return null;
+        }
+        const parsed = normalizeEphemeralEnvelope(JSON.parse(raw));
+        _memoryEphemeralSession = parsed;
+        return parsed;
+      } catch (err) {
+        _memoryEphemeralSession = null;
+        return null;
+      }
+    }
+    return _memoryEphemeralSession ? normalizeEphemeralEnvelope(_memoryEphemeralSession) : null;
+  }
+
+  function saveEphemeralSession(envelope) {
+    const norm = normalizeEphemeralEnvelope(envelope);
+    if (!norm) {
+      clearEphemeralSession();
+      return null;
+    }
+    _memoryEphemeralSession = norm;
+    const ss = getSessionStorageSafe();
+    if (ss) {
+      try {
+        ss.setItem(SESSION_STORAGE_KEY, JSON.stringify(norm));
+      } catch (err) {
+        // Fallback ke memori jika kuota sessionStorage penuh
+      }
+    }
+    return norm;
+  }
+
+  function clearMemorySession() {
+    _memoryEphemeralSession = null;
+  }
+
+  function clearEphemeralSession() {
+    _memoryEphemeralSession = null;
+    const ss = getSessionStorageSafe();
+    if (ss && typeof ss.removeItem === 'function') {
+      try {
+        ss.removeItem(SESSION_STORAGE_KEY);
+      } catch (err) {
+        // Abaikan error removeItem
+      }
+    }
+  }
+
+  function saveSessionSentinel(meta) {
+    const ls = getLocalStorageSafe();
+    if (!ls) return;
+    try {
+      if (!meta || typeof meta !== 'object') {
+        if (typeof ls.removeItem === 'function') ls.removeItem(SESSION_SENTINEL_KEY);
+        return;
+      }
+      ls.setItem(SESSION_SENTINEL_KEY, JSON.stringify(meta));
+    } catch (err) {
+      // Abaikan
+    }
+  }
+
+  function loadSessionSentinel() {
+    const ls = getLocalStorageSafe();
+    if (!ls) return null;
+    try {
+      const raw = ls.getItem(SESSION_SENTINEL_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function clearSessionSentinel() {
+    const ls = getLocalStorageSafe();
+    if (ls && typeof ls.removeItem === 'function') {
+      try {
+        ls.removeItem(SESSION_SENTINEL_KEY);
+      } catch (err) {
+        // Abaikan
+      }
+    }
+  }
+
+  function savePosAutoHoldDraft(draft) {
+    const ls = getLocalStorageSafe();
+    if (!ls) return;
+    try {
+      if (!draft || !Array.isArray(draft.items) || !draft.items.length) {
+        if (typeof ls.removeItem === 'function') ls.removeItem(POS_AUTO_HOLD_DRAFT_KEY);
+        return;
+      }
+      ls.setItem(POS_AUTO_HOLD_DRAFT_KEY, JSON.stringify(draft));
+    } catch (err) {
+      // Abaikan
+    }
+  }
+
+  function loadPosAutoHoldDraft() {
+    const ls = getLocalStorageSafe();
+    if (!ls) return null;
+    try {
+      const raw = ls.getItem(POS_AUTO_HOLD_DRAFT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && Array.isArray(parsed.items) && parsed.items.length ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function clearPosAutoHoldDraft() {
+    const ls = getLocalStorageSafe();
+    if (ls && typeof ls.removeItem === 'function') {
+      try {
+        ls.removeItem(POS_AUTO_HOLD_DRAFT_KEY);
+      } catch (err) {
+        // Abaikan
+      }
+    }
+  }
+
+  function savePosReloadCart(draft) {
+    const ss = getSessionStorageSafe();
+    if (!ss) return;
+    try {
+      if (!draft || !Array.isArray(draft.items) || !draft.items.length) {
+        if (typeof ss.removeItem === 'function') ss.removeItem(POS_RELOAD_CART_KEY);
+        return;
+      }
+      ss.setItem(POS_RELOAD_CART_KEY, JSON.stringify(draft));
+    } catch (err) {
+      // Abaikan
+    }
+  }
+
+  function loadPosReloadCart() {
+    const ss = getSessionStorageSafe();
+    if (!ss) return null;
+    try {
+      const raw = ss.getItem(POS_RELOAD_CART_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && Array.isArray(parsed.items) && parsed.items.length ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function clearPosReloadCart() {
+    const ss = getSessionStorageSafe();
+    if (ss && typeof ss.removeItem === 'function') {
+      try {
+        ss.removeItem(POS_RELOAD_CART_KEY);
+      } catch (err) {
+        // Abaikan
+      }
+    }
+  }
+
+  function buildPersistableStateCopy(state) {
+    if (!state || typeof state !== 'object') return state;
+    const autoLogoutOnClose = state.settings?.securityAutoLogoutOnClose !== false;
+    if (!autoLogoutOnClose) return state;
+    const nextSettings = Object.assign({}, state.settings || {}, {
+      activeCashierId: '',
+      activeUsername: '',
+      activeJabatan: 'Belum Login',
+      activeRole: 'cashier',
+    });
+    return Object.assign({}, state, {
+      settings: nextSettings,
+      activeCashierSession: null,
+      activeCashierSessions: [],
+    });
+  }
 
   function hasSavedLocalState() {
     return !_lastLoadFromSeed;
@@ -2633,6 +2897,25 @@
       _lastLoadFromSeed = false;
       const parsed = JSON.parse(raw);
       const loadedState = normalizeLoadedState(parsed);
+      if (loadedState.settings?.securityAutoLogoutOnClose !== false) {
+        const ephemeral = loadEphemeralSession();
+        if (ephemeral) {
+          loadedState.activeCashierSessions = ephemeral.activeCashierSessions;
+          loadedState.activeCashierSession = ephemeral.activeCashierSession;
+          loadedState.settings.cashierName = ephemeral.authSettings.cashierName;
+          loadedState.settings.activeCashierId = ephemeral.authSettings.activeCashierId;
+          loadedState.settings.activeUsername = ephemeral.authSettings.activeUsername;
+          loadedState.settings.activeJabatan = ephemeral.authSettings.activeJabatan;
+          loadedState.settings.activeRole = ephemeral.authSettings.activeRole;
+        } else {
+          loadedState.activeCashierSession = null;
+          loadedState.activeCashierSessions = [];
+          loadedState.settings.activeCashierId = '';
+          loadedState.settings.activeUsername = '';
+          loadedState.settings.activeJabatan = 'Belum Login';
+          loadedState.settings.activeRole = 'cashier';
+        }
+      }
       if (loadedState._migratedNow) {
         delete loadedState._migratedNow;
         saveState(loadedState);
@@ -2649,7 +2932,34 @@
 
   function saveState(state) {
     try {
-      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const autoLogoutOnClose = state?.settings?.securityAutoLogoutOnClose !== false;
+      if (autoLogoutOnClose) {
+        const activeList = Array.isArray(state?.activeCashierSessions) ? state.activeCashierSessions.filter(Boolean) : [];
+        const primary = state?.activeCashierSession || activeList[activeList.length - 1] || null;
+        if (primary || activeList.length) {
+          const prevEnv = loadEphemeralSession();
+          saveEphemeralSession({
+            token: prevEnv?.token || uid('wses'),
+            issuedAt: prevEnv?.issuedAt || Date.now(),
+            lastActivityAt: prevEnv?.lastActivityAt || Date.now(),
+            hiddenSince: prevEnv?.hiddenSince ?? null,
+            unloadedAt: prevEnv?.unloadedAt ?? null,
+            activeCashierSession: primary,
+            activeCashierSessions: activeList.length ? activeList : primary ? [primary] : [],
+            authSettings: {
+              cashierName: state.settings?.cashierName || primary?.cashierName || 'Kasir',
+              activeCashierId: state.settings?.activeCashierId || primary?.cashierId || '',
+              activeUsername: state.settings?.activeUsername || primary?.username || '',
+              activeJabatan: state.settings?.activeJabatan || primary?.jabatan || 'Kasir',
+              activeRole: state.settings?.activeRole || toAppRole(primary?.role || 'Kasir'),
+            },
+          });
+        } else {
+          clearEphemeralSession();
+        }
+      }
+      const persistCopy = buildPersistableStateCopy(state);
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistCopy));
     } catch (err) {
       console.error('Gagal menyimpan state:', err);
     }
@@ -3206,6 +3516,10 @@
 
   PetStock.Store = {
     STORAGE_KEY,
+    SESSION_STORAGE_KEY,
+    SESSION_SENTINEL_KEY,
+    POS_AUTO_HOLD_DRAFT_KEY,
+    POS_RELOAD_CART_KEY,
     uid,
     todayIso,
     roundQty,
@@ -3277,6 +3591,20 @@
     hasSavedLocalState,
     loadState,
     saveState,
+    buildPersistableStateCopy,
+    loadEphemeralSession,
+    saveEphemeralSession,
+    clearEphemeralSession,
+    clearMemorySession,
+    saveSessionSentinel,
+    loadSessionSentinel,
+    clearSessionSentinel,
+    savePosAutoHoldDraft,
+    loadPosAutoHoldDraft,
+    clearPosAutoHoldDraft,
+    savePosReloadCart,
+    loadPosReloadCart,
+    clearPosReloadCart,
     getProductBatchesFefo,
     getProductBatchesByMethod,
     computeWeightedAverageCost,

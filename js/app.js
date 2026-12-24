@@ -506,7 +506,49 @@
   }
 
   function applyCloudSnapshotToLocal(rawState, meta = {}) {
-    state = Store.normalizeLoadedState(rawState);
+    const prevSessions = Array.isArray(state.activeCashierSessions) ? state.activeCashierSessions.slice() : [];
+    const prevPrimary = state.activeCashierSession ? Object.assign({}, state.activeCashierSession) : null;
+    const prevAuthSettings = {
+      cashierName: state.settings?.cashierName || '',
+      activeCashierId: state.settings?.activeCashierId || '',
+      activeUsername: state.settings?.activeUsername || '',
+      activeJabatan: state.settings?.activeJabatan || '',
+      activeRole: state.settings?.activeRole || 'cashier',
+    };
+
+    const nextState = Store.normalizeLoadedState(rawState);
+    if (nextState.settings?.securityAutoLogoutOnClose !== false) {
+      // Jangan adopsi sesi login perangkat lain dari Cloud; pertahankan hanya sesi lokal tab ini jika masih valid & aktif
+      const activeCashierMap = new Map(
+        (nextState.cashiers || [])
+          .filter((c) => c && c.status === 'Aktif')
+          .map((c) => [c.id, c])
+      );
+      const validLocalSessions = prevSessions.filter(
+        (s) => s && (!s.cashierId || activeCashierMap.has(s.cashierId))
+      );
+      const validPrimary =
+        (prevPrimary && (!prevPrimary.cashierId || activeCashierMap.has(prevPrimary.cashierId))
+          ? prevPrimary
+          : validLocalSessions[validLocalSessions.length - 1]) || null;
+
+      nextState.activeCashierSessions = validLocalSessions;
+      nextState.activeCashierSession = validPrimary;
+      if (validPrimary) {
+        nextState.settings.cashierName = prevAuthSettings.cashierName || validPrimary.cashierName;
+        nextState.settings.activeCashierId = prevAuthSettings.activeCashierId || validPrimary.cashierId || '';
+        nextState.settings.activeUsername = prevAuthSettings.activeUsername || validPrimary.username || '';
+        nextState.settings.activeJabatan = prevAuthSettings.activeJabatan || validPrimary.jabatan || 'Kasir';
+        nextState.settings.activeRole = prevAuthSettings.activeRole || Store.toAppRole(validPrimary.role);
+      } else {
+        nextState.settings.activeCashierId = '';
+        nextState.settings.activeUsername = '';
+        nextState.settings.activeJabatan = 'Belum Login';
+        nextState.settings.activeRole = 'cashier';
+      }
+    }
+
+    state = nextState;
     Store.saveState(state);
     cloudSync.revision = Number(meta.revision) || 1;
     cloudSync.updatedAt = meta.updatedAt || null;
@@ -517,9 +559,14 @@
     plannerInitialized = false;
     selectedProductIds.clear();
     selectedSupplierIds.clear();
-    renderActiveTab();
-    renderCloudSyncStatus();
     syncAuthGateUi();
+    if (isUserAuthenticated()) {
+      renderActiveTab();
+    } else {
+      renderShiftStatusBanner();
+      applyRjabAccessControls();
+    }
+    renderCloudSyncStatus();
   }
 
   async function pushStateToCloud() {
@@ -531,12 +578,14 @@
     renderCloudSyncStatus();
 
     try {
+      const stateForCloud =
+        typeof Store.buildPersistableStateCopy === 'function' ? Store.buildPersistableStateCopy(state) : state;
       const res = await fetch(CLOUD_API_URL, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         cache: 'no-store',
         body: JSON.stringify({
-          state,
+          state: stateForCloud,
           baseRevision: cloudSync.revision,
           force: useForce,
           updatedBy: state.settings?.cashierName || state.settings?.defaultOfficer || 'Kasir',
@@ -684,12 +733,14 @@
       } else {
         // Database Cloud benar-benar kosong: inisialisasi sekali dari state lokal saat ini (dengan baseRevision: 0 agar aman dari race condition)
         cloudSync.revision = 0;
+        const initStateForCloud =
+          typeof Store.buildPersistableStateCopy === 'function' ? Store.buildPersistableStateCopy(state) : state;
         const initRes = await fetch(CLOUD_API_URL, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
           body: JSON.stringify({
-            state,
+            state: initStateForCloud,
             baseRevision: 0,
             force: false,
             updatedBy: state.settings?.cashierName || state.settings?.defaultOfficer || 'Admin',
@@ -712,6 +763,7 @@
 
       if (cloudSync.pollTimer) clearInterval(cloudSync.pollTimer);
       cloudSync.pollTimer = setInterval(() => {
+        if (!isUserAuthenticated()) return;
         const hasOpenModal = Boolean(document.querySelector('.modal-backdrop:not([hidden])'));
         if (!hasOpenModal && !cloudSync.pendingPush && cloudSync.status !== 'conflict') {
           pullStateFromCloud({ silent: true, checkMetaFirst: true });
@@ -722,7 +774,7 @@
         window.addEventListener('online', () => {
           if (cloudSync.pendingPush) {
             pushStateToCloud();
-          } else {
+          } else if (isUserAuthenticated()) {
             pullStateFromCloud({ silent: true, checkMetaFirst: true });
           }
         });
@@ -730,6 +782,7 @@
       if (typeof document.addEventListener === 'function') {
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
+            if (!isUserAuthenticated()) return;
             const hasOpenModal = Boolean(document.querySelector('.modal-backdrop:not([hidden])'));
             if (!hasOpenModal && !cloudSync.pendingPush && cloudSync.status !== 'conflict') {
               pullStateFromCloud({ silent: true, checkMetaFirst: true });
@@ -745,6 +798,9 @@
 
   function persist(opts = {}) {
     Store.saveState(state);
+    if (isUserAuthenticated()) {
+      updateSessionSentinelFromState();
+    }
     cloudSync.persistSeq += 1;
     if (cloudSync.supported && !opts.skipCloud) {
       cloudSync.pendingPush = true;
@@ -963,7 +1019,653 @@
     });
   }
 
+  const SECURITY_AUDIT_BEACON_URL = '/api/audit-beacon';
+  const securityGuard = {
+    lastActivityAt: Date.now(),
+    hiddenSinceMs: null,
+    idleTimer: null,
+    hiddenLockTimer: null,
+    heartbeatTimer: null,
+    pageUnloadHandled: false,
+    bound: false,
+    pendingLockNotice: null, // { title, reason, detail, timestamp, autoHeldInvoiceNo }
+  };
+
+  function getSecurityPolicy() {
+    const s = state.settings || {};
+    const autoLogoutOnClose = s.securityAutoLogoutOnClose !== false;
+    const lockOnHiddenTab = s.securityLockOnHiddenTab !== false;
+    const rawGrace = Math.round(Number(s.securityHiddenGraceMinutes));
+    const hiddenGraceMinutes = Number.isFinite(rawGrace) && rawGrace >= 1 ? Math.min(120, rawGrace) : 5;
+    const rawIdle = Math.round(Number(s.securityIdleTimeoutMinutes));
+    const idleTimeoutMinutes = Number.isFinite(rawIdle) && rawIdle >= 0 ? Math.min(480, rawIdle) : 30;
+    return {
+      autoLogoutOnClose,
+      lockOnHiddenTab,
+      hiddenGraceMinutes,
+      idleTimeoutMinutes,
+    };
+  }
+
+  function getNextPosInvoiceNo() {
+    return `INV-${Store.todayIso().replace(/-/g, '')}-${String((state.transactions || []).length + 1).padStart(3, '0')}`;
+  }
+
+  function buildCurrentPosDraftPayload(reason = 'auto_logout') {
+    if (!Array.isArray(posCart) || !posCart.length) return null;
+    const invoiceNo = getNextPosInvoiceNo();
+    const customer = (state.customers || []).find((c) => c.id === posCustomerId);
+    const custName = customer?.shopName || customer?.name || 'Pelanggan Umum';
+    const actor = getActiveUserActor();
+    return {
+      id: Store.uid('hold'),
+      invoiceDraftNo: invoiceNo,
+      label: `Auto-Hold #${invoiceNo} • ${custName} (${posCart.length} item)`,
+      timestamp: new Date().toISOString(),
+      customerId: posCustomerId,
+      orderDiscount: Math.max(0, Number(posOrderDiscount) || 0),
+      taxFee: Math.max(0, Number(posTaxFee) || 0),
+      note: String(posTxNote || '').trim(),
+      autoSavedReason: String(reason || ''),
+      autoSavedBy: actor.name || getActiveCashierName(),
+      items: posCart.map((it) => Object.assign({}, it)),
+    };
+  }
+
+  function clearActivePosCartStateAndInputs() {
+    posCart = [];
+    lastUpdatedCartLineId = null;
+    activePosCartLineId = null;
+    posOrderDiscount = 0;
+    posTaxFee = 0;
+    posTxNote = '';
+    const paidEl = document.getElementById('posPaidAmount');
+    if (paidEl) paidEl.value = '';
+    const discIn = document.getElementById('posOrderDiscountInput');
+    if (discIn) discIn.value = '';
+    const taxIn = document.getElementById('posTaxFeeInput');
+    if (taxIn) taxIn.value = '';
+    const noteIn = document.getElementById('posTxNoteInput');
+    if (noteIn) noteIn.value = '';
+  }
+
+  function autoHoldActivePosCartForSecurity(reason = 'idle_timeout') {
+    const draft = buildCurrentPosDraftPayload(reason);
+    if (!draft) return null;
+    state.heldTransactions = Array.isArray(state.heldTransactions) ? state.heldTransactions : [];
+    state.heldTransactions.push(draft);
+    if (typeof Store.savePosAutoHoldDraft === 'function') {
+      Store.savePosAutoHoldDraft(draft);
+    }
+    clearActivePosCartStateAndInputs();
+    return draft;
+  }
+
+  function promoteLocalAutoHoldDraftIfPresent(reason = 'browser_close') {
+    if (typeof Store.loadPosAutoHoldDraft !== 'function') return null;
+    const draft = Store.loadPosAutoHoldDraft();
+    if (!draft || !Array.isArray(draft.items) || !draft.items.length) return null;
+    state.heldTransactions = Array.isArray(state.heldTransactions) ? state.heldTransactions : [];
+    const alreadyExists = state.heldTransactions.some(
+      (h) =>
+        h &&
+        ((draft.id && h.id === draft.id) ||
+          (draft.invoiceDraftNo && h.invoiceDraftNo === draft.invoiceDraftNo && h.timestamp === draft.timestamp))
+    );
+    if (!alreadyExists) {
+      state.heldTransactions.push(
+        Object.assign({}, draft, {
+          autoSavedReason: draft.autoSavedReason || reason,
+        })
+      );
+    }
+    if (typeof Store.clearPosAutoHoldDraft === 'function') {
+      Store.clearPosAutoHoldDraft();
+    }
+    return draft;
+  }
+
+  function sendSecurityAuditBeacon(payload) {
+    if (!payload || typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return false;
+    try {
+      const jsonStr = JSON.stringify(payload);
+      const body = typeof Blob === 'function' ? new Blob([jsonStr], { type: 'application/json' }) : jsonStr;
+      return Boolean(navigator.sendBeacon(SECURITY_AUDIT_BEACON_URL, body));
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function updateSessionSentinelFromState(extra = {}) {
+    if (typeof Store.saveSessionSentinel !== 'function') return;
+    const policy = getSecurityPolicy();
+    if (!policy.autoLogoutOnClose || !isUserAuthenticated()) {
+      if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+      return;
+    }
+    const actor = getActiveUserActor();
+    const activeShift = getActiveShift();
+    Store.saveSessionSentinel(
+      Object.assign(
+        {
+          hadActiveSession: true,
+          actorId: actor.id || '',
+          actorUsername: actor.username || '',
+          actorName: actor.name || 'Kasir',
+          actorRole: actor.role || 'Kasir',
+          actorJabatan: actor.jabatan || 'Kasir',
+          shiftId: activeShift?.id || '',
+          shiftNo: activeShift?.shiftNo || '',
+          shiftType: activeShift?.shiftType || actor.shiftType || '',
+          updatedAt: new Date().toISOString(),
+        },
+        extra
+      )
+    );
+  }
+
+  function syncEphemeralSessionTimestamps({ unloadedAt = null } = {}) {
+    if (!isUserAuthenticated() || typeof Store.saveEphemeralSession !== 'function') return;
+    const policy = getSecurityPolicy();
+    if (!policy.autoLogoutOnClose) return;
+    const prevEnv = typeof Store.loadEphemeralSession === 'function' ? Store.loadEphemeralSession() : null;
+    const sessions = getActiveCashierSessions();
+    const primary = state.activeCashierSession || sessions[sessions.length - 1] || null;
+    if (!primary) return;
+    Store.saveEphemeralSession({
+      token: prevEnv?.token || Store.uid('wses'),
+      issuedAt: prevEnv?.issuedAt || Date.now(),
+      lastActivityAt: securityGuard.lastActivityAt || Date.now(),
+      hiddenSince: securityGuard.hiddenSinceMs,
+      unloadedAt,
+      activeCashierSession: primary,
+      activeCashierSessions: sessions,
+      authSettings: {
+        cashierName: state.settings?.cashierName || primary.cashierName || 'Kasir',
+        activeCashierId: state.settings?.activeCashierId || primary.cashierId || '',
+        activeUsername: state.settings?.activeUsername || primary.username || '',
+        activeJabatan: state.settings?.activeJabatan || primary.jabatan || 'Kasir',
+        activeRole: state.settings?.activeRole || Store.toAppRole(primary.role),
+      },
+    });
+  }
+
+  function clearPrivateViewsDom() {
+    [
+      'dashboardKpis',
+      'dashRestockBody',
+      'dashWarningBody',
+      'financeKpis',
+      'expenseTableBody',
+      'expenseCategorySummaryBody',
+      'productsTableBody',
+      'posCartItems',
+      'receivablesTableBody',
+      'purchasesTableBody',
+      'shiftHistoryBody',
+      'auditLogsTableBody',
+      'plannerTableBody',
+      'stockMovementsBody',
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '';
+    });
+  }
+
+  function resetActiveTabToPosWithoutRender() {
+    activeTab = 'pos';
+    const appShell = document.getElementById('appShell');
+    if (appShell && appShell.classList) appShell.classList.toggle('is-pos-active', true);
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      if (!btn.dataset?.tab) return;
+      btn.classList.toggle('active', btn.dataset.tab === 'pos');
+    });
+    syncKaryawanNavUi({ autoExpandIfActive: false });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === 'tab-pos');
+    });
+    const floatingBarEl = document.getElementById('productsFloatingBar');
+    if (floatingBarEl && floatingBarEl.classList) {
+      floatingBarEl.classList.remove('is-visible');
+    }
+  }
+
+  function renderLoginSecurityNotice() {
+    const boxEl = document.getElementById('loginSecurityNotice');
+    const titleEl = document.getElementById('loginSecurityNoticeTitle');
+    const detailEl = document.getElementById('loginSecurityNoticeDetail');
+    const notice = securityGuard.pendingLockNotice;
+    if (!boxEl) return;
+    if (!notice) {
+      boxEl.hidden = true;
+      if (detailEl) detailEl.textContent = '';
+      return;
+    }
+    boxEl.hidden = false;
+    if (titleEl) titleEl.textContent = notice.title || 'Sesi berakhir demi keamanan.';
+    if (detailEl) detailEl.textContent = notice.detail || '';
+  }
+
+  function formatSecurityReasonDetail(reason, { activeShift = null, autoHeldInvoiceNo = '' } = {}) {
+    const policy = getSecurityPolicy();
+    let base = '';
+    if (reason === 'browser_close') {
+      base = 'Tab / Chrome sebelumnya ditutup (browser_close).';
+    } else if (reason === 'visibility_timeout') {
+      base = `Aplikasi ditinggalkan atau minimize lebih dari ${policy.hiddenGraceMinutes} menit (visibility_timeout).`;
+    } else if (reason === 'idle_timeout') {
+      base = `Tidak ada aktivitas selama ${policy.idleTimeoutMinutes} menit (idle_timeout).`;
+    } else if (reason === 'manual_lock') {
+      base = 'Layar dikunci secara manual (manual_lock).';
+    } else {
+      base = `Sesi dikunci otomatis (${reason}).`;
+    }
+    const extras = [];
+    if (autoHeldInvoiceNo) {
+      extras.push(`Transaksi aktif #${autoHeldInvoiceNo} diamankan otomatis ke daftar Hold (F8).`);
+    }
+    if (activeShift && activeShift.status === 'open') {
+      extras.push(`Shift ${activeShift.shiftNo || activeShift.shiftType || 'Aktif'} tetap berjalan — silakan login kembali untuk melanjutkan.`);
+    }
+    return [base, ...extras].join(' ');
+  }
+
+  function stopSecuritySessionWatchers() {
+    if (securityGuard.idleTimer) {
+      clearTimeout(securityGuard.idleTimer);
+      securityGuard.idleTimer = null;
+    }
+    if (securityGuard.hiddenLockTimer) {
+      clearTimeout(securityGuard.hiddenLockTimer);
+      securityGuard.hiddenLockTimer = null;
+    }
+    if (securityGuard.heartbeatTimer) {
+      clearInterval(securityGuard.heartbeatTimer);
+      securityGuard.heartbeatTimer = null;
+    }
+  }
+
+  function scheduleSecurityIdleTimer() {
+    if (securityGuard.idleTimer) {
+      clearTimeout(securityGuard.idleTimer);
+      securityGuard.idleTimer = null;
+    }
+    if (!isUserAuthenticated()) return;
+    const policy = getSecurityPolicy();
+    if (policy.idleTimeoutMinutes <= 0) return;
+    const idleLimitMs = policy.idleTimeoutMinutes * 60 * 1000;
+    const elapsed = Math.max(0, Date.now() - (securityGuard.lastActivityAt || Date.now()));
+    const remaining = idleLimitMs - elapsed;
+    if (remaining <= 0) {
+      triggerSecurityAutoLogout('idle_timeout');
+      return;
+    }
+    securityGuard.idleTimer = setTimeout(() => {
+      securityGuard.idleTimer = null;
+      checkSecurityTimeoutsNow();
+    }, remaining);
+  }
+
+  function startSecuritySessionWatchers() {
+    stopSecuritySessionWatchers();
+    if (!isUserAuthenticated()) return;
+    if (!securityGuard.lastActivityAt) securityGuard.lastActivityAt = Date.now();
+    scheduleSecurityIdleTimer();
+    if (typeof setInterval === 'function') {
+      securityGuard.heartbeatTimer = setInterval(() => {
+        checkSecurityTimeoutsNow();
+      }, 30000);
+    }
+  }
+
+  function checkSecurityTimeoutsNow() {
+    if (!isUserAuthenticated()) return false;
+    const policy = getSecurityPolicy();
+    const nowMs = Date.now();
+    if (policy.lockOnHiddenTab && securityGuard.hiddenSinceMs) {
+      const graceMs = policy.hiddenGraceMinutes * 60 * 1000;
+      if (nowMs - securityGuard.hiddenSinceMs >= graceMs) {
+        triggerSecurityAutoLogout('visibility_timeout');
+        return true;
+      }
+    }
+    if (policy.idleTimeoutMinutes > 0) {
+      const idleMs = policy.idleTimeoutMinutes * 60 * 1000;
+      if (nowMs - (securityGuard.lastActivityAt || nowMs) >= idleMs) {
+        triggerSecurityAutoLogout('idle_timeout');
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function handleSecurityUserActivity(eventType = 'click') {
+    if (!isUserAuthenticated()) return;
+    const nowMs = Date.now();
+    const isHighFreq = eventType === 'mousemove' || eventType === 'scroll';
+    if (isHighFreq && nowMs - (securityGuard.lastActivityAt || 0) < 1000) {
+      return;
+    }
+    if (checkSecurityTimeoutsNow()) return;
+    securityGuard.lastActivityAt = nowMs;
+    syncEphemeralSessionTimestamps();
+    scheduleSecurityIdleTimer();
+  }
+
+  function triggerSecurityAutoLogout(reason = 'idle_timeout', opts = {}) {
+    const wasAuthed = isUserAuthenticated();
+    if (!wasAuthed && !opts.fromSentinel) return false;
+
+    const nowIso = opts.timestamp || new Date().toISOString();
+    const actor = opts.actor || getActiveUserActor();
+    const activeShift = opts.activeShift !== undefined ? opts.activeShift : getActiveShift();
+    const autoHeldDraft = opts.autoHeldDraft !== undefined ? opts.autoHeldDraft : autoHoldActivePosCartForSecurity(reason);
+    const autoHeldInvoiceNo = autoHeldDraft?.invoiceDraftNo || '';
+
+    const shiftSummary = activeShift
+      ? `${activeShift.shiftNo || activeShift.id} (${activeShift.shiftType || 'Shift Aktif'})`
+      : 'Tidak ada shift aktif';
+    const holdSummary = autoHeldInvoiceNo ? ` • Transaksi #${autoHeldInvoiceNo} diamankan ke Hold` : '';
+    const auditAction = reason === 'manual_lock' ? 'SESSION_LOCK' : 'AUTO_LOGOUT';
+
+    recordAuditLog({
+      module: 'AUTH',
+      action: auditAction,
+      refNo: activeShift?.shiftNo || reason,
+      reason,
+      shiftId: activeShift?.id || '',
+      shiftNo: activeShift?.shiftNo || '',
+      shiftType: activeShift?.shiftType || actor.shiftType || '',
+      actorOverride: actor,
+      timestamp: nowIso,
+      summary: `Sesi berakhir demi keamanan • Alasan: ${reason} • Shift Aktif: ${shiftSummary}${holdSummary}`,
+    });
+
+    // Akhiri sesi login layar saja — Shift kasir & absensi aktif TETAP berjalan agar bisa dilanjutkan setelah login ulang
+    state.activeCashierSessions = [];
+    state.activeCashierSession = null;
+    syncPrimaryActiveSession(null, { clearAuthSettings: true });
+    if (typeof Store.clearEphemeralSession === 'function') Store.clearEphemeralSession();
+    if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+    if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+    stopSecuritySessionWatchers();
+    securityGuard.hiddenSinceMs = null;
+
+    securityGuard.pendingLockNotice = {
+      title: 'Sesi berakhir demi keamanan.',
+      reason,
+      detail: formatSecurityReasonDetail(reason, { activeShift, autoHeldInvoiceNo }),
+      timestamp: nowIso,
+      autoHeldInvoiceNo,
+    };
+
+    selectedPosHistoryTxId = null;
+    posTxEditDraft = null;
+    clearPrivateViewsDom();
+    closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
+    resetActiveTabToPosWithoutRender();
+    persist({ immediate: true });
+    renderShiftStatusBanner();
+    applyRjabAccessControls();
+    syncAuthGateUi({ focusPin: true });
+    return true;
+  }
+
+  function handleSecurityVisibilityChange() {
+    if (!isUserAuthenticated()) return;
+    const policy = getSecurityPolicy();
+    const vis = typeof document !== 'undefined' ? document.visibilityState : 'visible';
+    if (vis === 'hidden') {
+      if (!policy.lockOnHiddenTab) return;
+      if (!securityGuard.hiddenSinceMs) {
+        securityGuard.hiddenSinceMs = Date.now();
+        syncEphemeralSessionTimestamps();
+      }
+      if (securityGuard.hiddenLockTimer) {
+        clearTimeout(securityGuard.hiddenLockTimer);
+        securityGuard.hiddenLockTimer = null;
+      }
+      const graceMs = policy.hiddenGraceMinutes * 60 * 1000;
+      securityGuard.hiddenLockTimer = setTimeout(() => {
+        securityGuard.hiddenLockTimer = null;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          triggerSecurityAutoLogout('visibility_timeout');
+        }
+      }, graceMs);
+    } else if (vis === 'visible') {
+      if (securityGuard.hiddenLockTimer) {
+        clearTimeout(securityGuard.hiddenLockTimer);
+        securityGuard.hiddenLockTimer = null;
+      }
+      if (checkSecurityTimeoutsNow()) return;
+      securityGuard.hiddenSinceMs = null;
+      securityGuard.lastActivityAt = Date.now();
+      syncEphemeralSessionTimestamps();
+      scheduleSecurityIdleTimer();
+    }
+  }
+
+  function handleSecurityPageUnload(e) {
+    if (securityGuard.pageUnloadHandled) return;
+    if (!isUserAuthenticated()) return;
+    securityGuard.pageUnloadHandled = true;
+
+    const draft = buildCurrentPosDraftPayload('browser_close');
+    if (draft) {
+      if (typeof Store.savePosReloadCart === 'function') Store.savePosReloadCart(draft);
+      if (typeof Store.savePosAutoHoldDraft === 'function') Store.savePosAutoHoldDraft(draft);
+    } else {
+      if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+    }
+
+    const policy = getSecurityPolicy();
+    if (!policy.autoLogoutOnClose) return;
+
+    const nowIso = new Date().toISOString();
+    const actor = getActiveUserActor();
+    const activeShift = getActiveShift();
+
+    // Tandai waktu unload pada sessionStorage (tetap bertahan saat F5, otomatis terhapus browser saat tutup Chrome)
+    syncEphemeralSessionTimestamps({ unloadedAt: Date.now() });
+    updateSessionSentinelFromState({
+      closedAt: nowIso,
+      reason: 'browser_close',
+      autoHoldInvoiceNo: draft?.invoiceDraftNo || '',
+    });
+
+    // Bersihkan cache sesi di memori runtime
+    if (typeof Store.clearMemorySession === 'function') {
+      Store.clearMemorySession();
+    }
+
+    // Kirim catatan audit ringan via sendBeacon bila tersedia
+    sendSecurityAuditBeacon({
+      type: 'AUTO_LOGOUT',
+      reason: 'browser_close',
+      user: actor.name,
+      userId: actor.id,
+      username: actor.username,
+      role: actor.role,
+      jabatan: actor.jabatan,
+      shiftId: activeShift?.id || '',
+      shiftNo: activeShift?.shiftNo || '',
+      shiftType: activeShift?.shiftType || actor.shiftType || '',
+      autoHoldInvoiceNo: draft?.invoiceDraftNo || '',
+      persisted: Boolean(e?.persisted),
+      timestamp: nowIso,
+    });
+  }
+
+  function reconcileEphemeralSessionOnMount() {
+    const policy = getSecurityPolicy();
+    const nowMs = Date.now();
+    securityGuard.pageUnloadHandled = false;
+
+    if (!policy.autoLogoutOnClose) {
+      // Mode persist aktif: tetap cek timeout bila ada sesi aktif & pulihkan reload cart jika ada
+      const reloadCart = typeof Store.loadPosReloadCart === 'function' ? Store.loadPosReloadCart() : null;
+      if (reloadCart && isUserAuthenticated()) {
+        posCart = reloadCart.items.map((it) => Object.assign({}, it));
+        if (reloadCart.customerId) posCustomerId = reloadCart.customerId;
+        posOrderDiscount = Math.max(0, Number(reloadCart.orderDiscount) || 0);
+        posTaxFee = Math.max(0, Number(reloadCart.taxFee) || 0);
+        posTxNote = String(reloadCart.note || '');
+        if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+        if (typeof Store.clearPosAutoHoldDraft === 'function') Store.clearPosAutoHoldDraft();
+      }
+      if (isUserAuthenticated()) {
+        securityGuard.lastActivityAt = nowMs;
+        startSecuritySessionWatchers();
+      }
+      return;
+    }
+
+    const ephemeral = typeof Store.loadEphemeralSession === 'function' ? Store.loadEphemeralSession() : null;
+    if (ephemeral && Array.isArray(ephemeral.activeCashierSessions) && ephemeral.activeCashierSessions.length) {
+      // Validasi ulang akun masih terdaftar & Aktif
+      const activeCashiers = new Map(
+        (state.cashiers || [])
+          .filter((c) => c && c.status === 'Aktif')
+          .map((c) => [c.id, c])
+      );
+      const validSessions = ephemeral.activeCashierSessions.filter(
+        (s) => s && (!s.cashierId || activeCashiers.has(s.cashierId))
+      );
+
+      if (!validSessions.length) {
+        state.activeCashierSessions = [];
+        state.activeCashierSession = null;
+        syncPrimaryActiveSession(null, { clearAuthSettings: true });
+        if (typeof Store.clearEphemeralSession === 'function') Store.clearEphemeralSession();
+        if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+        return;
+      }
+
+      const validPrimary =
+        validSessions.find((s) => isSameCashierSession(s, ephemeral.activeCashierSession)) ||
+        validSessions[validSessions.length - 1];
+      state.activeCashierSessions = validSessions;
+      state.activeCashierSession = validPrimary;
+      syncPrimaryActiveSession(validPrimary);
+
+      securityGuard.lastActivityAt = ephemeral.lastActivityAt || nowMs;
+      securityGuard.hiddenSinceMs = ephemeral.hiddenSince ?? null;
+
+      // Cek apakah grace period tab tersembunyi atau batas idle sudah terlewati sebelum reload selesai
+      if (policy.lockOnHiddenTab && securityGuard.hiddenSinceMs) {
+        const graceMs = policy.hiddenGraceMinutes * 60 * 1000;
+        if (nowMs - securityGuard.hiddenSinceMs >= graceMs) {
+          const promotedDraft = promoteLocalAutoHoldDraftIfPresent('visibility_timeout');
+          triggerSecurityAutoLogout('visibility_timeout', { autoHeldDraft: promotedDraft });
+          return;
+        }
+      }
+      if (policy.idleTimeoutMinutes > 0) {
+        const idleMs = policy.idleTimeoutMinutes * 60 * 1000;
+        if (nowMs - securityGuard.lastActivityAt >= idleMs) {
+          const promotedDraft = promoteLocalAutoHoldDraftIfPresent('idle_timeout');
+          triggerSecurityAutoLogout('idle_timeout', { autoHeldDraft: promotedDraft });
+          return;
+        }
+      }
+
+      // Reload biasa (F5) masih dalam batas valid: pertahankan sesi & pulihkan keranjang aktif tanpa memutus transaksi!
+      const reloadCart = typeof Store.loadPosReloadCart === 'function' ? Store.loadPosReloadCart() : null;
+      if (reloadCart) {
+        posCart = reloadCart.items.map((it) => Object.assign({}, it));
+        if (reloadCart.customerId) posCustomerId = reloadCart.customerId;
+        posOrderDiscount = Math.max(0, Number(reloadCart.orderDiscount) || 0);
+        posTaxFee = Math.max(0, Number(reloadCart.taxFee) || 0);
+        posTxNote = String(reloadCart.note || '');
+        if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+        if (typeof Store.clearPosAutoHoldDraft === 'function') Store.clearPosAutoHoldDraft();
+      }
+      securityGuard.hiddenSinceMs = null;
+      securityGuard.lastActivityAt = nowMs;
+      syncEphemeralSessionTimestamps({ unloadedAt: null });
+      updateSessionSentinelFromState();
+      startSecuritySessionWatchers();
+      return;
+    }
+
+    // Tidak ada sesi ephemeral (tutup Chrome / buka tab baru): pastikan sesi bersih dan deteksi sentinel browser_close!
+    state.activeCashierSessions = [];
+    state.activeCashierSession = null;
+    syncPrimaryActiveSession(null, { clearAuthSettings: true });
+    if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+
+    const sentinel = typeof Store.loadSessionSentinel === 'function' ? Store.loadSessionSentinel() : null;
+    if (sentinel && sentinel.hadActiveSession) {
+      if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+      const promotedDraft = promoteLocalAutoHoldDraftIfPresent('browser_close');
+      const matchedShift =
+        (sentinel.shiftId && (state.shifts || []).find((s) => s && s.id === sentinel.shiftId)) ||
+        getOpenShifts()[0] ||
+        null;
+      const sentinelActor = {
+        id: sentinel.actorId || '',
+        username: sentinel.actorUsername || '',
+        name: sentinel.actorName || 'Kasir',
+        role: Store.normalizeCashierRole(sentinel.actorRole || 'Kasir'),
+        jabatan: sentinel.actorJabatan || 'Kasir',
+        shiftType: sentinel.shiftType || '',
+      };
+      triggerSecurityAutoLogout('browser_close', {
+        fromSentinel: true,
+        actor: sentinelActor,
+        activeShift: matchedShift,
+        autoHeldDraft: promotedDraft,
+        timestamp: sentinel.closedAt || new Date().toISOString(),
+      });
+    } else {
+      // Tetap promosikan draft auto-hold bila tertinggal di localStorage
+      const orphanDraft = promoteLocalAutoHoldDraftIfPresent('browser_close');
+      if (orphanDraft) {
+        persist({ skipCloud: true });
+      }
+    }
+  }
+
+  function bindSecuritySessionGuards() {
+    if (securityGuard.bound) return;
+    securityGuard.bound = true;
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', handleSecurityVisibilityChange);
+      ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach((evtName) => {
+        document.addEventListener(evtName, () => handleSecurityUserActivity(evtName), { passive: true, capture: true });
+      });
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', handleSecurityPageUnload);
+      window.addEventListener('beforeunload', handleSecurityPageUnload);
+      window.addEventListener('pageshow', (e) => {
+        securityGuard.pageUnloadHandled = false;
+        if (e && e.persisted) {
+          reconcileEphemeralSessionOnMount();
+          syncAuthGateUi({ focusPin: !isUserAuthenticated() });
+          if (isUserAuthenticated()) renderActiveTab();
+        }
+      });
+    }
+  }
+
+  function requireAuthGuard() {
+    if (isUserAuthenticated()) return true;
+    const appShell = document.getElementById('appShell');
+    if (appShell) appShell.hidden = true;
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-auth-locked');
+    }
+    clearPrivateViewsDom();
+    syncAuthGateUi({ focusPin: false });
+    return false;
+  }
+
   function switchTab(tab) {
+    if (!requireAuthGuard()) {
+      return;
+    }
     if (!canAccessTab(tab)) {
       const roleLabel = Store.fromAppRole(getActiveUserRole());
       const metaBlocked = TAB_META[tab] || { title: tab };
@@ -1163,6 +1865,9 @@
     const footerBackBtn = document.getElementById('btnLoginFooterBack');
     const sidebarLogoutBtn = document.getElementById('btnSidebarLogout');
 
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.toggle('is-auth-locked', !authed);
+    }
     if (appShell) appShell.hidden = !authed;
     if (backBtn) backBtn.hidden = !authed;
     if (closeBtn) closeBtn.hidden = !authed;
@@ -1170,8 +1875,10 @@
     if (sidebarLogoutBtn) sidebarLogoutBtn.hidden = !authed;
 
     if (!authed) {
+      stopSecuritySessionWatchers();
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
       setLoginErrorBanner('');
+      renderLoginSecurityNotice();
       loginRoleFilter = 'ALL';
       const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
       if (activeCashiers.length) {
@@ -1190,8 +1897,13 @@
         const unameEl = document.getElementById('loginUsernameInput');
         focusNoScroll(unameEl || document.getElementById('loginCashierPinInput'));
       }
-    } else if (loginModal && !loginModal.hidden) {
-      syncBodyModalLock();
+    } else {
+      securityGuard.pendingLockNotice = null;
+      renderLoginSecurityNotice();
+      updateSessionSentinelFromState();
+      if (loginModal && !loginModal.hidden) {
+        syncBodyModalLock();
+      }
     }
   }
 
@@ -1220,6 +1932,11 @@
     state.activeCashierSessions = [];
     state.activeCashierSession = null;
     syncPrimaryActiveSession(null, { clearAuthSettings: true });
+    if (typeof Store.clearEphemeralSession === 'function') Store.clearEphemeralSession();
+    if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+    if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+    stopSecuritySessionWatchers();
+    securityGuard.pendingLockNotice = null;
     selectedPosHistoryTxId = null;
     posTxEditDraft = null;
     cashierSubView = 'master';
@@ -1229,9 +1946,10 @@
     isOrderNavExpanded = false;
     opnameScopeIds = null;
     selectedRosterCell = null;
+    clearPrivateViewsDom();
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
-    switchTab('pos');
+    resetActiveTabToPosWithoutRender();
     renderGlobalBadges(getEnrichedProducts());
     syncAuthGateUi({ focusPin: true });
     const who = loggedOutNames.length ? ` (${loggedOutNames.join(', ')})` : '';
@@ -1691,16 +2409,32 @@
     return (Store.RJAB_PERMISSION_CATALOG || []).find((p) => p.key === permKey) || { key: permKey, label: permKey, module: 'Sistem' };
   }
 
-  function recordAuditLog({ module = 'SISTEM', action = 'ACTIVITY', refNo = '', summary = '', authorizedBy = null } = {}) {
+  function recordAuditLog({
+    module = 'SISTEM',
+    action = 'ACTIVITY',
+    refNo = '',
+    summary = '',
+    reason = '',
+    shiftId = '',
+    shiftNo = '',
+    shiftType = '',
+    actorOverride = null,
+    timestamp = '',
+    authorizedBy = null,
+  } = {}) {
     state.auditLogs = Array.isArray(state.auditLogs) ? state.auditLogs : [];
-    const actor = getActiveUserActor();
+    const actor = actorOverride || getActiveUserActor();
     const entry = Store.normalizeAuditLogRecord({
       id: Store.uid('aud'),
-      timestamp: new Date().toISOString(),
+      timestamp: timestamp || new Date().toISOString(),
       module,
       action,
       refNo,
       summary,
+      reason,
+      shiftId,
+      shiftNo,
+      shiftType,
       actorId: actor.id,
       actorUsername: actor.username,
       actorName: actor.name,
@@ -2208,6 +2942,11 @@
   }
 
   function renderActiveTab() {
+    if (!requireAuthGuard()) {
+      renderShiftStatusBanner();
+      applyRjabAccessControls();
+      return;
+    }
     if (!canAccessTab(activeTab)) {
       switchTab('pos');
       return;
@@ -5874,14 +6613,19 @@
 
     state.attendanceLogs = state.attendanceLogs || [];
 
-    // Cegah duplikasi jika kasir yang sama sudah punya sesi absen aktif di hari dan shift yang sama
+    // Cegah duplikasi jika kasir yang sama sudah punya sesi absen aktif di hari ini (termasuk saat login ulang setelah Session Lock / Auto-Logout)
+    const ownOpenShiftPre = getOpenShifts().find(
+      (s) =>
+        (finalId && s.cashierId === finalId) ||
+        String(s.cashierName || '').trim().toLowerCase() === finalName.toLowerCase()
+    );
     const existingActiveLog = state.attendanceLogs.find(
       (l) =>
         l &&
         !l.clockOutAt &&
         l.date === evalIn.localDate &&
-        l.shiftType === evalIn.shiftType &&
-        ((finalId && l.cashierId === finalId) || l.cashierName.trim().toLowerCase() === finalName.toLowerCase())
+        ((finalId && l.cashierId === finalId) || l.cashierName.trim().toLowerCase() === finalName.toLowerCase()) &&
+        (l.shiftType === evalIn.shiftType || (ownOpenShiftPre && l.shiftId === ownOpenShiftPre.id))
     );
 
     const prevSess = state.activeCashierSession;
@@ -5968,10 +6712,20 @@
     state.settings.activeUsername = finalUsername;
     state.settings.activeJabatan = finalJabatan;
     state.settings.activeRole = Store.toAppRole(finalRole);
+    securityGuard.pendingLockNotice = null;
+    securityGuard.lastActivityAt = Date.now();
+    securityGuard.hiddenSinceMs = null;
+    securityGuard.pageUnloadHandled = false;
+    syncEphemeralSessionTimestamps({ unloadedAt: null });
+    updateSessionSentinelFromState();
+    startSecuritySessionWatchers();
     recordAuditLog({
       module: 'AUTH',
       action: 'LOGIN',
       refNo: finalId || finalUsername,
+      shiftId: linkedShiftId,
+      shiftNo: ownOpenShiftPre?.shiftNo || '',
+      shiftType: evalIn.shiftType,
       summary: `Login ${finalName} (${finalRole} • ${finalJabatan}) • ${evalIn.shiftType} (${evalIn.status})`,
     });
 
@@ -10840,7 +11594,7 @@
       if (modFilter !== 'ALL' && l.module !== modFilter) return false;
       if (
         q &&
-        !`${l.actorName} ${l.actorUsername || ''} ${l.actorRole} ${l.actorJabatan || ''} ${l.module} ${l.action} ${l.refNo || ''} ${l.summary || ''} ${l.authorizedByName || ''}`
+        !`${l.actorName} ${l.actorUsername || ''} ${l.actorRole} ${l.actorJabatan || ''} ${l.module} ${l.action} ${l.reason || ''} ${l.shiftNo || ''} ${l.refNo || ''} ${l.summary || ''} ${l.authorizedByName || ''}`
           .toLowerCase()
           .includes(q)
       ) {
@@ -10864,6 +11618,12 @@
       .map((l) => {
         const timeStr = new Date(l.timestamp).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
         const roleCls = getCashierRoleBadgeClass(l.actorRole);
+        const reasonBadgeHtml = l.reason
+          ? `<span class="audit-reason-badge">${escapeHtml(l.reason)}</span>`
+          : '';
+        const shiftMetaHtml = l.shiftNo
+          ? `<div class="prod-sub">Shift Aktif: <strong>${escapeHtml(l.shiftNo)}</strong>${l.shiftType ? ` (${escapeHtml(l.shiftType)})` : ''}</div>`
+          : '';
         const authHtml = l.authorizedByName
           ? `<div class="prod-sub ui-inline-row">${uiIconHtml('shield', { size: 12, cls: 'ui-icon-muted' })}<span>Otorisasi: <strong>${escapeHtml(l.authorizedByName)}</strong> (${escapeHtml(l.authorizedByRole || 'Admin')})</span></div>`
           : '';
@@ -10880,10 +11640,11 @@
             </td>
             <td>
               <span class="badge badge-neutral">${escapeHtml(l.module)}</span>
-              <div class="prod-sub">${escapeHtml(l.action)}</div>
+              <div class="prod-sub">${escapeHtml(l.action)}${reasonBadgeHtml}</div>
             </td>
             <td>
               ${l.refNo ? `<strong>${escapeHtml(l.refNo)}</strong> &bull; ` : ''}${escapeHtml(l.summary || '-')}
+              ${shiftMetaHtml}
               ${authHtml}
             </td>
           </tr>`;
@@ -11828,6 +12589,47 @@
     };
   }
 
+  function syncSecuritySettingsUiState() {
+    const autoCloseEl = document.getElementById('setSecurityAutoLogoutOnClose');
+    const lockHiddenEl = document.getElementById('setSecurityLockOnHiddenTab');
+    const graceEl = document.getElementById('setSecurityHiddenGraceMinutes');
+    const idleEl = document.getElementById('setSecurityIdleTimeoutMinutes');
+    const badgeEl = document.getElementById('securityStatusBadge');
+
+    const policy = getSecurityPolicy();
+    const autoClose = autoCloseEl ? Boolean(autoCloseEl.checked) : policy.autoLogoutOnClose;
+    const lockHidden = lockHiddenEl ? Boolean(lockHiddenEl.checked) : policy.lockOnHiddenTab;
+    const graceMin = graceEl && Number(graceEl.value) >= 1 ? Math.round(Number(graceEl.value)) : policy.hiddenGraceMinutes;
+    const idleMin = idleEl && idleEl.value !== '' && Number.isFinite(Number(idleEl.value))
+      ? Math.max(0, Math.round(Number(idleEl.value)))
+      : policy.idleTimeoutMinutes;
+
+    if (graceEl) graceEl.disabled = !lockHidden;
+    if (badgeEl) {
+      const parts = [autoClose ? 'Auto-Logout ON' : 'Auto-Logout OFF'];
+      if (lockHidden) parts.push(`Tab ${graceMin}m`);
+      if (idleMin > 0) parts.push(`Idle ${idleMin}m`);
+      badgeEl.className = `badge ${autoClose || lockHidden || idleMin > 0 ? 'badge-optimal' : 'badge-neutral'}`;
+      badgeEl.textContent = parts.join(' • ');
+    }
+  }
+
+  function readSecuritySettingsFromForm() {
+    const policy = getSecurityPolicy();
+    const autoCloseEl = document.getElementById('setSecurityAutoLogoutOnClose');
+    const lockHiddenEl = document.getElementById('setSecurityLockOnHiddenTab');
+    const graceEl = document.getElementById('setSecurityHiddenGraceMinutes');
+    const idleEl = document.getElementById('setSecurityIdleTimeoutMinutes');
+    const rawGrace = graceEl && graceEl.value !== '' ? Math.round(Number(graceEl.value)) : policy.hiddenGraceMinutes;
+    const rawIdle = idleEl && idleEl.value !== '' ? Math.round(Number(idleEl.value)) : policy.idleTimeoutMinutes;
+    return {
+      securityAutoLogoutOnClose: autoCloseEl ? Boolean(autoCloseEl.checked) : policy.autoLogoutOnClose,
+      securityLockOnHiddenTab: lockHiddenEl ? Boolean(lockHiddenEl.checked) : policy.lockOnHiddenTab,
+      securityHiddenGraceMinutes: Number.isFinite(rawGrace) && rawGrace >= 1 ? Math.min(120, rawGrace) : 5,
+      securityIdleTimeoutMinutes: Number.isFinite(rawIdle) && rawIdle >= 0 ? Math.min(480, rawIdle) : 30,
+    };
+  }
+
   // ==================== SETTINGS ====================
   function renderSettings() {
     const s = state.settings;
@@ -11867,6 +12669,13 @@
     setChk('setStrictShiftEntryRule', Boolean(s.strictShiftEntryRule));
     setChk('setRequireEarlyLeaveReason', Boolean(s.requireEarlyLeaveReason));
     syncPrinterSettingsUiState();
+
+    const secPolicy = getSecurityPolicy();
+    setChk('setSecurityAutoLogoutOnClose', secPolicy.autoLogoutOnClose);
+    setChk('setSecurityLockOnHiddenTab', secPolicy.lockOnHiddenTab);
+    setVal('setSecurityHiddenGraceMinutes', String(secPolicy.hiddenGraceMinutes));
+    setVal('setSecurityIdleTimeoutMinutes', String(secPolicy.idleTimeoutMinutes));
+    syncSecuritySettingsUiState();
 
     const rjabSumEl = document.getElementById('settingsRjabSummary');
     if (rjabSumEl) {
@@ -15391,12 +16200,27 @@
         if (!h) return;
         posCart = (h.items || []).map((it) => Object.assign({}, it));
         if (h.customerId) posCustomerId = h.customerId;
+        posOrderDiscount = Math.max(0, Number(h.orderDiscount) || 0);
+        posTaxFee = Math.max(0, Number(h.taxFee) || 0);
+        posTxNote = String(h.note || '');
+        const discIn = document.getElementById('posOrderDiscountInput');
+        if (discIn) discIn.value = posOrderDiscount > 0 ? formatRupiahInput(posOrderDiscount) : '';
+        const taxIn = document.getElementById('posTaxFeeInput');
+        if (taxIn) taxIn.value = posTaxFee > 0 ? formatRupiahInput(posTaxFee) : '';
+        const noteIn = document.getElementById('posTxNoteInput');
+        if (noteIn) noteIn.value = posTxNote;
         state.heldTransactions = state.heldTransactions.filter((x) => x.id !== h.id);
+        if (typeof Store.loadPosAutoHoldDraft === 'function' && Store.loadPosAutoHoldDraft()?.id === h.id) {
+          Store.clearPosAutoHoldDraft();
+        }
         persist();
         closeModal('heldCartsModal');
         renderActiveTab();
         showToast('Keranjang Hold dipulihkan.');
       } else if (delBtn) {
+        if (typeof Store.loadPosAutoHoldDraft === 'function' && Store.loadPosAutoHoldDraft()?.id === delBtn.dataset.id) {
+          Store.clearPosAutoHoldDraft();
+        }
         state.heldTransactions = (state.heldTransactions || []).filter((x) => x.id !== delBtn.dataset.id);
         persist();
         openHeldCartsModal();
@@ -18780,6 +19604,44 @@
       showToast('Pengaturan WOLU WOLU POS berhasil disimpan.');
     });
 
+    // Security Auto-Logout & Session Lock Settings Events
+    [
+      'setSecurityAutoLogoutOnClose',
+      'setSecurityLockOnHiddenTab',
+      'setSecurityHiddenGraceMinutes',
+      'setSecurityIdleTimeoutMinutes',
+    ].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', syncSecuritySettingsUiState);
+    });
+
+    document.getElementById('securitySettingsForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nextSec = readSecuritySettingsFromForm();
+      state.settings = Object.assign({}, state.settings, nextSec);
+      recordAuditLog({
+        module: 'AUTH',
+        action: 'SECURITY_SETTINGS_SAVE',
+        refNo: 'KEAMANAN',
+        summary: `Pengaturan keamanan sesi diperbarui: Auto-logout tutup Chrome=${nextSec.securityAutoLogoutOnClose ? 'ON' : 'OFF'}, Kunci tab/minimize=${nextSec.securityLockOnHiddenTab ? `ON (${nextSec.securityHiddenGraceMinutes} mnt)` : 'OFF'}, Batas idle=${nextSec.securityIdleTimeoutMinutes > 0 ? `${nextSec.securityIdleTimeoutMinutes} mnt` : 'Nonaktif'}.`,
+      });
+      securityGuard.lastActivityAt = Date.now();
+      securityGuard.hiddenSinceMs = null;
+      if (nextSec.securityAutoLogoutOnClose) {
+        syncEphemeralSessionTimestamps({ unloadedAt: null });
+        updateSessionSentinelFromState();
+      } else {
+        if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+      }
+      persist();
+      startSecuritySessionWatchers();
+      renderSettings();
+      showToast('Pengaturan Keamanan Sesi & Auto-Logout berhasil disimpan.');
+    });
+
+    document.getElementById('btnLockSessionNow')?.addEventListener('click', () => {
+      triggerSecurityAutoLogout('manual_lock');
+    });
+
     document.getElementById('btnOpenRjabFromSettings')?.addEventListener('click', () => {
       cashierSubView = 'rjab';
       switchTab('cashiers');
@@ -20024,6 +20886,11 @@
 
       const remainingList = getActiveCashierSessions();
       if (remainingList.length === 0) {
+        if (typeof Store.clearEphemeralSession === 'function') Store.clearEphemeralSession();
+        if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
+        if (typeof Store.clearPosReloadCart === 'function') Store.clearPosReloadCart();
+        stopSecuritySessionWatchers();
+        securityGuard.pendingLockNotice = null;
         selectedPosHistoryTxId = null;
         posTxEditDraft = null;
         cashierSubView = 'master';
@@ -20033,11 +20900,13 @@
         isOrderNavExpanded = false;
         opnameScopeIds = null;
         selectedRosterCell = null;
+        clearPrivateViewsDom();
         closeAllOverlaysForAuthTransition();
         persist();
-        switchTab('pos');
+        resetActiveTabToPosWithoutRender();
       } else {
         closeAllOverlaysForAuthTransition();
+        updateSessionSentinelFromState();
         persist();
         renderActiveTab();
       }
@@ -20269,10 +21138,17 @@
     closeModal('shiftTemplateModal');
     closeModal('topbarProfilePopover');
     bindEvents();
+    bindSecuritySessionGuards();
+    reconcileEphemeralSessionOnMount();
     syncKaryawanNavUi({ autoExpandIfActive: true });
     syncFullscreenUi();
-    renderActiveTab();
     syncAuthGateUi({ focusPin: !isUserAuthenticated() });
+    if (isUserAuthenticated()) {
+      renderActiveTab();
+    } else {
+      renderShiftStatusBanner();
+      applyRjabAccessControls();
+    }
     renderCloudSyncStatus();
     initCloudSync();
     if (isUserAuthenticated() && activeTab === 'pos' && !isPosPaymentOrProtectedFocus()) {

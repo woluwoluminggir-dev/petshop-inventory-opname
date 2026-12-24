@@ -9722,3 +9722,74 @@ tr.is-denom-warn-row td {
 .planner-modal-kbd-hint strong {
   color: #0f172a;
 }
+
+/* ==================== AUTO-LOGOUT, SESSION LOCK & AUTH GUARD ==================== */
+body.is-auth-locked #appShell {
+  display: none !important;
+}
+
+.settings-security-card {
+  grid-column: 1 / -1;
+}
+
+.security-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.security-timing-row select:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.auth-security-banner {
+  margin-bottom: 0.9rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.auth-security-banner[hidden] {
+  display: none !important;
+}
+
+.auth-security-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 13px;
+  font-weight: 700;
+  color: #c2410c;
+}
+
+.auth-security-banner-meta {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #7c2d12;
+}
+
+.audit-reason-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+  margin-left: 0.25rem;
+}
+
+@media (max-width: 720px) {
+  .security-policy-grid {
+    grid-template-columns: 1fr;
+  }
+}
