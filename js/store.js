@@ -3,10 +3,22 @@
 
   const PetStock = (global.PetStock = global.PetStock || {});
   const STORAGE_KEY = 'petstock_pro_db_v1';
+  const PRINTER_SETTINGS_KEY = 'wolu_pos_printer_settings_v1';
   const SESSION_STORAGE_KEY = 'wolu_pos_ephemeral_session_v1';
   const SESSION_SENTINEL_KEY = 'wolu_pos_session_sentinel_v1';
   const POS_AUTO_HOLD_DRAFT_KEY = 'wolu_pos_autohold_draft_v1';
   const POS_RELOAD_CART_KEY = 'wolu_pos_reload_cart_v1';
+  const PRINTER_SETTING_FIELDS = [
+    'printerPaperSize',
+    'printerMethod',
+    'printerAutoPrint',
+    'printerCopies',
+    'printerFooterText',
+    'printerShowLogo',
+    'printerShowCashier',
+    'printerShowDiscountDetail',
+    'printerAutoCutFeed',
+  ];
 
   const CASH_DENOMINATIONS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
   const DEFAULT_EXPENSE_CATEGORIES = [
@@ -43,17 +55,19 @@
     const methodUpper = String(tx.paymentMethod || 'TUNAI').trim().toUpperCase();
     const isCredit = Boolean(tx.isCredit) || methodUpper === 'TEMPO';
 
+    const isVoid = String(tx.status || '').trim().toUpperCase() === 'VOID';
+
     if (!isCredit) {
       return Object.assign({}, tx, {
         isCredit: false,
-        paymentStatus: 'PAID',
+        paymentStatus: isVoid ? 'VOID' : 'PAID',
         creditTermDays: 0,
         dueDate: tx.dueDate || '',
         downPaymentAmount: 0,
         downPaymentMethod: '',
-        paidTotal: grandTotal,
+        paidTotal: isVoid ? 0 : grandTotal,
         remainingBalance: 0,
-        settledAt: tx.settledAt || tx.timestamp || null,
+        settledAt: isVoid ? null : (tx.settledAt || tx.timestamp || null),
         settlementLogs: Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [],
       });
     }
@@ -94,9 +108,9 @@
 
     const settlementsSum = round2(settlementLogs.reduce((s, l) => s + l.amount, 0));
     const paidTotal = Math.min(grandTotal, round2(downPaymentAmount + settlementsSum));
-    const remainingBalance = Math.max(0, round2(grandTotal - paidTotal));
-    const paymentStatus = remainingBalance <= 0.005 ? 'PAID' : paidTotal > 0 ? 'PARTIAL' : 'UNPAID';
-    const cleanRemaining = remainingBalance <= 0.005 ? 0 : remainingBalance;
+    const remainingBalance = isVoid ? 0 : Math.max(0, round2(grandTotal - paidTotal));
+    const paymentStatus = isVoid ? 'VOID' : remainingBalance <= 0.005 ? 'PAID' : paidTotal > 0 ? 'PARTIAL' : 'UNPAID';
+    const cleanRemaining = isVoid || remainingBalance <= 0.005 ? 0 : remainingBalance;
 
     return Object.assign({}, tx, {
       isCredit: true,
@@ -572,6 +586,22 @@
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
+  function formatDateTimeId(iso, fallback = '-') {
+    if (!iso) return fallback;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function toLocalIsoDate(val) {
+    if (!val) return '';
+    const raw = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+    return localDateIso(d);
+  }
+
   function normalizeCashierRole(raw) {
     const clean = String(raw || '').trim().toLowerCase();
     if (clean === 'owner') return 'Owner';
@@ -706,9 +736,18 @@
     if (!entry || typeof entry !== 'object') return null;
     const actorRole = normalizeCashierRole(entry.actorRole || entry.role || 'Kasir');
     const actorName = String(entry.actorName || entry.userName || 'Sistem').trim() || 'Sistem';
+    const actorId = String(entry.actorId || entry.userId || '').trim();
+    const actorUsername = String(entry.actorUsername || entry.username || '').trim().replace(/^@+/, '');
+    const metadata =
+      entry.metadata && typeof entry.metadata === 'object' && !Array.isArray(entry.metadata)
+        ? Object.assign({}, entry.metadata)
+        : null;
     return {
       id: String(entry.id || uid('aud')),
       timestamp: String(entry.timestamp || new Date().toISOString()),
+      userId: actorId,
+      username: actorUsername,
+      role: actorRole,
       module: String(entry.module || 'SISTEM').trim().toUpperCase(),
       action: String(entry.action || 'ACTIVITY').trim().toUpperCase(),
       refNo: String(entry.refNo || '').trim(),
@@ -717,8 +756,9 @@
       shiftId: String(entry.shiftId || '').trim(),
       shiftNo: String(entry.shiftNo || '').trim(),
       shiftType: String(entry.shiftType || '').trim(),
-      actorId: String(entry.actorId || '').trim(),
-      actorUsername: String(entry.actorUsername || '').trim(),
+      metadata,
+      actorId,
+      actorUsername,
       actorName,
       actorRole,
       actorJabatan: String(entry.actorJabatan || getDefaultJabatanByRole(actorRole)).trim(),
@@ -2864,6 +2904,86 @@
     }
   }
 
+  function getDefaultPrinterSettings() {
+    const def = getDefaultSettings();
+    return {
+      printerPaperSize: def.printerPaperSize,
+      printerMethod: def.printerMethod,
+      printerAutoPrint: def.printerAutoPrint,
+      printerCopies: def.printerCopies,
+      printerFooterText: def.printerFooterText,
+      printerShowLogo: def.printerShowLogo,
+      printerShowCashier: def.printerShowCashier,
+      printerShowDiscountDetail: def.printerShowDiscountDetail,
+      printerAutoCutFeed: def.printerAutoCutFeed,
+    };
+  }
+
+  function hasAnyPrinterSettingField(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    return PRINTER_SETTING_FIELDS.some((k) => Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined);
+  }
+
+  function normalizePrinterSettings(raw, fallback = null) {
+    const def = getDefaultPrinterSettings();
+    const base = fallback && typeof fallback === 'object' ? Object.assign({}, def, fallback) : def;
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const paperVal = src.printerPaperSize !== undefined ? src.printerPaperSize : base.printerPaperSize;
+    const methodVal = src.printerMethod !== undefined ? src.printerMethod : base.printerMethod;
+    const copiesRaw = src.printerCopies !== undefined ? src.printerCopies : base.printerCopies;
+    const footerRaw = src.printerFooterText !== undefined ? src.printerFooterText : base.printerFooterText;
+    return {
+      printerPaperSize: ['58mm', '80mm', 'a4'].includes(paperVal) ? paperVal : '58mm',
+      printerMethod: ['browser', 'escpos'].includes(methodVal) ? methodVal : 'browser',
+      printerAutoPrint: (src.printerAutoPrint !== undefined ? src.printerAutoPrint : base.printerAutoPrint) !== false,
+      printerCopies: Math.max(1, Math.min(3, parseInt(copiesRaw, 10) || 1)),
+      printerFooterText: typeof footerRaw === 'string' ? footerRaw : def.printerFooterText,
+      printerShowLogo: (src.printerShowLogo !== undefined ? src.printerShowLogo : base.printerShowLogo) !== false,
+      printerShowCashier: (src.printerShowCashier !== undefined ? src.printerShowCashier : base.printerShowCashier) !== false,
+      printerShowDiscountDetail: (src.printerShowDiscountDetail !== undefined ? src.printerShowDiscountDetail : base.printerShowDiscountDetail) !== false,
+      printerAutoCutFeed: (src.printerAutoCutFeed !== undefined ? src.printerAutoCutFeed : base.printerAutoCutFeed) !== false,
+    };
+  }
+
+  function savePrinterSettings(rawConfig) {
+    const norm = normalizePrinterSettings(rawConfig);
+    const ls = getLocalStorageSafe();
+    if (ls) {
+      try {
+        ls.setItem(PRINTER_SETTINGS_KEY, JSON.stringify(norm));
+      } catch (err) {
+        // Abaikan bila storage penuh; konfigurasi tetap aktif di memori state
+      }
+    }
+    return norm;
+  }
+
+  function loadPrinterSettings(fallbackSettings = null) {
+    const ls = getLocalStorageSafe();
+    if (ls) {
+      try {
+        const raw = ls.getItem(PRINTER_SETTINGS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return normalizePrinterSettings(parsed, fallbackSettings);
+          }
+        }
+      } catch (err) {
+        // Fallback aman ke pengaturan sebelumnya / default
+      }
+    }
+    const migrated = normalizePrinterSettings(fallbackSettings || null);
+    if (ls && hasAnyPrinterSettingField(fallbackSettings)) {
+      try {
+        ls.setItem(PRINTER_SETTINGS_KEY, JSON.stringify(migrated));
+      } catch (err) {
+        // Abaikan error migrasi
+      }
+    }
+    return migrated;
+  }
+
   function buildPersistableStateCopy(state) {
     if (!state || typeof state !== 'object') return state;
     const autoLogoutOnClose = state.settings?.securityAutoLogoutOnClose !== false;
@@ -2891,12 +3011,15 @@
       if (!raw) {
         _lastLoadFromSeed = true;
         const init = createInitialState();
+        init.settings = Object.assign({}, init.settings, loadPrinterSettings(init.settings));
         saveState(init);
         return init;
       }
       _lastLoadFromSeed = false;
       const parsed = JSON.parse(raw);
       const loadedState = normalizeLoadedState(parsed);
+      // Selalu lindungi & pulihkan pengaturan printer perangkat dari key dedicated (tahan logout/auto-logout/cloud sync)
+      loadedState.settings = Object.assign({}, loadedState.settings, loadPrinterSettings(loadedState.settings));
       if (loadedState.settings?.securityAutoLogoutOnClose !== false) {
         const ephemeral = loadEphemeralSession();
         if (ephemeral) {
@@ -2925,13 +3048,26 @@
       return loadedState;
     } catch (err) {
       _lastLoadFromSeed = true;
-      console.error('Gagal membaca localStorage, memuat data default:', err);
-      return createInitialState();
+      const fallbackInit = createInitialState();
+      fallbackInit.settings = Object.assign({}, fallbackInit.settings, loadPrinterSettings(fallbackInit.settings));
+      return fallbackInit;
     }
   }
 
   function saveState(state) {
     try {
+      const ls = getLocalStorageSafe();
+      if (ls && state?.settings) {
+        let hasDedicatedPrinter = false;
+        try {
+          hasDedicatedPrinter = Boolean(ls.getItem(PRINTER_SETTINGS_KEY));
+        } catch (err) {
+          hasDedicatedPrinter = false;
+        }
+        if (!hasDedicatedPrinter && hasAnyPrinterSettingField(state.settings)) {
+          savePrinterSettings(state.settings);
+        }
+      }
       const autoLogoutOnClose = state?.settings?.securityAutoLogoutOnClose !== false;
       if (autoLogoutOnClose) {
         const activeList = Array.isArray(state?.activeCashierSessions) ? state.activeCashierSessions.filter(Boolean) : [];
@@ -2961,7 +3097,7 @@
       const persistCopy = buildPersistableStateCopy(state);
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistCopy));
     } catch (err) {
-      console.error('Gagal menyimpan state:', err);
+      // Hindari throw agar alur kasir tetap responsif jika kuota localStorage terbatas
     }
   }
 
@@ -3516,6 +3652,8 @@
 
   PetStock.Store = {
     STORAGE_KEY,
+    PRINTER_SETTINGS_KEY,
+    PRINTER_SETTING_FIELDS,
     SESSION_STORAGE_KEY,
     SESSION_SENTINEL_KEY,
     POS_AUTO_HOLD_DRAFT_KEY,
@@ -3535,6 +3673,8 @@
     HANDOVER_WINDOW,
     localDateIso,
     formatLocalHHmm,
+    formatDateTimeId,
+    toLocalIsoDate,
     normalizeCashierRole,
     toAppRole,
     fromAppRole,
@@ -3591,6 +3731,10 @@
     hasSavedLocalState,
     loadState,
     saveState,
+    getDefaultPrinterSettings,
+    normalizePrinterSettings,
+    loadPrinterSettings,
+    savePrinterSettings,
     buildPersistableStateCopy,
     loadEphemeralSession,
     saveEphemeralSession,

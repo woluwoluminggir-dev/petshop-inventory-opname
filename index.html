@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261224a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261224b" />
 </head>
 
 <body class="is-auth-locked">
@@ -586,6 +586,21 @@
       </header>
 
       <main class="content-area">
+        <div class="module-error-boundary" id="moduleErrorBoundaryBanner" role="alert" hidden>
+          <div class="module-error-boundary-body">
+            <span class="ui-icon ui-icon-danger" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" x2="12" y1="9" y2="13" />
+                <line x1="12" x2="12.01" y1="17" y2="17" />
+              </svg></span>
+            <div>
+              <strong id="moduleErrorBoundaryTitle">Modul mengalami kendala saat dimuat</strong>
+              <div class="muted" id="moduleErrorBoundaryDetail">Klik Muat Ulang Modul untuk mencoba kembali.</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline" id="btnRetryModuleRender">Muat Ulang Modul</button>
+        </div>
         <!-- ==================== TAB 0: KASIR (POS) ==================== -->
         <section class="tab-panel active" id="tab-pos">
           <div class="pos-workspace">
@@ -1524,8 +1539,8 @@
                   agen</p>
               </div>
             </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
+            <div class="table-responsive audit-table-wrap">
+              <table class="data-table compact audit-logs-table">
                 <thead>
                   <tr>
                     <th>Produk</th>
@@ -3023,7 +3038,8 @@
                 <option value="INBOUND">Pembelian / Terima PO</option>
                 <option value="OPNAME">Stok Opname</option>
                 <option value="REPACK">Repack / Konversi</option>
-                <option value="OUTBOUND">Barang Keluar / Buat PO</option>
+                <option value="OUTBOUND">Barang Keluar (Rusak / Expired / Internal)</option>
+                <option value="PO_CREATE">Catatan Buat PO (Non-Mutasi)</option>
               </select>
               <label class="sc-log-date-field">
                 <span>Dari</span>
@@ -3094,11 +3110,13 @@
                 </select>
                 <select id="auditModuleFilter" aria-label="Filter Modul Audit Log">
                   <option value="ALL">Semua Modul</option>
-                  <option value="AUTH">Login / Role / Otorisasi</option>
+                  <option value="AUTH">Login / Logout / Session Lock</option>
                   <option value="POS">Kasir (POS)</option>
                   <option value="OPNAME">Stok Opname</option>
                   <option value="SHIFT">Shift Kasir</option>
+                  <option value="PO">Purchase Order (PO)</option>
                   <option value="RJAB">Manajemen RJAB</option>
+                  <option value="SISTEM">Pengaturan &amp; Printer</option>
                   <option value="INVENTORI">Inventori &amp; Pembelian</option>
                 </select>
               </div>
@@ -3112,8 +3130,8 @@
                     </svg></span> Reset Filter</button>
               </div>
             </div>
-            <div class="table-responsive">
-              <table class="data-table compact">
+            <div class="table-responsive audit-table-wrap">
+              <table class="data-table compact audit-logs-table">
                 <thead>
                   <tr>
                     <th>Waktu</th>
@@ -3500,7 +3518,7 @@
                         </svg></span> Test Print Struk
                       58mm</button>
                   </div>
-                  <small class="hint">Tersimpan di browser &amp; tersinkron otomatis ke Cloud D1 + Backup JSON.</small>
+                  <small class="hint">Tersimpan di key perangkat khusus (aman saat logout/auto-logout/Cloud sync) &amp; ikut di Backup JSON.</small>
                 </div>
               </form>
             </div>
@@ -5808,8 +5826,12 @@
               <span class="shift-stat-label">Pengeluaran Kas Laci POS</span>
               <strong class="shift-stat-val tabular-nums" id="closeShiftCashExpenses">Rp 0,00</strong>
             </div>
+            <div class="shift-stat-card" id="closeShiftCashReturnsCard" hidden>
+              <span class="shift-stat-label">Retur Tunai (VOID Lintas Shift)</span>
+              <strong class="shift-stat-val tabular-nums diff-neg" id="closeShiftCashReturns">Rp 0,00</strong>
+            </div>
             <div class="shift-stat-card is-expected">
-              <span class="shift-stat-label">Estimasi Kas Seharusnya (Modal + Tunai − Pengeluaran Laci)</span>
+              <span class="shift-stat-label">Estimasi Kas Seharusnya (Modal + Tunai − Keluar Laci − Retur Tunai)</span>
               <strong class="shift-stat-val tabular-nums" id="closeShiftExpectedCash">Rp 0,00</strong>
             </div>
           </div>
@@ -7270,12 +7292,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261224a"></script>
-  <script src="js/store.js?v=20261224a"></script>
-  <script src="js/charts.js?v=20261224a"></script>
-  <script src="js/ai.js?v=20261224a"></script>
-  <script src="js/export.js?v=20261224a"></script>
-  <script src="js/app.js?v=20261224a"></script>
+  <script src="js/planner.js?v=20261224b"></script>
+  <script src="js/store.js?v=20261224b"></script>
+  <script src="js/charts.js?v=20261224b"></script>
+  <script src="js/ai.js?v=20261224b"></script>
+  <script src="js/export.js?v=20261224b"></script>
+  <script src="js/app.js?v=20261224b"></script>
 </body>
 
 </html>

@@ -40,6 +40,24 @@
     return PetStock.Charts.escapeHtml(str);
   }
 
+  function formatDateTime(iso, fallback = '-') {
+    if (PetStock.Store && typeof PetStock.Store.formatDateTimeId === 'function') {
+      return PetStock.Store.formatDateTimeId(iso, fallback);
+    }
+    if (!iso) return fallback;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function resolveEffectivePrinterSettings(settings) {
+    const base = settings && typeof settings === 'object' ? settings : {};
+    if (PetStock.Store && typeof PetStock.Store.loadPrinterSettings === 'function') {
+      const persisted = PetStock.Store.loadPrinterSettings(base);
+      return Object.assign({}, persisted, base, PetStock.Store.normalizePrinterSettings(base, persisted));
+    }
+    return base;
+  }
+
   function clearReceiptPrintMode() {
     if (typeof document === 'undefined') return;
     if (document.body && document.body.classList) {
@@ -134,7 +152,7 @@
 
   function buildEscPosReceiptBytes(tx, settings) {
     const { formatRupiah, formatNumber } = PetStock.Planner;
-    const s = settings || {};
+    const s = resolveEffectivePrinterSettings(settings);
     const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
     const cols = paperSize === '80mm' ? 48 : 32;
     const copies = Math.max(1, Math.min(3, parseInt(s.printerCopies, 10) || 1));
@@ -156,10 +174,7 @@
       chunks.push(0x0a);
     };
 
-    const dt = new Date(tx.timestamp);
-    const timeStr = isNaN(dt.getTime())
-      ? String(tx.timestamp || '')
-      : dt.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+    const timeStr = formatDateTime(tx.timestamp, String(tx.timestamp || ''));
     const divider = '-'.repeat(cols);
 
     for (let copyIdx = 0; copyIdx < copies; copyIdx++) {
@@ -512,7 +527,7 @@
    */
   function printPosReceipt(tx, settings) {
     const { formatRupiah, formatNumber } = PetStock.Planner;
-    const s = settings || {};
+    const s = resolveEffectivePrinterSettings(settings);
     const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
     const copies = Math.max(1, Math.min(3, parseInt(s.printerCopies, 10) || 1));
     const showLogo = s.printerShowLogo !== false;
@@ -533,10 +548,7 @@
     }
 
     const printArea = document.getElementById('printReportArea');
-    const dt = new Date(tx.timestamp);
-    const timeStr = isNaN(dt.getTime())
-      ? tx.timestamp
-      : dt.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+    const timeStr = formatDateTime(tx.timestamp, String(tx.timestamp || ''));
 
     const itemsHtml = (tx.items || [])
       .map((it) => {
@@ -639,20 +651,32 @@
    */
   function printShiftSummary(shift, settings) {
     const { formatRupiah } = PetStock.Planner;
-    const s = settings || {};
+    const s = resolveEffectivePrinterSettings(settings);
     const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
     const cols = paperSize === '80mm' ? 48 : 32;
     const showLogo = s.printerShowLogo !== false;
     const autoCutFeed = s.printerAutoCutFeed !== false;
     const printArea = document.getElementById('printReportArea');
 
-    const fmtDateTime = (iso) => {
-      if (!iso) return '-';
-      const d = new Date(iso);
-      return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
-    };
+    const fmtDateTime = (iso) => formatDateTime(iso, '-');
 
     const variance = Number(shift.variance) || 0;
+    const cashReturnTotal = Math.max(0, Number(shift.cashReturnTotal) || 0);
+    const resolvedApproval =
+      shift.status !== 'closed'
+        ? 'open'
+        : shift.approvalStatus === 'approved' || shift.approvalStatus === 'rejected'
+          ? shift.approvalStatus
+          : variance === 0
+            ? 'not_required'
+            : 'pending_review';
+    const stMap = {
+      not_required: 'Pas / Balance',
+      pending_review: 'Menunggu Review Admin',
+      approved: 'Disetujui Admin',
+      rejected: 'Ditolak / Klarifikasi',
+    };
+    const revLabel = stMap[resolvedApproval] || '';
     const varianceStr =
       variance === 0
         ? 'Rp 0,00 (PAS)'
@@ -686,6 +710,9 @@
       if ((Number(shift.cashExpenseTotal) || 0) > 0) {
         pushLine(padLineTwoCol('Keluar Kas Laci', `-${formatRupiah(shift.cashExpenseTotal)}`, cols));
       }
+      if (cashReturnTotal > 0) {
+        pushLine(padLineTwoCol('Retur Tunai', `-${formatRupiah(cashReturnTotal)}`, cols));
+      }
       pushLine(padLineTwoCol('Total Omzet', formatRupiah(shift.totalSales || 0), cols));
       pushLine(divider);
       pushBytes([0x1b, 0x45, 0x01]);
@@ -693,6 +720,13 @@
       pushLine(padLineTwoCol('Kas Fisik', shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-', cols));
       pushLine(padLineTwoCol('Selisih Kas', varianceStr, cols));
       pushBytes([0x1b, 0x45, 0x00]);
+      if (revLabel && shift.status === 'closed') {
+        pushLine(padLineTwoCol('Status Review', revLabel, cols));
+        if (shift.reviewedBy) pushLine(padLineTwoCol('Peninjau', shift.reviewedBy, cols));
+      }
+      if (shift.migrationWarning) {
+        wrapEscPosLines(`Info: ${shift.migrationWarning}`, cols).forEach(pushLine);
+      }
       if (shift.closeNote) {
         pushLine(divider);
         wrapEscPosLines(`Catatan: ${shift.closeNote}`, cols).forEach(pushLine);
@@ -730,19 +764,13 @@
           <div class="receipt-total-row"><span>Penjualan Tunai</span><span>${formatRupiah(shift.cashSalesTotal || 0)}</span></div>
           <div class="receipt-total-row"><span>Penjualan Non-Tunai</span><span>${formatRupiah(shift.nonCashSalesTotal || 0)}</span></div>
           ${(Number(shift.cashExpenseTotal) || 0) > 0 ? `<div class="receipt-total-row"><span>Pengeluaran Kas Laci</span><span>-${formatRupiah(shift.cashExpenseTotal)}</span></div>` : ''}
+          ${cashReturnTotal > 0 ? `<div class="receipt-total-row"><span>Retur Tunai</span><span>-${formatRupiah(cashReturnTotal)}</span></div>` : ''}
           <div class="receipt-total-row"><span>Total Omzet Shift</span><strong>${formatRupiah(shift.totalSales || 0)}</strong></div>
           <div class="receipt-divider"></div>
           <div class="receipt-total-row"><span>Estimasi Kas Laci</span><strong>${formatRupiah(shift.expectedCash || 0)}</strong></div>
           <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
           <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
           ${(() => {
-            const stMap = {
-              not_required: 'Pas / Balance',
-              pending_review: 'Menunggu Review Admin',
-              approved: 'Disetujui Admin',
-              rejected: 'Ditolak / Klarifikasi',
-            };
-            const revLabel = stMap[shift.approvalStatus] || '';
             if (!revLabel || shift.status !== 'closed') return '';
             const roleSuffix = shift.reviewerRole ? ` (${shift.reviewerRole === 'owner' ? 'Owner' : 'Admin'})` : '';
             return `
@@ -751,6 +779,7 @@
               ${shift.reviewNote ? `<div style="font-size:9.5px;margin-top:2px;">Cat. Review: ${esc(shift.reviewNote)}</div>` : ''}
             `;
           })()}
+          ${shift.migrationWarning ? `<div style="font-size:9px;margin-top:3px;">Catatan Data: ${esc(shift.migrationWarning)}</div>` : ''}
           ${(() => {
             const amts = shift.closingDenominationAmounts;
             const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown;

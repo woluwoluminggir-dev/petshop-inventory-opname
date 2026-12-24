@@ -9793,3 +9793,100 @@ body.is-auth-locked #appShell {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== ERROR BOUNDARY, AUDIT TABLE & VALIDATION POLISH ==================== */
+.module-error-boundary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.module-error-boundary[hidden] {
+  display: none !important;
+}
+
+.module-error-boundary-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.module-error-boundary-body strong {
+  display: block;
+  font-size: 13.5px;
+  color: #991b1b;
+}
+
+.module-error-boundary-body .muted {
+  font-size: 12px;
+  color: #7f1d1d;
+  word-break: break-word;
+}
+
+.is-invalid-field {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16) !important;
+  background: #fef2f2 !important;
+}
+
+.shift-migration-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #b45309 !important;
+  font-weight: 600;
+}
+
+.audit-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.audit-logs-table {
+  width: 100%;
+  table-layout: fixed;
+  min-width: 760px;
+}
+
+.audit-logs-table .audit-col-time {
+  width: 130px;
+  white-space: nowrap;
+}
+
+.audit-logs-table .audit-col-user {
+  width: 155px;
+  word-break: break-word;
+}
+
+.audit-logs-table .audit-col-role {
+  width: 135px;
+  word-break: break-word;
+}
+
+.audit-logs-table .audit-col-action {
+  width: 175px;
+  word-break: break-word;
+}
+
+.audit-logs-table .audit-col-summary {
+  width: auto;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  .module-error-boundary {
+    display: none !important;
+  }
+}
