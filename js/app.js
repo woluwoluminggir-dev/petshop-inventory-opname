@@ -125,6 +125,9 @@
       backdrop.hidden = !openMobile;
       backdrop.setAttribute('aria-hidden', openMobile ? 'false' : 'true');
     }
+    if (typeof syncBodyModalLock === 'function') {
+      syncBodyModalLock();
+    }
   }
 
   function toggleSidebar() {
@@ -1673,6 +1676,7 @@
           syncAuthGateUi({ focusPin: !isUserAuthenticated() });
           if (isUserAuthenticated()) renderActiveTab();
         }
+        syncBodyModalLock();
       });
     }
   }
@@ -1808,6 +1812,12 @@
     if (floatingBarEl && tab !== 'products' && floatingBarEl.classList) {
       floatingBarEl.classList.remove('is-visible');
     }
+    // Safety reset: pastikan tidak ada scroll lock yatim tersisa saat perpindahan tab/menu
+    syncBodyModalLock();
+    const contentAreaEl = typeof document.querySelector === 'function' ? document.querySelector('.content-area') : null;
+    if (contentAreaEl && typeof contentAreaEl.scrollTop === 'number') {
+      contentAreaEl.scrollTop = 0;
+    }
     if (reqSeq !== tabSwitchSeq) return;
     renderActiveTab();
     if (reqSeq === tabSwitchSeq && tab === 'pos' && !isPosPaymentOrProtectedFocus()) {
@@ -1914,6 +1924,7 @@
 
   function closeAllOverlaysForAuthTransition({ exceptModalId = '' } = {}) {
     pendingSupervisorAuth = null;
+    plannerPopupOpen = false;
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('.modal-backdrop').forEach((m) => {
         if (m && m.id && m.id !== exceptModalId) {
@@ -1928,6 +1939,7 @@
       statusPill.setAttribute('aria-expanded', 'false');
     }
     closeMobileSidebar();
+    syncBodyModalLock();
   }
 
   function isUserAuthenticated() {
@@ -2009,8 +2021,10 @@
       renderLoginSecurityNotice();
       updateSessionSentinelFromState();
       if (loginModal && !loginModal.hidden) {
-        syncBodyModalLock();
+        loginModal.hidden = true;
       }
+      // Selalu sinkronkan/lepas body scroll lock setelah login atau re-login dari Session Lock
+      syncBodyModalLock();
     }
   }
 
@@ -13627,10 +13641,66 @@
     if (closeShiftDenomCtrl) closeShiftDenomCtrl.focusRow(500);
   }
 
-  // ==================== MODALS & HELPERS ====================
-  function syncBodyModalLock() {
-    const hasOpenModal = [...document.querySelectorAll('.modal-backdrop')].some((el) => !el.hidden);
-    document.body.classList.toggle('modal-open', hasOpenModal);
+  // ==================== MODALS, CENTRALIZED SCROLL LOCK & HELPERS ====================
+  const scrollLockState = {
+    locked: false,
+    prevHtmlOverflow: null,
+    prevBodyOverflow: null,
+  };
+
+  /**
+   * Helper terpusat untuk mengunci/membuka scroll body & html secara aman
+   * tanpa meninggalkan overflow: hidden yatim setelah modal/lock screen ditutup.
+   */
+  function useBodyScrollLock(isLocked, { forceReset = false } = {}) {
+    if (typeof document === 'undefined' || !document.body) return false;
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    const shouldLock = Boolean(isLocked) && !forceReset;
+
+    if (shouldLock) {
+      if (!scrollLockState.locked) {
+        scrollLockState.prevHtmlOverflow = htmlEl && htmlEl.style ? htmlEl.style.overflow || '' : '';
+        scrollLockState.prevBodyOverflow = bodyEl.style ? bodyEl.style.overflow || '' : '';
+      }
+      scrollLockState.locked = true;
+      if (bodyEl.classList) bodyEl.classList.add('modal-open');
+      if (bodyEl.style) bodyEl.style.overflow = 'hidden';
+      if (htmlEl && htmlEl.style) htmlEl.style.overflow = 'hidden';
+      return true;
+    }
+
+    if (bodyEl.classList) bodyEl.classList.remove('modal-open');
+    const restoreBody =
+      scrollLockState.prevBodyOverflow && scrollLockState.prevBodyOverflow !== 'hidden'
+        ? scrollLockState.prevBodyOverflow
+        : '';
+    const restoreHtml =
+      scrollLockState.prevHtmlOverflow && scrollLockState.prevHtmlOverflow !== 'hidden'
+        ? scrollLockState.prevHtmlOverflow
+        : '';
+    if (bodyEl.style) bodyEl.style.overflow = restoreBody;
+    if (htmlEl && htmlEl.style) htmlEl.style.overflow = restoreHtml;
+    scrollLockState.locked = false;
+    scrollLockState.prevHtmlOverflow = null;
+    scrollLockState.prevBodyOverflow = null;
+    return false;
+  }
+
+  PetStock.useBodyScrollLock = useBodyScrollLock;
+
+  function hasVisibleBlockingOverlay() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false;
+    const hasOpenModal = [...document.querySelectorAll('.modal-backdrop')].some((el) => el && !el.hidden);
+    const hasOpenMobileDrawer = Boolean(isNarrowViewport() && isMobileSidebarOpen);
+    return hasOpenModal || hasOpenMobileDrawer;
+  }
+
+  function syncBodyModalLock({ forceReset = false } = {}) {
+    if (forceReset) {
+      return useBodyScrollLock(false, { forceReset: true });
+    }
+    return useBodyScrollLock(hasVisibleBlockingOverlay());
   }
 
   function openModal(id) {
@@ -13650,9 +13720,13 @@
     if (id === 'plannerManualSearchPopup') {
       plannerPopupOpen = false;
     }
+    if (id === 'posTxEditModal') {
+      posTxEditDraft = null;
+    }
     const backdrop = document.getElementById(id);
-    if (!backdrop) return;
-    backdrop.hidden = true;
+    if (backdrop) {
+      backdrop.hidden = true;
+    }
     syncBodyModalLock();
   }
 
@@ -15465,7 +15539,11 @@
     document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
     document.querySelectorAll('.modal-close, [data-close]').forEach((btn) =>
       btn.addEventListener('click', () => {
-        const modalId = btn.dataset.close || btn.closest('.modal-backdrop').id;
+        const modalId = btn.dataset.close || btn.closest('.modal-backdrop')?.id;
+        if (!modalId) {
+          syncBodyModalLock();
+          return;
+        }
         const editingPay = isEditingPaymentAmount(document.activeElement);
         closeModal(modalId);
         if (
@@ -15478,6 +15556,44 @@
         }
       })
     );
+
+    // Klik langsung pada area gelap backdrop menutup modal (kecuali Login Gate saat belum login) & melepas scroll lock
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      if (!backdrop || !backdrop.id) return;
+      backdrop.addEventListener('click', (e) => {
+        if (e.target !== backdrop) return;
+        if (backdrop.id === 'cashierLoginModal' && !isUserAuthenticated()) return;
+        if (backdrop.id === 'plannerManualSearchPopup') {
+          closePlannerManualPopup();
+          return;
+        }
+        if (backdrop.id === 'posItemPickerModal') {
+          closePosItemPickerAndRefocus();
+          return;
+        }
+        closeModal(backdrop.id);
+      });
+    });
+
+    // Global Escape handler untuk menutup modal aktif di semua tab & selalu melepas scroll lock
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const openModals = [...document.querySelectorAll('.modal-backdrop')].filter((el) => el && !el.hidden);
+      if (!openModals.length) return;
+      const topModal = openModals[openModals.length - 1];
+      if (!topModal || !topModal.id) return;
+      if (topModal.id === 'cashierLoginModal' && !isUserAuthenticated()) return;
+      // Biarkan handler khusus di POS menangani posTxEditModal / posHistoryModal / posItemPickerModal
+      if (activeTab === 'pos' && ['posTxEditModal', 'posHistoryModal', 'posItemPickerModal'].includes(topModal.id)) {
+        return;
+      }
+      e.preventDefault();
+      if (topModal.id === 'plannerManualSearchPopup') {
+        closePlannerManualPopup();
+        return;
+      }
+      closeModal(topModal.id);
+    });
 
     // Topbar & quick-action buttons
     document.getElementById('btnAddProductTab')?.addEventListener('click', () => {
