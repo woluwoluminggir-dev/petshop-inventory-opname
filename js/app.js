@@ -7835,24 +7835,24 @@
         const manageDisabledAttr = canManageRjab ? '' : 'disabled title="Perubahan akun khusus Owner"';
         return `
           <tr>
-            <td>
+            <td class="cashier-col-id">
               <strong>${escapeHtml(c.id)}</strong>
               <div class="prod-sub">@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</div>
             </td>
-            <td>
+            <td class="cashier-col-name">
               <strong>${escapeHtml(c.nama)}</strong>
               ${isCurrent ? ' <span class="badge badge-optimal">Sedang Login</span>' : ''}
               <div class="prod-sub">${escapeHtml(jabatanLabel)}</div>
             </td>
-            <td class="tabular-nums">${escapeHtml(c.no_hp || '-')}</td>
-            <td><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></td>
-            <td>${shiftCellHtml}</td>
-            <td>${statusBadge}</td>
-            <td class="tabular-nums" style="font-size:12px;">
+            <td class="cashier-col-phone tabular-nums">${escapeHtml(c.no_hp || '-')}</td>
+            <td class="cashier-col-role"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></td>
+            <td class="cashier-col-shift">${shiftCellHtml}</td>
+            <td class="cashier-col-status">${statusBadge}</td>
+            <td class="cashier-col-access tabular-nums">
               <div>${permChipHtml}</div>
               <div class="prod-sub">${lastAttText}</div>
             </td>
-            <td class="col-center col-actions-td">
+            <td class="col-center col-actions-td cashier-col-actions">
               <div class="table-actions-group">
                 ${
                   c.status === 'Aktif'

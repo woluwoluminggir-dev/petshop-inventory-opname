@@ -10398,3 +10398,97 @@ body.is-auth-locked #appShell {
   overflow-wrap: anywhere;
   line-height: 1.4;
 }
+
+/* ==================== DAFTAR AKUN TABLE ERGONOMICS ==================== */
+.cashiers-table-wrap {
+  width: 100%;
+  min-height: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.cashiers-master-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.cashiers-master-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+  box-shadow: inset 0 -1px 0 #e2e8f0;
+  padding: 0.625rem 0.75rem;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table tbody td {
+  padding: 0.625rem 0.75rem;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+
+.cashiers-master-table th.cashier-col-id,
+.cashiers-master-table td.cashier-col-id {
+  min-width: 118px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table th.cashier-col-name,
+.cashiers-master-table td.cashier-col-name {
+  min-width: 165px;
+}
+
+.cashiers-master-table th.cashier-col-phone,
+.cashiers-master-table td.cashier-col-phone {
+  min-width: 136px;
+  width: 140px;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.cashiers-master-table th.cashier-col-role,
+.cashiers-master-table td.cashier-col-role {
+  min-width: 82px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table th.cashier-col-shift,
+.cashiers-master-table td.cashier-col-shift {
+  min-width: 106px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table th.cashier-col-status,
+.cashiers-master-table td.cashier-col-status {
+  min-width: 86px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table th.cashier-col-access,
+.cashiers-master-table td.cashier-col-access {
+  min-width: 165px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table th.cashier-col-actions,
+.cashiers-master-table td.cashier-col-actions {
+  min-width: 245px;
+  white-space: nowrap;
+}
+
+.cashiers-master-table td.cashier-col-role .badge,
+.cashiers-master-table td.cashier-col-shift .badge,
+.cashiers-master-table td.cashier-col-status .badge,
+.cashiers-master-table td.cashier-col-access .badge {
+  white-space: nowrap;
+}
