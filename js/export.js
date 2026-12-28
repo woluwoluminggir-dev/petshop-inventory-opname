@@ -727,6 +727,41 @@
       if (shift.migrationWarning) {
         wrapEscPosLines(`Info: ${shift.migrationWarning}`, cols).forEach(pushLine);
       }
+      const extractEscDenomRows = () => {
+        const amts = shift.closingDenominationAmounts || (shift.status !== 'closed' ? shift.openingDenominationAmounts : null);
+        const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown || (shift.status !== 'closed' ? shift.openingDenominationBreakdown : null);
+        const isOpeningOnly = !shift.closingDenominationAmounts && !shift.closingDenominationBreakdown && !shift.closingCashBreakdown && shift.status !== 'closed';
+        let rows = [];
+        if (bd && typeof bd === 'object') {
+          rows = Object.keys(bd)
+            .map((k) => {
+              const d = Number(k) || 0;
+              const c = Math.max(0, Math.floor(Number(bd[k]) || 0));
+              const a = amts && amts[k] !== undefined ? Number(amts[k]) || 0 : c * d;
+              return { d, c, a };
+            })
+            .filter((x) => x.d > 0 && (x.c > 0 || x.a > 0))
+            .sort((a, b) => b.d - a.d);
+        } else if (amts && typeof amts === 'object') {
+          rows = Object.keys(amts)
+            .map((k) => {
+              const d = Number(k) || 0;
+              const a = Number(amts[k]) || 0;
+              return { d, c: d > 0 ? Math.floor(a / d) : 0, a };
+            })
+            .filter((x) => x.d > 0 && x.a > 0)
+            .sort((a, b) => b.d - a.d);
+        }
+        return { rows, title: isOpeningOnly ? 'Rincian Pecahan Modal Awal:' : 'Rincian Pecahan Fisik:' };
+      };
+      const escDenomInfo = extractEscDenomRows();
+      if (escDenomInfo.rows.length) {
+        pushLine(divider);
+        pushLine(escDenomInfo.title);
+        escDenomInfo.rows.forEach((x) => {
+          pushLine(padLineTwoCol(`${x.c}x ${formatRupiah(x.d, { decimals: 2 })}`, formatRupiah(x.a, { decimals: 2 }), cols));
+        });
+      }
       if (shift.closeNote) {
         pushLine(divider);
         wrapEscPosLines(`Catatan: ${shift.closeNote}`, cols).forEach(pushLine);
@@ -781,10 +816,24 @@
           })()}
           ${shift.migrationWarning ? `<div style="font-size:9px;margin-top:3px;">Catatan Data: ${esc(shift.migrationWarning)}</div>` : ''}
           ${(() => {
-            const amts = shift.closingDenominationAmounts;
-            const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown;
+            const hasClosing = Boolean(shift.closingDenominationAmounts || shift.closingDenominationBreakdown || shift.closingCashBreakdown);
+            const amts = hasClosing ? shift.closingDenominationAmounts : shift.openingDenominationAmounts;
+            const bd = hasClosing
+              ? (shift.closingDenominationBreakdown || shift.closingCashBreakdown)
+              : shift.openingDenominationBreakdown;
+            const sectionHeading = hasClosing ? 'Rincian Pecahan Fisik:' : 'Rincian Pecahan Modal Awal (Oper Shift):';
             let rows = [];
-            if (amts && typeof amts === 'object') {
+            if (bd && typeof bd === 'object') {
+              rows = Object.keys(bd)
+                .map((k) => {
+                  const d = Number(k) || 0;
+                  const c = Math.max(0, Math.floor(Number(bd[k]) || 0));
+                  const a = amts && amts[k] !== undefined ? Number(amts[k]) || 0 : c * d;
+                  return { d, c, a };
+                })
+                .filter((x) => x.d > 0 && (x.c > 0 || x.a > 0))
+                .sort((a, b) => b.d - a.d);
+            } else if (amts && typeof amts === 'object') {
               rows = Object.keys(amts)
                 .map((k) => {
                   const d = Number(k) || 0;
@@ -793,21 +842,12 @@
                 })
                 .filter((x) => x.d > 0 && x.a > 0)
                 .sort((a, b) => b.d - a.d);
-            } else if (bd && typeof bd === 'object') {
-              rows = Object.keys(bd)
-                .map((k) => {
-                  const d = Number(k) || 0;
-                  const c = Number(bd[k]) || 0;
-                  return { d, c, a: c * d };
-                })
-                .filter((x) => x.d > 0 && x.c > 0)
-                .sort((a, b) => b.d - a.d);
             }
             if (!rows.length) return '';
-            const valMeta = shift.closingDenominationValidation;
+            const valMeta = hasClosing ? shift.closingDenominationValidation : shift.openingDenominationValidation;
             return `
               <div class="receipt-divider"></div>
-              <div style="font-size:9.5px;font-weight:700;margin-bottom:2px;">Rincian Pecahan Fisik:</div>
+              <div style="font-size:9.5px;font-weight:700;margin-bottom:2px;">${sectionHeading}</div>
               ${rows.map((x) => `<div class="receipt-meta-row"><span>${x.c} x ${formatRupiah(x.d, { decimals: 2 })}${x.a % x.d !== 0 ? ' *' : ''}</span><span>${formatRupiah(x.a, { decimals: 2 })}</span></div>`).join('')}
               ${valMeta && valMeta.hasNonMultiple ? `<div style="font-size:9px;margin-top:2px;">* Pecahan non-kelipatan dikonfirmasi${valMeta.note ? ': ' + esc(valMeta.note) : ''}</div>` : ''}
             `;

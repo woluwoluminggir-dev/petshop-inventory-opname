@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261228g" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228h" />
 </head>
 
 <body class="is-auth-locked">
@@ -6660,7 +6660,8 @@
                 placeholder="Masukkan PIN/password (mis. 1234)" autocomplete="new-password" />
             </div>
           </div>
-          <small class="hint" style="display:block;margin-top:-0.2rem;margin-bottom:0.5rem;">PIN digunakan saat Login (Absen Masuk), Switch Akun, atau Otorisasi Supervisor. Jadwal shift dikelola di menu Jadwal Shift.</small>
+          <small class="hint" style="display:block;margin-top:-0.2rem;margin-bottom:0.5rem;">PIN digunakan saat Login
+            (Absen Masuk), Switch Akun, atau Otorisasi Supervisor. Jadwal shift dikelola di menu Jadwal Shift.</small>
           <div class="rjab-custom-perm-wrap">
             <label class="printer-check-card" for="cashierCustomPermToggle">
               <input type="checkbox" id="cashierCustomPermToggle" />
@@ -7022,24 +7023,25 @@
               </div>
               <div class="denom-accordion-body" id="operShiftDenomBody">
                 <div class="denom-table-wrap">
-                  <table class="data-table compact denom-table">
+                  <table class="data-table compact denom-table denom-table-count-mode">
                     <thead>
                       <tr>
                         <th>Pecahan</th>
-                        <th class="num" style="width:185px;">Nominal (Rp)</th>
-                        <th class="col-center" style="width:125px;">Est. Keping / Lembar</th>
+                        <th class="col-center" style="width:168px;">Keping / Lembar</th>
+                        <th class="num" style="width:170px;">Subtotal / Nominal (Rp) <span class="denom-auto-tag">Otomatis</span></th>
                       </tr>
                     </thead>
                     <tbody id="operShiftDenomRows"></tbody>
                     <tfoot>
                       <tr>
                         <td><strong>Total Rincian Pecahan Laci</strong></td>
-                        <td class="num"><strong id="operShiftDenomTotal">Rp 0,00</strong></td>
-                        <td class="col-center muted" style="font-size:11px;">Otomatis ke Kas Serah Terima</td>
+                        <td class="col-center muted tabular-nums" style="font-size:11.5px;"><strong id="operShiftDenomTotalQty">0</strong> kpg/lbr</td>
+                        <td class="num"><strong id="operShiftDenomTotal" class="tabular-nums">Rp 0,00</strong></td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
+                <small class="hint" style="display:block;margin-top:0.35rem;">Isi jumlah fisik keping/lembar (tekan <strong>Tab</strong> atau <strong>Enter</strong> untuk pindah baris). Subtotal &amp; Kas Laci Serah Terima terhitung otomatis.</small>
                 <div class="denom-warn-banner" id="operShiftDenomWarnBanner" hidden></div>
               </div>
             </div>
@@ -7417,12 +7419,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261228g"></script>
-  <script src="js/store.js?v=20261228g"></script>
-  <script src="js/charts.js?v=20261228g"></script>
-  <script src="js/ai.js?v=20261228g"></script>
-  <script src="js/export.js?v=20261228g"></script>
-  <script src="js/app.js?v=20261228g"></script>
+  <script src="js/planner.js?v=20261228h"></script>
+  <script src="js/store.js?v=20261228h"></script>
+  <script src="js/charts.js?v=20261228h"></script>
+  <script src="js/ai.js?v=20261228h"></script>
+  <script src="js/export.js?v=20261228h"></script>
+  <script src="js/app.js?v=20261228h"></script>
 </body>
 
 </html>

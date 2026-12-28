@@ -13440,11 +13440,15 @@
     cashInputId,
     rowsId,
     totalId,
+    totalQtyId = '',
     badgeId,
     resetBtnId,
     warnBannerId,
     onCashSynced,
+    inputMode = 'amount', // 'amount' (input nominal Rp) | 'count' (input keping/lembar)
+    nextFocusAfterLastId = '',
   }) {
+    const isCountMode = inputMode === 'count';
     const denoms = Store.CASH_DENOMINATIONS || [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
     const counts = {};
     const amounts = {};
@@ -13454,6 +13458,7 @@
     });
 
     function checkMultiple(denom, amt) {
+      if (isCountMode) return null;
       const cleanAmt = Math.max(0, Math.round((Number(amt) || 0) * 100) / 100);
       if (cleanAmt <= 0) return null;
       const rem = Math.round((cleanAmt % denom) * 100) / 100;
@@ -13481,6 +13486,7 @@
     }
 
     function getInvalidRows() {
+      if (isCountMode) return [];
       const issues = [];
       denoms.forEach((d) => {
         const issue = checkMultiple(d, amounts[d]);
@@ -13491,6 +13497,10 @@
 
     function getTotal() {
       return denoms.reduce((sum, d) => sum + Math.max(0, Number(amounts[d]) || 0), 0);
+    }
+
+    function getTotalQty() {
+      return denoms.reduce((sum, d) => sum + Math.max(0, Math.floor(Number(counts[d]) || 0)), 0);
     }
 
     function getBreakdown() {
@@ -13515,22 +13525,30 @@
 
     function updateUiSummary() {
       const total = getTotal();
+      const totalQty = getTotalQty();
       const totalStr = formatRupiah(total, { decimals: 2 });
       const totalEl = document.getElementById(totalId);
+      const totalQtyEl = totalQtyId ? document.getElementById(totalQtyId) : null;
       const badgeEl = document.getElementById(badgeId);
       const warnBannerEl = document.getElementById(warnBannerId);
       if (totalEl) totalEl.textContent = totalStr;
+      if (totalQtyEl) totalQtyEl.textContent = String(totalQty);
 
       const issues = getInvalidRows();
       if (badgeEl) {
-        let badgeTxt = `Total Pecahan: ${totalStr}`;
-        if (issues.length > 0) {
-          badgeTxt += ` • ${issues.length} non-kelipatan`;
+        if (isCountMode) {
+          const qtySuffix = totalQty > 0 ? ` • ${totalQty} kpg/lbr` : '';
+          badgeEl.textContent = `Total Pecahan: ${totalStr}${qtySuffix}`;
+        } else {
+          let badgeTxt = `Total Pecahan: ${totalStr}`;
+          if (issues.length > 0) {
+            badgeTxt += ` • ${issues.length} non-kelipatan`;
+          }
+          badgeEl.textContent = badgeTxt;
+          badgeEl.innerHTML = issues.length > 0
+            ? `Total Pecahan: ${escapeHtml(totalStr)} &bull; ${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })} <span>${issues.length} non-kelipatan</span>`
+            : `Total Pecahan: ${escapeHtml(totalStr)}`;
         }
-        badgeEl.textContent = badgeTxt;
-        badgeEl.innerHTML = issues.length > 0
-          ? `Total Pecahan: ${escapeHtml(totalStr)} &bull; ${uiIconHtml('alert-triangle', { size: 13, cls: 'ui-icon-warn' })} <span>${issues.length} non-kelipatan</span>`
-          : `Total Pecahan: ${escapeHtml(totalStr)}`;
       }
       if (warnBannerEl) {
         if (!issues.length) {
@@ -13555,6 +13573,17 @@
       const tbody = document.getElementById(rowsId);
       if (!tbody || typeof tbody.querySelector !== 'function') return;
       const row = tbody.querySelector(`[data-denom-row="${d}"]`);
+      if (isCountMode) {
+        if (row) {
+          const subEl = row.querySelector?.('.denom-row-sub');
+          const amt = Math.max(0, Number(amounts[d]) || 0);
+          if (subEl) {
+            subEl.textContent = formatRupiah(amt, { decimals: 2 });
+            if (subEl.classList) subEl.classList.toggle('has-value', amt > 0);
+          }
+        }
+        return;
+      }
       const warnRow = tbody.querySelector(`[data-denom-warn="${d}"]`);
       const issue = checkMultiple(d, amounts[d]);
       if (row) {
@@ -13585,6 +13614,33 @@
     function renderRows() {
       const tbody = document.getElementById(rowsId);
       if (!tbody) return;
+      if (isCountMode) {
+        tbody.innerHTML = denoms
+          .map((d) => {
+            const qty = Math.max(0, Math.floor(Number(counts[d]) || 0));
+            const subAmt = qty * d;
+            const qtyDisplay = qty > 0 ? String(qty) : '';
+            const denomLbl = formatRupiah(d, { decimals: 2 });
+            return `
+              <tr data-denom-row="${d}">
+                <td><strong class="tabular-nums">${denomLbl}</strong></td>
+                <td class="col-center">
+                  <div class="denom-qty-stepper">
+                    <button type="button" class="denom-step-btn" data-denom-step="-1" data-denom="${d}" tabindex="-1" aria-label="Kurangi keping/lembar ${denomLbl}" title="Kurangi 1">&minus;</button>
+                    <input type="number" min="0" step="1" inputmode="numeric" class="denom-qty-input tabular-nums" data-denom="${d}" value="${escapeHtml(qtyDisplay)}" placeholder="0" aria-label="Jumlah keping/lembar ${denomLbl}" />
+                    <button type="button" class="denom-step-btn" data-denom-step="1" data-denom="${d}" tabindex="-1" aria-label="Tambah keping/lembar ${denomLbl}" title="Tambah 1">+</button>
+                  </div>
+                </td>
+                <td class="num">
+                  <span class="denom-row-sub denom-row-sub-readonly tabular-nums ${subAmt > 0 ? 'has-value' : ''}" data-denom-sub="${d}" aria-readonly="true" title="Terhitung otomatis (${denomLbl} × jumlah)">${formatRupiah(subAmt, { decimals: 2 })}</span>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+        updateUiSummary();
+        return;
+      }
       tbody.innerHTML = denoms
         .map((d) => {
           const amt = amounts[d] || 0;
@@ -13626,7 +13682,26 @@
       if (typeof onCashSynced === 'function') onCashSynced(total);
     }
 
+    function applyRowCount(denom, targetQty, { updateInputs = true } = {}) {
+      const cleanQty = Math.max(0, Math.floor(Number(targetQty) || 0));
+      counts[denom] = cleanQty;
+      amounts[denom] = cleanQty * denom;
+      if (updateInputs) {
+        const tbody = document.getElementById(rowsId);
+        const row = tbody && typeof tbody.querySelector === 'function' ? tbody.querySelector(`[data-denom-row="${denom}"]`) : null;
+        const qIn = row?.querySelector?.('.denom-qty-input');
+        if (qIn) qIn.value = cleanQty > 0 ? String(cleanQty) : '';
+      }
+      updateRowDom(denom);
+      syncCashField();
+    }
+
     function applyRowAmount(denom, targetAmt, { updateInputs = true } = {}) {
+      if (isCountMode) {
+        const derivedQty = denom > 0 ? Math.max(0, Math.round((Number(targetAmt) || 0) / denom)) : 0;
+        applyRowCount(denom, derivedQty, { updateInputs });
+        return;
+      }
       const cleanAmt = Math.max(0, Math.round((Number(targetAmt) || 0) * 100) / 100);
       amounts[denom] = cleanAmt;
       counts[denom] = Math.floor(cleanAmt / denom);
@@ -13645,10 +13720,12 @@
     function focusRow(denom = 500) {
       const tbody = document.getElementById(rowsId);
       const row = tbody && typeof tbody.querySelector === 'function' ? tbody.querySelector(`[data-denom-row="${denom}"]`) : null;
-      const aIn = row?.querySelector?.('.denom-amount-input');
-      if (aIn) {
-        focusNoScroll(aIn);
-        if (typeof aIn.select === 'function') aIn.select();
+      const targetIn = isCountMode
+        ? row?.querySelector?.('.denom-qty-input')
+        : row?.querySelector?.('.denom-amount-input');
+      if (targetIn) {
+        focusNoScroll(targetIn);
+        if (typeof targetIn.select === 'function') targetIn.select();
       }
     }
 
@@ -13673,6 +13750,20 @@
         const denom = Number(inputEl?.dataset?.denom || 0);
         if (!denom || !Object.prototype.hasOwnProperty.call(amounts, denom)) return;
 
+        if (isCountMode) {
+          const rawStr = String(inputEl.value ?? '').trim();
+          const digitsOnly = rawStr.replace(/[^\d]/g, '');
+          const parsedQty = digitsOnly === '' ? 0 : Math.max(0, parseInt(digitsOnly, 10) || 0);
+          if (rawStr !== '' && String(parsedQty) !== rawStr) {
+            inputEl.value = parsedQty > 0 ? String(parsedQty) : '';
+          }
+          counts[denom] = parsedQty;
+          amounts[denom] = parsedQty * denom;
+          updateRowDom(denom);
+          syncCashField();
+          return;
+        }
+
         if (typeof inputEl.selectionStart === 'number' || typeof inputEl.value === 'string') {
           const caretBefore = inputEl.selectionStart ?? String(inputEl.value || '').length;
           const { formatted, caret } = formatLiveRupiahTyping(inputEl.value, caretBefore);
@@ -13689,7 +13780,44 @@
         syncCashField();
       };
 
+      const handleDenomKeydown = (e) => {
+        if (!isCountMode) return;
+        const inputEl = e.target;
+        const denom = Number(inputEl?.dataset?.denom || 0);
+        if (!denom) return;
+        if (e.key === 'Enter') {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          const curIdx = denoms.indexOf(denom);
+          const nextIdx = e.shiftKey ? curIdx - 1 : curIdx + 1;
+          if (nextIdx >= 0 && nextIdx < denoms.length) {
+            focusRow(denoms[nextIdx]);
+          } else if (!e.shiftKey && nextFocusAfterLastId) {
+            const nextEl = document.getElementById(nextFocusAfterLastId);
+            if (nextEl) {
+              focusNoScroll(nextEl);
+              if (typeof nextEl.select === 'function') nextEl.select();
+            }
+          }
+        } else if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E' || e.key === '.' || e.key === ',') {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+        }
+      };
+
       const handleQuickRoundClick = (e) => {
+        if (isCountMode) {
+          const stepBtn = typeof e.target?.closest === 'function'
+            ? e.target.closest('.denom-step-btn')
+            : (e.target?.dataset?.denomStep !== undefined ? e.target : null);
+          if (stepBtn) {
+            const denom = Number(stepBtn.dataset?.denom || 0);
+            const delta = Number(stepBtn.dataset?.denomStep || 0);
+            if (denom && Object.prototype.hasOwnProperty.call(counts, denom) && delta) {
+              const nextQty = Math.max(0, (Number(counts[denom]) || 0) + delta);
+              applyRowCount(denom, nextQty, { updateInputs: true });
+            }
+            return;
+          }
+        }
         const roundBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-denom-round') : null;
         if (!roundBtn) return;
         const denom = Number(roundBtn.dataset?.denom || 0);
@@ -13700,20 +13828,24 @@
 
       tbody?.addEventListener('input', handleDenomFieldInput);
       tbody?.addEventListener('change', handleDenomFieldInput);
+      tbody?.addEventListener('keydown', handleDenomKeydown);
       tbody?.addEventListener('click', handleQuickRoundClick);
       warnBannerEl?.addEventListener('click', handleQuickRoundClick);
     }
 
     return {
       prefix,
+      inputMode: isCountMode ? 'count' : 'amount',
       bind,
       reset,
       renderRows,
       syncCashField,
+      applyRowCount,
       applyRowAmount,
       focusRow,
       getInvalidRows,
       getTotal,
+      getTotalQty,
       getBreakdown,
       getAmounts,
       getCounts: () => Object.assign({}, counts),
@@ -16472,9 +16604,12 @@
       cashInputId: 'operDrawerCashInput',
       rowsId: 'operShiftDenomRows',
       totalId: 'operShiftDenomTotal',
+      totalQtyId: 'operShiftDenomTotalQty',
       badgeId: 'operShiftDenomBadge',
       resetBtnId: 'btnResetOperDenom',
       warnBannerId: 'operShiftDenomWarnBanner',
+      inputMode: 'count',
+      nextFocusAfterLastId: 'operDepositAmountInput',
       onCashSynced: () => updateOperHandoverVarianceNotice(),
     });
     operShiftDenomCtrl.bind();
