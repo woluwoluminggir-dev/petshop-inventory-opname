@@ -10492,3 +10492,30 @@ body.is-auth-locked #appShell {
 .cashiers-master-table td.cashier-col-access .badge {
   white-space: nowrap;
 }
+
+.cashiers-master-table tr.cashier-owner-divider-row td {
+  padding: 0.36rem 0.75rem;
+  background: #fffaf5;
+  border-top: 2px solid #fed7aa;
+  border-bottom: 1px solid #ffedd5;
+}
+
+.cashier-owner-divider-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #c2410c;
+  white-space: nowrap;
+}
+
+.cashiers-master-table tr.cashier-row-owner {
+  background: #fffdf9;
+}
+
+.cashiers-master-table tr.cashier-row-owner:hover {
+  background: #fff7ed;
+}

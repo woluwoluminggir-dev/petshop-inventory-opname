@@ -7805,69 +7805,88 @@
         rosterTodayByCashier.set(r.cashierId, String(r.shiftCode).trim());
       }
     });
-    tbody.innerHTML = filtered
-      .map((c) => {
-        const isCurrent = sessions.some(
-          (s) => (s.cashierId && s.cashierId === c.id) || String(s.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()
-        );
-        const effPerms = Store.resolveUserRjabPermissions(c, rjabSettings);
-        const grantedCount = Object.values(effPerms).filter(Boolean).length;
-        const latestLog = [...logs]
-          .reverse()
-          .find((l) => l && ((l.cashierId && l.cashierId === c.id) || String(l.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()));
-        const lastAttText = latestLog
-          ? `${escapeHtml(latestLog.date)} • ${escapeHtml(latestLog.clockInLocalTime)}${latestLog.clockOutLocalTime ? `–${escapeHtml(latestLog.clockOutLocalTime)}` : ' (Aktif)'}`
-          : 'Belum ada absen';
-        const statusBadge =
-          c.status === 'Aktif'
-            ? '<span class="badge badge-optimal">Aktif</span>'
-            : '<span class="badge badge-neutral">Nonaktif</span>';
-        const toggleLabel = c.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan';
-        const rosterShiftToday = rosterTodayByCashier.get(c.id) || '';
-        const shiftDisplayLabel = rosterShiftToday || String(c.shift_default || '').trim();
-        const shiftCellHtml = shiftDisplayLabel
-          ? `<span class="badge badge-neutral" title="${rosterShiftToday ? 'Jadwal Shift hari ini (menu Jadwal Shift)' : 'Shift default tersimpan (kelola jadwal di menu Jadwal Shift)'}">${escapeHtml(shiftDisplayLabel)}</span>`
-          : '<span class="muted">-</span>';
-        const jabatanLabel = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
-        const permChipHtml = c.useCustomPermissions
-          ? `<span class="badge badge-info" title="Akun ini memakai hak akses khusus (override aturan default Role)">Kustom ${grantedCount}/${totalPermCatalog} izin</span>`
-          : `<span class="badge badge-neutral">${grantedCount}/${totalPermCatalog} izin</span>`;
-        const manageDisabledAttr = canManageRjab ? '' : 'disabled title="Perubahan akun khusus Owner"';
-        return `
-          <tr>
-            <td class="cashier-col-id">
-              <strong>${escapeHtml(c.id)}</strong>
-              <div class="prod-sub">@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</div>
-            </td>
-            <td class="cashier-col-name">
-              <strong>${escapeHtml(c.nama)}</strong>
-              ${isCurrent ? ' <span class="badge badge-optimal">Sedang Login</span>' : ''}
-              <div class="prod-sub">${escapeHtml(jabatanLabel)}</div>
-            </td>
-            <td class="cashier-col-phone tabular-nums">${escapeHtml(c.no_hp || '-')}</td>
-            <td class="cashier-col-role"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></td>
-            <td class="cashier-col-shift">${shiftCellHtml}</td>
-            <td class="cashier-col-status">${statusBadge}</td>
-            <td class="cashier-col-access tabular-nums">
-              <div>${permChipHtml}</div>
-              <div class="prod-sub">${lastAttText}</div>
-            </td>
-            <td class="col-center col-actions-td cashier-col-actions">
-              <div class="table-actions-group">
-                ${
-                  c.status === 'Aktif'
-                    ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${uiIconHtml(isCurrent ? 'refresh-cw' : 'key-round', { size: 15 })}<span>${isCurrent ? 'Shift' : 'Login'}</span></button>`
-                    : ''
-                }
-                <button type="button" class="btn btn-sm btn-outline btn-edit-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Edit</button>
-                <button type="button" class="btn btn-sm btn-outline btn-toggle-cashier-status" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>${toggleLabel}</button>
-                <button type="button" class="btn btn-sm btn-danger-outline btn-del-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Hapus</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
+    const isOwnerAccount = (c) => Store.normalizeCashierRole(c?.role) === 'Owner';
+    const operationalRows = filtered.filter((c) => !isOwnerAccount(c));
+    const ownerRows = filtered.filter((c) => isOwnerAccount(c));
+
+    const renderCashierRowHtml = (c, isOwnerRow) => {
+      const isCurrent = sessions.some(
+        (s) => (s.cashierId && s.cashierId === c.id) || String(s.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()
+      );
+      const effPerms = Store.resolveUserRjabPermissions(c, rjabSettings);
+      const grantedCount = Object.values(effPerms).filter(Boolean).length;
+      const latestLog = [...logs]
+        .reverse()
+        .find((l) => l && ((l.cashierId && l.cashierId === c.id) || String(l.cashierName || '').trim().toLowerCase() === c.nama.toLowerCase()));
+      const lastAttText = latestLog
+        ? `${escapeHtml(latestLog.date)} • ${escapeHtml(latestLog.clockInLocalTime)}${latestLog.clockOutLocalTime ? `–${escapeHtml(latestLog.clockOutLocalTime)}` : ' (Aktif)'}`
+        : 'Belum ada absen';
+      const statusBadge =
+        c.status === 'Aktif'
+          ? '<span class="badge badge-optimal">Aktif</span>'
+          : '<span class="badge badge-neutral">Nonaktif</span>';
+      const toggleLabel = c.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan';
+      const rosterShiftToday = rosterTodayByCashier.get(c.id) || '';
+      const shiftDisplayLabel = rosterShiftToday || String(c.shift_default || '').trim();
+      const shiftCellHtml = shiftDisplayLabel
+        ? `<span class="badge badge-neutral" title="${rosterShiftToday ? 'Jadwal Shift hari ini (menu Jadwal Shift)' : 'Shift default tersimpan (kelola jadwal di menu Jadwal Shift)'}">${escapeHtml(shiftDisplayLabel)}</span>`
+        : '<span class="muted">-</span>';
+      const jabatanLabel = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+      const permChipHtml = c.useCustomPermissions
+        ? `<span class="badge badge-info" title="Akun ini memakai hak akses khusus (override aturan default Role)">Kustom ${grantedCount}/${totalPermCatalog} izin</span>`
+        : `<span class="badge badge-neutral">${grantedCount}/${totalPermCatalog} izin</span>`;
+      const manageDisabledAttr = canManageRjab ? '' : 'disabled title="Perubahan akun khusus Owner"';
+      return `
+        <tr class="${isOwnerRow ? 'cashier-row-owner' : ''}">
+          <td class="cashier-col-id">
+            <strong>${escapeHtml(c.id)}</strong>
+            <div class="prod-sub">@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</div>
+          </td>
+          <td class="cashier-col-name">
+            <strong>${escapeHtml(c.nama)}</strong>
+            ${isCurrent ? ' <span class="badge badge-optimal">Sedang Login</span>' : ''}
+            <div class="prod-sub">${escapeHtml(jabatanLabel)}</div>
+          </td>
+          <td class="cashier-col-phone tabular-nums">${escapeHtml(c.no_hp || '-')}</td>
+          <td class="cashier-col-role"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></td>
+          <td class="cashier-col-shift">${shiftCellHtml}</td>
+          <td class="cashier-col-status">${statusBadge}</td>
+          <td class="cashier-col-access tabular-nums">
+            <div>${permChipHtml}</div>
+            <div class="prod-sub">${lastAttText}</div>
+          </td>
+          <td class="col-center col-actions-td cashier-col-actions">
+            <div class="table-actions-group">
+              ${
+                c.status === 'Aktif'
+                  ? `<button type="button" class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'} btn-cashier-login" data-id="${escapeHtml(c.id)}">${uiIconHtml(isCurrent ? 'refresh-cw' : 'key-round', { size: 15 })}<span>${isCurrent ? 'Shift' : 'Login'}</span></button>`
+                  : ''
+              }
+              <button type="button" class="btn btn-sm btn-outline btn-edit-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Edit</button>
+              <button type="button" class="btn btn-sm btn-outline btn-toggle-cashier-status" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>${toggleLabel}</button>
+              <button type="button" class="btn btn-sm btn-danger-outline btn-del-cashier" data-id="${escapeHtml(c.id)}" ${manageDisabledAttr}>Hapus</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    };
+
+    const rowBlocks = [];
+    operationalRows.forEach((c) => rowBlocks.push(renderCashierRowHtml(c, false)));
+    if (operationalRows.length > 0 && ownerRows.length > 0) {
+      rowBlocks.push(`
+        <tr class="cashier-owner-divider-row">
+          <td colspan="8">
+            <div class="cashier-owner-divider-label">
+              ${uiIconHtml('shield', { size: 13 })}
+              <span>Owner / Akses Utama</span>
+            </div>
+          </td>
+        </tr>
+      `);
+    }
+    ownerRows.forEach((c) => rowBlocks.push(renderCashierRowHtml(c, true)));
+    tbody.innerHTML = rowBlocks.join('');
   }
 
   function renderRjabMatrixTable() {
