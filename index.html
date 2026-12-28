@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261228a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228b" />
 </head>
 
 <body class="is-auth-locked">
@@ -93,7 +93,7 @@
                   <path d="M8 18h.01" />
                   <path d="M12 18h.01" />
                 </svg></span>
-              <span class="nav-sublabel">Roster &amp; Jadwal Shift</span>
+              <span class="nav-sublabel">Jadwal Shift</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="master"
               data-subkey="cashiers:master">
@@ -104,7 +104,7 @@
                   <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                   <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg></span>
-              <span class="nav-sublabel">Daftar Akun &amp; Kasir</span>
+              <span class="nav-sublabel">Daftar Akun</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="rjab"
               data-subkey="cashiers:rjab">
@@ -114,7 +114,7 @@
                     d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
                   <path d="m9 12 2 2 4-4" />
                 </svg></span>
-              <span class="nav-sublabel">Matriks Akses (RJAB)</span>
+              <span class="nav-sublabel">Hak Akses</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="attendance"
               data-subkey="cashiers:attendance">
@@ -123,7 +123,7 @@
                   <circle cx="12" cy="12" r="10" />
                   <polyline points="12 6 12 12 16 14" />
                 </svg></span>
-              <span class="nav-sublabel">Log Absensi &amp; Oper Shift</span>
+              <span class="nav-sublabel">Log Absensi</span>
               <span class="nav-badge" id="navCashierHandoverBadge" hidden>0</span>
             </button>
           </div>
@@ -2068,7 +2068,7 @@
                       <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                       <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                     </svg></span>
-                  <span>Daftar Akun &amp; Kasir</span>
+                  <span>Daftar Akun</span>
                 </button>
                 <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="rjab">
                   <span class="submenu-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
@@ -2078,7 +2078,7 @@
                         d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
                       <path d="m9 12 2 2 4-4" />
                     </svg></span>
-                  <span>Matriks Akses (RJAB)</span>
+                  <span>Hak Akses</span>
                 </button>
                 <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="attendance">
                   <span class="submenu-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
@@ -2087,7 +2087,7 @@
                       <circle cx="12" cy="12" r="10" />
                       <polyline points="12 6 12 12 16 14" />
                     </svg></span>
-                  <span>Log Absensi Kasir</span>
+                  <span>Log Absensi</span>
                   <span class="badge badge-info" id="cashierActiveAttendanceBadge" hidden>0</span>
                 </button>
                 <button type="button" class="btn btn-sm btn-cust-tab" data-cashier-view="handovers">
@@ -2320,39 +2320,50 @@
 
             <!-- Sub-Pane 2: Log Absensi Kasir -->
             <div id="cashierAttendancePane" hidden>
-              <div class="attendance-quick-bar" id="attendanceQuickFilterBar" aria-label="Filter Cepat Status &amp; Shift Absensi">
-                <div class="attendance-chip-group" id="attendanceStatusChips" role="group" aria-label="Filter Status Absensi">
+              <div class="attendance-quick-bar" id="attendanceQuickFilterBar"
+                aria-label="Filter Cepat Status &amp; Shift Absensi">
+                <div class="attendance-chip-group" id="attendanceStatusChips" role="group"
+                  aria-label="Filter Status Absensi">
                   <span class="attendance-chip-label">Status:</span>
-                  <button type="button" class="att-quick-chip active" data-att-status="ALL" data-chip-key="status:ALL" aria-pressed="true">
+                  <button type="button" class="att-quick-chip active" data-att-status="ALL" data-chip-key="status:ALL"
+                    aria-pressed="true">
                     <span>Semua</span>
                     <span class="att-chip-count tabular-nums" id="attChipTotalCount">0</span>
                   </button>
-                  <button type="button" class="att-quick-chip" data-att-status="ACTIVE" data-chip-key="status:ACTIVE" aria-pressed="false">
+                  <button type="button" class="att-quick-chip" data-att-status="ACTIVE" data-chip-key="status:ACTIVE"
+                    aria-pressed="false">
                     <span>Masih Bertugas</span>
                     <span class="att-chip-count tabular-nums" id="attChipActiveCount">0</span>
                   </button>
-                  <button type="button" class="att-quick-chip" data-att-status="LATE" data-chip-key="status:LATE" aria-pressed="false">
+                  <button type="button" class="att-quick-chip" data-att-status="LATE" data-chip-key="status:LATE"
+                    aria-pressed="false">
                     <span>Terlambat</span>
                     <span class="att-chip-count tabular-nums is-danger" id="attChipLateCount">0</span>
                   </button>
-                  <button type="button" class="att-quick-chip" data-att-status="EARLY_LEAVE" data-chip-key="status:EARLY_LEAVE" aria-pressed="false">
+                  <button type="button" class="att-quick-chip" data-att-status="EARLY_LEAVE"
+                    data-chip-key="status:EARLY_LEAVE" aria-pressed="false">
                     <span>Pulang Awal</span>
                     <span class="att-chip-count tabular-nums is-warn" id="attChipEarlyCount">0</span>
                   </button>
-                  <button type="button" class="att-quick-chip" data-att-status="OVERTIME" data-chip-key="status:OVERTIME" aria-pressed="false">
+                  <button type="button" class="att-quick-chip" data-att-status="OVERTIME"
+                    data-chip-key="status:OVERTIME" aria-pressed="false">
                     <span>Lembur</span>
                     <span class="att-chip-count tabular-nums" id="attChipOvertimeCount">0</span>
                   </button>
                 </div>
-                <div class="attendance-chip-group" id="attendanceShiftChips" role="group" aria-label="Filter Shift Absensi">
+                <div class="attendance-chip-group" id="attendanceShiftChips" role="group"
+                  aria-label="Filter Shift Absensi">
                   <span class="attendance-chip-label">Shift:</span>
-                  <button type="button" class="att-quick-chip active" data-att-shift="ALL" data-chip-key="shift:ALL" aria-pressed="true">
+                  <button type="button" class="att-quick-chip active" data-att-shift="ALL" data-chip-key="shift:ALL"
+                    aria-pressed="true">
                     <span>Semua Shift</span>
                   </button>
-                  <button type="button" class="att-quick-chip" data-att-shift="Shift 1" data-chip-key="shift:Shift 1" aria-pressed="false">
+                  <button type="button" class="att-quick-chip" data-att-shift="Shift 1" data-chip-key="shift:Shift 1"
+                    aria-pressed="false">
                     <span>Shift 1 (07:00&#8211;15:00)</span>
                   </button>
-                  <button type="button" class="att-quick-chip" data-att-shift="Shift 2" data-chip-key="shift:Shift 2" aria-pressed="false">
+                  <button type="button" class="att-quick-chip" data-att-shift="Shift 2" data-chip-key="shift:Shift 2"
+                    aria-pressed="false">
                     <span>Shift 2 (14:00&#8211;22:00)</span>
                   </button>
                 </div>
@@ -7424,12 +7435,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261228a"></script>
-  <script src="js/store.js?v=20261228a"></script>
-  <script src="js/charts.js?v=20261228a"></script>
-  <script src="js/ai.js?v=20261228a"></script>
-  <script src="js/export.js?v=20261228a"></script>
-  <script src="js/app.js?v=20261228a"></script>
+  <script src="js/planner.js?v=20261228b"></script>
+  <script src="js/store.js?v=20261228b"></script>
+  <script src="js/charts.js?v=20261228b"></script>
+  <script src="js/ai.js?v=20261228b"></script>
+  <script src="js/export.js?v=20261228b"></script>
+  <script src="js/app.js?v=20261228b"></script>
 </body>
 
 </html>

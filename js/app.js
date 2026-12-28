@@ -384,12 +384,12 @@
       subtitle: 'Kelola Pelanggan Umum, Pelanggan Tengkulak, Pelanggan Member, dan Pelanggan Khusus beserta riwayat transaksi.',
     },
     cashiers: {
-      title: 'Daftar Akun, Shift & Manajemen RJAB',
-      subtitle: 'Kelola akun Owner/Admin/Kasir, jabatan, matriks hak akses (RJAB), & absensi shift (07:00–22:00).',
+      title: 'Daftar Akun',
+      subtitle: 'Kelola akun Owner/Admin/Kasir, jabatan, hak akses (RJAB), & log absensi shift (07:00–22:00).',
     },
     employees: {
-      title: 'Manajemen Karyawan & Jadwal Shift',
-      subtitle: 'Roster mingguan/harian, pola jam shift, penugasan staf, serah terima kas & status absensi.',
+      title: 'Jadwal Shift',
+      subtitle: 'Roster bulanan/mingguan, pola jam shift, penugasan staf, serah terima kas & status absensi.',
     },
     receivables: {
       title: 'Daftar Piutang & Nota Tempo',
@@ -7586,6 +7586,31 @@
     if (rjabPane) rjabPane.hidden = cashierSubView !== 'rjab';
     if (attPane) attPane.hidden = cashierSubView !== 'attendance';
     if (handoversPane) handoversPane.hidden = cashierSubView !== 'handovers';
+    if (activeTab === 'cashiers') {
+      const subHeadings = {
+        master: {
+          title: 'Daftar Akun',
+          subtitle: 'Kelola akun Owner, Admin & Kasir, jabatan, status aktif, dan login shift.',
+        },
+        rjab: {
+          title: 'Hak Akses',
+          subtitle: 'Atur matriks hak akses & batasan modul per role Owner, Admin, dan Kasir (RJAB).',
+        },
+        attendance: {
+          title: 'Log Absensi',
+          subtitle: 'Pantau riwayat absensi masuk/keluar, filter status & shift (07:00–22:00), serta Oper Shift.',
+        },
+        handovers: {
+          title: 'Log Absensi • Riwayat Oper Shift',
+          subtitle: 'Pantau riwayat serah terima kas laci, kasir keluar/masuk, dan catatan Oper Shift.',
+        },
+      };
+      const hd = subHeadings[cashierSubView] || subHeadings.master;
+      const titleEl = document.getElementById('pageTitle');
+      const subEl = document.getElementById('pageSubtitle');
+      if (titleEl) titleEl.textContent = hd.title;
+      if (subEl) subEl.textContent = hd.subtitle;
+    }
     syncKaryawanNavUi();
 
     const activeAttBadge = document.getElementById('cashierActiveAttendanceBadge');
