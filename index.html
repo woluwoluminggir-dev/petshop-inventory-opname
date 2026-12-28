@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261228c" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228d" />
 </head>
 
 <body class="is-auth-locked">
@@ -25,7 +25,7 @@
 
       <nav class="nav-menu" aria-label="Menu Utama">
         <div class="nav-group-label">OPERASIONAL</div>
-        <button class="nav-item active" data-tab="pos">
+        <button class="nav-item active" data-tab="pos" title="Transaksi penjualan &amp; scan cepat">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="8" cy="21" r="1" />
@@ -34,11 +34,10 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Kasir (POS)</span>
-            <span class="nav-sub">Transaksi penjualan &amp; scan cepat</span>
           </span>
           <span class="nav-badge" id="navPosHoldBadge" hidden>0</span>
         </button>
-        <button class="nav-item" data-tab="dashboard">
+        <button class="nav-item" data-tab="dashboard" title="Ringkasan omzet &amp; analisis Pareto">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="20" x2="18" y2="10" />
@@ -47,12 +46,11 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Dashboard &amp; ABC</span>
-            <span class="nav-sub">Ringkasan omzet &amp; analisis Pareto</span>
           </span>
         </button>
         <div class="nav-accordion" id="navKaryawanGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navKaryawanGroupToggle" aria-expanded="false"
-            aria-controls="navKaryawanSubmenu">
+            aria-controls="navKaryawanSubmenu" title="Jadwal shift, daftar akun, hak akses &amp; log absensi">
             <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
@@ -64,7 +62,6 @@
               </svg></span>
             <span class="nav-text">
               <span class="nav-label">Karyawan</span>
-              <span class="nav-sub">Roster, akun &amp; RJAB</span>
             </span>
             <span class="nav-accordion-meta">
               <span class="nav-badge" id="navKaryawanActiveBadge" title="Status shift &amp; jadwal karyawan"
@@ -78,7 +75,7 @@
 
           <div class="nav-submenu" id="navKaryawanSubmenu" role="region" aria-label="Submenu Karyawan" hidden>
             <button type="button" class="nav-subitem" data-tab="employees" data-emp-view="roster"
-              data-subkey="employees">
+              data-subkey="employees" title="Roster bulanan/mingguan &amp; jadwal shift staf">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
@@ -94,7 +91,7 @@
               <span class="nav-sublabel">Jadwal Shift</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="master"
-              data-subkey="cashiers:master">
+              data-subkey="cashiers:master" title="Kelola akun Owner, Admin &amp; Kasir">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -105,7 +102,7 @@
               <span class="nav-sublabel">Daftar Akun</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="rjab"
-              data-subkey="cashiers:rjab">
+              data-subkey="cashiers:rjab" title="Atur matriks hak akses per role (RJAB)">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <path
@@ -115,7 +112,7 @@
               <span class="nav-sublabel">Hak Akses</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="attendance"
-              data-subkey="cashiers:attendance">
+              data-subkey="cashiers:attendance" title="Riwayat absensi kasir &amp; oper shift">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10" />
@@ -128,7 +125,7 @@
         </div>
 
         <div class="nav-group-label">INVENTORI</div>
-        <button class="nav-item" data-tab="products">
+        <button class="nav-item" data-tab="products" title="Katalog produk, stok &amp; FEFO">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.5 9.4 7.55 4.24" />
@@ -139,13 +136,12 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Daftar Item &amp; Batch</span>
-            <span class="nav-sub">Katalog produk, stok &amp; FEFO</span>
           </span>
         </button>
 
         <div class="nav-accordion" id="navStokGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navStokGroupToggle" aria-expanded="false"
-            aria-controls="navStokSubmenu">
+            aria-controls="navStokSubmenu" title="Stok menipis, stok opname &amp; log aktivitas">
             <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path
@@ -155,7 +151,6 @@
               </svg></span>
             <span class="nav-text">
               <span class="nav-label">Stok</span>
-              <span class="nav-sub">Menipis, opname &amp; log aktivitas</span>
             </span>
             <span class="nav-accordion-meta">
               <span class="nav-badge danger" id="navStokParentLowBadge" title="Item menipis &amp; habis" hidden>0</span>
@@ -168,7 +163,8 @@
           </button>
 
           <div class="nav-submenu" id="navStokSubmenu" role="region" aria-label="Submenu Stok" hidden>
-            <button type="button" class="nav-subitem" data-tab="lowstock" data-subkey="lowstock">
+            <button type="button" class="nav-subitem" data-tab="lowstock" data-subkey="lowstock"
+              title="Pantau item habis, menipis &amp; mendekati ROP">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
@@ -178,7 +174,8 @@
               <span class="nav-sublabel">Stok Menipis &amp; Habis</span>
               <span class="nav-badge danger" id="navLowStockBadge" hidden>0</span>
             </button>
-            <button type="button" class="nav-subitem" data-tab="opname" data-subkey="opname">
+            <button type="button" class="nav-subitem" data-tab="opname" data-subkey="opname"
+              title="Bandingkan stok sistem &amp; stok fisik">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
@@ -188,7 +185,8 @@
               <span class="nav-sublabel">Stok Opname</span>
               <span class="nav-badge" id="navOpnameBadge" hidden>0</span>
             </button>
-            <button type="button" class="nav-subitem" data-tab="stocklog" data-subkey="stocklog">
+            <button type="button" class="nav-subitem" data-tab="stocklog" data-subkey="stocklog"
+              title="Audit mutasi, opname &amp; kartu stok">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
@@ -203,7 +201,7 @@
 
         <div class="nav-accordion" id="navOrderGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navOrderGroupToggle" aria-expanded="false"
-            aria-controls="navOrderSubmenu">
+            aria-controls="navOrderSubmenu" title="Inventory planner, pembanding agen &amp; Purchase Order (PO)">
             <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
@@ -212,7 +210,6 @@
               </svg></span>
             <span class="nav-text">
               <span class="nav-label">Order</span>
-              <span class="nav-sub">Planner, banding agen &amp; PO</span>
             </span>
             <span class="nav-accordion-meta">
               <span class="nav-badge danger" id="navOrderParentRestockBadge" title="SKU perlu restok di Planner"
@@ -226,7 +223,8 @@
           </button>
 
           <div class="nav-submenu" id="navOrderSubmenu" role="region" aria-label="Submenu Order" hidden>
-            <button type="button" class="nav-subitem" data-tab="planner" data-subkey="planner">
+            <button type="button" class="nav-subitem" data-tab="planner" data-subkey="planner"
+              title="Hitung ROP, banding harga agen &amp; draft PO">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10" />
@@ -236,7 +234,8 @@
               <span class="nav-sublabel">Planner &amp; Compare</span>
               <span class="nav-badge danger" id="navRestockBadge" hidden>0</span>
             </button>
-            <button type="button" class="nav-subitem" data-tab="po" data-subkey="po">
+            <button type="button" class="nav-subitem" data-tab="po" data-subkey="po"
+              title="Kelola PO terbuka &amp; penerimaan barang">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
@@ -252,7 +251,7 @@
           </div>
         </div>
 
-        <button class="nav-item" data-tab="purchases">
+        <button class="nav-item" data-tab="purchases" title="Faktur masuk &amp; tempo supplier">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
@@ -262,12 +261,11 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Daftar Pembelian</span>
-            <span class="nav-sub">Faktur masuk &amp; tempo supplier</span>
           </span>
         </button>
 
         <div class="nav-group-label">KEUANGAN &amp; DATA</div>
-        <button class="nav-item" data-tab="receivables">
+        <button class="nav-item" data-tab="receivables" title="Tagihan tempo pelanggan &amp; cicilan">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
@@ -275,11 +273,10 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Daftar Piutang</span>
-            <span class="nav-sub">Tagihan tempo pelanggan &amp; cicilan</span>
           </span>
           <span class="nav-badge danger" id="navReceivablesBadge" hidden>0</span>
         </button>
-        <button class="nav-item" data-tab="finance">
+        <button class="nav-item" data-tab="finance" title="Laba rugi, kas &amp; pengeluaran">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path
@@ -288,10 +285,9 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Laporan Keuangan</span>
-            <span class="nav-sub">Laba rugi, kas &amp; pengeluaran</span>
           </span>
         </button>
-        <button class="nav-item" data-tab="history">
+        <button class="nav-item" data-tab="history" title="Log shift, opname &amp; kartu stok">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -300,10 +296,9 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Riwayat &amp; Audit</span>
-            <span class="nav-sub">Log shift, opname &amp; kartu stok</span>
           </span>
         </button>
-        <button class="nav-item" data-tab="suppliers">
+        <button class="nav-item" data-tab="suppliers" title="Master distributor &amp; kontak">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
@@ -316,10 +311,9 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Daftar Supplier</span>
-            <span class="nav-sub">Master distributor &amp; kontak</span>
           </span>
         </button>
-        <button class="nav-item" data-tab="customers">
+        <button class="nav-item" data-tab="customers" title="Umum, member, tengkulak &amp; khusus">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -329,10 +323,9 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Daftar Pelanggan</span>
-            <span class="nav-sub">Umum, member, tengkulak &amp; khusus</span>
           </span>
         </button>
-        <button class="nav-item" data-tab="settings">
+        <button class="nav-item" data-tab="settings" title="Keamanan sesi, printer 58mm &amp; sinkronisasi">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path
@@ -341,7 +334,6 @@
             </svg></span>
           <span class="nav-text">
             <span class="nav-label">Pengaturan &amp; AI</span>
-            <span class="nav-sub">Keamanan sesi, printer &amp; sinkronisasi</span>
           </span>
         </button>
       </nav>
@@ -7433,12 +7425,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261228c"></script>
-  <script src="js/store.js?v=20261228c"></script>
-  <script src="js/charts.js?v=20261228c"></script>
-  <script src="js/ai.js?v=20261228c"></script>
-  <script src="js/export.js?v=20261228c"></script>
-  <script src="js/app.js?v=20261228c"></script>
+  <script src="js/planner.js?v=20261228d"></script>
+  <script src="js/store.js?v=20261228d"></script>
+  <script src="js/charts.js?v=20261228d"></script>
+  <script src="js/ai.js?v=20261228d"></script>
+  <script src="js/export.js?v=20261228d"></script>
+  <script src="js/app.js?v=20261228d"></script>
 </body>
 
 </html>

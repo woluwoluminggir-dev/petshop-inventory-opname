@@ -206,13 +206,13 @@ body {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #94a3b8;
-  padding: 0.52rem 0.65rem 0.2rem;
+  padding: 0.65rem 0.68rem 0.25rem;
   flex-shrink: 0;
   user-select: none;
 }
 
 .nav-group-label:first-child {
-  padding-top: 0.15rem;
+  padding-top: 0.2rem;
 }
 
 .nav-item {
@@ -220,12 +220,13 @@ body {
   align-items: center;
   gap: 0.62rem;
   width: 100%;
+  min-height: 38px;
   flex-shrink: 0;
   background: transparent;
   border: 1px solid transparent;
   color: #334155;
-  padding: 0.48rem 0.68rem;
-  border-radius: 12px;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
@@ -269,7 +270,7 @@ body {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: center;
 }
 
 .nav-label {
@@ -278,23 +279,6 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.nav-sub {
-  display: block;
-  font-size: 11px;
-  font-weight: 400;
-  color: #64748b;
-  line-height: 1.25;
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nav-item.active .nav-sub {
-  color: #c2410c;
-  opacity: 0.85;
 }
 
 .nav-badge {
