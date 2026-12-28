@@ -7798,6 +7798,13 @@
     }
 
     const totalPermCatalog = (Store.RJAB_PERMISSION_CATALOG || []).length;
+    const todayIsoStr = Store.todayIso();
+    const rosterTodayByCashier = new Map();
+    (state.employeeRoster || []).forEach((r) => {
+      if (r && r.date === todayIsoStr && r.cashierId && r.shiftCode) {
+        rosterTodayByCashier.set(r.cashierId, String(r.shiftCode).trim());
+      }
+    });
     tbody.innerHTML = filtered
       .map((c) => {
         const isCurrent = sessions.some(
@@ -7816,11 +7823,16 @@
             ? '<span class="badge badge-optimal">Aktif</span>'
             : '<span class="badge badge-neutral">Nonaktif</span>';
         const toggleLabel = c.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan';
+        const rosterShiftToday = rosterTodayByCashier.get(c.id) || '';
+        const shiftDisplayLabel = rosterShiftToday || String(c.shift_default || '').trim();
+        const shiftCellHtml = shiftDisplayLabel
+          ? `<span class="badge badge-neutral" title="${rosterShiftToday ? 'Jadwal Shift hari ini (menu Jadwal Shift)' : 'Shift default tersimpan (kelola jadwal di menu Jadwal Shift)'}">${escapeHtml(shiftDisplayLabel)}</span>`
+          : '<span class="muted">-</span>';
         const jabatanLabel = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
         const permChipHtml = c.useCustomPermissions
-          ? `<span class="badge badge-info" title="Akun ini memakai izin khusus (override RJAB)">Kustom ${grantedCount}/${totalPermCatalog} izin</span>`
+          ? `<span class="badge badge-info" title="Akun ini memakai hak akses khusus (override aturan default Role)">Kustom ${grantedCount}/${totalPermCatalog} izin</span>`
           : `<span class="badge badge-neutral">${grantedCount}/${totalPermCatalog} izin</span>`;
-        const manageDisabledAttr = canManageRjab ? '' : 'disabled title="Perubahan akun RJAB khusus Owner"';
+        const manageDisabledAttr = canManageRjab ? '' : 'disabled title="Perubahan akun khusus Owner"';
         return `
           <tr>
             <td>
@@ -7834,7 +7846,7 @@
             </td>
             <td class="tabular-nums">${escapeHtml(c.no_hp || '-')}</td>
             <td><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></td>
-            <td><span class="badge badge-neutral">${escapeHtml(c.shift_default)}</span></td>
+            <td>${shiftCellHtml}</td>
             <td>${statusBadge}</td>
             <td class="tabular-nums" style="font-size:12px;">
               <div>${permChipHtml}</div>
@@ -9602,7 +9614,7 @@
     if (cashierId) {
       const c = (state.cashiers || []).find((x) => x && x.id === cashierId);
       if (!c) return;
-      if (titleEl) titleEl.textContent = `Edit Akun RJAB — ${c.nama}`;
+      if (titleEl) titleEl.textContent = `Edit Akun — ${c.nama}`;
       if (origEl) origEl.value = c.id;
       if (idEl) idEl.value = c.id;
       if (usernameEl) usernameEl.value = c.username || Store.sanitizeUsername(c.nama);
@@ -9610,20 +9622,20 @@
       if (jabatanEl) jabatanEl.value = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
       if (phoneEl) phoneEl.value = c.no_hp || '';
       if (roleEl) roleEl.value = c.role || 'Kasir';
-      if (shiftEl) shiftEl.value = c.shift_default || 'Shift 1';
+      if (shiftEl) shiftEl.value = c.shift_default || 'Fleksibel';
       if (statusEl) statusEl.value = c.status || 'Aktif';
       if (pinEl) pinEl.value = c.pin_or_password || '1234';
       renderCashierCustomPermBox(c.role || 'Kasir', Boolean(c.useCustomPermissions), c.customPermissions || {});
     } else {
       const nextNum = (state.cashiers || []).length + 1;
       const suggestedId = `KSR-${String(nextNum).padStart(2, '0')}`;
-      if (titleEl) titleEl.textContent = 'Tambah Akun Pengguna Baru (RJAB)';
+      if (titleEl) titleEl.textContent = 'Tambah Akun Baru';
       if (origEl) origEl.value = '';
       if (idEl) idEl.value = suggestedId;
       if (usernameEl) usernameEl.value = '';
-      if (jabatanEl) jabatanEl.value = 'Kasir Shift 1';
+      if (jabatanEl) jabatanEl.value = 'Kasir';
       if (roleEl) roleEl.value = 'Kasir';
-      if (shiftEl) shiftEl.value = 'Shift 1';
+      if (shiftEl) shiftEl.value = 'Fleksibel';
       if (statusEl) statusEl.value = 'Aktif';
       if (pinEl) pinEl.value = '1234';
       renderCashierCustomPermBox('Kasir', false, {});
@@ -21420,7 +21432,10 @@
     });
     document.getElementById('cashierRoleInput')?.addEventListener('change', (e) => {
       const roleVal = Store.normalizeCashierRole(e.target.value);
-      const shiftVal = Store.normalizeShiftType(document.getElementById('cashierShiftDefaultInput')?.value);
+      const editOrigId = document.getElementById('cashierEditOriginalId')?.value.trim() || '';
+      const existingEditAcc = editOrigId ? (state.cashiers || []).find((c) => c && c.id === editOrigId) : null;
+      const shiftInputVal = document.getElementById('cashierShiftDefaultInput')?.value || '';
+      const shiftVal = Store.normalizeShiftType(existingEditAcc?.shift_default || shiftInputVal || 'Fleksibel');
       const jabEl = document.getElementById('cashierJabatanInput');
       if (jabEl && (!jabEl.value.trim() || ['Kasir', 'Kasir Shift 1', 'Kasir Shift 2', 'Admin Operasional', 'Owner Toko'].includes(jabEl.value.trim()))) {
         jabEl.value = Store.getDefaultJabatanByRole(roleVal, shiftVal);
@@ -21504,7 +21519,10 @@
       const username = Store.sanitizeUsername(rawUsername, nama || newId);
       const no_hp = document.getElementById('cashierPhoneInput')?.value.trim() || '';
       const role = Store.normalizeCashierRole(document.getElementById('cashierRoleInput')?.value);
-      const shift_default = Store.normalizeShiftType(document.getElementById('cashierShiftDefaultInput')?.value);
+      const existingAcc = origId ? (state.cashiers || []).find((c) => c && c.id === origId) : null;
+      const shiftInputEl = document.getElementById('cashierShiftDefaultInput');
+      const shiftInputVal = shiftInputEl && typeof shiftInputEl.value === 'string' ? shiftInputEl.value.trim() : '';
+      const shift_default = Store.normalizeShiftType(existingAcc?.shift_default || shiftInputVal || 'Fleksibel');
       const rawJabatan = document.getElementById('cashierJabatanInput')?.value.trim() || '';
       const jabatan = rawJabatan || Store.getDefaultJabatanByRole(role, shift_default);
       const status = document.getElementById('cashierStatusInput')?.value === 'Nonaktif' ? 'Nonaktif' : 'Aktif';

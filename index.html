@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261228d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228e" />
 </head>
 
 <body class="is-auth-locked">
@@ -6592,11 +6592,11 @@
     </div>
   </div>
 
-  <!-- Modal: Tambah / Edit Master Kasir -->
+  <!-- Modal: Tambah / Edit Akun Pengguna -->
   <div class="modal-backdrop" id="cashierModal" hidden>
     <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="cashierModalTitle">
       <div class="modal-header">
-        <h3 id="cashierModalTitle">Tambah Kasir Baru</h3>
+        <h3 id="cashierModalTitle">Tambah Akun Baru</h3>
         <button type="button" class="btn-icon modal-close" data-close="cashierModal"><span class="ui-icon ui-icon-sm"
             aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -6648,31 +6648,23 @@
           </div>
           <div class="form-row-2">
             <div class="form-group">
-              <label for="cashierShiftDefaultInput">Shift Default *</label>
-              <select id="cashierShiftDefaultInput" required>
-                <option value="Shift 1">Shift 1 (07:00 – 15:00)</option>
-                <option value="Shift 2">Shift 2 (14:00 – 22:00)</option>
-                <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
-              </select>
-            </div>
-            <div class="form-group">
               <label for="cashierStatusInput">Status Akun *</label>
               <select id="cashierStatusInput" required>
                 <option value="Aktif">Aktif</option>
                 <option value="Nonaktif">Nonaktif</option>
               </select>
             </div>
+            <div class="form-group">
+              <label for="cashierPinInput">PIN / Password Login *</label>
+              <input type="password" id="cashierPinInput" required maxlength="32"
+                placeholder="Masukkan PIN/password (mis. 1234)" autocomplete="new-password" />
+            </div>
           </div>
-          <div class="form-group" style="margin-top:0.25rem;">
-            <label for="cashierPinInput">PIN / Password Login *</label>
-            <input type="password" id="cashierPinInput" required maxlength="32"
-              placeholder="Masukkan PIN/password (mis. 1234)" autocomplete="new-password" />
-            <small class="hint">Digunakan saat Login (Absen Masuk), Switch Akun, atau Otorisasi Supervisor.</small>
-          </div>
+          <small class="hint" style="display:block;margin-top:-0.2rem;margin-bottom:0.5rem;">PIN digunakan saat Login (Absen Masuk), Switch Akun, atau Otorisasi Supervisor. Jadwal shift dikelola di menu Jadwal Shift.</small>
           <div class="rjab-custom-perm-wrap">
             <label class="printer-check-card" for="cashierCustomPermToggle">
               <input type="checkbox" id="cashierCustomPermToggle" />
-              <span>Atur hak akses khusus untuk akun ini (override aturan default Role RJAB)</span>
+              <span>Atur hak akses khusus untuk akun ini (override aturan default Role)</span>
             </label>
             <div id="cashierCustomPermBox" class="rjab-custom-perm-grid" hidden></div>
           </div>
@@ -7425,12 +7417,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261228d"></script>
-  <script src="js/store.js?v=20261228d"></script>
-  <script src="js/charts.js?v=20261228d"></script>
-  <script src="js/ai.js?v=20261228d"></script>
-  <script src="js/export.js?v=20261228d"></script>
-  <script src="js/app.js?v=20261228d"></script>
+  <script src="js/planner.js?v=20261228e"></script>
+  <script src="js/store.js?v=20261228e"></script>
+  <script src="js/charts.js?v=20261228e"></script>
+  <script src="js/ai.js?v=20261228e"></script>
+  <script src="js/export.js?v=20261228e"></script>
+  <script src="js/app.js?v=20261228e"></script>
 </body>
 
 </html>
