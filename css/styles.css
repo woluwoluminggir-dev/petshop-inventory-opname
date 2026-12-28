@@ -509,6 +509,115 @@ body {
   color: #dc2626;
 }
 
+/* Scoped visual ergonomics for Karyawan sidebar accordion & sub-menu */
+#navKaryawanGroup .nav-accordion-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+#navKaryawanGroup .nav-accordion-meta .nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+#navKaryawanGroup .nav-accordion-meta .nav-badge.is-live {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+#navKaryawanGroup .nav-accordion-meta .nav-badge.danger {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+#navKaryawanGroup .nav-accordion-meta .nav-badge[hidden] {
+  display: none !important;
+}
+
+#navKaryawanGroup .nav-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+#navKaryawanSubmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  margin: 0.25rem 0 0.35rem 1.2rem;
+  padding: 0.12rem 0 0.12rem 0.68rem;
+  border-left: 1.5px solid #e2e8f0;
+  flex-shrink: 0;
+  overflow-anchor: none;
+}
+
+#navKaryawanGroup.has-active-child #navKaryawanSubmenu {
+  border-left-color: #fdba74;
+}
+
+#navKaryawanSubmenu .nav-subitem {
+  display: flex;
+  align-items: center;
+  gap: 0.58rem;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 0.62rem;
+  border-radius: 9px;
+  font-size: 12.75px;
+  line-height: 1.25;
+}
+
+#navKaryawanSubmenu .nav-subicon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+#navKaryawanSubmenu .nav-sublabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#navKaryawanSubmenu .nav-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#navKaryawanSubmenu .nav-badge[hidden] {
+  display: none !important;
+}
+
 .sidebar-footer {
   flex-shrink: 0;
   position: static;

@@ -3309,41 +3309,53 @@
       navCashierBadge.classList.toggle('danger', outgoing.length > 0);
     }
 
+    const todayStr = Store.todayIso();
+    const activeEmpIds = new Set(
+      (state.cashiers || [])
+        .filter((c) => c && c.status !== 'Nonaktif')
+        .map((c) => c.id)
+    );
+    const scheduledToday = (state.employeeRoster || []).filter(
+      (r) =>
+        r &&
+        r.date === todayStr &&
+        r.shiftCode !== 'Libur' &&
+        r.status !== 'Libur' &&
+        (!r.cashierId || activeEmpIds.has(r.cashierId))
+    ).length;
+
     const navEmployeeBadge = document.getElementById('navEmployeeTodayBadge');
     if (navEmployeeBadge) {
-      const todayStr = Store.todayIso();
-      const activeEmpIds = new Set(
-        (state.cashiers || [])
-          .filter((c) => c && c.status !== 'Nonaktif')
-          .map((c) => c.id)
-      );
-      const scheduledToday = (state.employeeRoster || []).filter(
-        (r) =>
-          r &&
-          r.date === todayStr &&
-          r.shiftCode !== 'Libur' &&
-          r.status !== 'Libur' &&
-          (!r.cashierId || activeEmpIds.has(r.cashierId))
-      ).length;
       navEmployeeBadge.textContent = String(scheduledToday);
-      navEmployeeBadge.hidden = scheduledToday === 0;
+      navEmployeeBadge.hidden = true;
     }
 
     const navKaryawanActiveBadge = document.getElementById('navKaryawanActiveBadge');
     const navKaryawanActiveCount = document.getElementById('navKaryawanActiveCount');
     if (navKaryawanActiveBadge) {
+      const hasOutgoingAlert = outgoing.length > 0;
+      const hasLiveShiftOrAtt = !hasOutgoingAlert && combinedShiftAttCount > 0;
+      const singleBadgeCount = hasOutgoingAlert
+        ? outgoing.length
+        : hasLiveShiftOrAtt
+          ? combinedShiftAttCount
+          : scheduledToday;
+
       if (navKaryawanActiveCount) {
-        navKaryawanActiveCount.textContent = String(combinedShiftAttCount);
+        navKaryawanActiveCount.textContent = String(singleBadgeCount);
       } else {
-        navKaryawanActiveBadge.textContent = String(combinedShiftAttCount);
+        navKaryawanActiveBadge.textContent = String(singleBadgeCount);
       }
-      navKaryawanActiveBadge.hidden = combinedShiftAttCount === 0;
+      navKaryawanActiveBadge.hidden = singleBadgeCount === 0;
       if (navKaryawanActiveBadge.classList) {
-        navKaryawanActiveBadge.classList.toggle('danger', outgoing.length > 0);
+        navKaryawanActiveBadge.classList.toggle('danger', hasOutgoingAlert);
+        navKaryawanActiveBadge.classList.toggle('is-live', hasLiveShiftOrAtt);
       }
-      navKaryawanActiveBadge.title = outgoing.length > 0
-        ? `${outgoing.length} shift menunggu rekap oper shift • ${activeAttCount} absensi aktif`
-        : `${activeAttCount} absensi aktif • ${openShiftsCount} shift kasir berjalan`;
+      navKaryawanActiveBadge.title = hasOutgoingAlert
+        ? `${outgoing.length} shift menunggu rekap oper shift • ${scheduledToday} terjadwal hari ini`
+        : hasLiveShiftOrAtt
+          ? `${activeAttCount} absensi aktif • ${openShiftsCount} shift kasir berjalan • ${scheduledToday} terjadwal hari ini`
+          : `${scheduledToday} karyawan terjadwal hari ini`;
     }
     syncAttendanceDropdownUi();
 
