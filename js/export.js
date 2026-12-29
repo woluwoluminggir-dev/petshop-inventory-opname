@@ -63,6 +63,7 @@
     if (document.body && document.body.classList) {
       document.body.classList.remove(
         'is-printing-receipt',
+        'is-printing-piket',
         'print-paper-58mm',
         'print-paper-80mm',
         'print-paper-a4'
@@ -901,6 +902,113 @@
     global.print();
   }
 
+  function printPiketSchedule({ settings, date, dateLabel, shiftLabel, rows, summary, printedBy }) {
+    clearReceiptPrintMode();
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket');
+    }
+    applyReceiptPrintPageStyle('a4');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const list = Array.isArray(rows) ? rows : [];
+    const totalCount = Number(summary?.total ?? list.length) || 0;
+    const doneCount = Number(summary?.done ?? list.filter((r) => r && r.checked).length) || 0;
+    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+    const checkedBoxSvg =
+      '<span class="piket-print-box is-checked" aria-label="Selesai"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>';
+    const emptyBoxHtml = '<span class="piket-print-box" aria-label="Belum"></span>';
+
+    const tableRows = list.length
+      ? list
+          .map((r, idx) => {
+            const shiftTxt = r.shift === 'Semua' ? 'Semua / Harian' : String(r.shift || 'Semua');
+            const logTxt = r.checked
+              ? `<strong>${esc(r.checkedLocalTime || '-')}</strong>${r.checkedByName ? ` &bull; ${esc(r.checkedByName)}` : ''}`
+              : '<span class="piket-print-blank-line">____ : ____ / ................</span>';
+            return `
+        <tr>
+          <td class="piket-print-num">${idx + 1}</td>
+          <td class="piket-print-check-cell">${r.checked ? checkedBoxSvg : emptyBoxHtml}</td>
+          <td>
+            <div class="piket-print-task-title">${esc(r.title)}</div>
+            ${r.notes ? `<div class="piket-print-task-note">${esc(r.notes)}</div>` : ''}
+          </td>
+          <td class="piket-print-area">${esc(r.area || '-')}</td>
+          <td class="piket-print-shift">${esc(shiftTxt)}</td>
+          <td class="piket-print-log">${logTxt}</td>
+          <td class="piket-print-paraf"></td>
+        </tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="7" style="text-align:center;padding:14px;">Belum ada tugas piket pada filter terpilih.</td></tr>';
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet">
+        <div class="print-header piket-print-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:50px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:16px;letter-spacing:0.02em;">JADWAL &amp; CHECKLIST PIKET HARIAN</h2>
+              <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
+              ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="piket-print-meta">
+            <div>Tanggal / Periode: <strong>${esc(dateLabel || date || '-')}</strong></div>
+            <div>Shift: <strong>${esc(shiftLabel || 'Semua Shift')}</strong></div>
+            <div>Progres: <strong>${doneCount} / ${totalCount} Selesai (${pct}%)</strong></div>
+            <div>Dicetak: <strong>${esc(formatDateTime(new Date().toISOString()))}</strong>${printedBy ? ` (${esc(printedBy)})` : ''}</div>
+          </div>
+        </div>
+
+        <table class="print-table piket-print-table">
+          <thead>
+            <tr>
+              <th style="width:32px;text-align:center;">No</th>
+              <th style="width:42px;text-align:center;">Cek</th>
+              <th>Tugas Piket &amp; Standar Kerja</th>
+              <th style="width:115px;">Area</th>
+              <th style="width:82px;text-align:center;">Shift</th>
+              <th style="width:128px;">Waktu &amp; Petugas</th>
+              <th style="width:66px;text-align:center;">Paraf</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+
+        <div class="piket-print-notes-box">
+          <strong>Catatan Lapangan / Kendala Kebersihan &amp; Operasional:</strong>
+          <div class="piket-print-notes-line"></div>
+          <div class="piket-print-notes-line"></div>
+        </div>
+
+        <div class="print-signatures piket-print-signatures">
+          <div class="piket-sig-col">
+            <div class="piket-sig-role">Petugas Piket Shift 1</div>
+            <div class="sig-box">( ................................ )</div>
+          </div>
+          <div class="piket-sig-col">
+            <div class="piket-sig-role">Petugas Piket Shift 2</div>
+            <div class="sig-box">( ................................ )</div>
+          </div>
+          <div class="piket-sig-col">
+            <div class="piket-sig-role">Penanggung Jawab / Owner</div>
+            <div class="sig-box">${ownerName ? esc(ownerName) : '( ................................ )'}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, paperSize: 'a4', count: list.length };
+  }
+
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('afterprint', clearReceiptPrintMode);
   }
@@ -913,6 +1021,7 @@
     printPosReceipt,
     printShiftSummary,
     printBarcodeLabels,
+    printPiketSchedule,
     connectThermalPrinter,
     getThermalPrinterStatus,
     buildEscPosReceiptBytes,

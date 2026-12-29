@@ -10628,3 +10628,458 @@ body.is-auth-locked #appShell {
 .cashiers-master-table tr.cashier-row-owner:hover {
   background: #fff7ed;
 }
+
+/* ==================== JADWAL PIKET ==================== */
+.piket-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.piket-header-bar .card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.piket-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.piket-filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.piket-filter-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 520px;
+}
+
+.piket-filter-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.piket-date-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.piket-date-input {
+  height: 40px;
+  min-width: 148px;
+}
+
+.piket-filter-toolbar select,
+.piket-filter-toolbar .search-box,
+.piket-filter-toolbar .search-box input {
+  height: 40px;
+}
+
+.piket-archive-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.piket-archive-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: #ea580c;
+  cursor: pointer;
+}
+
+.piket-filter-summary {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.piket-progress-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.piket-progress-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.piket-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #ea580c;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.piket-progress-fill.is-complete {
+  background: #10b981;
+}
+
+.piket-progress-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.piket-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.piket-table th,
+.piket-table td {
+  vertical-align: middle;
+}
+
+.piket-col-check {
+  width: 56px;
+}
+
+.piket-col-order {
+  width: 88px;
+  white-space: nowrap;
+}
+
+.piket-col-task {
+  min-width: 240px;
+}
+
+.piket-col-area {
+  min-width: 140px;
+  white-space: nowrap;
+}
+
+.piket-col-shift {
+  width: 120px;
+  white-space: nowrap;
+}
+
+.piket-col-status {
+  min-width: 175px;
+  white-space: nowrap;
+}
+
+.piket-col-actions {
+  min-width: 185px;
+  white-space: nowrap;
+}
+
+.piket-check-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.piket-check-label:hover {
+  background: #fff7ed;
+}
+
+.piket-check-input {
+  width: 18px;
+  height: 18px;
+  accent-color: #ea580c;
+  cursor: pointer;
+}
+
+.piket-check-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.piket-order-ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.piket-order-num {
+  display: inline-block;
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
+  color: #475569;
+  font-size: 12px;
+}
+
+.piket-order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.piket-order-btn:hover:not(:disabled) {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #ea580c;
+}
+
+.piket-order-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.piket-task-title {
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.piket-row-done .piket-task-title {
+  text-decoration: line-through;
+  color: #64748b;
+}
+
+.piket-row-done {
+  background: #f8fafc;
+}
+
+.piket-row-archived {
+  opacity: 0.68;
+  background: #f8fafc;
+}
+
+.piket-task-note {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.piket-area-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.piket-log-meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.piket-template-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.piket-template-card {
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.piket-template-card.is-danger {
+  border-color: #fecaca;
+  background: #fffafa;
+}
+
+.piket-template-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.7rem;
+  font-size: 12.5px;
+}
+
+.piket-template-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.piket-template-form-row .form-group {
+  flex: 1 1 200px;
+  margin-bottom: 0;
+}
+
+.piket-template-form-row .btn {
+  height: 40px;
+  white-space: nowrap;
+}
+
+/* ==================== PRINT JADWAL PIKET (A4 / LETTER) ==================== */
+@media print {
+  body.is-printing-piket {
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 11px !important;
+  }
+
+  .piket-print-sheet {
+    width: 100%;
+    color: #000;
+  }
+
+  .piket-print-header {
+    align-items: flex-start;
+    gap: 12px;
+    border-bottom: 2px solid #111;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+
+  .piket-print-meta {
+    text-align: right;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .piket-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+  }
+
+  .piket-print-table th,
+  .piket-print-table td {
+    border: 1px solid #333;
+    padding: 6px 7px;
+    vertical-align: middle;
+  }
+
+  .piket-print-table thead th {
+    background: #f3f4f6 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-weight: 700;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+
+  .piket-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .piket-print-num,
+  .piket-print-check-cell,
+  .piket-print-shift {
+    text-align: center;
+  }
+
+  .piket-print-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid #111;
+    border-radius: 2px;
+    vertical-align: middle;
+    color: #000;
+  }
+
+  .piket-print-box.is-checked {
+    background: #f3f4f6 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .piket-print-task-title {
+    font-weight: 600;
+    font-size: 11.5px;
+  }
+
+  .piket-print-task-note {
+    font-size: 10px;
+    color: #333;
+    margin-top: 2px;
+  }
+
+  .piket-print-blank-line {
+    font-size: 10px;
+    color: #555;
+  }
+
+  .piket-print-paraf {
+    height: 26px;
+  }
+
+  .piket-print-notes-box {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border: 1px solid #444;
+    border-radius: 4px;
+    font-size: 10.5px;
+    break-inside: avoid;
+  }
+
+  .piket-print-notes-line {
+    border-bottom: 1px dotted #666;
+    height: 20px;
+  }
+
+  .piket-print-signatures {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+    text-align: center;
+    break-inside: avoid;
+  }
+
+  .piket-sig-col .piket-sig-role {
+    font-size: 11px;
+    font-weight: 600;
+    margin-bottom: 48px;
+  }
+
+  .piket-sig-col .sig-box {
+    font-size: 11px;
+    font-weight: 600;
+  }
+}

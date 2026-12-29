@@ -5,6 +5,7 @@
   const STORAGE_KEY = 'petstock_pro_db_v1';
   const PRINTER_SETTINGS_KEY = 'wolu_pos_printer_settings_v1';
   const SECURITY_SETTINGS_KEY = 'wolu_pos_security_settings_v1';
+  const PIKET_STORAGE_KEY = 'wolu_pos_jadwal_piket_v1';
   const SESSION_STORAGE_KEY = 'wolu_pos_ephemeral_session_v1';
   const SESSION_SENTINEL_KEY = 'wolu_pos_session_sentinel_v1';
   const POS_AUTO_HOLD_DRAFT_KEY = 'wolu_pos_autohold_draft_v1';
@@ -655,7 +656,203 @@
     { key: 'fin_approve_shift', module: 'Keuangan & Data', label: 'Approve / Tolak Selisih Shift', desc: 'Menyetujui atau meminta klarifikasi atas selisih kas shift.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'master_customers_suppliers', module: 'Keuangan & Data', label: 'Kelola Master Pelanggan & Supplier', desc: 'Menambah, mengubah, atau menghapus pelanggan dan distributor.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'sys_settings_rjab', module: 'Keuangan & Data', label: 'Pengaturan Toko & Manajemen RJAB', desc: 'Mengelola akun pengguna, hak akses RJAB, printer, & backup.', defaults: { owner: true, admin: false, cashier: false } },
+    // Karyawan — Jadwal Piket
+    { key: 'jadwal_piket.view', module: 'Karyawan', label: 'Lihat Menu & Daftar Jadwal Piket', desc: 'Melihat menu Jadwal Piket, status checklist harian, dan mencetak lembar piket fisik.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'jadwal_piket.check', module: 'Karyawan', label: 'Ceklis Tugas Jadwal Piket', desc: 'Mencentang atau membatalkan status selesai pada checklist tugas piket harian.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'jadwal_piket.manage', module: 'Karyawan', label: 'Kelola Master Tugas Piket', desc: 'Menambah, mengedit, mengatur urutan, mengarsipkan, atau menghapus master tugas piket.', defaults: { owner: true, admin: true, cashier: false } },
   ];
+
+  const PIKET_SHIFTS = ['Shift 1', 'Shift 2', 'Semua'];
+
+  function normalizePiketShift(raw) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (clean === 'shift 1' || clean === 's1' || clean === 'pagi' || clean === 'shift1') return 'Shift 1';
+    if (clean === 'shift 2' || clean === 's2' || clean === 'siang' || clean === 'sore' || clean === 'shift2') return 'Shift 2';
+    return 'Semua';
+  }
+
+  function normalizePiketTaskRecord(raw, idx = 0) {
+    if (!raw || typeof raw !== 'object') return null;
+    const title = String(raw.title || raw.name || '').trim();
+    if (!title) return null;
+    const nowIso = new Date().toISOString();
+    const orderNum = Number(raw.sortOrder);
+    return {
+      id: String(raw.id || uid('pkt')).trim(),
+      title: title.slice(0, 160),
+      area: (String(raw.area || '').trim() || 'Area Toko').slice(0, 80),
+      shift: normalizePiketShift(raw.shift),
+      notes: String(raw.notes || '').trim().slice(0, 240),
+      sortOrder: Number.isFinite(orderNum) && orderNum > 0 ? Math.round(orderNum) : idx + 1,
+      archived: Boolean(raw.archived),
+      createdAt: String(raw.createdAt || nowIso),
+      updatedAt: String(raw.updatedAt || nowIso),
+      createdBy: String(raw.createdBy || 'Owner').trim(),
+    };
+  }
+
+  function createDefaultPiketTasks() {
+    const nowIso = new Date().toISOString();
+    const seeds = [
+      {
+        id: 'pkt_01',
+        title: 'Buka toko, sapu & pel lantai area display depan + meja kasir',
+        area: 'Display & Kasir',
+        shift: 'Shift 1',
+        notes: 'Pastikan lantai kering & pintu kaca bersih sebelum jam operasional.',
+        sortOrder: 1,
+      },
+      {
+        id: 'pkt_02',
+        title: 'Lap debu rak pakan, rapikan kemasan & cek posisi FEFO',
+        area: 'Rak Pakan & Aksesoris',
+        shift: 'Shift 1',
+        notes: 'Majukan kemasan dengan tanggal kedaluwarsa terdekat ke baris depan.',
+        sortOrder: 2,
+      },
+      {
+        id: 'pkt_03',
+        title: 'Cek pakan & air minum hewan display serta bersihkan litter box',
+        area: 'Area Hewan & Grooming',
+        shift: 'Semua',
+        notes: 'Pastikan kandang kering, tidak berbau, dan air minum selalu penuh.',
+        sortOrder: 3,
+      },
+      {
+        id: 'pkt_04',
+        title: 'Refill kantong plastik, kertas thermal 58mm & rapikan area kasir',
+        area: 'Meja Kasir',
+        shift: 'Semua',
+        notes: 'Cek kesiapan kertas struk, scanner barcode, dan uang kembalian.',
+        sortOrder: 4,
+      },
+      {
+        id: 'pkt_05',
+        title: 'Restok rak dari gudang belakang & rapikan karung pakan curah',
+        area: 'Gudang & Curah',
+        shift: 'Shift 2',
+        notes: 'Tutup rapat karung pakan curah agar tetap renyah dan bebas semut.',
+        sortOrder: 5,
+      },
+      {
+        id: 'pkt_06',
+        title: 'Sapu & pel akhir hari, buang sampah, matikan lampu/AC & kunci pintu',
+        area: 'Seluruh Toko',
+        shift: 'Shift 2',
+        notes: 'Pastikan semua colokan non-esensial mati sebelum tutup toko.',
+        sortOrder: 6,
+      },
+    ];
+    return seeds.map((item, idx) =>
+      normalizePiketTaskRecord(
+        Object.assign({}, item, { archived: false, createdAt: nowIso, updatedAt: nowIso, createdBy: 'Sistem' }),
+        idx
+      )
+    );
+  }
+
+  function normalizePiketCheckEntry(raw, fallbackDate = '', fallbackTaskId = '') {
+    if (!raw || typeof raw !== 'object') return null;
+    const taskId = String(raw.taskId || fallbackTaskId || '').trim();
+    const date = String(raw.date || fallbackDate || '').trim();
+    if (!taskId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const checked = Boolean(raw.checked);
+    const checkedAt = checked ? String(raw.checkedAt || new Date().toISOString()) : '';
+    const checkedLocalTime = checked
+      ? String(raw.checkedLocalTime || (checkedAt ? formatLocalHHmm(new Date(checkedAt)) : ''))
+      : '';
+    return {
+      taskId,
+      date,
+      shift: normalizePiketShift(raw.shift),
+      checked,
+      checkedAt,
+      checkedLocalTime,
+      checkedById: checked ? String(raw.checkedById || '').trim() : '',
+      checkedByName: checked ? String(raw.checkedByName || '').trim() : '',
+      checkedByRole: checked ? normalizeCashierRole(raw.checkedByRole || 'Kasir') : '',
+      note: String(raw.note || '').trim().slice(0, 200),
+      taskTitle: String(raw.taskTitle || '').trim().slice(0, 160),
+      taskArea: String(raw.taskArea || '').trim().slice(0, 80),
+      taskShift: normalizePiketShift(raw.taskShift || raw.shift),
+    };
+  }
+
+  function normalizePiketChecklists(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const dateKeys = Object.keys(raw)
+      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))
+      .sort()
+      .slice(-180);
+    dateKeys.forEach((dateIso) => {
+      const dayBucket = raw[dateIso];
+      if (!dayBucket || typeof dayBucket !== 'object' || Array.isArray(dayBucket)) return;
+      const cleanDay = {};
+      Object.keys(dayBucket).forEach((tKey) => {
+        const entry = normalizePiketCheckEntry(dayBucket[tKey], dateIso, tKey);
+        if (entry) {
+          cleanDay[entry.taskId] = entry;
+        }
+      });
+      if (Object.keys(cleanDay).length > 0) {
+        out[dateIso] = cleanDay;
+      }
+    });
+    return out;
+  }
+
+  function loadPiketStore() {
+    const ls = getLocalStorageSafe();
+    if (!ls) return null;
+    try {
+      const raw = ls.getItem(PIKET_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const tasks = Array.isArray(parsed.tasks)
+        ? parsed.tasks
+            .map((t, idx) => normalizePiketTaskRecord(t, idx))
+            .filter(Boolean)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+        : null;
+      const checklists =
+        parsed.checklists && typeof parsed.checklists === 'object'
+          ? normalizePiketChecklists(parsed.checklists)
+          : {};
+      return {
+        tasks,
+        checklists,
+        updatedAt: String(parsed.updatedAt || ''),
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function savePiketStore({ tasks, checklists } = {}) {
+    const ls = getLocalStorageSafe();
+    const normTasks = Array.isArray(tasks)
+      ? tasks
+          .map((t, idx) => normalizePiketTaskRecord(t, idx))
+          .filter(Boolean)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+      : createDefaultPiketTasks();
+    const normChecklists = normalizePiketChecklists(checklists);
+    const payload = {
+      tasks: normTasks,
+      checklists: normChecklists,
+      updatedAt: new Date().toISOString(),
+    };
+    if (ls) {
+      try {
+        ls.setItem(PIKET_STORAGE_KEY, JSON.stringify(payload));
+      } catch (err) {
+        // ignore quota errors
+      }
+    }
+    return payload;
+  }
 
   function getDefaultJabatanByRole(role, shiftType = 'Fleksibel') {
     const clean = normalizeCashierRole(role);
@@ -2305,6 +2502,7 @@
     const batches = createDemoBatches(products);
     const initSettings = getDefaultSettings();
     const initCashiers = createDemoCashiers(initSettings);
+    const storedPiket = loadPiketStore();
     return {
       settings: initSettings,
       suppliers: createDemoSuppliers(),
@@ -2314,6 +2512,8 @@
       rjabSettings: normalizeRjabSettings(null),
       scheduleSettings: normalizeScheduleSettings(null, initSettings),
       employeeRoster: createDemoEmployeeRoster(initCashiers),
+      piketTasks: storedPiket && Array.isArray(storedPiket.tasks) ? storedPiket.tasks : createDefaultPiketTasks(),
+      piketChecklists: storedPiket && storedPiket.checklists ? storedPiket.checklists : {},
       attendanceLogs: [],
       auditLogs: [],
       activeCashierSession: null,
@@ -2496,6 +2696,21 @@
     const employeeRoster = Array.isArray(parsed.employeeRoster)
       ? parsed.employeeRoster.map(normalizeEmployeeRosterRecord).filter(Boolean)
       : createDemoEmployeeRoster(cashiers);
+    const storedPiket = loadPiketStore();
+    const piketTasks = Array.isArray(parsed.piketTasks)
+      ? parsed.piketTasks
+          .map((t, idx) => normalizePiketTaskRecord(t, idx))
+          .filter(Boolean)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+      : storedPiket && Array.isArray(storedPiket.tasks)
+        ? storedPiket.tasks
+        : createDefaultPiketTasks();
+    const piketChecklists =
+      parsed.piketChecklists && typeof parsed.piketChecklists === 'object' && !Array.isArray(parsed.piketChecklists)
+        ? normalizePiketChecklists(parsed.piketChecklists)
+        : storedPiket && storedPiket.checklists
+          ? storedPiket.checklists
+          : {};
     const attendanceLogs = Array.isArray(parsed.attendanceLogs)
       ? parsed.attendanceLogs.map(normalizeAttendanceRecord).filter(Boolean)
       : [];
@@ -2631,6 +2846,8 @@
       rjabSettings,
       scheduleSettings,
       employeeRoster,
+      piketTasks,
+      piketChecklists,
       attendanceLogs,
       auditLogs,
       activeCashierSession,
@@ -3242,6 +3459,12 @@
       }
       const persistCopy = buildPersistableStateCopy(state);
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistCopy));
+      if (Array.isArray(state?.piketTasks) || (state?.piketChecklists && typeof state.piketChecklists === 'object')) {
+        savePiketStore({
+          tasks: state.piketTasks,
+          checklists: state.piketChecklists,
+        });
+      }
     } catch (err) {
       // Hindari throw agar alur kasir tetap responsif jika kuota localStorage terbatas
     }
@@ -3802,6 +4025,8 @@
     PRINTER_SETTING_FIELDS,
     SECURITY_SETTINGS_KEY,
     SECURITY_SETTING_FIELDS,
+    PIKET_STORAGE_KEY,
+    PIKET_SHIFTS,
     SESSION_STORAGE_KEY,
     SESSION_SENTINEL_KEY,
     POS_AUTO_HOLD_DRAFT_KEY,
@@ -3855,6 +4080,13 @@
     normalizeScheduleSettings,
     normalizeEmployeeRosterRecord,
     createDemoEmployeeRoster,
+    normalizePiketShift,
+    normalizePiketTaskRecord,
+    createDefaultPiketTasks,
+    normalizePiketCheckEntry,
+    normalizePiketChecklists,
+    loadPiketStore,
+    savePiketStore,
     normalizeCustomerRecord,
     normalizeCustomerCustomPrices,
     recordCustomerCustomPrice,

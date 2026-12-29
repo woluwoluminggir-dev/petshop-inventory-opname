@@ -415,6 +415,10 @@
       title: 'Pengaturan Toko, Kasir & Gemini AI',
       subtitle: 'Atur identitas toko, aturan tengkulak, API Key Google Gemini, dan backup JSON.',
     },
+    piket: {
+      title: 'Jadwal Piket',
+      subtitle: 'Checklist tugas piket harian per shift, kelola master tugas, dan cetak lembar piket fisik.',
+    },
   };
 
   const CLOUD_API_URL = '/api/state';
@@ -974,7 +978,7 @@
   }
 
   function isKaryawanGroupTab(tab = activeTab) {
-    return tab === 'employees' || tab === 'cashiers';
+    return tab === 'employees' || tab === 'piket' || tab === 'cashiers';
   }
 
   function isStokGroupTab(tab = activeTab) {
@@ -987,6 +991,7 @@
 
   function getActiveSubmenuKey() {
     if (activeTab === 'employees') return 'employees';
+    if (activeTab === 'piket') return 'piket';
     if (activeTab === 'cashiers') {
       if (cashierSubView === 'rjab') return 'cashiers:rjab';
       if (cashierSubView === 'attendance' || cashierSubView === 'handovers') return 'cashiers:attendance';
@@ -1451,6 +1456,8 @@
       'auditLogsTableBody',
       'plannerTableBody',
       'stockMovementsBody',
+      'piketKpis',
+      'piketTableBody',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -1959,6 +1966,7 @@
     finance: 'Keuangan & Audit',
     history: 'Keuangan & Audit',
     employees: 'Karyawan & RJAB',
+    piket: 'Karyawan & RJAB',
     cashiers: 'Karyawan & RJAB',
     settings: 'Sistem',
   };
@@ -2867,6 +2875,7 @@
     dashboard: ['fin_view_reports'],
     cashiers: [],
     employees: [],
+    piket: ['jadwal_piket.view'],
     products: ['inv_view_products'],
     opname: ['inv_opname_input', 'inv_opname_approve'],
     lowstock: ['inv_view_products'],
@@ -3068,6 +3077,9 @@
     const canCreatePo = hasPermission('inv_planner_po');
     const canReceivePurchase = hasPermission('inv_receive_purchase');
     const canManageCustSup = hasPermission('master_customers_suppliers');
+    const canViewPiket = hasPermission('jadwal_piket.view');
+    const canCheckPiket = hasPermission('jadwal_piket.check');
+    const canManagePiket = hasPermission('jadwal_piket.manage');
 
     [...document.querySelectorAll('.nav-item'), ...document.querySelectorAll('.nav-subitem')].forEach((btn) => {
       const tab = btn.dataset?.tab;
@@ -3078,7 +3090,7 @@
     });
     const karyawanGroupEl = document.getElementById('navKaryawanGroup');
     if (karyawanGroupEl) {
-      const canSeeKaryawanGroup = canAccessTab('employees') || canAccessTab('cashiers');
+      const canSeeKaryawanGroup = canAccessTab('employees') || canAccessTab('piket') || canAccessTab('cashiers');
       if (karyawanGroupEl.classList) karyawanGroupEl.classList.toggle('is-rjab-restricted', !canSeeKaryawanGroup);
       karyawanGroupEl.hidden = !canSeeKaryawanGroup;
     }
@@ -3116,6 +3128,22 @@
     toggleElState('btnQuickSale', canQuickSale, 'Barang keluar dibatasi oleh RJAB');
     toggleElState('btnAddCashier', canManageRjab, 'Pengelolaan akun khusus Owner (RJAB)');
     toggleElState('btnCreateBatchPo', canCreatePo, 'Pembuatan PO dibatasi oleh RJAB');
+    toggleElState('btnPiketAddTask', canManagePiket, 'Perlu izin Kelola Master Tugas Piket (jadwal_piket.manage)');
+    toggleElState('btnPiketPrint', canViewPiket, 'Perlu izin Lihat Jadwal Piket (jadwal_piket.view)');
+
+    const piketAddBtn = document.getElementById('btnPiketAddTask');
+    if (piketAddBtn) {
+      piketAddBtn.hidden = !canManagePiket;
+      piketAddBtn.disabled = !canManagePiket;
+    }
+    const piketShowArchivedWrap = document.getElementById('piketShowArchivedWrap');
+    if (piketShowArchivedWrap) piketShowArchivedWrap.hidden = !canManagePiket;
+    const piketTemplateBtn = document.getElementById('btnPiketTemplateAction');
+    if (piketTemplateBtn) piketTemplateBtn.hidden = !(canManagePiket || canCheckPiket);
+    const piketResetCard = document.getElementById('piketResetSectionCard');
+    if (piketResetCard) piketResetCard.hidden = !canManagePiket;
+    const piketActionsHeader = document.getElementById('piketActionsHeaderCol');
+    if (piketActionsHeader) piketActionsHeader.hidden = !canManagePiket;
 
     const topRecBtn = document.getElementById('btnTopReceivables');
     if (topRecBtn) topRecBtn.hidden = !canAccessTab('receivables');
@@ -3387,6 +3415,17 @@
       navEmployeeBadge.hidden = true;
     }
 
+    const navPiketPendingBadge = document.getElementById('navPiketPendingBadge');
+    if (navPiketPendingBadge) {
+      const canSeePiket = canAccessTab('piket');
+      const activePiketTasks = (Array.isArray(state.piketTasks) ? state.piketTasks : []).filter((t) => t && !t.archived);
+      const todayPiketBucket = (state.piketChecklists && state.piketChecklists[todayStr]) || {};
+      const pendingPiketCount = activePiketTasks.filter((t) => !(todayPiketBucket[t.id] && todayPiketBucket[t.id].checked)).length;
+      navPiketPendingBadge.textContent = String(pendingPiketCount);
+      navPiketPendingBadge.hidden = !canSeePiket || pendingPiketCount === 0;
+      navPiketPendingBadge.title = `${pendingPiketCount} tugas piket hari ini belum selesai`;
+    }
+
     const navKaryawanActiveBadge = document.getElementById('navKaryawanActiveBadge');
     const navKaryawanActiveCount = document.getElementById('navKaryawanActiveCount');
     if (navKaryawanActiveBadge) {
@@ -3602,6 +3641,7 @@
       else if (activeTab === 'customers') renderCustomers();
       else if (activeTab === 'cashiers') renderCashiersTab();
       else if (activeTab === 'employees') renderEmployeesTab();
+      else if (activeTab === 'piket') renderPiketTab();
       else if (activeTab === 'receivables') renderReceivables();
       else if (activeTab === 'suppliers') renderSuppliers(enriched);
       else if (activeTab === 'history' || activeTab === 'stocklog') renderHistory();
@@ -9683,6 +9723,671 @@
     persist();
     renderEmployeesTab();
     showToast(`Pola shift "${target.name}" dihapus.`);
+  }
+
+  // ==================== JADWAL PIKET (CHECKLIST, CRUD & PRINT) ====================
+  let piketActiveDate = Store.localDateIso(new Date());
+  let piketShiftFilter = 'ALL';
+  let piketStatusFilter = 'ALL';
+  let piketShowArchived = false;
+
+  function ensurePiketState() {
+    if (!Array.isArray(state.piketTasks)) {
+      const stored = typeof Store.loadPiketStore === 'function' ? Store.loadPiketStore() : null;
+      state.piketTasks =
+        stored && Array.isArray(stored.tasks)
+          ? stored.tasks
+          : typeof Store.createDefaultPiketTasks === 'function'
+            ? Store.createDefaultPiketTasks()
+            : [];
+    }
+    if (!state.piketChecklists || typeof state.piketChecklists !== 'object' || Array.isArray(state.piketChecklists)) {
+      const stored = typeof Store.loadPiketStore === 'function' ? Store.loadPiketStore() : null;
+      state.piketChecklists = stored && stored.checklists ? stored.checklists : {};
+    }
+  }
+
+  function getSortedPiketTasks({ includeArchived = false } = {}) {
+    ensurePiketState();
+    return (state.piketTasks || [])
+      .filter((t) => t && (includeArchived || !t.archived))
+      .slice()
+      .sort((a, b) => (Number(a.sortOrder) || 999) - (Number(b.sortOrder) || 999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  }
+
+  function resequencePiketTasks() {
+    ensurePiketState();
+    const sorted = (state.piketTasks || [])
+      .filter(Boolean)
+      .sort((a, b) => (Number(a.sortOrder) || 999) - (Number(b.sortOrder) || 999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    sorted.forEach((t, idx) => {
+      t.sortOrder = idx + 1;
+    });
+    state.piketTasks = sorted;
+  }
+
+  function matchesPiketShiftFilter(taskShift, filterVal) {
+    const shift = Store.normalizePiketShift(taskShift);
+    if (!filterVal || filterVal === 'ALL') return true;
+    if (filterVal === 'Semua') return shift === 'Semua';
+    return shift === filterVal || shift === 'Semua';
+  }
+
+  function getPiketShiftLabel(shift) {
+    const s = Store.normalizePiketShift(shift);
+    if (s === 'Shift 1') return 'Shift 1';
+    if (s === 'Shift 2') return 'Shift 2';
+    return 'Semua / Harian';
+  }
+
+  function getPiketShiftFilterLabel(filterVal) {
+    if (filterVal === 'Shift 1') return 'Shift 1 (07:00–15:00)';
+    if (filterVal === 'Shift 2') return 'Shift 2 (14:00–22:00)';
+    if (filterVal === 'Semua') return 'Khusus Harian / Semua';
+    return 'Semua Shift';
+  }
+
+  function getPiketShiftBadgeClass(shift) {
+    const s = Store.normalizePiketShift(shift);
+    if (s === 'Shift 1') return 'badge-optimal';
+    if (s === 'Shift 2') return 'badge-info';
+    return 'badge-reorder';
+  }
+
+  function formatPiketDateLongId(dateIso) {
+    const clean = String(dateIso || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean || '-';
+    const parts = clean.split('-').map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (Number.isNaN(d.getTime())) return clean;
+    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
+  function getPiketDayBucket(dateIso) {
+    ensurePiketState();
+    return (state.piketChecklists && state.piketChecklists[dateIso]) || {};
+  }
+
+  function renderPiketTab() {
+    if (!hasPermission('jadwal_piket.view')) {
+      switchTab('pos');
+      return;
+    }
+    ensurePiketState();
+    if (!piketActiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(piketActiveDate)) {
+      piketActiveDate = Store.localDateIso(new Date());
+    }
+
+    const canCheck = hasPermission('jadwal_piket.check');
+    const canManage = hasPermission('jadwal_piket.manage');
+    if (!canManage) piketShowArchived = false;
+
+    const dateEl = document.getElementById('piketDateFilter');
+    if (dateEl && dateEl.value !== piketActiveDate) dateEl.value = piketActiveDate;
+    const shiftEl = document.getElementById('piketShiftFilter');
+    if (shiftEl && shiftEl.value !== piketShiftFilter) shiftEl.value = piketShiftFilter;
+    const statusEl = document.getElementById('piketStatusFilter');
+    if (statusEl && statusEl.value !== piketStatusFilter) statusEl.value = piketStatusFilter;
+    const archEl = document.getElementById('piketShowArchivedCheck');
+    if (archEl) archEl.checked = Boolean(piketShowArchived);
+
+    const addBtn = document.getElementById('btnPiketAddTask');
+    if (addBtn) {
+      addBtn.hidden = !canManage;
+      addBtn.disabled = !canManage;
+    }
+    const archWrap = document.getElementById('piketShowArchivedWrap');
+    if (archWrap) archWrap.hidden = !canManage;
+    const tplBtn = document.getElementById('btnPiketTemplateAction');
+    if (tplBtn) tplBtn.hidden = !(canManage || canCheck);
+    const actionsTh = document.getElementById('piketActionsHeaderCol');
+    if (actionsTh) actionsTh.hidden = !canManage;
+
+    const allTasks = getSortedPiketTasks({ includeArchived: true });
+    const activeMasterTasks = allTasks.filter((t) => !t.archived);
+    const archivedCount = allTasks.length - activeMasterTasks.length;
+    const dayBucket = getPiketDayBucket(piketActiveDate);
+
+    const shiftActiveTasks = activeMasterTasks.filter((t) => matchesPiketShiftFilter(t.shift, piketShiftFilter));
+    const doneInShift = shiftActiveTasks.filter((t) => Boolean(dayBucket[t.id] && dayBucket[t.id].checked)).length;
+    const pendingInShift = Math.max(0, shiftActiveTasks.length - doneInShift);
+    const pct = shiftActiveTasks.length > 0 ? Math.round((doneInShift / shiftActiveTasks.length) * 100) : 0;
+
+    const metaSubEl = document.getElementById('piketActiveMetaSub');
+    if (metaSubEl) {
+      metaSubEl.textContent = `${formatPiketDateLongId(piketActiveDate)} • ${getPiketShiftFilterLabel(piketShiftFilter)} — ${
+        canCheck
+          ? 'Centang tugas selesai untuk mencatat waktu & petugas secara otomatis.'
+          : 'Mode baca saja (izin ceklis dibatasi oleh Hak Akses).'
+      }`;
+    }
+
+    const kpisEl = document.getElementById('piketKpis');
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Progres Piket</div>
+          <div class="kpi-value tabular-nums">${doneInShift} / ${shiftActiveTasks.length}</div>
+          <div class="kpi-sub">${pct}% selesai (${escapeHtml(getPiketShiftFilterLabel(piketShiftFilter))})</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Belum Dikerjakan</div>
+          <div class="kpi-value tabular-nums ${pendingInShift > 0 ? 'text-warn' : 'text-success'}">${pendingInShift}</div>
+          <div class="kpi-sub">${pendingInShift === 0 ? 'Semua tugas piket selesai' : 'Tugas menunggu diceklis'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tanggal Aktif</div>
+          <div class="kpi-value" style="font-size:1.05rem;">${escapeHtml(formatPiketDateLongId(piketActiveDate))}</div>
+          <div class="kpi-sub">${piketActiveDate === Store.localDateIso(new Date()) ? 'Checklist hari ini' : 'Mode tanggal pilihan'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Master Tugas Piket</div>
+          <div class="kpi-value tabular-nums">${activeMasterTasks.length}</div>
+          <div class="kpi-sub">${archivedCount > 0 ? `${archivedCount} tugas diarsipkan` : 'Semua master tugas aktif'}</div>
+        </div>
+      `;
+    }
+
+    const progFill = document.getElementById('piketProgressFill');
+    if (progFill) {
+      progFill.style.width = `${pct}%`;
+      if (progFill.classList) progFill.classList.toggle('is-complete', pct === 100 && shiftActiveTasks.length > 0);
+    }
+    const progLabel = document.getElementById('piketProgressLabel');
+    if (progLabel) progLabel.textContent = `${doneInShift} / ${shiftActiveTasks.length} selesai (${pct}%)`;
+
+    const q = (document.getElementById('piketSearchInput')?.value || '').trim().toLowerCase();
+    const visiblePool = getSortedPiketTasks({ includeArchived: canManage && piketShowArchived });
+    const filtered = visiblePool.filter((t) => {
+      if (!matchesPiketShiftFilter(t.shift, piketShiftFilter)) return false;
+      const entry = dayBucket[t.id];
+      const isDone = Boolean(entry && entry.checked);
+      if (piketStatusFilter === 'DONE' && !isDone) return false;
+      if (piketStatusFilter === 'PENDING' && isDone) return false;
+      if (q && !`${t.title} ${t.area} ${t.notes || ''} ${t.shift}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const summaryEl = document.getElementById('piketFilterSummary');
+    if (summaryEl) {
+      summaryEl.textContent = `Menampilkan ${filtered.length} dari ${visiblePool.length} tugas`;
+    }
+
+    const tbody = document.getElementById('piketTableBody');
+    if (!tbody) return;
+    const colSpan = canManage ? 7 : 6;
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Tidak ada tugas piket yang sesuai filter.</td></tr>`;
+      return;
+    }
+
+    const totalAllCount = allTasks.length;
+    tbody.innerHTML = filtered
+      .map((t) => {
+        const entry = dayBucket[t.id];
+        const isDone = Boolean(entry && entry.checked);
+        const globalIdx = allTasks.findIndex((x) => x.id === t.id);
+        const canMoveUp = canManage && globalIdx > 0;
+        const canMoveDown = canManage && globalIdx >= 0 && globalIdx < totalAllCount - 1;
+        const checkDisabledAttr = !canCheck || t.archived ? 'disabled' : '';
+        const checkTitle = t.archived
+          ? 'Tugas diarsipkan — aktifkan kembali untuk diceklis'
+          : !canCheck
+            ? 'Izin ceklis tugas piket dibatasi (jadwal_piket.check)'
+            : isDone
+              ? 'Klik untuk membatalkan status selesai'
+              : 'Klik untuk menandai selesai';
+        const statusHtml = isDone
+          ? `<span class="badge badge-optimal">Selesai</span>
+             <div class="piket-log-meta tabular-nums">${escapeHtml(entry.checkedLocalTime || '-')} &bull; ${escapeHtml(entry.checkedByName || '-')} (${escapeHtml(entry.checkedByRole || 'Kasir')})</div>`
+          : '<span class="badge badge-neutral">Belum Selesai</span>';
+        const orderCellHtml = canManage
+          ? `<div class="piket-order-ctrl">
+               <span class="piket-order-num tabular-nums">${t.sortOrder}</span>
+               <button type="button" class="piket-order-btn btn-piket-move-up" data-id="${escapeHtml(t.id)}" ${canMoveUp ? '' : 'disabled'} title="Naikkan urutan" aria-label="Naikkan urutan">${uiIconHtml('chevron-up', { size: 14 })}</button>
+               <button type="button" class="piket-order-btn btn-piket-move-down" data-id="${escapeHtml(t.id)}" ${canMoveDown ? '' : 'disabled'} title="Turunkan urutan" aria-label="Turunkan urutan">${uiIconHtml('chevron-down', { size: 14 })}</button>
+             </div>`
+          : `<span class="piket-order-num tabular-nums">${t.sortOrder}</span>`;
+        const actionsCellHtml = canManage
+          ? `<td class="col-center col-actions-td piket-col-actions">
+               <div class="table-actions-group">
+                 <button type="button" class="btn btn-sm btn-outline btn-piket-edit" data-id="${escapeHtml(t.id)}">Edit</button>
+                 <button type="button" class="btn btn-sm btn-outline btn-piket-archive" data-id="${escapeHtml(t.id)}">${t.archived ? 'Aktifkan' : 'Arsip'}</button>
+                 <button type="button" class="btn btn-sm btn-danger-outline btn-piket-delete" data-id="${escapeHtml(t.id)}">Hapus</button>
+               </div>
+             </td>`
+          : '';
+        const rowCls = [isDone ? 'piket-row-done' : '', t.archived ? 'piket-row-archived' : ''].filter(Boolean).join(' ');
+        return `
+          <tr class="${rowCls}">
+            <td class="col-center piket-col-check">
+              <label class="piket-check-label" title="${escapeHtml(checkTitle)}">
+                <input type="checkbox" class="piket-check-input" data-task-id="${escapeHtml(t.id)}" ${isDone ? 'checked' : ''} ${checkDisabledAttr} aria-label="Ceklis tugas ${escapeHtml(t.title)}" />
+              </label>
+            </td>
+            <td class="col-center piket-col-order">${orderCellHtml}</td>
+            <td class="piket-col-task">
+              <div class="piket-task-title">${escapeHtml(t.title)}${t.archived ? ' <span class="badge badge-neutral">Diarsipkan</span>' : ''}</div>
+              ${t.notes ? `<div class="piket-task-note">${escapeHtml(t.notes)}</div>` : ''}
+            </td>
+            <td class="piket-col-area"><span class="piket-area-chip">${escapeHtml(t.area)}</span></td>
+            <td class="col-center piket-col-shift"><span class="badge ${getPiketShiftBadgeClass(t.shift)}">${escapeHtml(getPiketShiftLabel(t.shift))}</span></td>
+            <td class="piket-col-status">${statusHtml}</td>
+            ${actionsCellHtml}
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function togglePiketTaskCheck(taskId, checked) {
+    if (!hasPermission('jadwal_piket.check')) {
+      showToast('Izin ceklis tugas piket dibatasi (jadwal_piket.check).', 'warning');
+      renderPiketTab();
+      return false;
+    }
+    ensurePiketState();
+    const task = (state.piketTasks || []).find((t) => t && t.id === taskId);
+    if (!task) return false;
+    if (task.archived) {
+      showToast('Tugas yang diarsipkan tidak dapat diceklis.', 'warning');
+      renderPiketTab();
+      return false;
+    }
+    const dateIso = piketActiveDate || Store.localDateIso(new Date());
+    if (!state.piketChecklists[dateIso] || typeof state.piketChecklists[dateIso] !== 'object') {
+      state.piketChecklists[dateIso] = {};
+    }
+    const actor = getActiveUserActor();
+    if (checked) {
+      const now = new Date();
+      state.piketChecklists[dateIso][task.id] = Store.normalizePiketCheckEntry(
+        {
+          taskId: task.id,
+          date: dateIso,
+          shift: task.shift,
+          checked: true,
+          checkedAt: now.toISOString(),
+          checkedLocalTime: Store.formatLocalHHmm(now),
+          checkedById: actor.id,
+          checkedByName: actor.name,
+          checkedByRole: actor.role,
+          taskTitle: task.title,
+          taskArea: task.area,
+          taskShift: task.shift,
+        },
+        dateIso,
+        task.id
+      );
+      recordAuditLog({
+        module: 'Karyawan',
+        action: 'PIKET_CHECK',
+        refNo: `${dateIso}/${task.id}`,
+        summary: `Ceklis selesai tugas piket "${task.title}" (${task.shift}) tanggal ${dateIso} oleh ${actor.name}.`,
+      });
+    } else {
+      delete state.piketChecklists[dateIso][task.id];
+      if (Object.keys(state.piketChecklists[dateIso]).length === 0) {
+        delete state.piketChecklists[dateIso];
+      }
+      recordAuditLog({
+        module: 'Karyawan',
+        action: 'PIKET_UNCHECK',
+        refNo: `${dateIso}/${task.id}`,
+        summary: `Batalkan ceklis tugas piket "${task.title}" tanggal ${dateIso} oleh ${actor.name}.`,
+      });
+    }
+    persist();
+    renderPiketTab();
+    renderGlobalBadges(getEnrichedProducts());
+    return true;
+  }
+
+  function openPiketTaskModal(taskId = '') {
+    if (!hasPermission('jadwal_piket.manage')) {
+      showToast('Pengelolaan master tugas piket memerlukan izin jadwal_piket.manage.', 'warning');
+      return false;
+    }
+    ensurePiketState();
+    const form = document.getElementById('piketTaskForm');
+    if (form && typeof form.reset === 'function') form.reset();
+    const idEl = document.getElementById('piketTaskEditId');
+    const titleEl = document.getElementById('piketTaskTitleInput');
+    const areaEl = document.getElementById('piketTaskAreaInput');
+    const shiftEl = document.getElementById('piketTaskShiftSelect');
+    const orderEl = document.getElementById('piketTaskOrderInput');
+    const archEl = document.getElementById('piketTaskArchivedSelect');
+    const notesEl = document.getElementById('piketTaskNotesInput');
+    const headingEl = document.getElementById('piketTaskModalTitle');
+
+    const existing = taskId ? (state.piketTasks || []).find((t) => t && t.id === taskId) : null;
+    if (existing) {
+      if (headingEl) headingEl.textContent = 'Edit Tugas Piket';
+      if (idEl) idEl.value = existing.id;
+      if (titleEl) titleEl.value = existing.title;
+      if (areaEl) areaEl.value = existing.area;
+      if (shiftEl) shiftEl.value = Store.normalizePiketShift(existing.shift);
+      if (orderEl) orderEl.value = String(existing.sortOrder || 1);
+      if (archEl) archEl.value = existing.archived ? 'ARCHIVED' : 'ACTIVE';
+      if (notesEl) notesEl.value = existing.notes || '';
+    } else {
+      const nextOrder = (state.piketTasks || []).reduce((m, t) => Math.max(m, Number(t?.sortOrder) || 0), 0) + 1;
+      if (headingEl) headingEl.textContent = 'Tambah Tugas Piket';
+      if (idEl) idEl.value = '';
+      if (titleEl) titleEl.value = '';
+      if (areaEl) areaEl.value = '';
+      if (shiftEl) shiftEl.value = piketShiftFilter !== 'ALL' ? piketShiftFilter : 'Semua';
+      if (orderEl) orderEl.value = String(nextOrder);
+      if (archEl) archEl.value = 'ACTIVE';
+      if (notesEl) notesEl.value = '';
+    }
+    openModal('piketTaskModal');
+    if (titleEl) focusNoScroll(titleEl);
+    return true;
+  }
+
+  function savePiketTaskFromModal() {
+    if (!hasPermission('jadwal_piket.manage')) {
+      showToast('Pengelolaan master tugas piket memerlukan izin jadwal_piket.manage.', 'warning');
+      return false;
+    }
+    ensurePiketState();
+    const editId = String(document.getElementById('piketTaskEditId')?.value || '').trim();
+    const title = String(document.getElementById('piketTaskTitleInput')?.value || '').trim();
+    const area = String(document.getElementById('piketTaskAreaInput')?.value || '').trim();
+    const shift = Store.normalizePiketShift(document.getElementById('piketTaskShiftSelect')?.value || 'Semua');
+    const rawOrder = Math.max(1, Math.round(Number(document.getElementById('piketTaskOrderInput')?.value) || 1));
+    const archived = document.getElementById('piketTaskArchivedSelect')?.value === 'ARCHIVED';
+    const notes = String(document.getElementById('piketTaskNotesInput')?.value || '').trim();
+
+    if (!title) {
+      showToast('Nama tugas piket wajib diisi.', 'error');
+      focusNoScroll(document.getElementById('piketTaskTitleInput'));
+      return false;
+    }
+    if (!area) {
+      showToast('Area / zona tugas piket wajib diisi.', 'error');
+      focusNoScroll(document.getElementById('piketTaskAreaInput'));
+      return false;
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = getActiveUserActor();
+    const existingIdx = editId ? (state.piketTasks || []).findIndex((t) => t && t.id === editId) : -1;
+
+    if (existingIdx >= 0) {
+      const prev = state.piketTasks[existingIdx];
+      state.piketTasks[existingIdx] = Store.normalizePiketTaskRecord(
+        {
+          ...prev,
+          title,
+          area,
+          shift,
+          notes,
+          sortOrder: rawOrder,
+          archived,
+          updatedAt: nowIso,
+        },
+        existingIdx
+      );
+      recordAuditLog({
+        module: 'Karyawan',
+        action: 'PIKET_TASK_UPDATE',
+        refNo: prev.id,
+        summary: `Edit tugas piket "${title}" (${area} • ${shift}).`,
+      });
+    } else {
+      const newTask = Store.normalizePiketTaskRecord(
+        {
+          id: Store.uid('pkt'),
+          title,
+          area,
+          shift,
+          notes,
+          sortOrder: rawOrder,
+          archived,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          createdBy: actor.name,
+        },
+        state.piketTasks.length
+      );
+      state.piketTasks.push(newTask);
+      recordAuditLog({
+        module: 'Karyawan',
+        action: 'PIKET_TASK_CREATE',
+        refNo: newTask.id,
+        summary: `Tambah tugas piket "${title}" (${area} • ${shift}).`,
+      });
+    }
+
+    resequencePiketTasks();
+    persist();
+    closeModal('piketTaskModal');
+    renderPiketTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(existingIdx >= 0 ? `Tugas piket "${title}" diperbarui.` : `Tugas piket "${title}" ditambahkan.`);
+    return true;
+  }
+
+  function movePiketTaskOrder(taskId, delta) {
+    if (!hasPermission('jadwal_piket.manage')) {
+      showToast('Ubah urutan tugas piket memerlukan izin jadwal_piket.manage.', 'warning');
+      return false;
+    }
+    resequencePiketTasks();
+    const idx = state.piketTasks.findIndex((t) => t && t.id === taskId);
+    const targetIdx = idx + (delta < 0 ? -1 : 1);
+    if (idx < 0 || targetIdx < 0 || targetIdx >= state.piketTasks.length) return false;
+    const tmp = state.piketTasks[idx];
+    state.piketTasks[idx] = state.piketTasks[targetIdx];
+    state.piketTasks[targetIdx] = tmp;
+    state.piketTasks.forEach((t, i) => {
+      t.sortOrder = i + 1;
+      t.updatedAt = new Date().toISOString();
+    });
+    persist();
+    renderPiketTab();
+    return true;
+  }
+
+  function toggleArchivePiketTask(taskId) {
+    if (!hasPermission('jadwal_piket.manage')) {
+      showToast('Arsip tugas piket memerlukan izin jadwal_piket.manage.', 'warning');
+      return false;
+    }
+    ensurePiketState();
+    const task = (state.piketTasks || []).find((t) => t && t.id === taskId);
+    if (!task) return false;
+    task.archived = !task.archived;
+    task.updatedAt = new Date().toISOString();
+    recordAuditLog({
+      module: 'Karyawan',
+      action: task.archived ? 'PIKET_TASK_ARCHIVE' : 'PIKET_TASK_RESTORE',
+      refNo: task.id,
+      summary: `${task.archived ? 'Arsipkan' : 'Aktifkan kembali'} tugas piket "${task.title}".`,
+    });
+    persist();
+    renderPiketTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(task.archived ? `Tugas "${task.title}" diarsipkan.` : `Tugas "${task.title}" diaktifkan kembali.`);
+    return true;
+  }
+
+  function deletePiketTask(taskId) {
+    if (!hasPermission('jadwal_piket.manage')) {
+      showToast('Hapus tugas piket memerlukan izin jadwal_piket.manage.', 'warning');
+      return false;
+    }
+    ensurePiketState();
+    const task = (state.piketTasks || []).find((t) => t && t.id === taskId);
+    if (!task) return false;
+    if (!confirm(`Hapus permanen tugas piket "${task.title}"? (Gunakan Arsip jika ingin menyimpan riwayatnya.)`)) {
+      return false;
+    }
+    state.piketTasks = (state.piketTasks || []).filter((t) => t && t.id !== taskId);
+    resequencePiketTasks();
+    recordAuditLog({
+      module: 'Karyawan',
+      action: 'PIKET_TASK_DELETE',
+      refNo: task.id,
+      summary: `Hapus tugas piket "${task.title}" (${task.area} • ${task.shift}).`,
+    });
+    persist();
+    renderPiketTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Tugas piket "${task.title}" dihapus.`);
+    return true;
+  }
+
+  function openPiketTemplateModal() {
+    if (!hasPermission('jadwal_piket.view')) return false;
+    const canManage = hasPermission('jadwal_piket.manage');
+    const canCheck = hasPermission('jadwal_piket.check');
+    if (!canManage && !canCheck) {
+      showToast('Anda tidak memiliki izin mengelola atau mereset template piket.', 'warning');
+      return false;
+    }
+    const targetDateEl = document.getElementById('piketCopyTargetDate');
+    if (targetDateEl) {
+      targetDateEl.value = Store.addDaysToIso(piketActiveDate || Store.localDateIso(new Date()), 1);
+    }
+    const resetDateLabel = document.getElementById('piketResetDateLabel');
+    if (resetDateLabel) resetDateLabel.textContent = formatPiketDateLongId(piketActiveDate);
+    const resetCard = document.getElementById('piketResetSectionCard');
+    if (resetCard) resetCard.hidden = !canManage;
+    openModal('piketTemplateModal');
+    return true;
+  }
+
+  function copyPiketTemplateToDate() {
+    if (!(hasPermission('jadwal_piket.manage') || hasPermission('jadwal_piket.check'))) {
+      showToast('Izin salin template piket dibatasi.', 'warning');
+      return false;
+    }
+    const targetDate = String(document.getElementById('piketCopyTargetDate')?.value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      showToast('Pilih tanggal tujuan yang valid.', 'error');
+      return false;
+    }
+    ensurePiketState();
+    const existingTarget = state.piketChecklists[targetDate];
+    const hasExistingChecked =
+      existingTarget && Object.values(existingTarget).some((entry) => entry && entry.checked);
+    if (hasExistingChecked) {
+      if (!hasPermission('jadwal_piket.manage')) {
+        piketActiveDate = targetDate;
+        closeModal('piketTemplateModal');
+        renderPiketTab();
+        showToast(`Membuka jadwal piket tanggal ${formatPiketDateLongId(targetDate)}.`, 'info');
+        return true;
+      }
+      if (!confirm(`Tanggal ${formatPiketDateLongId(targetDate)} sudah memiliki ceklis selesai. Kosongkan menjadi template bersih?`)) {
+        return false;
+      }
+      delete state.piketChecklists[targetDate];
+    }
+    piketActiveDate = targetDate;
+    recordAuditLog({
+      module: 'Karyawan',
+      action: 'PIKET_TEMPLATE_COPY',
+      refNo: targetDate,
+      summary: `Siapkan template checklist piket bersih untuk tanggal ${targetDate}.`,
+    });
+    persist();
+    closeModal('piketTemplateModal');
+    renderPiketTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Template jadwal piket siap untuk ${formatPiketDateLongId(targetDate)}.`);
+    return true;
+  }
+
+  function resetPiketChecklistForDate() {
+    if (!hasPermission('jadwal_piket.manage')) {
+      showToast('Reset checklist piket memerlukan izin jadwal_piket.manage.', 'warning');
+      return false;
+    }
+    ensurePiketState();
+    const scope = document.getElementById('piketResetScopeSelect')?.value || 'CURRENT_FILTER';
+    const dateIso = piketActiveDate || Store.localDateIso(new Date());
+    const dayBucket = state.piketChecklists[dateIso];
+    if (!dayBucket || Object.keys(dayBucket).length === 0) {
+      closeModal('piketTemplateModal');
+      showToast('Checklist pada tanggal ini sudah bersih.', 'info');
+      return true;
+    }
+    if (!confirm(`Reset checklist piket tanggal ${formatPiketDateLongId(dateIso)}?`)) {
+      return false;
+    }
+    if (scope === 'ALL_DAY' || piketShiftFilter === 'ALL') {
+      delete state.piketChecklists[dateIso];
+    } else {
+      const taskById = new Map((state.piketTasks || []).map((t) => [t.id, t]));
+      Object.keys(dayBucket).forEach((tId) => {
+        const task = taskById.get(tId);
+        const shiftVal = task ? task.shift : dayBucket[tId]?.shift;
+        if (matchesPiketShiftFilter(shiftVal, piketShiftFilter)) {
+          delete dayBucket[tId];
+        }
+      });
+      if (Object.keys(dayBucket).length === 0) {
+        delete state.piketChecklists[dateIso];
+      }
+    }
+    recordAuditLog({
+      module: 'Karyawan',
+      action: 'PIKET_CHECKLIST_RESET',
+      refNo: dateIso,
+      summary: `Reset checklist piket tanggal ${dateIso} (${scope === 'ALL_DAY' ? 'Seluruh Shift' : getPiketShiftFilterLabel(piketShiftFilter)}).`,
+    });
+    persist();
+    closeModal('piketTemplateModal');
+    renderPiketTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Checklist piket ${formatPiketDateLongId(dateIso)} berhasil di-reset.`);
+    return true;
+  }
+
+  function printCurrentPiketSchedule() {
+    if (!hasPermission('jadwal_piket.view')) {
+      showToast('Izin melihat / mencetak Jadwal Piket dibatasi (jadwal_piket.view).', 'warning');
+      return false;
+    }
+    ensurePiketState();
+    const dateIso = piketActiveDate || Store.localDateIso(new Date());
+    const dayBucket = getPiketDayBucket(dateIso);
+    const activeTasks = getSortedPiketTasks({ includeArchived: false }).filter((t) =>
+      matchesPiketShiftFilter(t.shift, piketShiftFilter)
+    );
+    const rows = activeTasks.map((t) => {
+      const entry = dayBucket[t.id];
+      const isChecked = Boolean(entry && entry.checked);
+      return {
+        id: t.id,
+        title: t.title,
+        area: t.area,
+        shift: t.shift,
+        notes: t.notes || '',
+        checked: isChecked,
+        checkedLocalTime: isChecked ? entry.checkedLocalTime || '' : '',
+        checkedByName: isChecked ? entry.checkedByName || '' : '',
+      };
+    });
+    const done = rows.filter((r) => r.checked).length;
+    if (typeof Export.printPiketSchedule === 'function') {
+      return Export.printPiketSchedule({
+        settings: state.settings,
+        date: dateIso,
+        dateLabel: formatPiketDateLongId(dateIso),
+        shiftLabel: getPiketShiftFilterLabel(piketShiftFilter),
+        rows,
+        summary: { total: rows.length, done },
+        printedBy: getActiveUserActor().name,
+      });
+    }
+    return false;
   }
 
   function openCashierModal(cashierId = null) {
@@ -22424,6 +23129,89 @@
       cashierSubView = 'master';
       switchTab('cashiers');
     });
+
+    // ==================== JADWAL PIKET EVENTS ====================
+    document.getElementById('piketDateFilter')?.addEventListener('change', (e) => {
+      const val = String(e.target?.value || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        piketActiveDate = val;
+        renderPiketTab();
+      }
+    });
+    document.getElementById('btnPiketToday')?.addEventListener('click', () => {
+      piketActiveDate = Store.localDateIso(new Date());
+      renderPiketTab();
+    });
+    document.getElementById('piketShiftFilter')?.addEventListener('change', (e) => {
+      piketShiftFilter = String(e.target?.value || 'ALL');
+      renderPiketTab();
+    });
+    document.getElementById('piketStatusFilter')?.addEventListener('change', (e) => {
+      piketStatusFilter = String(e.target?.value || 'ALL');
+      renderPiketTab();
+    });
+    document.getElementById('piketSearchInput')?.addEventListener('input', () => {
+      renderPiketTab();
+    });
+    document.getElementById('piketShowArchivedCheck')?.addEventListener('change', (e) => {
+      piketShowArchived = Boolean(e.target?.checked);
+      renderPiketTab();
+    });
+    document.getElementById('btnPiketAddTask')?.addEventListener('click', () => openPiketTaskModal(''));
+    document.getElementById('btnPiketTemplateAction')?.addEventListener('click', () => openPiketTemplateModal());
+    document.getElementById('btnPiketPrint')?.addEventListener('click', () => printCurrentPiketSchedule());
+    document.getElementById('piketTaskForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      savePiketTaskFromModal();
+    });
+    document.getElementById('btnPiketConfirmCopyTemplate')?.addEventListener('click', () => copyPiketTemplateToDate());
+    document.getElementById('btnPiketConfirmResetDay')?.addEventListener('click', () => resetPiketChecklistForDate());
+
+    document.getElementById('piketTableBody')?.addEventListener('change', (e) => {
+      const target = e.target;
+      const checkEl =
+        typeof target?.closest === 'function'
+          ? target.closest('.piket-check-input')
+          : target?.classList?.contains('piket-check-input')
+            ? target
+            : null;
+      if (!checkEl) return;
+      const taskId = checkEl.dataset?.taskId || '';
+      if (taskId) togglePiketTaskCheck(taskId, Boolean(checkEl.checked));
+    });
+    document.getElementById('piketTableBody')?.addEventListener('click', (e) => {
+      const target = e.target;
+      const findBtn = (cls) =>
+        typeof target?.closest === 'function'
+          ? target.closest(`.${cls}`)
+          : target?.classList?.contains(cls)
+            ? target
+            : null;
+      const upBtn = findBtn('btn-piket-move-up');
+      if (upBtn) {
+        movePiketTaskOrder(upBtn.dataset?.id || '', -1);
+        return;
+      }
+      const downBtn = findBtn('btn-piket-move-down');
+      if (downBtn) {
+        movePiketTaskOrder(downBtn.dataset?.id || '', 1);
+        return;
+      }
+      const editBtn = findBtn('btn-piket-edit');
+      if (editBtn) {
+        openPiketTaskModal(editBtn.dataset?.id || '');
+        return;
+      }
+      const archBtn = findBtn('btn-piket-archive');
+      if (archBtn) {
+        toggleArchivePiketTask(archBtn.dataset?.id || '');
+        return;
+      }
+      const delBtn = findBtn('btn-piket-delete');
+      if (delBtn) {
+        deletePiketTask(delBtn.dataset?.id || '');
+      }
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -22442,6 +23230,8 @@
     closeModal('rosterEntryModal');
     closeModal('rosterSwapModal');
     closeModal('shiftTemplateModal');
+    closeModal('piketTaskModal');
+    closeModal('piketTemplateModal');
     closeModal('topbarProfilePopover');
     document.getElementById('btnRetryModuleRender')?.addEventListener('click', () => {
       clearModuleErrorBoundary();

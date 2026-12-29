@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261229b" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229c" />
 </head>
 
 <body class="is-auth-locked">
@@ -50,7 +50,7 @@
         </button>
         <div class="nav-accordion" id="navKaryawanGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navKaryawanGroupToggle" aria-expanded="false"
-            aria-controls="navKaryawanSubmenu" title="Jadwal shift, daftar akun, hak akses &amp; log absensi">
+            aria-controls="navKaryawanSubmenu" title="Jadwal shift, jadwal piket, daftar akun, hak akses &amp; log absensi">
             <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
@@ -89,6 +89,17 @@
                   <path d="M12 18h.01" />
                 </svg></span>
               <span class="nav-sublabel">Jadwal Shift</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="piket" data-subkey="piket"
+              title="Checklist tugas piket harian per shift &amp; cetak lembar piket fisik">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <path d="m9 14 2 2 4-4" />
+                </svg></span>
+              <span class="nav-sublabel">Jadwal Piket</span>
+              <span class="nav-badge" id="navPiketPendingBadge" title="Tugas piket hari ini yang belum selesai" hidden>0</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="master"
               data-subkey="cashiers:master" title="Kelola akun Owner, Admin &amp; Kasir">
@@ -2273,6 +2284,7 @@
                     <option value="Kasir (POS)">Modul: Kasir (POS)</option>
                     <option value="Inventori">Modul: Inventori</option>
                     <option value="Keuangan & Data">Modul: Keuangan &amp; Data</option>
+                    <option value="Karyawan">Modul: Karyawan</option>
                   </select>
                   <select id="rjabMatrixPermFilter" aria-label="Filter Status Izin">
                     <option value="ALL">Semua Aturan Izin</option>
@@ -2902,6 +2914,122 @@
                   </table>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB: JADWAL PIKET ==================== -->
+        <section class="tab-panel" id="tab-piket">
+          <div class="kpi-grid piket-kpi-grid" id="piketKpis"></div>
+
+          <div class="card">
+            <div class="card-header piket-header-bar">
+              <div>
+                <h2 class="card-title">
+                  <span class="ui-icon ui-icon-md" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                      <path d="m9 14 2 2 4-4" />
+                    </svg></span>
+                  <span>Checklist Jadwal Piket Harian</span>
+                </h2>
+                <p class="card-sub" id="piketActiveMetaSub">Centang tugas yang sudah diselesaikan. Waktu ceklis dan petugas tercatat otomatis.</p>
+              </div>
+              <div class="piket-header-actions">
+                <button type="button" class="btn btn-primary" id="btnPiketAddTask">
+                  <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M5 12h14" />
+                      <path d="M12 5v14" />
+                    </svg></span>
+                  <span>Tambah Tugas</span>
+                </button>
+                <button type="button" class="btn btn-outline" id="btnPiketTemplateAction"
+                  title="Reset checklist hari ini atau salin template ke hari/periode berikutnya">
+                  <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                      <path d="M3 3v5h5" />
+                    </svg></span>
+                  <span>Reset / Salin Template</span>
+                </button>
+                <button type="button" class="btn btn-outline" id="btnPiketPrint"
+                  title="Cetak lembar Jadwal Piket fisik (A4 / Letter)">
+                  <span class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <polyline points="6 9 6 2 18 2 18 9" />
+                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                      <rect width="12" height="8" x="6" y="14" />
+                    </svg></span>
+                  <span>Print Jadwal Piket</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="toolbar piket-filter-toolbar">
+              <div class="toolbar-left piket-filter-left">
+                <div class="piket-date-group">
+                  <input type="date" id="piketDateFilter" class="piket-date-input" aria-label="Pilih Tanggal Piket" />
+                  <button type="button" class="btn btn-sm btn-outline" id="btnPiketToday">Hari Ini</button>
+                </div>
+                <select id="piketShiftFilter" aria-label="Filter Shift Piket">
+                  <option value="ALL">Semua Shift</option>
+                  <option value="Shift 1">Shift 1 (07:00–15:00)</option>
+                  <option value="Shift 2">Shift 2 (14:00–22:00)</option>
+                  <option value="Semua">Khusus Harian / Semua</option>
+                </select>
+                <select id="piketStatusFilter" aria-label="Filter Status Checklist">
+                  <option value="ALL">Semua Status</option>
+                  <option value="PENDING">Belum Selesai</option>
+                  <option value="DONE">Sudah Selesai</option>
+                </select>
+                <div class="search-box">
+                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg></span>
+                  <input type="text" id="piketSearchInput" placeholder="Cari tugas atau area piket..."
+                    autocomplete="off" />
+                </div>
+              </div>
+              <div class="toolbar-right piket-filter-right">
+                <label class="piket-archive-toggle" id="piketShowArchivedWrap" for="piketShowArchivedCheck">
+                  <input type="checkbox" id="piketShowArchivedCheck" />
+                  <span>Tampilkan Arsip</span>
+                </label>
+                <span class="muted piket-filter-summary tabular-nums" id="piketFilterSummary">0 tugas</span>
+              </div>
+            </div>
+
+            <div class="piket-progress-strip" id="piketProgressStrip">
+              <div class="piket-progress-track">
+                <div class="piket-progress-fill" id="piketProgressFill" style="width:0%"></div>
+              </div>
+              <span class="piket-progress-label tabular-nums" id="piketProgressLabel">0 / 0 selesai (0%)</span>
+            </div>
+
+            <div class="table-wrap piket-table-wrap">
+              <table class="data-table piket-table">
+                <thead>
+                  <tr>
+                    <th class="col-center piket-col-check">Cek</th>
+                    <th class="col-center piket-col-order">Urutan</th>
+                    <th class="piket-col-task">Tugas Piket</th>
+                    <th class="piket-col-area">Area</th>
+                    <th class="col-center piket-col-shift">Shift</th>
+                    <th class="piket-col-status">Status &amp; Log Ceklis</th>
+                    <th class="col-center piket-col-actions" id="piketActionsHeaderCol">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="piketTableBody"></tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -7043,20 +7171,24 @@
                       <tr>
                         <th>Pecahan</th>
                         <th class="col-center" style="width:168px;">Keping / Lembar</th>
-                        <th class="num" style="width:170px;">Subtotal / Nominal (Rp) <span class="denom-auto-tag">Otomatis</span></th>
+                        <th class="num" style="width:170px;">Subtotal / Nominal (Rp) <span
+                            class="denom-auto-tag">Otomatis</span></th>
                       </tr>
                     </thead>
                     <tbody id="operShiftDenomRows"></tbody>
                     <tfoot>
                       <tr>
                         <td><strong>Total Rincian Pecahan Laci</strong></td>
-                        <td class="col-center muted tabular-nums" style="font-size:11.5px;"><strong id="operShiftDenomTotalQty">0</strong> kpg/lbr</td>
+                        <td class="col-center muted tabular-nums" style="font-size:11.5px;"><strong
+                            id="operShiftDenomTotalQty">0</strong> kpg/lbr</td>
                         <td class="num"><strong id="operShiftDenomTotal" class="tabular-nums">Rp 0,00</strong></td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
-                <small class="hint" style="display:block;margin-top:0.35rem;">Isi jumlah fisik keping/lembar (tekan <strong>Tab</strong> atau <strong>Enter</strong> untuk pindah baris). Subtotal &amp; Kas Laci Serah Terima terhitung otomatis.</small>
+                <small class="hint" style="display:block;margin-top:0.35rem;">Isi jumlah fisik keping/lembar (tekan
+                  <strong>Tab</strong> atau <strong>Enter</strong> untuk pindah baris). Subtotal &amp; Kas Laci Serah
+                  Terima terhitung otomatis.</small>
                 <div class="denom-warn-banner" id="operShiftDenomWarnBanner" hidden></div>
               </div>
             </div>
@@ -7427,6 +7559,122 @@
     </div>
   </div>
 
+  <!-- Modal: Tambah / Edit Tugas Piket -->
+  <div class="modal-backdrop" id="piketTaskModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="piketTaskModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="piketTaskModalTitle">Tambah Tugas Piket</h3>
+          <p class="modal-sub">Atur detail tugas piket harian atau per shift untuk toko.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="piketTaskModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="piketTaskForm" novalidate>
+        <input type="hidden" id="piketTaskEditId" value="" />
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="piketTaskTitleInput">Nama Tugas Piket *</label>
+            <input type="text" id="piketTaskTitleInput" required maxlength="160"
+              placeholder="Contoh: Sapu &amp; pel area display depan + meja kasir" />
+          </div>
+          <div class="form-row-2" style="margin-top:0.75rem;">
+            <div class="form-group">
+              <label for="piketTaskAreaInput">Area / Zona *</label>
+              <input type="text" id="piketTaskAreaInput" list="piketAreaSuggestions" required maxlength="80"
+                placeholder="Contoh: Display &amp; Kasir" />
+              <datalist id="piketAreaSuggestions">
+                <option value="Display &amp; Kasir"></option>
+                <option value="Rak Pakan &amp; Aksesoris"></option>
+                <option value="Area Hewan &amp; Grooming"></option>
+                <option value="Meja Kasir"></option>
+                <option value="Gudang &amp; Curah"></option>
+                <option value="Seluruh Toko"></option>
+              </datalist>
+            </div>
+            <div class="form-group">
+              <label for="piketTaskShiftSelect">Shift *</label>
+              <select id="piketTaskShiftSelect" required>
+                <option value="Shift 1">Shift 1 (07:00–15:00)</option>
+                <option value="Shift 2">Shift 2 (14:00–22:00)</option>
+                <option value="Semua">Semua / Harian</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row-2" style="margin-top:0.75rem;">
+            <div class="form-group">
+              <label for="piketTaskOrderInput">Urutan Tampil</label>
+              <input type="number" id="piketTaskOrderInput" min="1" step="1" value="1" />
+            </div>
+            <div class="form-group">
+              <label for="piketTaskArchivedSelect">Status Tugas</label>
+              <select id="piketTaskArchivedSelect">
+                <option value="ACTIVE">Aktif (Tampil di Checklist)</option>
+                <option value="ARCHIVED">Diarsipkan (Disembunyikan)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:0.75rem;">
+            <label for="piketTaskNotesInput">Catatan / Standar Kerja (Opsional)</label>
+            <textarea id="piketTaskNotesInput" rows="2" maxlength="240"
+              placeholder="Instruksi singkat pengerjaan agar hasil rapi dan seragam..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="piketTaskModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnPiketTaskSave">Simpan Tugas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Reset / Salin Template Jadwal Piket -->
+  <div class="modal-backdrop" id="piketTemplateModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="piketTemplateModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="piketTemplateModalTitle">Reset / Salin Template Piket</h3>
+          <p class="modal-sub" id="piketTemplateModalSub">Siapkan checklist bersih untuk hari berikutnya atau reset tanggal aktif.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="piketTemplateModal" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body piket-template-modal-body">
+        <div class="piket-template-card">
+          <div class="piket-template-card-head">
+            <strong>1. Salin Template ke Tanggal / Periode Berikutnya</strong>
+            <span class="muted">Menyiapkan lembar checklist bersih (belum tercentang) dari seluruh master tugas aktif pada tanggal tujuan.</span>
+          </div>
+          <div class="piket-template-form-row">
+            <div class="form-group">
+              <label for="piketCopyTargetDate">Tanggal Tujuan</label>
+              <input type="date" id="piketCopyTargetDate" />
+            </div>
+            <button type="button" class="btn btn-primary" id="btnPiketConfirmCopyTemplate">Salin &amp; Buka Tanggal</button>
+          </div>
+        </div>
+
+        <div class="piket-template-card is-danger" id="piketResetSectionCard">
+          <div class="piket-template-card-head">
+            <strong>2. Reset Checklist Tanggal Aktif</strong>
+            <span class="muted">Mengosongkan seluruh tanda centang pada tanggal <strong id="piketResetDateLabel">-</strong> tanpa menghapus master tugas piket.</span>
+          </div>
+          <div class="piket-template-form-row">
+            <div class="form-group">
+              <label for="piketResetScopeSelect">Cakupan Reset</label>
+              <select id="piketResetScopeSelect">
+                <option value="CURRENT_FILTER">Sesuai Filter Shift Aktif</option>
+                <option value="ALL_DAY">Seluruh Shift Tanggal Ini</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-danger-outline" id="btnPiketConfirmResetDay">Reset Checklist</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="piketTemplateModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Print Area (Visible only during printing) -->
   <div id="printReportArea" class="print-only"></div>
 
@@ -7434,12 +7682,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261229b"></script>
-  <script src="js/store.js?v=20261229b"></script>
-  <script src="js/charts.js?v=20261229b"></script>
-  <script src="js/ai.js?v=20261229b"></script>
-  <script src="js/export.js?v=20261229b"></script>
-  <script src="js/app.js?v=20261229b"></script>
+  <script src="js/planner.js?v=20261229c"></script>
+  <script src="js/store.js?v=20261229c"></script>
+  <script src="js/charts.js?v=20261229c"></script>
+  <script src="js/ai.js?v=20261229c"></script>
+  <script src="js/export.js?v=20261229c"></script>
+  <script src="js/app.js?v=20261229c"></script>
 </body>
 
 </html>
