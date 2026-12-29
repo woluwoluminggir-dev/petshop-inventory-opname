@@ -14098,9 +14098,16 @@
     const cashierEl = document.getElementById('setPrinterShowCashier');
     const discEl = document.getElementById('setPrinterShowDiscount');
     const cutEl = document.getElementById('setPrinterAutoCutFeed');
+    const cpEl = document.getElementById('setPrinterCodepage');
+    const lineWEl = document.getElementById('setPrinterLineWidth');
+    const logoWEl = document.getElementById('setPrinterLogoMaxWidth');
 
     const paperVal = paperEl?.value || state.settings?.printerPaperSize || defaults.printerPaperSize;
     const methodVal = methodEl?.value || state.settings?.printerMethod || defaults.printerMethod;
+    const cpVal = String(cpEl?.value || state.settings?.printerCodepage || defaults.printerCodepage || 'pc437').trim().toLowerCase();
+    const validCps = ['pc437', 'cp850', 'wpc1252', 'cp858', 'raw'];
+    const rawLineW = lineWEl ? Number(lineWEl.value) : Number(state.settings?.printerLineWidth || 0);
+    const rawLogoW = logoWEl ? Number(logoWEl.value) : Number(state.settings?.printerLogoMaxWidth || 0);
     return {
       printerPaperSize: ['58mm', '80mm', 'a4'].includes(paperVal) ? paperVal : '58mm',
       printerMethod: ['browser', 'escpos'].includes(methodVal) ? methodVal : 'browser',
@@ -14111,7 +14118,69 @@
       printerShowCashier: cashierEl ? Boolean(cashierEl.checked) : state.settings?.printerShowCashier !== false,
       printerShowDiscountDetail: discEl ? Boolean(discEl.checked) : state.settings?.printerShowDiscountDetail !== false,
       printerAutoCutFeed: cutEl ? Boolean(cutEl.checked) : state.settings?.printerAutoCutFeed !== false,
+      printerCodepage: validCps.includes(cpVal) ? cpVal : 'pc437',
+      printerLineWidth: Number.isFinite(rawLineW) && rawLineW >= 24 && rawLineW <= 64 ? Math.round(rawLineW) : 0,
+      printerLogoMaxWidth: Number.isFinite(rawLogoW) && rawLogoW >= 64 && rawLogoW <= 576 ? Math.floor(Math.round(rawLogoW) / 8) * 8 : 0,
     };
+  }
+
+  function buildPrinterTestReceiptTx(livePrinterSettings) {
+    const paperLabel = livePrinterSettings.printerPaperSize === '80mm'
+      ? '80MM'
+      : livePrinterSettings.printerPaperSize === 'a4'
+        ? 'A4'
+        : '58MM';
+    return {
+      id: 'tx_test_print',
+      invoiceNo: `TEST-${paperLabel}-001`,
+      timestamp: new Date().toISOString(),
+      cashier: document.getElementById('setCashierName')?.value.trim() || livePrinterSettings.cashierName || 'Budi',
+      customerName: 'Pelanggan Umum',
+      customerType: 'UMUM',
+      isResellerApplied: false,
+      resellerDiscountTotal: 0,
+      lineManualDiscountTotal: 1000,
+      orderDiscount: 0,
+      taxFee: 0,
+      note: 'Test print konfigurasi printer struk termal.',
+      subtotal: 38000,
+      grandTotal: 37000,
+      paymentMethod: 'TUNAI',
+      paidAmount: 50000,
+      changeAmount: 13000,
+      items: [
+        {
+          name: 'Bolt Cat Tuna Donat 500gr (Repack)',
+          qty: 2,
+          unitName: 'Pcs',
+          finalUnitPrice: 19000,
+          subtotal: 38000,
+          batchCode: '-',
+        },
+      ],
+    };
+  }
+
+  function renderPrinterEscposDryRun({ openBox = false, logToDevTools = false } = {}) {
+    const boxEl = document.getElementById('printerEscposDryRunBox');
+    const preEl = document.getElementById('printerEscposDryRunPre');
+    const metaEl = document.getElementById('printerEscposDryRunMeta');
+    if (!boxEl || !preEl || typeof Export.dryRunEscPosReceipt !== 'function') return null;
+    if (!openBox && boxEl.hidden) return null;
+    const livePrinterSettings = getEffectivePrinterSettings(readPrinterSettingsFromForm());
+    const storeOverride = {
+      storeName: document.getElementById('setStoreName')?.value.trim() || livePrinterSettings.storeName,
+      storeAddress: document.getElementById('setStoreAddress')?.value.trim() || livePrinterSettings.storeAddress,
+    };
+    const merged = Object.assign({}, livePrinterSettings, storeOverride);
+    const tx = buildPrinterTestReceiptTx(merged);
+    const dry = Export.dryRunEscPosReceipt(tx, merged, { includeRuler: true, logToDevTools });
+    boxEl.hidden = false;
+    if (metaEl) {
+      metaEl.textContent = `Dry-Run ESC/POS (${dry.paperSize.toUpperCase()} • ${dry.cols} kolom • ${dry.codepage.toUpperCase()} • ${dry.byteLength} bytes)`;
+    }
+    preEl.textContent = `${dry.ruler}\n${dry.text}\n${dry.ruler}`;
+    return dry;
   }
 
   function resolveSecurityMinuteFromControls(selectId, customInputId, fallbackMinutes) {
@@ -14222,6 +14291,9 @@
     setChk('setPrinterShowCashier', s.printerShowCashier !== false);
     setChk('setPrinterShowDiscount', s.printerShowDiscountDetail !== false);
     setChk('setPrinterAutoCutFeed', s.printerAutoCutFeed !== false);
+    setVal('setPrinterCodepage', s.printerCodepage || defaults.printerCodepage || 'pc437');
+    setVal('setPrinterLineWidth', String(Number(s.printerLineWidth) || 0));
+    setVal('setPrinterLogoMaxWidth', String(Number(s.printerLogoMaxWidth) || 0));
     setChk('setStrictShiftEntryRule', Boolean(s.strictShiftEntryRule));
     setChk('setRequireEarlyLeaveReason', Boolean(s.requireEarlyLeaveReason));
     syncPrinterSettingsUiState();
@@ -21563,8 +21635,36 @@
     });
 
     // Thermal & Receipt Printer Settings Events
-    document.getElementById('setPrinterPaperSize')?.addEventListener('change', syncPrinterSettingsUiState);
-    document.getElementById('setPrinterMethod')?.addEventListener('change', syncPrinterSettingsUiState);
+    [
+      'setPrinterPaperSize',
+      'setPrinterMethod',
+      'setPrinterCodepage',
+      'setPrinterLineWidth',
+      'setPrinterLogoMaxWidth',
+      'setPrinterCopies',
+      'setPrinterShowLogo',
+      'setPrinterShowCashier',
+      'setPrinterShowDiscount',
+      'setPrinterAutoCutFeed',
+    ].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => {
+        syncPrinterSettingsUiState();
+        renderPrinterEscposDryRun({ openBox: false, logToDevTools: false });
+      });
+    });
+    document.getElementById('setPrinterFooterText')?.addEventListener('input', () => {
+      renderPrinterEscposDryRun({ openBox: false, logToDevTools: false });
+    });
+    document.getElementById('btnPrinterEscposDryRun')?.addEventListener('click', () => {
+      const dry = renderPrinterEscposDryRun({ openBox: true, logToDevTools: true });
+      if (dry) {
+        showToast(`Preview Dry-Run ${dry.cols} kolom (${dry.codepage.toUpperCase()}) siap diperiksa & dicatat di console dev.`, 'info');
+      }
+    });
+    document.getElementById('btnClosePrinterDryRun')?.addEventListener('click', () => {
+      const boxEl = document.getElementById('printerEscposDryRunBox');
+      if (boxEl) boxEl.hidden = true;
+    });
 
     document.getElementById('printerSettingsForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -21608,42 +21708,16 @@
         : livePrinterSettings.printerPaperSize === 'a4'
           ? 'A4'
           : '58MM';
-      const testTx = {
-        id: 'tx_test_print',
-        invoiceNo: `TEST-${paperLabel}-001`,
-        timestamp: new Date().toISOString(),
-        cashier: document.getElementById('setCashierName')?.value.trim() || livePrinterSettings.cashierName || 'Budi',
-        customerName: 'Pelanggan Umum',
-        customerType: 'UMUM',
-        isResellerApplied: false,
-        resellerDiscountTotal: 0,
-        lineManualDiscountTotal: 1000,
-        orderDiscount: 0,
-        taxFee: 0,
-        note: 'Test print konfigurasi printer struk termal.',
-        subtotal: 38000,
-        grandTotal: 37000,
-        paymentMethod: 'TUNAI',
-        paidAmount: 50000,
-        changeAmount: 13000,
-        items: [
-          {
-            name: 'Bolt Cat Tuna Donat 500gr (Repack)',
-            qty: 2,
-            unitName: 'Pcs',
-            finalUnitPrice: 19000,
-            subtotal: 38000,
-            batchCode: '-',
-          },
-        ],
-      };
+      const testTx = buildPrinterTestReceiptTx(livePrinterSettings);
       const storeOverride = {
         storeName: document.getElementById('setStoreName')?.value.trim() || livePrinterSettings.storeName,
         storeAddress: document.getElementById('setStoreAddress')?.value.trim() || livePrinterSettings.storeAddress,
       };
-      const printRes = Export.printPosReceipt(testTx, Object.assign({}, livePrinterSettings, storeOverride));
+      const merged = Object.assign({}, livePrinterSettings, storeOverride);
+      renderPrinterEscposDryRun({ openBox: false, logToDevTools: false });
+      const printRes = Export.printPosReceipt(testTx, merged);
       if (printRes?.method === 'escpos') {
-        showToast(`Test Print Struk ${paperLabel} dikirim langsung via ESC/POS!`);
+        showToast(`Test Print Struk ${paperLabel} (${printRes.cols || 32} kolom, ${(printRes.codepage || 'pc437').toUpperCase()}) dikirim via ESC/POS!`);
       } else if (printRes?.escposDisconnected) {
         showToast('Printer Direct ESC/POS belum terhubung — memakai Dialog Browser untuk Test Print.', 'warning');
       }

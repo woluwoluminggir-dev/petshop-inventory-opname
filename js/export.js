@@ -103,6 +103,52 @@
     deviceLabel: '',
   };
 
+  const ESCPOS_CODEPAGES = {
+    pc437: { key: 'pc437', byte: 0x00, label: 'PC437 (Standar ESC/POS — Default)' },
+    cp850: { key: 'cp850', byte: 0x02, label: 'CP850 (Multilingual Latin 1)' },
+    wpc1252: { key: 'wpc1252', byte: 0x10, label: 'WPC1252 (Windows Latin 1)' },
+    cp858: { key: 'cp858', byte: 0x13, label: 'CP858 (Multilingual + Euro)' },
+    raw: { key: 'raw', byte: null, label: 'Tanpa ESC t (ASCII 7-bit Polos)' },
+  };
+
+  const DEFAULT_LOGO_SRC = 'assets/wolu-wolu-logo.png';
+  const logoRasterCache = new Map();
+  let thermalSendQueue = Promise.resolve();
+  let lastEscPosDryRun = null;
+
+  function resolveEscPosCodepage(settings) {
+    const key = String(settings?.printerCodepage || 'pc437').trim().toLowerCase();
+    return ESCPOS_CODEPAGES[key] || ESCPOS_CODEPAGES.pc437;
+  }
+
+  function resolveEscPosLineWidth(settings) {
+    const explicit = Number(settings?.printerLineWidth);
+    if (Number.isFinite(explicit) && explicit >= 24 && explicit <= 64) {
+      return Math.round(explicit);
+    }
+    const paperSize = ['58mm', '80mm', 'a4'].includes(settings?.printerPaperSize) ? settings.printerPaperSize : '58mm';
+    return paperSize === '80mm' || paperSize === 'a4' ? 48 : 32;
+  }
+
+  function resolveEscPosLogoSpec(settings) {
+    const paperSize = ['58mm', '80mm', 'a4'].includes(settings?.printerPaperSize) ? settings.printerPaperSize : '58mm';
+    const paperMaxDots = paperSize === '80mm' || paperSize === 'a4' ? 576 : 384;
+    const explicit = Number(settings?.printerLogoMaxWidth);
+    if (Number.isFinite(explicit) && explicit >= 64 && explicit <= 576) {
+      const clampedW = Math.floor(Math.min(explicit, paperMaxDots) / 8) * 8;
+      return {
+        maxWidthPx: Math.max(64, clampedW),
+        maxHeightPx: Math.min(384, Math.max(96, clampedW)),
+        paperMaxDots,
+      };
+    }
+    return {
+      maxWidthPx: paperMaxDots,
+      maxHeightPx: paperSize === '80mm' || paperSize === 'a4' ? 180 : 144,
+      paperMaxDots,
+    };
+  }
+
   function getThermalPrinterStatus() {
     const nav = typeof navigator !== 'undefined' ? navigator : {};
     const usbOpen = Boolean(thermalConn.usbDevice && thermalConn.usbDevice.opened);
@@ -117,175 +163,559 @@
   }
 
   function sanitizeEscPosText(str) {
-    return String(str ?? '')
-      .replace(/×/g, 'x')
-      .replace(/[•·]/g, '-')
-      .replace(/[✓✔]/g, 'OK')
-      .replace(/[^\x20-\x7E\n]/g, ' ');
-  }
-
-  function padLineTwoCol(left, right, width) {
-    const l = sanitizeEscPosText(left);
-    const r = sanitizeEscPosText(right);
-    if (l.length + r.length + 1 <= width) {
-      return l + ' '.repeat(width - l.length - r.length) + r;
+    let text = String(str ?? '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\u00a0\u202f\u2007\t]/g, ' ')
+      .replace(/[\u00d7\u2715\u2716]/g, 'x')
+      .replace(/\u00f7/g, '/')
+      .replace(/[\u2013\u2014\u2212]/g, '-')
+      .replace(/[\u2022\u00b7\u25cf]/g, '-')
+      .replace(/[\u2018\u2019\u2032]/g, "'")
+      .replace(/[\u201c\u201d\u2033]/g, '"')
+      .replace(/\u2026/g, '...')
+      .replace(/[\u2713\u2714]/g, 'OK')
+      .replace(/\u2192/g, '->')
+      .replace(/\u2264/g, '<=')
+      .replace(/\u2265/g, '>=')
+      .replace(/\u00b1/g, '+/-');
+    if (typeof text.normalize === 'function') {
+      text = text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
     }
-    const maxL = Math.max(4, width - r.length - 1);
-    return l.slice(0, maxL) + ' ' + r;
+    return text.replace(/[^\x20-\x7E\n]/g, '');
   }
 
-  function wrapEscPosLines(text, width) {
-    const clean = sanitizeEscPosText(text).trim();
-    if (!clean) return [];
+  function normalizeSingleLineText(str) {
+    return sanitizeEscPosText(str)
+      .replace(/\n+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function wrapText(text, width) {
+    const maxW = Math.max(8, Math.floor(Number(width) || 32));
+    const clean = sanitizeEscPosText(text);
+    if (!clean.trim()) return [];
     const lines = [];
-    clean.split(/\r?\n/).forEach((rawLine) => {
-      let cur = rawLine.trim();
-      while (cur.length > width) {
-        let cut = cur.lastIndexOf(' ', width);
-        if (cut <= 0) cut = width;
-        lines.push(cur.slice(0, cut).trim());
-        cur = cur.slice(cut).trim();
-      }
-      if (cur) lines.push(cur);
+    clean.split('\n').forEach((rawParagraph) => {
+      const normalized = rawParagraph.replace(/\s+/g, ' ').trim();
+      if (!normalized) return;
+      const words = normalized.split(' ');
+      let current = '';
+      words.forEach((word) => {
+        if (!word) return;
+        if (word.length > maxW) {
+          if (current) {
+            lines.push(current);
+            current = '';
+          }
+          for (let offset = 0; offset < word.length; offset += maxW) {
+            const slice = word.slice(offset, offset + maxW);
+            if (slice.length === maxW) {
+              lines.push(slice);
+            } else {
+              current = slice;
+            }
+          }
+          return;
+        }
+        if (!current) {
+          current = word;
+        } else if (current.length + 1 + word.length <= maxW) {
+          current += ' ' + word;
+        } else {
+          lines.push(current);
+          current = word;
+        }
+      });
+      if (current) lines.push(current);
     });
     return lines;
   }
 
-  function buildEscPosReceiptBytes(tx, settings) {
+  function wrapEscPosLines(text, width) {
+    return wrapText(text, width);
+  }
+
+  function padLeftRight(left, right, width) {
+    const maxW = Math.max(8, Math.floor(Number(width) || 32));
+    const l = normalizeSingleLineText(left);
+    const r = normalizeSingleLineText(right);
+    if (!l && !r) return '';
+    if (!l) {
+      if (r.length >= maxW) return r.slice(0, maxW);
+      return ' '.repeat(maxW - r.length) + r;
+    }
+    if (!r) {
+      return l.slice(0, maxW);
+    }
+    if (l.length + r.length + 1 <= maxW) {
+      return l + ' '.repeat(maxW - l.length - r.length) + r;
+    }
+    if (r.length >= maxW - 1) {
+      return r.slice(0, maxW);
+    }
+    const maxL = Math.max(1, maxW - r.length - 1);
+    const clippedL = l.slice(0, maxL).trimEnd();
+    const gap = Math.max(1, maxW - clippedL.length - r.length);
+    return clippedL + ' '.repeat(gap) + r;
+  }
+
+  function padLineTwoCol(left, right, width) {
+    return padLeftRight(left, right, width);
+  }
+
+  function formatTwoColLines(left, right, width) {
+    const maxW = Math.max(8, Math.floor(Number(width) || 32));
+    const l = normalizeSingleLineText(left);
+    const r = normalizeSingleLineText(right);
+    if (!l && !r) return [];
+    if (!l) return [padLeftRight('', r, maxW)];
+    if (!r) return wrapText(l, maxW);
+    if (l.length + r.length + 1 <= maxW) {
+      return [padLeftRight(l, r, maxW)];
+    }
+    const wrappedLeft = wrapText(l, maxW);
+    const lastLeft = wrappedLeft[wrappedLeft.length - 1] || '';
+    if (lastLeft && lastLeft.length + r.length + 1 <= maxW) {
+      wrappedLeft[wrappedLeft.length - 1] = padLeftRight(lastLeft, r, maxW);
+      return wrappedLeft;
+    }
+    wrappedLeft.push(padLeftRight('', r, maxW));
+    return wrappedLeft;
+  }
+
+  function centerPreviewLine(text, width) {
+    const clean = normalizeSingleLineText(text).slice(0, width);
+    const pad = Math.max(0, Math.floor((width - clean.length) / 2));
+    return ' '.repeat(pad) + clean;
+  }
+
+  function buildEscPosInitBytes(settings) {
+    const cp = resolveEscPosCodepage(settings);
+    const init = [
+      0x1b, 0x40,       // ESC @ : Reset printer ke kondisi awal
+      0x1b, 0x4d, 0x00, // ESC M 0 : Pilih Font A (12x24 -> 32 col @ 58mm, 48 col @ 80mm)
+      0x1d, 0x21, 0x00, // GS ! 0 : Ukuran karakter normal 1x1 (cegah double-width tertinggal)
+      0x1b, 0x20, 0x00, // ESC SP 0 : Jarak antar karakter 0 dot
+      0x1d, 0x4c, 0x00, 0x00, // GS L 0 0 : Margin kiri 0 dot (cegah teks terpotong kanan)
+    ];
+    if (cp.byte !== null) {
+      init.push(0x1b, 0x74, cp.byte & 0xff); // ESC t n : Set codepage aman
+    }
+    return init;
+  }
+
+  /**
+   * Encode RGBA pixel buffer menjadi perintah raster monochrome ESC/POS GS v 0.
+   * Lebar otomatis disejajarkan ke kelipatan 8 pixel; piksel transparan di-composite ke putih.
+   */
+  function encodeMonochromeRasterEscPos(rgbaBytes, widthPx, heightPx, { threshold = 175, trimVertical = true } = {}) {
+    const w = Math.max(0, Math.floor(Number(widthPx) || 0));
+    const h = Math.max(0, Math.floor(Number(heightPx) || 0));
+    if (!rgbaBytes || w <= 0 || h <= 0 || rgbaBytes.length < w * h * 4) {
+      return null;
+    }
+    const paddedWidth = Math.ceil(w / 8) * 8;
+    const bytesPerRow = paddedWidth / 8;
+    const rows = [];
+
+    for (let y = 0; y < h; y++) {
+      const rowBuf = new Uint8Array(bytesPerRow);
+      let rowHasInk = false;
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const alpha = (rgbaBytes[idx + 3] ?? 255) / 255;
+        const r = Math.round(rgbaBytes[idx] * alpha + 255 * (1 - alpha));
+        const g = Math.round(rgbaBytes[idx + 1] * alpha + 255 * (1 - alpha));
+        const b = Math.round(rgbaBytes[idx + 2] * alpha + 255 * (1 - alpha));
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < threshold) {
+          rowBuf[x >> 3] |= 0x80 >> (x & 7);
+          rowHasInk = true;
+        }
+      }
+      rows.push({ buf: rowBuf, hasInk: rowHasInk });
+    }
+
+    let startY = 0;
+    let endY = rows.length - 1;
+    if (trimVertical) {
+      while (startY <= endY && !rows[startY].hasInk) startY++;
+      while (endY >= startY && !rows[endY].hasInk) endY--;
+      if (startY > endY) return null;
+    }
+
+    const finalHeight = endY - startY + 1;
+    const header = [
+      0x1d, 0x76, 0x30, 0x00, // GS v 0 m=0 (normal)
+      bytesPerRow & 0xff,
+      (bytesPerRow >> 8) & 0xff,
+      finalHeight & 0xff,
+      (finalHeight >> 8) & 0xff,
+    ];
+    const out = new Uint8Array(header.length + finalHeight * bytesPerRow);
+    out.set(header, 0);
+    let offset = header.length;
+    for (let y = startY; y <= endY; y++) {
+      out.set(rows[y].buf, offset);
+      offset += bytesPerRow;
+    }
+
+    return {
+      bytes: out,
+      widthPx: paddedWidth,
+      heightPx: finalHeight,
+      bytesPerRow,
+    };
+  }
+
+  function loadLogoRasterEscPos(src = DEFAULT_LOGO_SRC, settings = {}) {
+    const spec = resolveEscPosLogoSpec(settings);
+    const cacheKey = `${src}|${spec.maxWidthPx}|${spec.maxHeightPx}`;
+    if (logoRasterCache.has(cacheKey)) {
+      return Promise.resolve(logoRasterCache.get(cacheKey));
+    }
+    if (
+      typeof document === 'undefined' ||
+      typeof document.createElement !== 'function' ||
+      typeof global.Image !== 'function'
+    ) {
+      return Promise.resolve(null);
+    }
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (result) => {
+        if (settled) return;
+        settled = true;
+        if (result) logoRasterCache.set(cacheKey, result);
+        resolve(result);
+      };
+      const timer = typeof setTimeout === 'function' ? setTimeout(() => done(null), 2500) : null;
+      const finish = (result) => {
+        if (timer && typeof clearTimeout === 'function') clearTimeout(timer);
+        done(result);
+      };
+
+      try {
+        const img = new global.Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const natW = Number(img.naturalWidth || img.width) || 0;
+            const natH = Number(img.naturalHeight || img.height) || 0;
+            if (natW <= 0 || natH <= 0) {
+              finish(null);
+              return;
+            }
+            const scale = Math.min(1, spec.maxWidthPx / natW, spec.maxHeightPx / natH);
+            const rawTargetW = Math.max(8, Math.round(natW * scale));
+            const targetW = Math.max(8, Math.floor(Math.min(spec.maxWidthPx, rawTargetW) / 8) * 8);
+            const targetH = Math.max(8, Math.round((natH / natW) * targetW));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+            if (!ctx) {
+              finish(null);
+              return;
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            const imgData = ctx.getImageData(0, 0, targetW, targetH);
+            const raster = encodeMonochromeRasterEscPos(imgData.data, targetW, targetH, {
+              threshold: 175,
+              trimVertical: true,
+            });
+            finish(raster);
+          } catch (err) {
+            finish(null);
+          }
+        };
+        img.onerror = () => finish(null);
+        img.src = src;
+      } catch (err) {
+        finish(null);
+      }
+    });
+  }
+
+  function buildEscPosReceiptPlan(tx, settings, { logoRaster = null } = {}) {
     const { formatRupiah, formatNumber } = PetStock.Planner;
     const s = resolveEffectivePrinterSettings(settings);
     const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
-    const cols = paperSize === '80mm' ? 48 : 32;
+    const cols = resolveEscPosLineWidth(s);
+    const codepage = resolveEscPosCodepage(s);
     const copies = Math.max(1, Math.min(3, parseInt(s.printerCopies, 10) || 1));
+    const showLogo = s.printerShowLogo !== false;
     const showCashier = s.printerShowCashier !== false;
     const showDiscount = s.printerShowDiscountDetail !== false;
     const autoCutFeed = s.printerAutoCutFeed !== false;
-    const footerText = (s.printerFooterText || 'Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar.').trim();
+    const footerText = String(
+      s.printerFooterText ?? 'Terima kasih sudah berbelanja di Wolu Wolu Pet Store! Barang yang sudah dibeli tidak dapat ditukar.'
+    ).trim();
+
+    let resolvedLogo = logoRaster || null;
+    if (!resolvedLogo && showLogo) {
+      const spec = resolveEscPosLogoSpec(s);
+      const cached = logoRasterCache.get(`${DEFAULT_LOGO_SRC}|${spec.maxWidthPx}|${spec.maxHeightPx}`);
+      if (cached) resolvedLogo = cached;
+    }
 
     const chunks = [];
-    const pushBytes = (arr) => chunks.push.apply(chunks, arr);
-    const pushText = (str) => {
+    const previewLines = [];
+    const pushBytes = (arr) => {
+      for (let i = 0; i < arr.length; i++) {
+        chunks.push(arr[i] & 0xff);
+      }
+    };
+    const pushTextBytes = (str) => {
       const clean = sanitizeEscPosText(str);
       for (let i = 0; i < clean.length; i++) {
         chunks.push(clean.charCodeAt(i) & 0xff);
       }
     };
-    const pushLine = (str = '') => {
-      if (str) pushText(str);
+    const pushLine = (str = '', { align = 'left', capturePreview = true } = {}) => {
+      const clean = str ? sanitizeEscPosText(str).replace(/\n+/g, ' ').slice(0, cols) : '';
+      if (clean) pushTextBytes(clean);
       chunks.push(0x0a);
+      if (capturePreview) {
+        previewLines.push(align === 'center' ? centerPreviewLine(clean, cols) : clean);
+      }
+    };
+    const pushTwoCol = (left, right, capturePreview) => {
+      formatTwoColLines(left, right, cols).forEach((ln) => pushLine(ln, { align: 'left', capturePreview }));
     };
 
     const timeStr = formatDateTime(tx.timestamp, String(tx.timestamp || ''));
     const divider = '-'.repeat(cols);
 
     for (let copyIdx = 0; copyIdx < copies; copyIdx++) {
-      pushBytes([0x1b, 0x40]); // ESC @ initialize
+      const capturePreview = copyIdx === 0;
+      pushBytes(buildEscPosInitBytes(s));
       pushBytes([0x1b, 0x61, 0x01]); // Center
+
+      if (showLogo && resolvedLogo && resolvedLogo.bytes && resolvedLogo.bytes.length) {
+        pushBytes(resolvedLogo.bytes);
+        chunks.push(0x0a);
+        if (capturePreview) {
+          previewLines.push(
+            centerPreviewLine(`[LOGO ${resolvedLogo.widthPx}x${resolvedLogo.heightPx}px GS v 0]`, cols)
+          );
+        }
+      } else if (showLogo && capturePreview) {
+        const spec = resolveEscPosLogoSpec(s);
+        previewLines.push(centerPreviewLine(`[LOGO RASTER <=${spec.maxWidthPx}px]`, cols));
+      }
+
       pushBytes([0x1b, 0x45, 0x01]); // Bold on
-      wrapEscPosLines(s.storeName || 'WOLU WOLU PET STORE', cols).forEach(pushLine);
+      wrapText(s.storeName || 'WOLU WOLU PET STORE', cols).forEach((ln) =>
+        pushLine(ln, { align: 'center', capturePreview })
+      );
       pushBytes([0x1b, 0x45, 0x00]); // Bold off
-      wrapEscPosLines(s.storeAddress || '', cols).forEach(pushLine);
-      pushLine(divider);
+      wrapText(s.storeAddress || '', cols).forEach((ln) =>
+        pushLine(ln, { align: 'center', capturePreview })
+      );
+      pushLine(divider, { align: 'left', capturePreview });
 
       pushBytes([0x1b, 0x61, 0x00]); // Left
-      pushLine(padLineTwoCol(`No:${tx.invoiceNo || '-'}`, timeStr, cols));
-      if (showCashier) {
-        pushLine(padLineTwoCol(`Kasir: ${tx.cashier || 'Kasir'}`, tx.paymentMethod || 'TUNAI', cols));
+      if (cols >= 42) {
+        pushTwoCol(`No: ${tx.invoiceNo || '-'}`, timeStr, capturePreview);
       } else {
-        pushLine(padLineTwoCol('Metode Bayar', tx.paymentMethod || 'TUNAI', cols));
+        wrapText(`No: ${tx.invoiceNo || '-'}`, cols).forEach((ln) => pushLine(ln, { capturePreview }));
+        wrapText(`Tgl: ${timeStr}`, cols).forEach((ln) => pushLine(ln, { capturePreview }));
       }
-      pushLine(padLineTwoCol(`Plg: ${tx.customerName || 'Umum'}`, tx.customerType || 'UMUM', cols));
+      if (showCashier) {
+        pushTwoCol(`Kasir: ${tx.cashier || 'Kasir'}`, tx.paymentMethod || 'TUNAI', capturePreview);
+      } else {
+        pushTwoCol('Metode Bayar', tx.paymentMethod || 'TUNAI', capturePreview);
+      }
+      pushTwoCol(`Plg: ${tx.customerName || 'Umum'}`, tx.customerType || 'UMUM', capturePreview);
       if (showDiscount && tx.isResellerApplied) {
-        pushLine(padLineTwoCol('TENGKULAK AKTIF', `-${formatRupiah(tx.resellerDiscountTotal)}`, cols));
+        pushTwoCol('HARGA TENGKULAK', `-${formatRupiah(tx.resellerDiscountTotal)}`, capturePreview);
       }
-      pushLine(divider);
+      pushLine(divider, { capturePreview });
 
       (tx.items || []).forEach((it) => {
         const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : formatNumber(it.qty, 2);
-        wrapEscPosLines(it.name || '', cols).forEach(pushLine);
-        const leftMeta = `${qtyStr} ${it.unitName || ''} x ${formatRupiah(it.finalUnitPrice)}`;
+        const unitPart = it.unitName ? ` ${it.unitName}` : '';
+        const batchBadge = paperSize !== '58mm' && it.batchCode && it.batchCode !== '-' ? ` [${it.batchCode}]` : '';
+        wrapText(it.name || '', cols).forEach((ln) => pushLine(ln, { capturePreview }));
+        const leftMeta = `${qtyStr}${unitPart} x ${formatRupiah(it.finalUnitPrice)}${batchBadge}`;
         const subStr = formatRupiah(it.subtotal);
-        if (leftMeta.length + subStr.length + 1 <= cols) {
-          pushLine(padLineTwoCol(leftMeta, subStr, cols));
-        } else {
-          wrapEscPosLines(leftMeta, cols).forEach(pushLine);
-          pushLine(padLineTwoCol('', subStr, cols));
-        }
+        pushTwoCol(leftMeta, subStr, capturePreview);
       });
-      pushLine(divider);
+      pushLine(divider, { capturePreview });
 
-      pushLine(padLineTwoCol('Subtotal', formatRupiah(tx.subtotal), cols));
+      pushTwoCol('Subtotal', formatRupiah(tx.subtotal), capturePreview);
       if (showDiscount) {
         if ((Number(tx.resellerDiscountTotal) || 0) > 0) {
-          pushLine(padLineTwoCol('Pot. Tengkulak', `-${formatRupiah(tx.resellerDiscountTotal)}`, cols));
+          pushTwoCol('Pot. Tengkulak', `-${formatRupiah(tx.resellerDiscountTotal)}`, capturePreview);
         }
         const manualDisc = (Number(tx.lineManualDiscountTotal) || 0) + (Number(tx.orderDiscount) || 0);
         if (manualDisc > 0) {
-          pushLine(padLineTwoCol('Diskon/Potongan', `-${formatRupiah(manualDisc)}`, cols));
+          pushTwoCol('Diskon / Potongan', `-${formatRupiah(manualDisc)}`, capturePreview);
         }
       }
       if ((Number(tx.taxFee) || 0) > 0) {
-        pushLine(padLineTwoCol('Pajak/Biaya', formatRupiah(tx.taxFee), cols));
+        pushTwoCol('Pajak / Biaya', formatRupiah(tx.taxFee), capturePreview);
       }
 
-      pushBytes([0x1b, 0x45, 0x01]);
-      pushLine(padLineTwoCol('TOTAL', formatRupiah(tx.grandTotal), cols));
-      pushBytes([0x1b, 0x45, 0x00]);
+      pushBytes([0x1b, 0x45, 0x01]); // Bold on
+      pushTwoCol('TOTAL', formatRupiah(tx.grandTotal), capturePreview);
+      pushBytes([0x1b, 0x45, 0x00]); // Bold off
+
       if (tx.isCredit || String(tx.paymentMethod || '').toUpperCase() === 'TEMPO') {
         const paidNow = tx.paidTotal !== undefined ? Number(tx.paidTotal) || 0 : Number(tx.paidAmount) || 0;
         const remBal = tx.remainingBalance !== undefined
           ? Number(tx.remainingBalance) || 0
           : Math.max(0, (Number(tx.grandTotal) || 0) - paidNow);
         const stTxt = remBal <= 0.005 ? 'LUNAS' : paidNow > 0 ? 'DP / SEBAGIAN' : 'BELUM LUNAS';
-        pushLine(padLineTwoCol('Status Tempo', stTxt, cols));
-        if (tx.dueDate) pushLine(padLineTwoCol('Jatuh Tempo', tx.dueDate, cols));
-        pushLine(padLineTwoCol('DP / Dibayar', formatRupiah(paidNow), cols));
+        pushTwoCol('Status Tempo', stTxt, capturePreview);
+        if (tx.dueDate) pushTwoCol('Jatuh Tempo', tx.dueDate, capturePreview);
+        pushTwoCol('DP / Dibayar', formatRupiah(paidNow), capturePreview);
         pushBytes([0x1b, 0x45, 0x01]);
-        pushLine(padLineTwoCol('Sisa Piutang', formatRupiah(remBal), cols));
+        pushTwoCol('Sisa Piutang', formatRupiah(remBal), capturePreview);
         pushBytes([0x1b, 0x45, 0x00]);
       } else {
-        pushLine(padLineTwoCol('Bayar', formatRupiah(tx.paidAmount), cols));
-        pushLine(padLineTwoCol('Kembalian', formatRupiah(tx.changeAmount), cols));
+        pushTwoCol('Tunai / Bayar', formatRupiah(tx.paidAmount), capturePreview);
+        pushTwoCol('Kembalian', formatRupiah(tx.changeAmount), capturePreview);
       }
       if (tx.note) {
-        wrapEscPosLines(`Catatan: ${tx.note}`, cols).forEach(pushLine);
+        wrapText(`Catatan: ${tx.note}`, cols).forEach((ln) => pushLine(ln, { capturePreview }));
       }
 
-      pushLine(divider);
-      pushBytes([0x1b, 0x61, 0x01]);
-      wrapEscPosLines(footerText, cols).forEach(pushLine);
+      pushLine(divider, { capturePreview });
+      pushBytes([0x1b, 0x61, 0x01]); // Center
+      wrapText(footerText, cols).forEach((ln) => pushLine(ln, { align: 'center', capturePreview }));
       if (copies > 1) {
-        pushLine(`[Salinan ${copyIdx + 1}/${copies}]`);
+        pushLine(`[Salinan ${copyIdx + 1}/${copies}]`, { align: 'center', capturePreview });
       }
       if (autoCutFeed) {
-        pushLine();
-        pushLine();
-        pushLine();
-        pushLine();
+        pushLine('', { capturePreview: false });
+        pushLine('', { capturePreview: false });
+        pushLine('', { capturePreview: false });
+        pushLine('', { capturePreview: false });
         pushBytes([0x1d, 0x56, 0x42, 0x00]); // GS V 66 0 feed + partial cut
       } else {
-        pushLine();
+        pushLine('', { capturePreview: false });
+        pushLine('', { capturePreview: false });
       }
     }
 
-    return new Uint8Array(chunks);
+    const bytes = new Uint8Array(chunks);
+    const ruler = Array.from({ length: cols }, (_, i) => String((i + 1) % 10)).join('');
+    const result = {
+      bytes,
+      byteLength: bytes.length,
+      paperSize,
+      cols,
+      copies,
+      codepage: codepage.key,
+      codepageByte: codepage.byte,
+      codepageLabel: codepage.label,
+      hasLogo: Boolean(showLogo && resolvedLogo && resolvedLogo.bytes && resolvedLogo.bytes.length),
+      logoEnabled: showLogo,
+      logoDimensions: resolvedLogo ? { widthPx: resolvedLogo.widthPx, heightPx: resolvedLogo.heightPx, bytes: resolvedLogo.bytes.length } : null,
+      ruler,
+      lines: previewLines,
+      text: previewLines.join('\n'),
+    };
+    lastEscPosDryRun = result;
+    return result;
   }
 
-  async function sendEscPosBytes(bytes) {
+  function buildEscPosReceiptBytes(tx, settings, options = {}) {
+    return buildEscPosReceiptPlan(tx, settings, options).bytes;
+  }
+
+  async function buildEscPosReceiptPlanAsync(tx, settings) {
+    const s = resolveEffectivePrinterSettings(settings);
+    let logoRaster = null;
+    if (s.printerShowLogo !== false) {
+      logoRaster = await loadLogoRasterEscPos(DEFAULT_LOGO_SRC, s).catch(() => null);
+    }
+    return buildEscPosReceiptPlan(tx, s, { logoRaster });
+  }
+
+  async function buildEscPosReceiptBytesAsync(tx, settings) {
+    const plan = await buildEscPosReceiptPlanAsync(tx, settings);
+    return plan.bytes;
+  }
+
+  function dryRunEscPosReceipt(tx, settings, { includeRuler = true, logToDevTools = false, logoRaster = null } = {}) {
+    const plan = buildEscPosReceiptPlan(tx, settings, { logoRaster });
+    const header = `[DRY-RUN ESC/POS ${plan.paperSize.toUpperCase()} | ${plan.cols} kolom | ${plan.codepage.toUpperCase()} | ${plan.byteLength} bytes | ${plan.copies} salinan]`;
+    const body = includeRuler ? `${plan.ruler}\n${plan.text}\n${plan.ruler}` : plan.text;
+    const formatted = `${header}\n${body}`;
+    if (logToDevTools) {
+      const devConsole = typeof global === 'object' && global ? global['console'] : null;
+      if (devConsole && typeof devConsole['info'] === 'function') {
+        devConsole['info'](formatted);
+      }
+    }
+    return Object.assign({}, plan, { formatted });
+  }
+
+  function getLastEscPosDryRun() {
+    return lastEscPosDryRun;
+  }
+
+  function delayMs(ms) {
+    if (!ms || ms <= 0 || typeof setTimeout !== 'function') return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function writeEscPosBytesChunked(bytes, options = {}) {
+    const payload = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    if (!payload.length) return false;
+
     if (thermalConn.usbDevice && thermalConn.usbDevice.opened) {
-      await thermalConn.usbDevice.transferOut(thermalConn.usbEndpointOut || 1, bytes);
+      const chunkSize = Math.max(32, Math.min(1024, Number(options.usbChunkSize) || 256));
+      const chunkDelay = options.usbChunkDelayMs !== undefined
+        ? Math.max(0, Number(options.usbChunkDelayMs) || 0)
+        : payload.length > 512 ? 8 : 0;
+      const endpoint = thermalConn.usbEndpointOut || 1;
+      for (let offset = 0; offset < payload.length; offset += chunkSize) {
+        const chunk = payload.subarray(offset, Math.min(payload.length, offset + chunkSize));
+        await thermalConn.usbDevice.transferOut(endpoint, chunk);
+        if (chunkDelay > 0 && offset + chunkSize < payload.length) {
+          await delayMs(chunkDelay);
+        }
+      }
       return true;
     }
+
     if (thermalConn.serialPort && thermalConn.serialPort.writable) {
+      const chunkSize = Math.max(32, Math.min(512, Number(options.serialChunkSize) || 128));
+      const chunkDelay = options.serialChunkDelayMs !== undefined
+        ? Math.max(0, Number(options.serialChunkDelayMs) || 0)
+        : payload.length > 128 ? 18 : 0;
       const writer = thermalConn.serialPort.writable.getWriter();
       try {
-        await writer.write(bytes);
+        for (let offset = 0; offset < payload.length; offset += chunkSize) {
+          const chunk = payload.subarray(offset, Math.min(payload.length, offset + chunkSize));
+          await writer.write(chunk);
+          if (chunkDelay > 0 && offset + chunkSize < payload.length) {
+            await delayMs(chunkDelay);
+          }
+        }
       } finally {
         writer.releaseLock();
       }
       return true;
     }
+
     return false;
+  }
+
+  function sendEscPosBytes(bytes, options = {}) {
+    const run = () => writeEscPosBytesChunked(bytes, options);
+    const nextJob = thermalSendQueue.then(run, run);
+    thermalSendQueue = nextJob.catch(() => false);
+    return nextJob;
   }
 
   async function connectThermalPrinter() {
@@ -542,9 +972,19 @@
     if (s.printerMethod === 'escpos') {
       const status = getThermalPrinterStatus();
       if (status.connected) {
-        const bytes = buildEscPosReceiptBytes(tx, s);
-        sendEscPosBytes(bytes).catch(() => {});
-        return { printed: true, method: 'escpos', paperSize, copies };
+        const dryPreview = buildEscPosReceiptPlan(tx, s);
+        const sendPromise = buildEscPosReceiptPlanAsync(tx, s)
+          .then((plan) => sendEscPosBytes(plan.bytes))
+          .catch(() => false);
+        return {
+          printed: true,
+          method: 'escpos',
+          paperSize,
+          cols: dryPreview.cols,
+          codepage: dryPreview.codepage,
+          copies,
+          promise: sendPromise,
+        };
       }
     }
 
@@ -654,7 +1094,7 @@
     const { formatRupiah } = PetStock.Planner;
     const s = resolveEffectivePrinterSettings(settings);
     const paperSize = ['58mm', '80mm', 'a4'].includes(s.printerPaperSize) ? s.printerPaperSize : '58mm';
-    const cols = paperSize === '80mm' ? 48 : 32;
+    const cols = resolveEscPosLineWidth(s);
     const showLogo = s.printerShowLogo !== false;
     const autoCutFeed = s.printerAutoCutFeed !== false;
     const printArea = document.getElementById('printReportArea');
@@ -686,98 +1126,116 @@
           : `${formatRupiah(variance)} (KURANG)`;
 
     if (s.printerMethod === 'escpos' && getThermalPrinterStatus().connected) {
-      const divider = '-'.repeat(cols);
-      const chunks = [];
-      const pushBytes = (arr) => chunks.push.apply(chunks, arr);
-      const pushLine = (str = '') => {
-        const clean = sanitizeEscPosText(str);
-        for (let i = 0; i < clean.length; i++) chunks.push(clean.charCodeAt(i) & 0xff);
-        chunks.push(0x0a);
-      };
-      pushBytes([0x1b, 0x40, 0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01]);
-      wrapEscPosLines(s.storeName || 'WOLU WOLU PET STORE', cols).forEach(pushLine);
-      pushLine('REKAP TUTUP SHIFT KASIR');
-      pushBytes([0x1b, 0x45, 0x00, 0x1b, 0x61, 0x00]);
-      pushLine(divider);
-      pushLine(padLineTwoCol('Shift', shift.shiftNo || '-', cols));
-      pushLine(padLineTwoCol('Kasir', shift.cashierName || '-', cols));
-      pushLine(padLineTwoCol('Buka', fmtDateTime(shift.openedAt), cols));
-      pushLine(padLineTwoCol('Tutup', fmtDateTime(shift.closedAt), cols));
-      pushLine(divider);
-      pushLine(padLineTwoCol('Modal Awal', formatRupiah(shift.openingCash || 0), cols));
-      pushLine(padLineTwoCol('Jml Transaksi', `${Number(shift.txCount) || 0} trx`, cols));
-      pushLine(padLineTwoCol('Jual Tunai', formatRupiah(shift.cashSalesTotal || 0), cols));
-      pushLine(padLineTwoCol('Jual Non-Tunai', formatRupiah(shift.nonCashSalesTotal || 0), cols));
-      if ((Number(shift.cashExpenseTotal) || 0) > 0) {
-        pushLine(padLineTwoCol('Keluar Kas Laci', `-${formatRupiah(shift.cashExpenseTotal)}`, cols));
-      }
-      if (cashReturnTotal > 0) {
-        pushLine(padLineTwoCol('Retur Tunai', `-${formatRupiah(cashReturnTotal)}`, cols));
-      }
-      pushLine(padLineTwoCol('Total Omzet', formatRupiah(shift.totalSales || 0), cols));
-      pushLine(divider);
-      pushBytes([0x1b, 0x45, 0x01]);
-      pushLine(padLineTwoCol('Est. Kas Laci', formatRupiah(shift.expectedCash || 0), cols));
-      pushLine(padLineTwoCol('Kas Fisik', shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-', cols));
-      pushLine(padLineTwoCol('Selisih Kas', varianceStr, cols));
-      pushBytes([0x1b, 0x45, 0x00]);
-      if (revLabel && shift.status === 'closed') {
-        pushLine(padLineTwoCol('Status Review', revLabel, cols));
-        if (shift.reviewedBy) pushLine(padLineTwoCol('Peninjau', shift.reviewedBy, cols));
-      }
-      if (shift.migrationWarning) {
-        wrapEscPosLines(`Info: ${shift.migrationWarning}`, cols).forEach(pushLine);
-      }
-      const extractEscDenomRows = () => {
-        const amts = shift.closingDenominationAmounts || (shift.status !== 'closed' ? shift.openingDenominationAmounts : null);
-        const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown || (shift.status !== 'closed' ? shift.openingDenominationBreakdown : null);
-        const isOpeningOnly = !shift.closingDenominationAmounts && !shift.closingDenominationBreakdown && !shift.closingCashBreakdown && shift.status !== 'closed';
-        let rows = [];
-        if (bd && typeof bd === 'object') {
-          rows = Object.keys(bd)
-            .map((k) => {
-              const d = Number(k) || 0;
-              const c = Math.max(0, Math.floor(Number(bd[k]) || 0));
-              const a = amts && amts[k] !== undefined ? Number(amts[k]) || 0 : c * d;
-              return { d, c, a };
-            })
-            .filter((x) => x.d > 0 && (x.c > 0 || x.a > 0))
-            .sort((a, b) => b.d - a.d);
-        } else if (amts && typeof amts === 'object') {
-          rows = Object.keys(amts)
-            .map((k) => {
-              const d = Number(k) || 0;
-              const a = Number(amts[k]) || 0;
-              return { d, c: d > 0 ? Math.floor(a / d) : 0, a };
-            })
-            .filter((x) => x.d > 0 && x.a > 0)
-            .sort((a, b) => b.d - a.d);
+      const buildShiftEscPosBytes = (logoRaster) => {
+        const divider = '-'.repeat(cols);
+        const chunks = [];
+        const pushBytes = (arr) => {
+          for (let i = 0; i < arr.length; i++) chunks.push(arr[i] & 0xff);
+        };
+        const pushLine = (str = '') => {
+          const clean = sanitizeEscPosText(str).replace(/\n+/g, ' ').slice(0, cols);
+          for (let i = 0; i < clean.length; i++) chunks.push(clean.charCodeAt(i) & 0xff);
+          chunks.push(0x0a);
+        };
+        const pushTwoCol = (l, r) => formatTwoColLines(l, r, cols).forEach(pushLine);
+
+        pushBytes(buildEscPosInitBytes(s));
+        pushBytes([0x1b, 0x61, 0x01]);
+        if (showLogo && logoRaster && logoRaster.bytes && logoRaster.bytes.length) {
+          pushBytes(logoRaster.bytes);
+          chunks.push(0x0a);
         }
-        return { rows, title: isOpeningOnly ? 'Rincian Pecahan Modal Awal:' : 'Rincian Pecahan Fisik:' };
+        pushBytes([0x1b, 0x45, 0x01]);
+        wrapText(s.storeName || 'WOLU WOLU PET STORE', cols).forEach(pushLine);
+        pushLine('REKAP TUTUP SHIFT KASIR');
+        pushBytes([0x1b, 0x45, 0x00, 0x1b, 0x61, 0x00]);
+        pushLine(divider);
+        pushTwoCol('Shift', shift.shiftNo || '-');
+        pushTwoCol('Kasir', shift.cashierName || '-');
+        pushTwoCol('Buka', fmtDateTime(shift.openedAt));
+        pushTwoCol('Tutup', fmtDateTime(shift.closedAt));
+        pushLine(divider);
+        pushTwoCol('Modal Awal', formatRupiah(shift.openingCash || 0));
+        pushTwoCol('Jml Transaksi', `${Number(shift.txCount) || 0} trx`);
+        pushTwoCol('Jual Tunai', formatRupiah(shift.cashSalesTotal || 0));
+        pushTwoCol('Jual Non-Tunai', formatRupiah(shift.nonCashSalesTotal || 0));
+        if ((Number(shift.cashExpenseTotal) || 0) > 0) {
+          pushTwoCol('Keluar Kas Laci', `-${formatRupiah(shift.cashExpenseTotal)}`);
+        }
+        if (cashReturnTotal > 0) {
+          pushTwoCol('Retur Tunai', `-${formatRupiah(cashReturnTotal)}`);
+        }
+        pushTwoCol('Total Omzet', formatRupiah(shift.totalSales || 0));
+        pushLine(divider);
+        pushBytes([0x1b, 0x45, 0x01]);
+        pushTwoCol('Est. Kas Laci', formatRupiah(shift.expectedCash || 0));
+        pushTwoCol('Kas Fisik', shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-');
+        pushTwoCol('Selisih Kas', varianceStr);
+        pushBytes([0x1b, 0x45, 0x00]);
+        if (revLabel && shift.status === 'closed') {
+          pushTwoCol('Status Review', revLabel);
+          if (shift.reviewedBy) pushTwoCol('Peninjau', shift.reviewedBy);
+        }
+        if (shift.migrationWarning) {
+          wrapText(`Info: ${shift.migrationWarning}`, cols).forEach(pushLine);
+        }
+        const extractEscDenomRows = () => {
+          const amts = shift.closingDenominationAmounts || (shift.status !== 'closed' ? shift.openingDenominationAmounts : null);
+          const bd = shift.closingDenominationBreakdown || shift.closingCashBreakdown || (shift.status !== 'closed' ? shift.openingDenominationBreakdown : null);
+          const isOpeningOnly = !shift.closingDenominationAmounts && !shift.closingDenominationBreakdown && !shift.closingCashBreakdown && shift.status !== 'closed';
+          let rows = [];
+          if (bd && typeof bd === 'object') {
+            rows = Object.keys(bd)
+              .map((k) => {
+                const d = Number(k) || 0;
+                const c = Math.max(0, Math.floor(Number(bd[k]) || 0));
+                const a = amts && amts[k] !== undefined ? Number(amts[k]) || 0 : c * d;
+                return { d, c, a };
+              })
+              .filter((x) => x.d > 0 && (x.c > 0 || x.a > 0))
+              .sort((a, b) => b.d - a.d);
+          } else if (amts && typeof amts === 'object') {
+            rows = Object.keys(amts)
+              .map((k) => {
+                const d = Number(k) || 0;
+                const a = Number(amts[k]) || 0;
+                return { d, c: d > 0 ? Math.floor(a / d) : 0, a };
+              })
+              .filter((x) => x.d > 0 && x.a > 0)
+              .sort((a, b) => b.d - a.d);
+          }
+          return { rows, title: isOpeningOnly ? 'Rincian Pecahan Modal Awal:' : 'Rincian Pecahan Fisik:' };
+        };
+        const escDenomInfo = extractEscDenomRows();
+        if (escDenomInfo.rows.length) {
+          pushLine(divider);
+          pushLine(escDenomInfo.title);
+          escDenomInfo.rows.forEach((x) => {
+            pushTwoCol(`${x.c}x ${formatRupiah(x.d, { decimals: 2 })}`, formatRupiah(x.a, { decimals: 2 }));
+          });
+        }
+        if (shift.closeNote) {
+          pushLine(divider);
+          wrapText(`Catatan: ${shift.closeNote}`, cols).forEach(pushLine);
+        }
+        pushLine(divider);
+        if (autoCutFeed) {
+          pushLine();
+          pushLine();
+          pushLine();
+          pushLine();
+          pushBytes([0x1d, 0x56, 0x42, 0x00]);
+        } else {
+          pushLine();
+          pushLine();
+        }
+        return new Uint8Array(chunks);
       };
-      const escDenomInfo = extractEscDenomRows();
-      if (escDenomInfo.rows.length) {
-        pushLine(divider);
-        pushLine(escDenomInfo.title);
-        escDenomInfo.rows.forEach((x) => {
-          pushLine(padLineTwoCol(`${x.c}x ${formatRupiah(x.d, { decimals: 2 })}`, formatRupiah(x.a, { decimals: 2 }), cols));
-        });
-      }
-      if (shift.closeNote) {
-        pushLine(divider);
-        wrapEscPosLines(`Catatan: ${shift.closeNote}`, cols).forEach(pushLine);
-      }
-      pushLine(divider);
-      if (autoCutFeed) {
-        pushLine();
-        pushLine();
-        pushLine();
-        pushBytes([0x1d, 0x56, 0x42, 0x00]);
-      } else {
-        pushLine();
-      }
-      sendEscPosBytes(new Uint8Array(chunks)).catch(() => {});
-      return { printed: true, method: 'escpos', paperSize };
+
+      const shiftPrintPromise = (showLogo ? loadLogoRasterEscPos(DEFAULT_LOGO_SRC, s).catch(() => null) : Promise.resolve(null))
+        .then((logoRaster) => sendEscPosBytes(buildShiftEscPosBytes(logoRaster)))
+        .catch(() => false);
+      return { printed: true, method: 'escpos', paperSize, cols, promise: shiftPrintPromise };
     }
 
     const html = `
@@ -1024,7 +1482,23 @@
     printPiketSchedule,
     connectThermalPrinter,
     getThermalPrinterStatus,
+    ESCPOS_CODEPAGES,
+    resolveEscPosCodepage,
+    resolveEscPosLineWidth,
+    resolveEscPosLogoSpec,
+    sanitizeEscPosText,
+    wrapText,
+    padLeftRight,
+    formatTwoColLines,
+    encodeMonochromeRasterEscPos,
+    loadLogoRasterEscPos,
+    buildEscPosReceiptPlan,
+    buildEscPosReceiptPlanAsync,
     buildEscPosReceiptBytes,
+    buildEscPosReceiptBytesAsync,
+    dryRunEscPosReceipt,
+    getLastEscPosDryRun,
+    sendEscPosBytes,
     clearReceiptPrintMode,
   };
 })(window);

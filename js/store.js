@@ -27,6 +27,9 @@
     'printerShowCashier',
     'printerShowDiscountDetail',
     'printerAutoCutFeed',
+    'printerCodepage',
+    'printerLineWidth',
+    'printerLogoMaxWidth',
   ];
 
   const CASH_DENOMINATIONS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
@@ -1706,6 +1709,9 @@
       printerShowCashier: true,
       printerShowDiscountDetail: true,
       printerAutoCutFeed: true,
+      printerCodepage: 'pc437',
+      printerLineWidth: 0,
+      printerLogoMaxWidth: 0,
       securityAutoLogoutOnClose: true,
       securityLockOnHiddenTab: true,
       securityHiddenGraceMinutes: 30,
@@ -3138,6 +3144,9 @@
       printerShowCashier: def.printerShowCashier,
       printerShowDiscountDetail: def.printerShowDiscountDetail,
       printerAutoCutFeed: def.printerAutoCutFeed,
+      printerCodepage: def.printerCodepage,
+      printerLineWidth: def.printerLineWidth,
+      printerLogoMaxWidth: def.printerLogoMaxWidth,
     };
   }
 
@@ -3154,6 +3163,17 @@
     const methodVal = src.printerMethod !== undefined ? src.printerMethod : base.printerMethod;
     const copiesRaw = src.printerCopies !== undefined ? src.printerCopies : base.printerCopies;
     const footerRaw = src.printerFooterText !== undefined ? src.printerFooterText : base.printerFooterText;
+    const cpRaw = String(src.printerCodepage !== undefined ? src.printerCodepage : base.printerCodepage || 'pc437')
+      .trim()
+      .toLowerCase();
+    const validCodepages = ['pc437', 'cp850', 'wpc1252', 'cp858', 'raw'];
+    const lineWVal = Number(src.printerLineWidth !== undefined ? src.printerLineWidth : base.printerLineWidth);
+    const normLineWidth = Number.isFinite(lineWVal) && lineWVal >= 24 && lineWVal <= 64 ? Math.round(lineWVal) : 0;
+    const logoWVal = Number(src.printerLogoMaxWidth !== undefined ? src.printerLogoMaxWidth : base.printerLogoMaxWidth);
+    const normLogoMaxWidth =
+      Number.isFinite(logoWVal) && logoWVal >= 64 && logoWVal <= 576
+        ? Math.floor(Math.round(logoWVal) / 8) * 8
+        : 0;
     return {
       printerPaperSize: ['58mm', '80mm', 'a4'].includes(paperVal) ? paperVal : '58mm',
       printerMethod: ['browser', 'escpos'].includes(methodVal) ? methodVal : 'browser',
@@ -3164,6 +3184,9 @@
       printerShowCashier: (src.printerShowCashier !== undefined ? src.printerShowCashier : base.printerShowCashier) !== false,
       printerShowDiscountDetail: (src.printerShowDiscountDetail !== undefined ? src.printerShowDiscountDetail : base.printerShowDiscountDetail) !== false,
       printerAutoCutFeed: (src.printerAutoCutFeed !== undefined ? src.printerAutoCutFeed : base.printerAutoCutFeed) !== false,
+      printerCodepage: validCodepages.includes(cpRaw) ? cpRaw : 'pc437',
+      printerLineWidth: normLineWidth,
+      printerLogoMaxWidth: normLogoMaxWidth,
     };
   }
 

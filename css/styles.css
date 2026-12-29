@@ -11083,3 +11083,95 @@ body.is-auth-locked #appShell {
     font-weight: 600;
   }
 }
+
+/* ==================== ESC/POS TUNING & DRY-RUN PREVIEW ==================== */
+#printerEscposBar[hidden],
+#printerEscposDryRunBox[hidden] {
+  display: none !important;
+}
+
+#printerEscposBar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.printer-conn-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.printer-conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.printer-escpos-tuning-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.printer-escpos-tuning-grid .form-group {
+  margin-bottom: 0;
+}
+
+.printer-escpos-tuning-grid label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.printer-escpos-tuning-grid select {
+  height: 38px;
+  font-size: 12.5px;
+}
+
+.printer-dryrun-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  overflow: hidden;
+}
+
+.printer-dryrun-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  font-size: 12px;
+}
+
+.printer-dryrun-head .btn {
+  background: transparent;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+.printer-dryrun-pre {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  font-family: "Courier New", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.38;
+  overflow-x: auto;
+  white-space: pre;
+  color: #f1f5f9;
+}
+
+@media (max-width: 900px) {
+  .printer-escpos-tuning-grid {
+    grid-template-columns: 1fr;
+  }
+}

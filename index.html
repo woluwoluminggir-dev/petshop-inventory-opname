@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261229c" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229d" />
 </head>
 
 <body class="is-auth-locked">
@@ -50,7 +50,8 @@
         </button>
         <div class="nav-accordion" id="navKaryawanGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navKaryawanGroupToggle" aria-expanded="false"
-            aria-controls="navKaryawanSubmenu" title="Jadwal shift, jadwal piket, daftar akun, hak akses &amp; log absensi">
+            aria-controls="navKaryawanSubmenu"
+            title="Jadwal shift, jadwal piket, daftar akun, hak akses &amp; log absensi">
             <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
@@ -99,7 +100,8 @@
                   <path d="m9 14 2 2 4-4" />
                 </svg></span>
               <span class="nav-sublabel">Jadwal Piket</span>
-              <span class="nav-badge" id="navPiketPendingBadge" title="Tugas piket hari ini yang belum selesai" hidden>0</span>
+              <span class="nav-badge" id="navPiketPendingBadge" title="Tugas piket hari ini yang belum selesai"
+                hidden>0</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="cashiers" data-cashier-view="master"
               data-subkey="cashiers:master" title="Kelola akun Owner, Admin &amp; Kasir">
@@ -2935,7 +2937,8 @@
                     </svg></span>
                   <span>Checklist Jadwal Piket Harian</span>
                 </h2>
-                <p class="card-sub" id="piketActiveMetaSub">Centang tugas yang sudah diselesaikan. Waktu ceklis dan petugas tercatat otomatis.</p>
+                <p class="card-sub" id="piketActiveMetaSub">Centang tugas yang sudah diselesaikan. Waktu ceklis dan
+                  petugas tercatat otomatis.</p>
               </div>
               <div class="piket-header-actions">
                 <button type="button" class="btn btn-primary" id="btnPiketAddTask">
@@ -3686,27 +3689,79 @@
                 </div>
 
                 <div class="printer-connection-bar" id="printerEscposBar" hidden>
-                  <div class="printer-conn-info">
-                    <strong><span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
-                          fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
-                          stroke-linejoin="round">
-                          <path d="M12 22v-5" />
-                          <path d="M9 8V2" />
-                          <path d="M15 8V2" />
-                          <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
-                        </svg></span> Koneksi Direct ESC/POS (WebUSB / Web Serial)</strong>
-                    <span class="muted" id="printerUsbStatusText">Belum terhubung. Klik tombol untuk memilih printer
-                      thermal USB atau Serial/COM.</span>
+                  <div class="printer-conn-top">
+                    <div class="printer-conn-info">
+                      <strong><span class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                            stroke-linejoin="round">
+                            <path d="M12 22v-5" />
+                            <path d="M9 8V2" />
+                            <path d="M15 8V2" />
+                            <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+                          </svg></span> Koneksi Direct ESC/POS (WebUSB / Web Serial)</strong>
+                      <span class="muted" id="printerUsbStatusText">Belum terhubung. Klik tombol untuk memilih printer
+                        thermal USB atau Serial/COM.</span>
+                    </div>
+                    <div class="printer-conn-actions">
+                      <button type="button" class="btn btn-outline" id="btnPrinterConnectUsb"><span class="ui-icon"
+                          aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22v-5" />
+                            <path d="M9 8V2" />
+                            <path d="M15 8V2" />
+                            <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+                          </svg></span> Hubungkan / Uji Koneksi USB</button>
+                      <button type="button" class="btn btn-outline" id="btnPrinterEscposDryRun"
+                        title="Lihat simulasi teks 32/48 kolom dan detail byte ESC/POS sebelum dikirim ke printer"><span
+                          class="ui-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg></span> Preview Dry-Run</button>
+                    </div>
                   </div>
-                  <button type="button" class="btn btn-outline" id="btnPrinterConnectUsb"><span class="ui-icon"
-                      aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22v-5" />
-                        <path d="M9 8V2" />
-                        <path d="M15 8V2" />
-                        <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
-                      </svg></span> Hubungkan / Uji Koneksi
-                    USB</button>
+
+                  <div class="printer-escpos-tuning-grid">
+                    <div class="form-group">
+                      <label for="setPrinterCodepage">Codepage ESC/POS (ESC t)</label>
+                      <select id="setPrinterCodepage">
+                        <option value="pc437">PC437 — Standar ESC/POS (Default)</option>
+                        <option value="cp850">CP850 — Multilingual Latin 1</option>
+                        <option value="wpc1252">WPC1252 — Windows Latin 1</option>
+                        <option value="cp858">CP858 — Multilingual + Euro</option>
+                        <option value="raw">Tanpa ESC t (ASCII 7-bit Polos)</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="setPrinterLineWidth">Lebar Kolom Karakter</label>
+                      <select id="setPrinterLineWidth">
+                        <option value="0">Otomatis (58mm: 32 kol / 80mm: 48 kol)</option>
+                        <option value="30">30 Kolom (58mm Sempit)</option>
+                        <option value="32">32 Kolom (58mm Standar)</option>
+                        <option value="42">42 Kolom (80mm Padat)</option>
+                        <option value="48">48 Kolom (80mm Standar)</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="setPrinterLogoMaxWidth">Lebar Raster Logo (GS v 0)</label>
+                      <select id="setPrinterLogoMaxWidth">
+                        <option value="0">Otomatis (58mm maks 384px proporsional)</option>
+                        <option value="128">128 px (16mm — Hemat Kertas)</option>
+                        <option value="192">192 px (24mm — Sedang)</option>
+                        <option value="256">256 px (32mm — Besar)</option>
+                        <option value="384">384 px (48mm — Penuh 58mm)</option>
+                        <option value="576">576 px (72mm — Penuh 80mm)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="printer-dryrun-box" id="printerEscposDryRunBox" hidden>
+                    <div class="printer-dryrun-head">
+                      <strong id="printerEscposDryRunMeta">Dry-Run ESC/POS 32 Kolom</strong>
+                      <button type="button" class="btn btn-sm btn-outline" id="btnClosePrinterDryRun">Tutup</button>
+                    </div>
+                    <pre class="printer-dryrun-pre" id="printerEscposDryRunPre"></pre>
+                  </div>
                 </div>
 
                 <div class="form-row-2">
@@ -7633,7 +7688,8 @@
       <div class="modal-header">
         <div>
           <h3 id="piketTemplateModalTitle">Reset / Salin Template Piket</h3>
-          <p class="modal-sub" id="piketTemplateModalSub">Siapkan checklist bersih untuk hari berikutnya atau reset tanggal aktif.</p>
+          <p class="modal-sub" id="piketTemplateModalSub">Siapkan checklist bersih untuk hari berikutnya atau reset
+            tanggal aktif.</p>
         </div>
         <button type="button" class="modal-close" data-close="piketTemplateModal" aria-label="Tutup">&times;</button>
       </div>
@@ -7641,21 +7697,24 @@
         <div class="piket-template-card">
           <div class="piket-template-card-head">
             <strong>1. Salin Template ke Tanggal / Periode Berikutnya</strong>
-            <span class="muted">Menyiapkan lembar checklist bersih (belum tercentang) dari seluruh master tugas aktif pada tanggal tujuan.</span>
+            <span class="muted">Menyiapkan lembar checklist bersih (belum tercentang) dari seluruh master tugas aktif
+              pada tanggal tujuan.</span>
           </div>
           <div class="piket-template-form-row">
             <div class="form-group">
               <label for="piketCopyTargetDate">Tanggal Tujuan</label>
               <input type="date" id="piketCopyTargetDate" />
             </div>
-            <button type="button" class="btn btn-primary" id="btnPiketConfirmCopyTemplate">Salin &amp; Buka Tanggal</button>
+            <button type="button" class="btn btn-primary" id="btnPiketConfirmCopyTemplate">Salin &amp; Buka
+              Tanggal</button>
           </div>
         </div>
 
         <div class="piket-template-card is-danger" id="piketResetSectionCard">
           <div class="piket-template-card-head">
             <strong>2. Reset Checklist Tanggal Aktif</strong>
-            <span class="muted">Mengosongkan seluruh tanda centang pada tanggal <strong id="piketResetDateLabel">-</strong> tanpa menghapus master tugas piket.</span>
+            <span class="muted">Mengosongkan seluruh tanda centang pada tanggal <strong
+                id="piketResetDateLabel">-</strong> tanpa menghapus master tugas piket.</span>
           </div>
           <div class="piket-template-form-row">
             <div class="form-group">
@@ -7682,12 +7741,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261229c"></script>
-  <script src="js/store.js?v=20261229c"></script>
-  <script src="js/charts.js?v=20261229c"></script>
-  <script src="js/ai.js?v=20261229c"></script>
-  <script src="js/export.js?v=20261229c"></script>
-  <script src="js/app.js?v=20261229c"></script>
+  <script src="js/planner.js?v=20261229d"></script>
+  <script src="js/store.js?v=20261229d"></script>
+  <script src="js/charts.js?v=20261229d"></script>
+  <script src="js/ai.js?v=20261229d"></script>
+  <script src="js/export.js?v=20261229d"></script>
+  <script src="js/app.js?v=20261229d"></script>
 </body>
 
 </html>
