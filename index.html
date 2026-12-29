@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261228h" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229a" />
 </head>
 
 <body class="is-auth-locked">
@@ -3665,9 +3665,10 @@
                         <path
                           d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
                         <path d="m9 12 2 2 4-4" />
-                      </svg></span> Keamanan Sesi, Auto-Logout &amp; Session Lock</h3>
-                  <p class="muted">Otomatis keluar saat Chrome ditutup atau aplikasi ditinggalkan terlalu lama tanpa
-                    memutus refresh biasa (F5) maupun Shift aktif. Transaksi POS berjalan diamankan ke daftar Hold (F8).
+                      </svg></span> Keamanan &amp; Auto-Logout</h3>
+                  <p class="muted">Atur durasi kunci otomatis saat minimize, pindah tab, atau tidak ada aktivitas sesuai
+                    kebutuhan operasional toko tanpa memutus refresh (F5) maupun Shift aktif. Transaksi POS berjalan
+                    otomatis diamankan ke Hold (F8).
                   </p>
                 </div>
                 <span class="badge badge-optimal" id="securityStatusBadge">Auto-Logout ON</span>
@@ -3678,42 +3679,56 @@
                     <input type="checkbox" id="setSecurityAutoLogoutOnClose" checked />
                     <div>
                       <strong>Auto-logout saat tutup Chrome</strong>
-                      <small class="hint" style="display:block;margin-top:2px;">Sesi aktif hanya disimpan sementara di
-                        memori / sessionStorage (tidak tersimpan permanen di localStorage), namun tetap aman saat
-                        refresh (F5).</small>
+                      <small class="hint" style="display:block;margin-top:2px;">Sesi aktif disimpan sementara di
+                        memori / sessionStorage (tidak permanen di localStorage), tetap aman saat refresh biasa
+                        (F5).</small>
                     </div>
                   </label>
-                  <label class="printer-check-card" for="setSecurityLockOnHiddenTab">
-                    <input type="checkbox" id="setSecurityLockOnHiddenTab" checked />
+                  <label class="printer-check-card" for="setSecurityExemptOwner">
+                    <input type="checkbox" id="setSecurityExemptOwner" />
                     <div>
-                      <strong>Kunci otomatis saat pindah tab / minimize</strong>
-                      <small class="hint" style="display:block;margin-top:2px;">Mengunci sesi ke layar Login bila tab
-                        aplikasi tersembunyi atau Chrome di-minimize melebihi grace period.</small>
+                      <strong>Kecualikan akun Owner dari auto-logout</strong>
+                      <small class="hint" style="display:block;margin-top:2px;">Akun ber-role Owner tidak akan
+                        terkunci/logout otomatis oleh timer minimize, idle, maupun penutupan browser (tetap bisa kunci
+                        manual).</small>
                     </div>
                   </label>
                 </div>
 
                 <div class="form-row-2 security-timing-row">
                   <div class="form-group">
-                    <label for="setSecurityHiddenGraceMinutes">Grace Period Pindah Tab / Minimize</label>
+                    <label for="setSecurityHiddenGraceMinutes">Kunci otomatis saat minimize / pindah tab</label>
                     <select id="setSecurityHiddenGraceMinutes">
-                      <option value="1">1 Menit</option>
-                      <option value="3">3 Menit</option>
-                      <option value="5" selected>5 Menit (Default)</option>
-                      <option value="10">10 Menit</option>
+                      <option value="0">Nonaktif</option>
                       <option value="15">15 Menit</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label for="setSecurityIdleTimeoutMinutes">Batas Waktu Idle (Menit)</label>
-                    <select id="setSecurityIdleTimeoutMinutes">
-                      <option value="0">Nonaktif (Tidak Kunci Otomatis)</option>
-                      <option value="5">5 Menit</option>
-                      <option value="15">15 Menit</option>
-                      <option value="30" selected>30 Menit (Default)</option>
+                      <option value="30" selected>30 Menit</option>
                       <option value="60">60 Menit</option>
                       <option value="120">120 Menit</option>
+                      <option value="custom">Custom (Input Menit)</option>
                     </select>
+                    <div class="security-custom-input-wrap" id="securityHiddenCustomWrap" hidden>
+                      <input type="number" id="setSecurityHiddenCustomMinutes" min="0" max="1440" step="1"
+                        inputmode="numeric" placeholder="Masukkan menit (min. 1, 0 = nonaktif)"
+                        aria-label="Durasi custom kunci otomatis saat minimize (menit)" />
+                      <small class="hint">Minimal 1 menit untuk aktif; ketik 0 untuk Nonaktif.</small>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="setSecurityIdleTimeoutMinutes">Batas waktu idle (tidak ada aktivitas)</label>
+                    <select id="setSecurityIdleTimeoutMinutes">
+                      <option value="0">Nonaktif</option>
+                      <option value="15">15 Menit</option>
+                      <option value="30" selected>30 Menit</option>
+                      <option value="60">60 Menit</option>
+                      <option value="120">120 Menit</option>
+                      <option value="custom">Custom (Input Menit)</option>
+                    </select>
+                    <div class="security-custom-input-wrap" id="securityIdleCustomWrap" hidden>
+                      <input type="number" id="setSecurityIdleCustomMinutes" min="0" max="1440" step="1"
+                        inputmode="numeric" placeholder="Masukkan menit (0 = nonaktif)"
+                        aria-label="Durasi custom batas waktu idle (menit)" />
+                      <small class="hint">Masukkan menit tidak aktif (0 = Nonaktif).</small>
+                    </div>
                   </div>
                 </div>
 
@@ -3734,8 +3749,8 @@
                           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                         </svg></span> Kunci Layar Sekarang</button>
                   </div>
-                  <small class="hint">Shift kasir tetap aktif saat terkunci — kasir cukup login ulang untuk melanjutkan
-                    Rekap Shift.</small>
+                  <small class="hint">Tersimpan di key perangkat terpisah (aman saat logout/auto-logout/Cloud sync).
+                    Shift kasir tetap terbuka &amp; transaksi POS belum bayar otomatis masuk Hold (F8).</small>
                 </div>
               </form>
             </div>
@@ -7419,12 +7434,12 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261228h"></script>
-  <script src="js/store.js?v=20261228h"></script>
-  <script src="js/charts.js?v=20261228h"></script>
-  <script src="js/ai.js?v=20261228h"></script>
-  <script src="js/export.js?v=20261228h"></script>
-  <script src="js/app.js?v=20261228h"></script>
+  <script src="js/planner.js?v=20261229a"></script>
+  <script src="js/store.js?v=20261229a"></script>
+  <script src="js/charts.js?v=20261229a"></script>
+  <script src="js/ai.js?v=20261229a"></script>
+  <script src="js/export.js?v=20261229a"></script>
+  <script src="js/app.js?v=20261229a"></script>
 </body>
 
 </html>

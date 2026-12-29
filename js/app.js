@@ -524,11 +524,17 @@
     };
     const localPrinterSettings =
       typeof Store.loadPrinterSettings === 'function' ? Store.loadPrinterSettings(state.settings) : null;
+    const localSecuritySettings =
+      typeof Store.loadSecuritySettings === 'function' ? Store.loadSecuritySettings(state.settings) : null;
 
     const nextState = Store.normalizeLoadedState(rawState);
     if (localPrinterSettings) {
       // Pertahankan konfigurasi printer perangkat lokal (58mm/80mm/auto-cut/kop) saat tarik snapshot Cloud
       nextState.settings = Object.assign({}, nextState.settings, localPrinterSettings);
+    }
+    if (localSecuritySettings) {
+      // Pertahankan pengaturan keamanan auto-logout perangkat lokal saat tarik snapshot Cloud
+      nextState.settings = Object.assign({}, nextState.settings, localSecuritySettings);
     }
     if (nextState.settings?.securityAutoLogoutOnClose !== false) {
       // Jangan adopsi sesi login perangkat lain dari Cloud; pertahankan hanya sesi lokal tab ini jika masih valid & aktif
@@ -1245,20 +1251,45 @@
     pendingLockNotice: null, // { title, reason, detail, timestamp, autoHeldInvoiceNo }
   };
 
+  const SECURITY_MINUTE_PRESETS = [0, 15, 30, 60, 120];
+
   function getSecurityPolicy() {
     const s = state.settings || {};
-    const autoLogoutOnClose = s.securityAutoLogoutOnClose !== false;
-    const lockOnHiddenTab = s.securityLockOnHiddenTab !== false;
-    const rawGrace = Math.round(Number(s.securityHiddenGraceMinutes));
-    const hiddenGraceMinutes = Number.isFinite(rawGrace) && rawGrace >= 1 ? Math.min(120, rawGrace) : 5;
-    const rawIdle = Math.round(Number(s.securityIdleTimeoutMinutes));
-    const idleTimeoutMinutes = Number.isFinite(rawIdle) && rawIdle >= 0 ? Math.min(480, rawIdle) : 30;
+    const persisted =
+      typeof Store.loadSecuritySettings === 'function' ? Store.loadSecuritySettings(s) : null;
+    const merged =
+      typeof Store.normalizeSecuritySettings === 'function'
+        ? Store.normalizeSecuritySettings(s, persisted)
+        : Object.assign(
+            {
+              securityAutoLogoutOnClose: true,
+              securityLockOnHiddenTab: true,
+              securityHiddenGraceMinutes: 30,
+              securityIdleTimeoutMinutes: 30,
+              securityExemptOwner: false,
+            },
+            persisted || {},
+            s
+          );
+    const hiddenGraceMinutes = Math.max(0, Math.round(Number(merged.securityHiddenGraceMinutes) || 0));
+    const idleTimeoutMinutes = Math.max(0, Math.round(Number(merged.securityIdleTimeoutMinutes) || 0));
     return {
-      autoLogoutOnClose,
-      lockOnHiddenTab,
+      autoLogoutOnClose: merged.securityAutoLogoutOnClose !== false,
+      lockOnHiddenTab: hiddenGraceMinutes > 0,
       hiddenGraceMinutes,
       idleTimeoutMinutes,
+      exemptOwner: Boolean(merged.securityExemptOwner),
     };
+  }
+
+  function isCurrentSessionExemptFromAutoLogout() {
+    const policy = getSecurityPolicy();
+    if (!policy.exemptOwner) return false;
+    const sessions = getActiveCashierSessions();
+    if (!sessions.length) {
+      return getActiveUserRole() === 'owner';
+    }
+    return sessions.every((s) => Store.normalizeCashierRole(s.role) === 'Owner');
   }
 
   function getNextPosInvoiceNo() {
@@ -1353,7 +1384,7 @@
   function updateSessionSentinelFromState(extra = {}) {
     if (typeof Store.saveSessionSentinel !== 'function') return;
     const policy = getSecurityPolicy();
-    if (!policy.autoLogoutOnClose || !isUserAuthenticated()) {
+    if (!policy.autoLogoutOnClose || isCurrentSessionExemptFromAutoLogout() || !isUserAuthenticated()) {
       if (typeof Store.clearSessionSentinel === 'function') Store.clearSessionSentinel();
       return;
     }
@@ -1381,7 +1412,7 @@
   function syncEphemeralSessionTimestamps({ unloadedAt = null } = {}) {
     if (!isUserAuthenticated() || typeof Store.saveEphemeralSession !== 'function') return;
     const policy = getSecurityPolicy();
-    if (!policy.autoLogoutOnClose) return;
+    if (!policy.autoLogoutOnClose || isCurrentSessionExemptFromAutoLogout()) return;
     const prevEnv = typeof Store.loadEphemeralSession === 'function' ? Store.loadEphemeralSession() : null;
     const sessions = getActiveCashierSessions();
     const primary = state.activeCashierSession || sessions[sessions.length - 1] || null;
@@ -1505,6 +1536,7 @@
       securityGuard.idleTimer = null;
     }
     if (!isUserAuthenticated()) return;
+    if (isCurrentSessionExemptFromAutoLogout()) return;
     const policy = getSecurityPolicy();
     if (policy.idleTimeoutMinutes <= 0) return;
     const idleLimitMs = policy.idleTimeoutMinutes * 60 * 1000;
@@ -1523,6 +1555,9 @@
   function startSecuritySessionWatchers() {
     stopSecuritySessionWatchers();
     if (!isUserAuthenticated()) return;
+    if (isCurrentSessionExemptFromAutoLogout()) return;
+    const policy = getSecurityPolicy();
+    if (policy.idleTimeoutMinutes <= 0 && policy.hiddenGraceMinutes <= 0) return;
     if (!securityGuard.lastActivityAt) securityGuard.lastActivityAt = Date.now();
     scheduleSecurityIdleTimer();
     if (typeof setInterval === 'function') {
@@ -1534,9 +1569,10 @@
 
   function checkSecurityTimeoutsNow() {
     if (!isUserAuthenticated()) return false;
+    if (isCurrentSessionExemptFromAutoLogout()) return false;
     const policy = getSecurityPolicy();
     const nowMs = Date.now();
-    if (policy.lockOnHiddenTab && securityGuard.hiddenSinceMs) {
+    if (policy.lockOnHiddenTab && policy.hiddenGraceMinutes > 0 && securityGuard.hiddenSinceMs) {
       const graceMs = policy.hiddenGraceMinutes * 60 * 1000;
       if (nowMs - securityGuard.hiddenSinceMs >= graceMs) {
         triggerSecurityAutoLogout('visibility_timeout');
@@ -1648,7 +1684,14 @@
     const policy = getSecurityPolicy();
     const vis = typeof document !== 'undefined' ? document.visibilityState : 'visible';
     if (vis === 'hidden') {
-      if (!policy.lockOnHiddenTab) return;
+      if (!policy.lockOnHiddenTab || policy.hiddenGraceMinutes <= 0 || isCurrentSessionExemptFromAutoLogout()) {
+        securityGuard.hiddenSinceMs = null;
+        if (securityGuard.hiddenLockTimer) {
+          clearTimeout(securityGuard.hiddenLockTimer);
+          securityGuard.hiddenLockTimer = null;
+        }
+        return;
+      }
       if (!securityGuard.hiddenSinceMs) {
         securityGuard.hiddenSinceMs = Date.now();
         syncEphemeralSessionTimestamps();
@@ -1661,7 +1704,7 @@
       securityGuard.hiddenLockTimer = setTimeout(() => {
         securityGuard.hiddenLockTimer = null;
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-          triggerSecurityAutoLogout('visibility_timeout');
+          checkSecurityTimeoutsNow();
         }
       }, graceMs);
     } else if (vis === 'visible') {
@@ -1691,7 +1734,7 @@
     }
 
     const policy = getSecurityPolicy();
-    if (!policy.autoLogoutOnClose) return;
+    if (!policy.autoLogoutOnClose || isCurrentSessionExemptFromAutoLogout()) return;
 
     const nowIso = new Date().toISOString();
     const actor = getActiveUserActor();
@@ -1733,8 +1776,8 @@
     const nowMs = Date.now();
     securityGuard.pageUnloadHandled = false;
 
-    if (!policy.autoLogoutOnClose) {
-      // Mode persist aktif: tetap cek timeout bila ada sesi aktif & pulihkan reload cart jika ada
+    if (!policy.autoLogoutOnClose || (policy.exemptOwner && isUserAuthenticated() && isCurrentSessionExemptFromAutoLogout())) {
+      // Mode persist aktif (atau akun Owner dikecualikan): pulihkan reload cart jika ada & mulai watcher seperlunya
       const reloadCart = typeof Store.loadPosReloadCart === 'function' ? Store.loadPosReloadCart() : null;
       if (reloadCart && isUserAuthenticated()) {
         posCart = reloadCart.items.map((it) => Object.assign({}, it));
@@ -1784,20 +1827,22 @@
       securityGuard.hiddenSinceMs = ephemeral.hiddenSince ?? null;
 
       // Cek apakah grace period tab tersembunyi atau batas idle sudah terlewati sebelum reload selesai
-      if (policy.lockOnHiddenTab && securityGuard.hiddenSinceMs) {
-        const graceMs = policy.hiddenGraceMinutes * 60 * 1000;
-        if (nowMs - securityGuard.hiddenSinceMs >= graceMs) {
-          const promotedDraft = promoteLocalAutoHoldDraftIfPresent('visibility_timeout');
-          triggerSecurityAutoLogout('visibility_timeout', { autoHeldDraft: promotedDraft });
-          return;
+      if (!isCurrentSessionExemptFromAutoLogout()) {
+        if (policy.lockOnHiddenTab && policy.hiddenGraceMinutes > 0 && securityGuard.hiddenSinceMs) {
+          const graceMs = policy.hiddenGraceMinutes * 60 * 1000;
+          if (nowMs - securityGuard.hiddenSinceMs >= graceMs) {
+            const promotedDraft = promoteLocalAutoHoldDraftIfPresent('visibility_timeout');
+            triggerSecurityAutoLogout('visibility_timeout', { autoHeldDraft: promotedDraft });
+            return;
+          }
         }
-      }
-      if (policy.idleTimeoutMinutes > 0) {
-        const idleMs = policy.idleTimeoutMinutes * 60 * 1000;
-        if (nowMs - securityGuard.lastActivityAt >= idleMs) {
-          const promotedDraft = promoteLocalAutoHoldDraftIfPresent('idle_timeout');
-          triggerSecurityAutoLogout('idle_timeout', { autoHeldDraft: promotedDraft });
-          return;
+        if (policy.idleTimeoutMinutes > 0) {
+          const idleMs = policy.idleTimeoutMinutes * 60 * 1000;
+          if (nowMs - securityGuard.lastActivityAt >= idleMs) {
+            const promotedDraft = promoteLocalAutoHoldDraftIfPresent('idle_timeout');
+            triggerSecurityAutoLogout('idle_timeout', { autoHeldDraft: promotedDraft });
+            return;
+          }
         }
       }
 
@@ -13329,27 +13374,51 @@
     };
   }
 
+  function resolveSecurityMinuteFromControls(selectId, customInputId, fallbackMinutes) {
+    const selEl = document.getElementById(selectId);
+    const customEl = document.getElementById(customInputId);
+    const selVal = selEl ? String(selEl.value ?? '').trim() : '';
+    if (selVal === 'custom') {
+      const rawCustom = customEl ? String(customEl.value ?? '').trim() : '';
+      if (rawCustom === '') return Math.max(0, Math.round(Number(fallbackMinutes) || 0));
+      const parsed = Math.round(Number(rawCustom));
+      return Number.isFinite(parsed) && parsed >= 0 ? Math.min(1440, parsed) : Math.max(0, Math.round(Number(fallbackMinutes) || 0));
+    }
+    if (selVal !== '') {
+      const parsedSel = Math.round(Number(selVal));
+      if (Number.isFinite(parsedSel) && parsedSel >= 0) return Math.min(1440, parsedSel);
+    }
+    return Math.max(0, Math.round(Number(fallbackMinutes) || 0));
+  }
+
   function syncSecuritySettingsUiState() {
     const autoCloseEl = document.getElementById('setSecurityAutoLogoutOnClose');
-    const lockHiddenEl = document.getElementById('setSecurityLockOnHiddenTab');
-    const graceEl = document.getElementById('setSecurityHiddenGraceMinutes');
-    const idleEl = document.getElementById('setSecurityIdleTimeoutMinutes');
+    const exemptOwnerEl = document.getElementById('setSecurityExemptOwner');
+    const graceSelEl = document.getElementById('setSecurityHiddenGraceMinutes');
+    const graceCustomWrap = document.getElementById('securityHiddenCustomWrap');
+    const idleSelEl = document.getElementById('setSecurityIdleTimeoutMinutes');
+    const idleCustomWrap = document.getElementById('securityIdleCustomWrap');
     const badgeEl = document.getElementById('securityStatusBadge');
+
+    if (graceCustomWrap && graceSelEl) {
+      graceCustomWrap.hidden = graceSelEl.value !== 'custom';
+    }
+    if (idleCustomWrap && idleSelEl) {
+      idleCustomWrap.hidden = idleSelEl.value !== 'custom';
+    }
 
     const policy = getSecurityPolicy();
     const autoClose = autoCloseEl ? Boolean(autoCloseEl.checked) : policy.autoLogoutOnClose;
-    const lockHidden = lockHiddenEl ? Boolean(lockHiddenEl.checked) : policy.lockOnHiddenTab;
-    const graceMin = graceEl && Number(graceEl.value) >= 1 ? Math.round(Number(graceEl.value)) : policy.hiddenGraceMinutes;
-    const idleMin = idleEl && idleEl.value !== '' && Number.isFinite(Number(idleEl.value))
-      ? Math.max(0, Math.round(Number(idleEl.value)))
-      : policy.idleTimeoutMinutes;
+    const exemptOwner = exemptOwnerEl ? Boolean(exemptOwnerEl.checked) : policy.exemptOwner;
+    const graceMin = resolveSecurityMinuteFromControls('setSecurityHiddenGraceMinutes', 'setSecurityHiddenCustomMinutes', policy.hiddenGraceMinutes);
+    const idleMin = resolveSecurityMinuteFromControls('setSecurityIdleTimeoutMinutes', 'setSecurityIdleCustomMinutes', policy.idleTimeoutMinutes);
 
-    if (graceEl) graceEl.disabled = !lockHidden;
     if (badgeEl) {
-      const parts = [autoClose ? 'Auto-Logout ON' : 'Auto-Logout OFF'];
-      if (lockHidden) parts.push(`Tab ${graceMin}m`);
-      if (idleMin > 0) parts.push(`Idle ${idleMin}m`);
-      badgeEl.className = `badge ${autoClose || lockHidden || idleMin > 0 ? 'badge-optimal' : 'badge-neutral'}`;
+      const parts = [autoClose ? 'Tutup Chrome ON' : 'Tutup Chrome OFF'];
+      parts.push(graceMin > 0 ? `Minimize ${graceMin}m` : 'Minimize Nonaktif');
+      parts.push(idleMin > 0 ? `Idle ${idleMin}m` : 'Idle Nonaktif');
+      if (exemptOwner) parts.push('Owner Dikecualikan');
+      badgeEl.className = `badge ${autoClose || graceMin > 0 || idleMin > 0 ? 'badge-optimal' : 'badge-neutral'}`;
       badgeEl.textContent = parts.join(' • ');
     }
   }
@@ -13357,16 +13426,23 @@
   function readSecuritySettingsFromForm() {
     const policy = getSecurityPolicy();
     const autoCloseEl = document.getElementById('setSecurityAutoLogoutOnClose');
-    const lockHiddenEl = document.getElementById('setSecurityLockOnHiddenTab');
-    const graceEl = document.getElementById('setSecurityHiddenGraceMinutes');
-    const idleEl = document.getElementById('setSecurityIdleTimeoutMinutes');
-    const rawGrace = graceEl && graceEl.value !== '' ? Math.round(Number(graceEl.value)) : policy.hiddenGraceMinutes;
-    const rawIdle = idleEl && idleEl.value !== '' ? Math.round(Number(idleEl.value)) : policy.idleTimeoutMinutes;
+    const exemptOwnerEl = document.getElementById('setSecurityExemptOwner');
+    const hiddenGraceMinutes = resolveSecurityMinuteFromControls(
+      'setSecurityHiddenGraceMinutes',
+      'setSecurityHiddenCustomMinutes',
+      policy.hiddenGraceMinutes
+    );
+    const idleTimeoutMinutes = resolveSecurityMinuteFromControls(
+      'setSecurityIdleTimeoutMinutes',
+      'setSecurityIdleCustomMinutes',
+      policy.idleTimeoutMinutes
+    );
     return {
       securityAutoLogoutOnClose: autoCloseEl ? Boolean(autoCloseEl.checked) : policy.autoLogoutOnClose,
-      securityLockOnHiddenTab: lockHiddenEl ? Boolean(lockHiddenEl.checked) : policy.lockOnHiddenTab,
-      securityHiddenGraceMinutes: Number.isFinite(rawGrace) && rawGrace >= 1 ? Math.min(120, rawGrace) : 5,
-      securityIdleTimeoutMinutes: Number.isFinite(rawIdle) && rawIdle >= 0 ? Math.min(480, rawIdle) : 30,
+      securityLockOnHiddenTab: hiddenGraceMinutes > 0,
+      securityHiddenGraceMinutes: hiddenGraceMinutes,
+      securityIdleTimeoutMinutes: idleTimeoutMinutes,
+      securityExemptOwner: exemptOwnerEl ? Boolean(exemptOwnerEl.checked) : policy.exemptOwner,
     };
   }
 
@@ -13412,9 +13488,21 @@
 
     const secPolicy = getSecurityPolicy();
     setChk('setSecurityAutoLogoutOnClose', secPolicy.autoLogoutOnClose);
-    setChk('setSecurityLockOnHiddenTab', secPolicy.lockOnHiddenTab);
-    setVal('setSecurityHiddenGraceMinutes', String(secPolicy.hiddenGraceMinutes));
-    setVal('setSecurityIdleTimeoutMinutes', String(secPolicy.idleTimeoutMinutes));
+    setChk('setSecurityExemptOwner', secPolicy.exemptOwner);
+    if (SECURITY_MINUTE_PRESETS.includes(secPolicy.hiddenGraceMinutes)) {
+      setVal('setSecurityHiddenGraceMinutes', String(secPolicy.hiddenGraceMinutes));
+      setVal('setSecurityHiddenCustomMinutes', '');
+    } else {
+      setVal('setSecurityHiddenGraceMinutes', 'custom');
+      setVal('setSecurityHiddenCustomMinutes', String(secPolicy.hiddenGraceMinutes));
+    }
+    if (SECURITY_MINUTE_PRESETS.includes(secPolicy.idleTimeoutMinutes)) {
+      setVal('setSecurityIdleTimeoutMinutes', String(secPolicy.idleTimeoutMinutes));
+      setVal('setSecurityIdleCustomMinutes', '');
+    } else {
+      setVal('setSecurityIdleTimeoutMinutes', 'custom');
+      setVal('setSecurityIdleCustomMinutes', String(secPolicy.idleTimeoutMinutes));
+    }
     syncSecuritySettingsUiState();
 
     const rjabSumEl = document.getElementById('settingsRjabSummary');
@@ -20688,26 +20776,32 @@
     // Security Auto-Logout & Session Lock Settings Events
     [
       'setSecurityAutoLogoutOnClose',
-      'setSecurityLockOnHiddenTab',
+      'setSecurityExemptOwner',
       'setSecurityHiddenGraceMinutes',
       'setSecurityIdleTimeoutMinutes',
     ].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', syncSecuritySettingsUiState);
+    });
+    ['setSecurityHiddenCustomMinutes', 'setSecurityIdleCustomMinutes'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', syncSecuritySettingsUiState);
       document.getElementById(id)?.addEventListener('change', syncSecuritySettingsUiState);
     });
 
     document.getElementById('securitySettingsForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const nextSec = readSecuritySettingsFromForm();
-      state.settings = Object.assign({}, state.settings, nextSec);
+      const savedSec =
+        typeof Store.saveSecuritySettings === 'function' ? Store.saveSecuritySettings(nextSec) : nextSec;
+      state.settings = Object.assign({}, state.settings, savedSec);
       recordAuditLog({
         module: 'AUTH',
         action: 'SECURITY_SETTINGS_SAVE',
         refNo: 'KEAMANAN',
-        summary: `Pengaturan keamanan sesi diperbarui: Auto-logout tutup Chrome=${nextSec.securityAutoLogoutOnClose ? 'ON' : 'OFF'}, Kunci tab/minimize=${nextSec.securityLockOnHiddenTab ? `ON (${nextSec.securityHiddenGraceMinutes} mnt)` : 'OFF'}, Batas idle=${nextSec.securityIdleTimeoutMinutes > 0 ? `${nextSec.securityIdleTimeoutMinutes} mnt` : 'Nonaktif'}.`,
+        summary: `Pengaturan keamanan diperbarui: Tutup Chrome=${savedSec.securityAutoLogoutOnClose ? 'ON' : 'OFF'}, Minimize/Tab=${savedSec.securityHiddenGraceMinutes > 0 ? `${savedSec.securityHiddenGraceMinutes} mnt` : 'Nonaktif'}, Idle=${savedSec.securityIdleTimeoutMinutes > 0 ? `${savedSec.securityIdleTimeoutMinutes} mnt` : 'Nonaktif'}, Kecualikan Owner=${savedSec.securityExemptOwner ? 'ON' : 'OFF'}.`,
       });
       securityGuard.lastActivityAt = Date.now();
       securityGuard.hiddenSinceMs = null;
-      if (nextSec.securityAutoLogoutOnClose) {
+      if (savedSec.securityAutoLogoutOnClose && !isCurrentSessionExemptFromAutoLogout()) {
         syncEphemeralSessionTimestamps({ unloadedAt: null });
         updateSessionSentinelFromState();
       } else {
@@ -20716,7 +20810,7 @@
       persist();
       startSecuritySessionWatchers();
       renderSettings();
-      showToast('Pengaturan Keamanan Sesi & Auto-Logout berhasil disimpan.');
+      showToast('Pengaturan Keamanan & Auto-Logout berhasil disimpan.');
     });
 
     document.getElementById('btnLockSessionNow')?.addEventListener('click', () => {
@@ -20884,9 +20978,13 @@
             return;
           }
           const localPrinter = typeof Store.loadPrinterSettings === 'function' ? Store.loadPrinterSettings(state.settings) : null;
+          const localSecurity = typeof Store.loadSecuritySettings === 'function' ? Store.loadSecuritySettings(state.settings) : null;
           state = Store.normalizeLoadedState(candidate);
           if (localPrinter) {
             state.settings = Object.assign({}, state.settings, localPrinter);
+          }
+          if (localSecurity) {
+            state.settings = Object.assign({}, state.settings, localSecurity);
           }
           delete state._migratedNow;
           posCart = [];
@@ -20907,9 +21005,13 @@
     document.getElementById('btnResetDemoData').addEventListener('click', () => {
       if (confirm('Muat ulang data contoh WOLU WOLU POS? Data sekarang akan diganti.')) {
         const localPrinter = typeof Store.loadPrinterSettings === 'function' ? Store.loadPrinterSettings(state.settings) : null;
+        const localSecurity = typeof Store.loadSecuritySettings === 'function' ? Store.loadSecuritySettings(state.settings) : null;
         state = Store.createInitialState();
         if (localPrinter) {
           state.settings = Object.assign({}, state.settings, localPrinter);
+        }
+        if (localSecurity) {
+          state.settings = Object.assign({}, state.settings, localSecurity);
         }
         posCart = [];
         activeProductId = null;
