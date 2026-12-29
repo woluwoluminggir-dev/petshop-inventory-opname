@@ -2224,10 +2224,14 @@
     }
   }
 
-  function syncAuthGateUi({ focusPin = false } = {}) {
+  let authGateLoginOpen = false;
+
+  function syncAuthGateUi({ focusPin = false, resetInputs = null } = {}) {
     const authed = isUserAuthenticated();
     const appShell = document.getElementById('appShell');
     const loginModal = document.getElementById('cashierLoginModal');
+    const wasLoginAlreadyOpen = Boolean(authGateLoginOpen && loginModal && !loginModal.hidden);
+    const shouldResetInputs = typeof resetInputs === 'boolean' ? resetInputs : !wasLoginAlreadyOpen;
     const backBtn = document.getElementById('btnLoginBackToApp');
     const closeBtn = document.getElementById('btnCloseLoginModal');
     const footerBackBtn = document.getElementById('btnLoginFooterBack');
@@ -2245,18 +2249,25 @@
     if (!authed) {
       stopSecuritySessionWatchers();
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
-      setLoginErrorBanner('');
+      if (shouldResetInputs) {
+        setLoginErrorBanner('');
+      }
       renderLoginSecurityNotice();
-      loginRoleFilter = 'ALL';
+      if (shouldResetInputs) {
+        loginRoleFilter = 'ALL';
+      }
       const activeCashiers = (state.cashiers || []).filter((c) => c && c.status === 'Aktif');
       if (activeCashiers.length) {
-        renderLoginRoleAccounts({ ignoreExistingSelect: true });
-        const unameEl = document.getElementById('loginUsernameInput');
-        if (unameEl) unameEl.value = '';
-        const pinEl = document.getElementById('loginCashierPinInput');
-        if (pinEl) pinEl.value = '';
-        setLoginPinVisibility(false);
+        renderLoginRoleAccounts({ ignoreExistingSelect: shouldResetInputs });
+        if (shouldResetInputs) {
+          const unameEl = document.getElementById('loginUsernameInput');
+          if (unameEl) unameEl.value = '';
+          const pinEl = document.getElementById('loginCashierPinInput');
+          if (pinEl) pinEl.value = '';
+          setLoginPinVisibility(false);
+        }
       }
+      authGateLoginOpen = true;
       if (loginModal) {
         loginModal.hidden = false;
         syncBodyModalLock();
@@ -2266,6 +2277,7 @@
         focusNoScroll(unameEl || document.getElementById('loginCashierPinInput'));
       }
     } else {
+      authGateLoginOpen = false;
       securityGuard.pendingLockNotice = null;
       renderLoginSecurityNotice();
       updateSessionSentinelFromState();
@@ -7131,6 +7143,25 @@
   }
 
   // ==================== DAFTAR KASIR & ABSENSI OTOMATIS ====================
+  function isOwnerRoleAccount(acc) {
+    return Store.normalizeCashierRole(acc?.role) === 'Owner';
+  }
+
+  function sortCashierAccountsOwnerLast(accounts) {
+    const list = Array.isArray(accounts) ? accounts.filter(Boolean) : [];
+    const operational = [];
+    const owners = [];
+    list.forEach((acc) => {
+      if (isOwnerRoleAccount(acc)) owners.push(acc);
+      else operational.push(acc);
+    });
+    return {
+      operational,
+      owners,
+      all: [...operational, ...owners],
+    };
+  }
+
   function getCashierRoleBadgeClass(role) {
     const r = Store.normalizeCashierRole(role);
     if (r === 'Owner') return 'badge-reorder';
@@ -7850,9 +7881,7 @@
         rosterTodayByCashier.set(r.cashierId, String(r.shiftCode).trim());
       }
     });
-    const isOwnerAccount = (c) => Store.normalizeCashierRole(c?.role) === 'Owner';
-    const operationalRows = filtered.filter((c) => !isOwnerAccount(c));
-    const ownerRows = filtered.filter((c) => isOwnerAccount(c));
+    const { operational: operationalRows, owners: ownerRows } = sortCashierAccountsOwnerLast(filtered);
 
     const renderCashierRowHtml = (c, isOwnerRow) => {
       const isCurrent = sessions.some(
@@ -9807,19 +9836,20 @@
     const filtered = loginRoleFilter === 'ALL'
       ? allActive
       : allActive.filter((c) => Store.normalizeCashierRole(c.role) === loginRoleFilter);
+    const { operational, owners, all: ordered } = sortCashierAccountsOwnerLast(filtered);
 
     const selEl = document.getElementById('loginCashierSelect');
     const quickBar = document.getElementById('loginQuickAccountBar');
     const currSel = preferredId || (!ignoreExistingSelect ? (selEl?.value || '') : '');
     const selectedTarget =
-      (currSel && filtered.find((c) => c.id === currSel)) ||
-      filtered.find((c) => c.id !== state.activeCashierSession?.cashierId) ||
-      filtered[0] ||
+      (currSel && ordered.find((c) => c.id === currSel)) ||
+      ordered.find((c) => c.id !== state.activeCashierSession?.cashierId) ||
+      ordered[0] ||
       null;
 
     if (selEl) {
-      if (filtered.length) {
-        selEl.innerHTML = filtered
+      if (ordered.length) {
+        selEl.innerHTML = ordered
           .map((c) => {
             const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
             return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (@${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}) — ${escapeHtml(c.role)} • ${escapeHtml(jab)}</option>`;
@@ -9833,19 +9863,24 @@
     }
 
     if (quickBar) {
-      if (filtered.length) {
-        quickBar.innerHTML = filtered
-          .map((c) => {
-            const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
-            const isSel = selectedTarget && selectedTarget.id === c.id;
-            return `
+      if (ordered.length) {
+        const renderQuickChip = (c) => {
+          const jab = c.jabatan || Store.getDefaultJabatanByRole(c.role, c.shift_default);
+          const isSel = selectedTarget && selectedTarget.id === c.id;
+          return `
               <button type="button" class="login-quick-chip ${isSel ? 'is-selected' : ''}" data-id="${escapeHtml(c.id)}">
                 <span><strong>${escapeHtml(c.nama)}</strong> <span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span></span>
                 <span class="login-quick-chip-meta">${escapeHtml(jab)} &bull; @${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</span>
               </button>
             `;
-          })
-          .join('');
+        };
+        const chipBlocks = [];
+        operational.forEach((c) => chipBlocks.push(renderQuickChip(c)));
+        if (operational.length > 0 && owners.length > 0) {
+          chipBlocks.push('<div class="login-quick-group-label" role="separator">Owner</div>');
+        }
+        owners.forEach((c) => chipBlocks.push(renderQuickChip(c)));
+        quickBar.innerHTML = chipBlocks.join('');
       } else {
         quickBar.innerHTML = `<div class="muted" style="font-size:12px;">Belum ada akun aktif untuk role <strong>${escapeHtml(loginRoleFilter)}</strong>. Owner dapat menambah akun baru di menu <strong>Akun, Shift &amp; RJAB</strong>.</div>`;
       }
