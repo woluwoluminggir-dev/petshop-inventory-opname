@@ -1467,6 +1467,99 @@
     return { printed: true, paperSize: 'a4', count: list.length };
   }
 
+  function printProfitLossReport({ settings, periodLabel, shiftLabel, data, printedBy }) {
+    clearReceiptPrintMode();
+    const { formatRupiah, formatNumber } = PetStock.Planner;
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea || !data) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket');
+    }
+    applyReceiptPrintPageStyle('a4');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const grossMargin = data.netRevenue > 0 ? (data.grossProfit / data.netRevenue) * 100 : 0;
+    const netMargin = data.netRevenue > 0 ? (data.netProfit / data.netRevenue) * 100 : 0;
+
+    const expRowsHtml = (data.expenseBreakdown || []).length
+      ? data.expenseBreakdown
+          .map(
+            (r) => `
+        <tr>
+          <td>${esc(r.code || '61xx')}</td>
+          <td>${esc(r.label)}</td>
+          <td class="num">${formatRupiah(r.amount)}</td>
+        </tr>`
+          )
+          .join('')
+      : '<tr><td>-</td><td>Tidak ada beban operasional pada periode ini</td><td class="num">Rp 0,00</td></tr>';
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet pnl-print-sheet">
+        <div class="print-header piket-print-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:16px;">LAPORAN LABA RUGI (INCOME STATEMENT)</h2>
+              <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
+              ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="piket-print-meta">
+            <div>Periode: <strong>${esc(periodLabel || '-')}</strong></div>
+            <div>Filter Shift: <strong>${esc(shiftLabel || 'Semua Shift')}</strong></div>
+            <div>Dicetak: <strong>${esc(formatDateTime(new Date().toISOString()))}</strong>${printedBy ? ` (${esc(printedBy)})` : ''}</div>
+          </div>
+        </div>
+
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th style="width:90px;">Kode Akun</th>
+              <th>Komponen Laba Rugi</th>
+              <th class="num" style="width:155px;">Nominal (Rp)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>4101</strong></td><td>Penjualan Barang (POS)</td><td class="num">${formatRupiah(data.grossSales)}</td></tr>
+            <tr><td><strong>4102</strong></td><td>Retur &amp; Potongan Penjualan</td><td class="num">-${formatRupiah(data.salesReturns)}</td></tr>
+            ${data.otherRevenue !== 0 ? `<tr><td><strong>4201</strong></td><td>Pendapatan Lain-lain</td><td class="num">${formatRupiah(data.otherRevenue)}</td></tr>` : ''}
+            <tr><td colspan="2"><strong>Pendapatan Penjualan Bersih</strong></td><td class="num"><strong>${formatRupiah(data.netRevenue)}</strong></td></tr>
+
+            <tr><td><strong>5101</strong></td><td>Harga Pokok Penjualan (HPP)</td><td class="num">${formatRupiah(data.cogsSales)}</td></tr>
+            ${data.cogsOpname !== 0 ? `<tr><td><strong>5102</strong></td><td>Selisih Persediaan / Opname</td><td class="num">${formatRupiah(data.cogsOpname)}</td></tr>` : ''}
+            ${data.purchaseReturns > 0 ? `<tr><td>Info</td><td>Penyesuaian Retur Pembelian ke Supplier (Mengurangi Persediaan/Pembelian Neto)</td><td class="num">-${formatRupiah(data.purchaseReturns)}</td></tr>` : ''}
+            <tr><td colspan="2"><strong>Total Harga Pokok Penjualan (HPP)</strong></td><td class="num"><strong>${formatRupiah(data.totalCogs)}</strong></td></tr>
+
+            <tr><td colspan="2"><strong>LABA KOTOR (Gross Margin ${formatNumber(grossMargin, 1)}%)</strong></td><td class="num"><strong>${formatRupiah(data.grossProfit)}</strong></td></tr>
+
+            ${expRowsHtml}
+            <tr><td colspan="2"><strong>Total Beban Operasional</strong></td><td class="num"><strong>${formatRupiah(data.totalExpenses)}</strong></td></tr>
+
+            <tr><td colspan="2"><strong>${data.netProfit >= 0 ? 'LABA BERSIH' : 'RUGI BERSIH'} (Net Margin ${formatNumber(netMargin, 1)}%)</strong></td><td class="num"><strong>${formatRupiah(data.netProfit)}</strong></td></tr>
+          </tbody>
+        </table>
+
+        <div class="print-signatures" style="margin-top:24px;">
+          <div>
+            <div>Disiapkan oleh,</div>
+            <div class="sig-box">${esc(printedBy || '........................')}</div>
+          </div>
+          <div>
+            <div>Mengetahui (Owner / Pemilik),</div>
+            <div class="sig-box">${ownerName ? esc(ownerName) : '........................'}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, paperSize: 'a4' };
+  }
+
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('afterprint', clearReceiptPrintMode);
   }
@@ -1480,6 +1573,7 @@
     printShiftSummary,
     printBarcodeLabels,
     printPiketSchedule,
+    printProfitLossReport,
     connectThermalPrinter,
     getThermalPrinterStatus,
     ESCPOS_CODEPAGES,

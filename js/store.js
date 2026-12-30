@@ -927,7 +927,10 @@
     { key: 'jadwal_piket.view', module: 'Karyawan', label: 'Lihat Menu & Daftar Jadwal Piket', desc: 'Melihat menu Jadwal Piket, status checklist harian, dan mencetak lembar piket fisik.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'jadwal_piket.check', module: 'Karyawan', label: 'Ceklis Tugas Jadwal Piket', desc: 'Mencentang atau membatalkan status selesai pada checklist tugas piket harian.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'jadwal_piket.manage', module: 'Karyawan', label: 'Kelola Master Tugas Piket', desc: 'Menambah, mengedit, mengatur urutan, mengarsipkan, atau menghapus master tugas piket.', defaults: { owner: true, admin: true, cashier: false } },
-    // Akuntansi Granular
+    // Akuntansi & Keuangan Granular
+    { key: 'keuangan.view', module: 'Keuangan & Data', label: 'Akses Menu Keuangan (Kas, Tagihan & Retur)', desc: 'Melihat grup sub-menu Keuangan (Kas/Bank, Beban, Piutang, Hutang, Retur).', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'akuntansi.view', module: 'Akuntansi', label: 'Akses Menu Akuntansi (Pembukuan & Laporan)', desc: 'Melihat grup sub-menu Akuntansi (Saldo Awal, Jurnal & Buku Besar, Laba Rugi, Laporan Keuangan).', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'laba_rugi.view', module: 'Akuntansi', label: 'Lihat Laporan Laba Rugi', desc: 'Membuka halaman Laba Rugi, filter periode/shift, ekspor CSV, dan cetak laporan Laba Rugi.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'acc_opening_balance', module: 'Akuntansi', label: 'Persediaan Awal & Saldo Awal', desc: 'Mengisi, memposting, dan mengunci saldo awal stok, kas/bank, piutang, hutang & modal.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'acc_payables', module: 'Akuntansi', label: 'Daftar Hutang Dagang (AP)', desc: 'Memantau tagihan tempo supplier dan mencatat pembayaran/pelunasan hutang.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'acc_cash_bank', module: 'Akuntansi', label: 'Kas, Bank & Mutasi Dana', desc: 'Melihat saldo per akun kas/bank/QRIS/e-wallet dan mencatat mutasi antar akun.', defaults: { owner: true, admin: true, cashier: false } },

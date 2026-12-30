@@ -59,8 +59,13 @@
   let isKaryawanNavExpanded = false;
   let isStokNavExpanded = false;
   let isOrderNavExpanded = false;
+  let isKeuanganNavExpanded = false;
   let isAkuntansiNavExpanded = false;
   let financeStatementView = 'overview'; // 'overview' | 'pnl' | 'bs' | 'cf'
+  let pnlPeriodMode = 'MONTH'; // 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM'
+  let pnlDateFrom = '';
+  let pnlDateTo = '';
+  let pnlShiftFilter = 'ALL';
   let returnsSubView = 'sales'; // 'sales' | 'purchase'
   let ledgerSubView = 'journal'; // 'journal' | 'gl' | 'coa'
   let openingDraftInventory = null;
@@ -447,6 +452,10 @@
     ledger: {
       title: 'Jurnal Umum, Buku Besar & COA',
       subtitle: 'Chart of Accounts standar ritel petshop, jurnal debit-kredit otomatis, buku besar, dan jurnal penyesuaian.',
+    },
+    profitloss: {
+      title: 'Laporan Laba Rugi',
+      subtitle: 'Analisis Pendapatan Penjualan bersih, HPP, Laba Kotor, rincian Beban Operasional, dan Laba/Rugi Bersih.',
     },
   };
 
@@ -1018,16 +1027,22 @@
     return tab === 'planner' || tab === 'po';
   }
 
-  function isAkuntansiGroupTab(tab = activeTab) {
+  function isKeuanganGroupTab(tab = activeTab) {
     return (
-      tab === 'finance' ||
-      tab === 'opening' ||
-      tab === 'receivables' ||
-      tab === 'payables' ||
       tab === 'cashbank' ||
       tab === 'expenses' ||
-      tab === 'returns' ||
-      tab === 'ledger'
+      tab === 'receivables' ||
+      tab === 'payables' ||
+      tab === 'returns'
+    );
+  }
+
+  function isAkuntansiGroupTab(tab = activeTab) {
+    return (
+      tab === 'opening' ||
+      tab === 'ledger' ||
+      tab === 'profitloss' ||
+      tab === 'finance'
     );
   }
 
@@ -1041,7 +1056,7 @@
     }
     if (activeTab === 'lowstock' || activeTab === 'opname' || activeTab === 'stocklog') return activeTab;
     if (activeTab === 'planner' || activeTab === 'po') return activeTab;
-    if (isAkuntansiGroupTab(activeTab)) return activeTab;
+    if (isKeuanganGroupTab(activeTab) || isAkuntansiGroupTab(activeTab)) return activeTab;
     return '';
   }
 
@@ -1266,16 +1281,19 @@
       const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
       const hasActiveStok = isStokGroupTab(activeTab);
       const hasActiveOrder = isOrderGroupTab(activeTab);
+      const hasActiveKeuangan = isKeuanganGroupTab(activeTab);
       const hasActiveAkuntansi = isAkuntansiGroupTab(activeTab);
       if (autoExpandIfActive) {
         if (hasActiveKaryawan) isKaryawanNavExpanded = true;
         if (hasActiveStok) isStokNavExpanded = true;
         if (hasActiveOrder) isOrderNavExpanded = true;
+        if (hasActiveKeuangan) isKeuanganNavExpanded = true;
         if (hasActiveAkuntansi) isAkuntansiNavExpanded = true;
       }
       syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
       syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
       syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
+      syncAccordionGroupDom('navKeuanganGroup', 'navKeuanganGroupToggle', 'navKeuanganSubmenu', isKeuanganNavExpanded, hasActiveKeuangan);
       syncAccordionGroupDom('navAkuntansiGroup', 'navAkuntansiGroupToggle', 'navAkuntansiSubmenu', isAkuntansiNavExpanded, hasActiveAkuntansi);
 
       const activeKey = getActiveSubmenuKey();
@@ -1520,6 +1538,9 @@
       'finPnlBody',
       'finBalanceSheetBody',
       'finCashFlowBody',
+      'pnlKpis',
+      'pnlMainStatementBody',
+      'pnlMainExpenseBody',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -2030,8 +2051,9 @@
     payables: 'Akuntansi & Keuangan',
     cashbank: 'Akuntansi & Keuangan',
     expenses: 'Akuntansi & Keuangan',
-    returns: 'Akuntansi & Keuangan',
-    ledger: 'Akuntansi & Keuangan',
+    returns: 'Keuangan',
+    ledger: 'Akuntansi',
+    profitloss: 'Akuntansi',
     history: 'Keuangan & Audit',
     employees: 'Karyawan & RJAB',
     piket: 'Karyawan & RJAB',
@@ -2089,11 +2111,27 @@
     }
   }
 
+  function resolveTabAlias(rawTab) {
+    const clean = String(rawTab || '').trim().toLowerCase();
+    if (clean === 'laba_rugi' || clean === 'laba-rugi' || clean === 'pnl') return 'profitloss';
+    if (clean === 'laporan_keuangan') return 'finance';
+    if (clean === 'neraca') {
+      financeStatementView = 'bs';
+      return 'finance';
+    }
+    if (clean === 'arus_kas') {
+      financeStatementView = 'cf';
+      return 'finance';
+    }
+    return rawTab;
+  }
+
   function switchTab(tab) {
     if (!requireAuthGuard()) {
       return;
     }
     if (!tab || typeof tab !== 'string') return;
+    tab = resolveTabAlias(tab);
     if (!canAccessTab(tab)) {
       const roleLabel = Store.fromAppRole(getActiveUserRole());
       const metaBlocked = TAB_META[tab] || { title: tab };
@@ -2402,6 +2440,7 @@
     isKaryawanNavExpanded = false;
     isStokNavExpanded = false;
     isOrderNavExpanded = false;
+    isKeuanganNavExpanded = false;
     isAkuntansiNavExpanded = false;
     openingDraftInventory = null;
     attendanceQuickStatus = 'ALL';
@@ -2960,6 +2999,7 @@
     expenses: ['fin_manage_expenses', 'fin_view_reports'],
     returns: ['acc_returns'],
     ledger: ['acc_ledger_coa'],
+    profitloss: ['laba_rugi.view'],
     history: ['fin_history_audit'],
     stocklog: ['inv_view_products', 'inv_opname_input', 'inv_opname_approve', 'fin_history_audit'],
     suppliers: ['master_customers_suppliers'],
@@ -3027,11 +3067,14 @@
   }
 
   function canAccessTab(tab) {
-    const reqs = TAB_PERMISSION_MAP[tab];
-    if (!reqs || !reqs.length) return true;
+    const resolvedTab = resolveTabAlias(tab);
     const rjab = Store.normalizeRjabSettings(state.rjabSettings);
     if (!rjab.enforceRoleAccess) return true;
     const perms = getEffectivePermissions();
+    if (isKeuanganGroupTab(resolvedTab) && !perms['keuangan.view']) return false;
+    if (isAkuntansiGroupTab(resolvedTab) && !perms['akuntansi.view']) return false;
+    const reqs = TAB_PERMISSION_MAP[resolvedTab];
+    if (!reqs || !reqs.length) return true;
     return reqs.some((k) => Boolean(perms[k]));
   }
 
@@ -3182,17 +3225,26 @@
       if (orderGroupEl.classList) orderGroupEl.classList.toggle('is-rjab-restricted', !canSeeOrderGroup);
       orderGroupEl.hidden = !canSeeOrderGroup;
     }
+    const keuanganGroupEl = document.getElementById('navKeuanganGroup');
+    if (keuanganGroupEl) {
+      const canSeeKeuanganGroup =
+        hasPermission('keuangan.view') &&
+        (canAccessTab('cashbank') ||
+          canAccessTab('expenses') ||
+          canAccessTab('receivables') ||
+          canAccessTab('payables') ||
+          canAccessTab('returns'));
+      if (keuanganGroupEl.classList) keuanganGroupEl.classList.toggle('is-rjab-restricted', !canSeeKeuanganGroup);
+      keuanganGroupEl.hidden = !canSeeKeuanganGroup;
+    }
     const akuntansiGroupEl = document.getElementById('navAkuntansiGroup');
     if (akuntansiGroupEl) {
       const canSeeAkuntansiGroup =
-        canAccessTab('finance') ||
-        canAccessTab('opening') ||
-        canAccessTab('receivables') ||
-        canAccessTab('payables') ||
-        canAccessTab('cashbank') ||
-        canAccessTab('expenses') ||
-        canAccessTab('returns') ||
-        canAccessTab('ledger');
+        hasPermission('akuntansi.view') &&
+        (canAccessTab('opening') ||
+          canAccessTab('ledger') ||
+          canAccessTab('profitloss') ||
+          canAccessTab('finance'));
       if (akuntansiGroupEl.classList) akuntansiGroupEl.classList.toggle('is-rjab-restricted', !canSeeAkuntansiGroup);
       akuntansiGroupEl.hidden = !canSeeAkuntansiGroup;
     }
@@ -3527,23 +3579,28 @@
       navPayablesBadge.title = `${openPayables.length} tagihan tempo supplier belum lunas (${overduePayablesCount} jatuh tempo)`;
     }
     const navOpeningStatusBadge = document.getElementById('navOpeningStatusBadge');
+    const isOpeningPosted = Boolean(state.openingBalance && state.openingBalance.locked);
     if (navOpeningStatusBadge) {
-      const isOpeningPosted = Boolean(state.openingBalance && state.openingBalance.locked);
       navOpeningStatusBadge.textContent = isOpeningPosted ? 'Kunci' : 'Draft';
       navOpeningStatusBadge.hidden = !canAccessTab('opening');
       if (navOpeningStatusBadge.classList) {
         navOpeningStatusBadge.classList.toggle('is-live', isOpeningPosted);
       }
     }
-    const navAkuntansiAlertBadge = document.getElementById('navAkuntansiAlertBadge');
-    if (navAkuntansiAlertBadge) {
+    const navAkuntansiDraftBadge = document.getElementById('navAkuntansiDraftBadge');
+    if (navAkuntansiDraftBadge) {
+      navAkuntansiDraftBadge.textContent = 'Draft';
+      navAkuntansiDraftBadge.hidden = !canAccessTab('opening') || isOpeningPosted;
+    }
+    const navKeuanganAlertBadge = document.getElementById('navKeuanganAlertBadge') || document.getElementById('navAkuntansiAlertBadge');
+    if (navKeuanganAlertBadge) {
       const openArCount = (state.transactions || []).filter(
         (t) => t && t.status !== 'VOID' && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO') && Number(t.remainingBalance) > 0.005
       ).length;
       const totalAlert = (canAccessTab('receivables') ? openArCount : 0) + (canAccessTab('payables') ? openPayables.length : 0);
-      navAkuntansiAlertBadge.textContent = String(totalAlert);
-      navAkuntansiAlertBadge.hidden = totalAlert === 0;
-      navAkuntansiAlertBadge.title = `${openArCount} piutang aktif • ${openPayables.length} hutang supplier aktif`;
+      navKeuanganAlertBadge.textContent = String(totalAlert);
+      navKeuanganAlertBadge.hidden = !hasPermission('keuangan.view') || totalAlert === 0;
+      navKeuanganAlertBadge.title = `${openArCount} piutang aktif • ${openPayables.length} hutang supplier aktif`;
     }
 
     const navKaryawanActiveBadge = document.getElementById('navKaryawanActiveBadge');
@@ -3766,6 +3823,7 @@
       else if (activeTab === 'suppliers') renderSuppliers(enriched);
       else if (activeTab === 'history' || activeTab === 'stocklog') renderHistory();
       else if (activeTab === 'finance') renderFinance(enriched);
+      else if (activeTab === 'profitloss') renderProfitLossTab();
       else if (activeTab === 'opening') renderOpeningTab();
       else if (activeTab === 'payables') renderPayablesTab();
       else if (activeTab === 'cashbank') renderCashBankTab();
@@ -13733,6 +13791,360 @@
     renderFinanceStatements(range);
   }
 
+  // ==================== HALAMAN DEDICATED: LABA RUGI (INCOME STATEMENT) ====================
+  function resolvePnlDateRange() {
+    const todayStr = Store.todayIso();
+    if (pnlPeriodMode === 'TODAY') {
+      return { mode: 'TODAY', from: todayStr, to: todayStr, label: `Harian (${todayStr})` };
+    }
+    if (pnlPeriodMode === 'WEEK') {
+      const from = Store.addDaysToIso(todayStr, -6);
+      return { mode: 'WEEK', from, to: todayStr, label: `Mingguan (${from} s/d ${todayStr})` };
+    }
+    if (pnlPeriodMode === 'CUSTOM') {
+      const from = pnlDateFrom || `${todayStr.slice(0, 7)}-01`;
+      const to = pnlDateTo || todayStr;
+      return { mode: 'CUSTOM', from, to, label: `${from} s/d ${to}` };
+    }
+    const monthStart = `${todayStr.slice(0, 7)}-01`;
+    return { mode: 'MONTH', from: monthStart, to: todayStr, label: `Bulanan (${monthStart} s/d ${todayStr})` };
+  }
+
+  function populatePnlShiftFilterOptions() {
+    const sel = document.getElementById('pnlShiftFilter');
+    if (!sel) return;
+    const prev = pnlShiftFilter || sel.value || 'ALL';
+    const recentShifts = (state.shifts || []).slice(-12).reverse();
+    const opts = [
+      '<option value="ALL">Semua Shift (Keseluruhan)</option>',
+      '<option value="Shift 1">Shift 1 (07:00–15:00)</option>',
+      '<option value="Shift 2">Shift 2 (14:00–22:00)</option>',
+    ];
+    recentShifts.forEach((sh) => {
+      if (!sh || !sh.id) return;
+      opts.push(
+        `<option value="ID:${escapeHtml(sh.id)}">${escapeHtml(sh.shiftNo || sh.id)} — ${escapeHtml(sh.cashierName || 'Kasir')} (${escapeHtml(sh.shiftType || 'Shift')})</option>`
+      );
+    });
+    sel.innerHTML = opts.join('');
+    sel.value = prev;
+    if (!sel.value) {
+      sel.value = 'ALL';
+      pnlShiftFilter = 'ALL';
+    }
+  }
+
+  function computeProfitLossData(range, shiftFilterVal) {
+    const fromDate = range.from || '';
+    const toDate = range.to || Store.todayIso();
+    const inPeriod = (dateStr) => {
+      const d = toLocalIsoDate(dateStr);
+      if (!d) return false;
+      if (fromDate && d < fromDate) return false;
+      if (toDate && d > toDate) return false;
+      return true;
+    };
+
+    const periodPurchaseReturns = Planner.roundCurrency(
+      (state.purchaseReturns || [])
+        .filter((r) => r && inPeriod(r.date))
+        .reduce((s, r) => s + (Number(r.totalReturnAmount) || 0), 0)
+    );
+
+    // Mode Keseluruhan (Semua Shift): sinkron otomatis dengan Jurnal Umum & Buku Besar
+    if (!shiftFilterVal || shiftFilterVal === 'ALL') {
+      if (Accounting && typeof Accounting.syncLegacyOperationalJournals === 'function') {
+        Accounting.syncLegacyOperationalJournals(state, getActiveUserActor().name);
+      }
+      const inc = Accounting
+        ? Accounting.computeIncomeStatement(state, { fromDate, toDate })
+        : {
+            grossSales: 0,
+            salesReturns: 0,
+            otherRevenue: 0,
+            netRevenue: 0,
+            cogsRows: [],
+            totalCogs: 0,
+            grossProfit: 0,
+            expenseRows: [],
+            totalExpenses: 0,
+            netProfit: 0,
+            journalCount: 0,
+          };
+      const cogsSales = Planner.roundCurrency(
+        (inc.cogsRows || []).filter((r) => r.code === '5101').reduce((s, r) => s + r.balance, 0)
+      );
+      const cogsOpname = Planner.roundCurrency(
+        (inc.cogsRows || []).filter((r) => r.code !== '5101').reduce((s, r) => s + r.balance, 0)
+      );
+      const expenseBreakdown = (inc.expenseRows || [])
+        .filter((r) => Math.abs(r.balance) > 0.005)
+        .map((r) => ({ code: r.code, label: r.name, amount: Planner.roundCurrency(r.balance) }))
+        .sort((a, b) => b.amount - a.amount);
+
+      return {
+        sourceLabel: `Jurnal & Buku Besar (${inc.journalCount} jurnal)`,
+        shiftLabel: 'Semua Shift (Keseluruhan)',
+        grossSales: inc.grossSales,
+        salesReturns: inc.salesReturns,
+        otherRevenue: inc.otherRevenue,
+        netRevenue: inc.netRevenue,
+        cogsSales,
+        cogsOpname,
+        purchaseReturns: periodPurchaseReturns,
+        totalCogs: inc.totalCogs,
+        grossProfit: inc.grossProfit,
+        expenseBreakdown,
+        totalExpenses: inc.totalExpenses,
+        netProfit: inc.netProfit,
+      };
+    }
+
+    // Mode Filter Shift: hitung langsung dari transaksi POS, retur penjualan & beban kas shift terpilih
+    const shiftById = new Map((state.shifts || []).filter(Boolean).map((s) => [s.id, s]));
+    const isSpecificId = shiftFilterVal.startsWith('ID:');
+    const targetShiftId = isSpecificId ? shiftFilterVal.slice(3) : '';
+    const matchShift = (shiftId, fallbackDateIso) => {
+      if (isSpecificId) return Boolean(shiftId && shiftId === targetShiftId);
+      const sh = shiftId ? shiftById.get(shiftId) : null;
+      if (sh && sh.shiftType) return Store.normalizeShiftType(sh.shiftType) === shiftFilterVal;
+      if (fallbackDateIso) {
+        const dt = new Date(fallbackDateIso);
+        if (!Number.isNaN(dt.getTime())) {
+          const hr = dt.getHours();
+          const detected = hr < 15 ? 'Shift 1' : 'Shift 2';
+          return detected === shiftFilterVal;
+        }
+      }
+      return false;
+    };
+
+    const txs = (state.transactions || []).filter(
+      (t) => t && t.status !== 'VOID' && inPeriod(t.timestamp) && matchShift(t.shiftId, t.timestamp)
+    );
+    const txIdSet = new Set(txs.map((t) => t.id));
+    let grossSales = 0;
+    let cogsSales = 0;
+    txs.forEach((t) => {
+      grossSales += Number(t.grandTotal) || 0;
+      (t.items || []).forEach((it) => {
+        cogsSales += it.totalCost !== undefined ? Number(it.totalCost) || 0 : (Number(it.costSnapshot) || 0) * (Number(it.qty) || 0);
+      });
+    });
+
+    const sRets = (state.salesReturns || []).filter(
+      (r) => r && inPeriod(r.date) && (txIdSet.has(r.txId) || (!isSpecificId && matchShift('', r.createdAt)))
+    );
+    let salesReturns = 0;
+    let returnCogsCredit = 0;
+    sRets.forEach((r) => {
+      salesReturns += Number(r.totalReturnAmount) || 0;
+      if (r.restockItems !== false) returnCogsCredit += Number(r.totalCost) || 0;
+    });
+
+    grossSales = Planner.roundCurrency(grossSales);
+    salesReturns = Planner.roundCurrency(salesReturns);
+    const netRevenue = Planner.roundCurrency(grossSales - salesReturns);
+    cogsSales = Planner.roundCurrency(Math.max(0, cogsSales - returnCogsCredit));
+    const totalCogs = cogsSales;
+    const grossProfit = Planner.roundCurrency(netRevenue - totalCogs);
+
+    const exps = (state.expenses || []).filter(
+      (e) => e && inPeriod(e.date) && e.fundingSource === 'POS_DRAWER' && matchShift(e.shiftId, e.createdAt)
+    );
+    const expMap = {};
+    exps.forEach((e) => {
+      const code = Accounting ? Accounting.resolveExpenseAccountCode(e.category, e.accountCode) : '6199';
+      const key = `${code}::${e.category || 'Lain-lain'}`;
+      if (!expMap[key]) expMap[key] = { code, label: e.category || 'Lain-lain', amount: 0 };
+      expMap[key].amount = Planner.roundCurrency(expMap[key].amount + (Number(e.amount) || 0));
+    });
+    const expenseBreakdown = Object.values(expMap).sort((a, b) => b.amount - a.amount);
+    const totalExpenses = Planner.roundCurrency(expenseBreakdown.reduce((s, r) => s + r.amount, 0));
+    const netProfit = Planner.roundCurrency(grossProfit - totalExpenses);
+
+    const shObj = isSpecificId ? shiftById.get(targetShiftId) : null;
+    const shiftLabel = isSpecificId
+      ? `${shObj?.shiftNo || targetShiftId} (${shObj?.cashierName || 'Kasir'})`
+      : shiftFilterVal;
+
+    return {
+      sourceLabel: `Filter Shift (${txs.length} transaksi POS)`,
+      shiftLabel,
+      grossSales,
+      salesReturns,
+      otherRevenue: 0,
+      netRevenue,
+      cogsSales,
+      cogsOpname: 0,
+      purchaseReturns: periodPurchaseReturns,
+      totalCogs,
+      grossProfit,
+      expenseBreakdown,
+      totalExpenses,
+      netProfit,
+    };
+  }
+
+  function renderProfitLossTab() {
+    if (!canAccessTab('profitloss')) {
+      switchTab('pos');
+      return;
+    }
+    populatePnlShiftFilterOptions();
+    const range = resolvePnlDateRange();
+    const fromEl = document.getElementById('pnlFromDate');
+    const toEl = document.getElementById('pnlToDate');
+    if (fromEl && fromEl.value !== range.from) fromEl.value = range.from;
+    if (toEl && toEl.value !== range.to) toEl.value = range.to;
+    pnlDateFrom = range.from;
+    pnlDateTo = range.to;
+
+    const pBar = document.getElementById('pnlPeriodBar');
+    if (pBar && typeof pBar.querySelectorAll === 'function') {
+      pBar.querySelectorAll('.btn-pnl-period').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.pnlPeriod === range.mode);
+      });
+    }
+
+    const data = computeProfitLossData(range, pnlShiftFilter);
+    const grossMargin = data.netRevenue > 0 ? (data.grossProfit / data.netRevenue) * 100 : 0;
+    const netMargin = data.netRevenue > 0 ? (data.netProfit / data.netRevenue) * 100 : 0;
+
+    const metaEl = document.getElementById('pnlActiveMeta');
+    if (metaEl) metaEl.textContent = `${range.label} • ${data.shiftLabel}`;
+    const srcBadge = document.getElementById('pnlSourceBadge');
+    if (srcBadge) srcBadge.textContent = data.sourceLabel;
+
+    const kpiEl = document.getElementById('pnlKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card success">
+          <div class="kpi-label">Pendapatan Penjualan Bersih</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(data.netRevenue)}</div>
+          <div class="kpi-sub">Penjualan: ${formatRupiah(data.grossSales)}${data.salesReturns > 0 ? ` &minus; Retur: ${formatRupiah(data.salesReturns)}` : ''}</div>
+        </div>
+        <div class="kpi-card warning">
+          <div class="kpi-label">Total HPP (Modal Terjual)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(data.totalCogs)}</div>
+          <div class="kpi-sub">${data.purchaseReturns > 0 ? `Retur pembelian supplier: -${formatRupiah(data.purchaseReturns)}` : 'Berdasarkan HPP FEFO / Rata-rata'}</div>
+        </div>
+        <div class="kpi-card info">
+          <div class="kpi-label">Laba Kotor (Gross Profit)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(data.grossProfit)}</div>
+          <div class="kpi-sub">Gross Margin: ${formatNumber(grossMargin, 1)}%</div>
+        </div>
+        <div class="kpi-card ${data.netProfit >= 0 ? 'success is-profit' : 'danger is-loss'}">
+          <div class="kpi-label">${data.netProfit >= 0 ? 'Laba Bersih (Net Profit)' : 'Rugi Bersih (Net Loss)'}</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(data.netProfit)}</div>
+          <div class="kpi-sub">Net Margin: ${formatNumber(netMargin, 1)}% (Beban: ${formatRupiah(data.totalExpenses)})</div>
+        </div>
+      `;
+    }
+
+    const stmtEl = document.getElementById('pnlMainStatementBody');
+    if (stmtEl) {
+      const expLinesHtml = data.expenseBreakdown.length
+        ? data.expenseBreakdown
+            .map(
+              (r) =>
+                `<div class="acc-stmt-row"><span>${escapeHtml(r.code)} — ${escapeHtml(r.label)}</span><span>${formatRupiah(r.amount)}</span></div>`
+            )
+            .join('')
+        : '<div class="acc-stmt-row"><span class="muted">Tidak ada beban operasional tercatat pada periode ini</span><span>Rp 0,00</span></div>';
+
+      stmtEl.innerHTML = `
+        <div class="acc-stmt-section">1. Pendapatan Usaha</div>
+        <div class="acc-stmt-row"><span>4101 — Penjualan Barang (POS)</span><span>${formatRupiah(data.grossSales)}</span></div>
+        <div class="acc-stmt-row"><span>4102 — Retur &amp; Potongan Penjualan</span><span>-${formatRupiah(data.salesReturns)}</span></div>
+        ${data.otherRevenue !== 0 ? `<div class="acc-stmt-row"><span>4201 — Pendapatan Lain-lain</span><span>${formatRupiah(data.otherRevenue)}</span></div>` : ''}
+        <div class="acc-stmt-row is-subtotal"><span>Pendapatan Penjualan Bersih</span><span>${formatRupiah(data.netRevenue)}</span></div>
+
+        <div class="acc-stmt-section">2. Harga Pokok Penjualan (HPP)</div>
+        <div class="acc-stmt-row"><span>5101 — Harga Pokok Penjualan (HPP)</span><span>${formatRupiah(data.cogsSales)}</span></div>
+        ${data.cogsOpname !== 0 ? `<div class="acc-stmt-row"><span>5102 — Selisih Persediaan / Opname</span><span>${formatRupiah(data.cogsOpname)}</span></div>` : ''}
+        ${data.purchaseReturns > 0 ? `<div class="acc-stmt-row"><span class="muted">Info: Penyesuaian Retur Pembelian Supplier (kurangi persediaan neto)</span><span class="muted">-${formatRupiah(data.purchaseReturns)}</span></div>` : ''}
+        <div class="acc-stmt-row is-subtotal"><span>Total HPP</span><span>${formatRupiah(data.totalCogs)}</span></div>
+
+        <div class="acc-stmt-row is-subtotal"><span>LABA KOTOR (Gross Margin ${formatNumber(grossMargin, 1)}%)</span><span>${formatRupiah(data.grossProfit)}</span></div>
+
+        <div class="acc-stmt-section">3. Beban Operasional</div>
+        ${expLinesHtml}
+        <div class="acc-stmt-row is-subtotal"><span>Total Beban Operasional</span><span>${formatRupiah(data.totalExpenses)}</span></div>
+
+        <div class="acc-stmt-row is-total"><span>${data.netProfit >= 0 ? 'LABA BERSIH PERIODE' : 'RUGI BERSIH PERIODE'} (${formatNumber(netMargin, 1)}%)</span><span>${formatRupiah(data.netProfit)}</span></div>
+      `;
+    }
+
+    const expBody = document.getElementById('pnlMainExpenseBody');
+    if (expBody) {
+      if (!data.expenseBreakdown.length) {
+        expBody.innerHTML = '<div class="empty-state">Belum ada beban operasional pada periode &amp; shift terpilih.</div>';
+      } else {
+        const maxAmt = Math.max(1, ...data.expenseBreakdown.map((r) => r.amount));
+        expBody.innerHTML = data.expenseBreakdown
+          .map((r) => {
+            const sharePct = data.totalExpenses > 0 ? (r.amount / data.totalExpenses) * 100 : 0;
+            const barPct = (r.amount / maxAmt) * 100;
+            return `
+              <div class="finance-cat-row">
+                <div class="finance-cat-head">
+                  <span><strong>${escapeHtml(r.label)}</strong> <span class="muted">(${escapeHtml(r.code)})</span></span>
+                  <span><strong>${formatRupiah(r.amount)}</strong> <span class="muted">(${formatNumber(sharePct, 1)}%)</span></span>
+                </div>
+                <div class="finance-cat-track"><div class="finance-cat-fill" style="width:${barPct.toFixed(1)}%"></div></div>
+              </div>`;
+          })
+          .join('');
+      }
+    }
+  }
+
+  function exportProfitLossCsv() {
+    if (!canAccessTab('profitloss')) return;
+    const range = resolvePnlDateRange();
+    const data = computeProfitLossData(range, pnlShiftFilter);
+    const rows = [
+      ['Pendapatan', '4101', 'Penjualan Barang (POS)', data.grossSales],
+      ['Pendapatan', '4102', 'Retur & Potongan Penjualan', -data.salesReturns],
+      ['Pendapatan', '-', 'Pendapatan Penjualan Bersih', data.netRevenue],
+      ['HPP', '5101', 'Harga Pokok Penjualan (HPP)', data.cogsSales],
+      ['HPP', '5102', 'Selisih Persediaan / Opname', data.cogsOpname],
+      ['HPP', 'INFO', 'Retur Pembelian Supplier (Penyesuaian Persediaan)', -data.purchaseReturns],
+      ['HPP', '-', 'Total HPP', data.totalCogs],
+      ['Ringkasan', '-', 'LABA KOTOR', data.grossProfit],
+    ];
+    data.expenseBreakdown.forEach((r) => {
+      rows.push(['Beban Operasional', r.code, r.label, r.amount]);
+    });
+    rows.push(['Beban Operasional', '-', 'Total Beban Operasional', data.totalExpenses]);
+    rows.push(['Ringkasan', '-', 'LABA / RUGI BERSIH', data.netProfit]);
+
+    if (typeof Export.exportCsv === 'function') {
+      Export.exportCsv(
+        `laba-rugi-${range.from || Store.todayIso()}-${range.to || Store.todayIso()}.csv`,
+        ['Kelompok', 'Kode Akun', 'Komponen', 'Nominal (Rp)'],
+        rows
+      );
+      showToast('Laporan Laba Rugi berhasil diekspor ke CSV.');
+    }
+  }
+
+  function printProfitLossPage() {
+    if (!canAccessTab('profitloss')) return;
+    const range = resolvePnlDateRange();
+    const data = computeProfitLossData(range, pnlShiftFilter);
+    if (typeof Export.printProfitLossReport === 'function') {
+      Export.printProfitLossReport({
+        settings: state.settings,
+        periodLabel: range.label,
+        shiftLabel: data.shiftLabel,
+        data,
+        printedBy: getActiveUserActor().name,
+      });
+    }
+  }
+
   function renderFinanceStatements(range) {
     const tabBar = document.getElementById('finStatementTabs');
     if (tabBar && typeof tabBar.querySelectorAll === 'function') {
@@ -18554,6 +18966,12 @@
     document.getElementById('navOrderGroupToggle')?.addEventListener('click', () => {
       preserveSidebarNavScroll(() => {
         isOrderNavExpanded = !isOrderNavExpanded;
+        syncKaryawanNavUi();
+      });
+    });
+    document.getElementById('navKeuanganGroupToggle')?.addEventListener('click', () => {
+      preserveSidebarNavScroll(() => {
+        isKeuanganNavExpanded = !isKeuanganNavExpanded;
         syncKaryawanNavUi();
       });
     });
@@ -24737,6 +25155,7 @@
         isKaryawanNavExpanded = false;
         isStokNavExpanded = false;
         isOrderNavExpanded = false;
+        isKeuanganNavExpanded = false;
         isAkuntansiNavExpanded = false;
         openingDraftInventory = null;
         attendanceQuickStatus = 'ALL';
@@ -25062,6 +25481,29 @@
     };
     document.getElementById('btnFinSyncJournals')?.addEventListener('click', runLegacyJournalSync);
     document.getElementById('btnLedgerSyncLegacy')?.addEventListener('click', runLegacyJournalSync);
+    document.getElementById('btnPnlSyncJournals')?.addEventListener('click', runLegacyJournalSync);
+    document.getElementById('pnlPeriodBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-pnl-period') : null;
+      if (!btn || !btn.dataset?.pnlPeriod) return;
+      pnlPeriodMode = btn.dataset.pnlPeriod;
+      renderProfitLossTab();
+    });
+    document.getElementById('pnlFromDate')?.addEventListener('change', (e) => {
+      pnlDateFrom = String(e.target?.value || '');
+      pnlPeriodMode = 'CUSTOM';
+      renderProfitLossTab();
+    });
+    document.getElementById('pnlToDate')?.addEventListener('change', (e) => {
+      pnlDateTo = String(e.target?.value || '');
+      pnlPeriodMode = 'CUSTOM';
+      renderProfitLossTab();
+    });
+    document.getElementById('pnlShiftFilter')?.addEventListener('change', (e) => {
+      pnlShiftFilter = String(e.target?.value || 'ALL');
+      renderProfitLossTab();
+    });
+    document.getElementById('btnPnlExportCsv')?.addEventListener('click', exportProfitLossCsv);
+    document.getElementById('btnPnlPrint')?.addEventListener('click', printProfitLossPage);
 
     document.getElementById('expenseCategorySelect')?.addEventListener('change', (e) => {
       const coaSel = document.getElementById('expenseCoaSelect');
