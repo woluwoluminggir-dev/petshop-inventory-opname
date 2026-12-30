@@ -6,6 +6,7 @@
   const PRINTER_SETTINGS_KEY = 'wolu_pos_printer_settings_v1';
   const SECURITY_SETTINGS_KEY = 'wolu_pos_security_settings_v1';
   const PIKET_STORAGE_KEY = 'wolu_pos_jadwal_piket_v1';
+  const ACCOUNTING_STORAGE_KEY = 'wolu_pos_accounting_v1';
   const SESSION_STORAGE_KEY = 'wolu_pos_ephemeral_session_v1';
   const SESSION_SENTINEL_KEY = 'wolu_pos_session_sentinel_v1';
   const POS_AUTO_HOLD_DRAFT_KEY = 'wolu_pos_autohold_draft_v1';
@@ -443,18 +444,31 @@
     if (!raw || typeof raw !== 'object') return null;
     const rawSource = String(raw.fundingSource || '').trim().toUpperCase();
     const fundingSource = rawSource === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+    const rawFundAcc = String(raw.fundingAccountCode || '').trim();
+    const fundingAccountCode = ['1101', '1102', '1103', '1104', '1105'].includes(rawFundAcc)
+      ? rawFundAcc
+      : fundingSource === 'POS_DRAWER'
+        ? '1101'
+        : '1102';
     const amount = Math.max(0, Math.round((Number(raw.amount) || 0) * 100) / 100);
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim())
       ? String(raw.date).trim()
       : todayIso();
     const category = String(raw.category || '').trim() || 'Lain-lain';
+    const rawExpAcc = String(raw.accountCode || '').trim();
+    const accountCode = /^6\d{3}$/.test(rawExpAcc) ? rawExpAcc : '';
+    const paymentMethod = String(raw.paymentMethod || (fundingAccountCode === '1103' ? 'TRANSFER' : fundingAccountCode === '1104' ? 'QRIS' : fundingAccountCode === '1105' ? 'EWALLET' : 'TUNAI')).trim().toUpperCase();
     return {
       id: String(raw.id || uid('exp')),
       date,
       category,
+      accountCode,
       note: String(raw.note || '').trim(),
+      proofRef: String(raw.proofRef || '').trim().slice(0, 60),
       amount,
+      paymentMethod,
       fundingSource,
+      fundingAccountCode,
       shiftId: fundingSource === 'POS_DRAWER' ? String(raw.shiftId || '') : '',
       shiftNo: fundingSource === 'POS_DRAWER' ? String(raw.shiftNo || '') : '',
       createdBy: String(raw.createdBy || 'Kasir'),
@@ -462,6 +476,256 @@
       updatedBy: String(raw.updatedBy || ''),
       updatedAt: raw.updatedAt ? String(raw.updatedAt) : null,
     };
+  }
+
+  function createDefaultOpeningBalance() {
+    return {
+      status: 'DRAFT', // 'DRAFT' | 'POSTED'
+      locked: false,
+      date: todayIso(),
+      cashDrawer: 0,
+      cashStore: 0,
+      bankBalance: 0,
+      qrisBalance: 0,
+      ewalletBalance: 0,
+      openingAr: 0,
+      openingAp: 0,
+      equityAmount: 0,
+      inventoryItems: [],
+      note: '',
+      postedAt: null,
+      postedBy: '',
+      journalId: '',
+    };
+  }
+
+  function normalizeOpeningBalance(raw) {
+    const def = createDefaultOpeningBalance();
+    if (!raw || typeof raw !== 'object') return def;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const invItems = Array.isArray(raw.inventoryItems)
+      ? raw.inventoryItems
+          .filter((it) => it && typeof it === 'object' && it.productId)
+          .map((it) => {
+            const qty = Math.max(0, roundQty(it.qty));
+            const unitCost = Math.max(0, round2(it.unitCost));
+            return {
+              productId: String(it.productId).trim(),
+              sku: String(it.sku || '').trim(),
+              name: String(it.name || '').trim(),
+              unit: String(it.unit || 'Pcs').trim(),
+              qty,
+              unitCost,
+              batchCode: String(it.batchCode || '').trim(),
+              expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it.expiryDate || '').trim()) ? String(it.expiryDate).trim() : '',
+              totalValue: round2(qty * unitCost),
+            };
+          })
+          .filter((it) => it.qty > 0)
+      : [];
+    const cashDrawer = Math.max(0, round2(raw.cashDrawer));
+    const cashStore = Math.max(0, round2(raw.cashStore));
+    const bankBalance = Math.max(0, round2(raw.bankBalance));
+    const qrisBalance = Math.max(0, round2(raw.qrisBalance));
+    const ewalletBalance = Math.max(0, round2(raw.ewalletBalance));
+    const openingAr = Math.max(0, round2(raw.openingAr));
+    const openingAp = Math.max(0, round2(raw.openingAp));
+    const invTotal = round2(invItems.reduce((s, it) => s + it.totalValue, 0));
+    const totalAssets = round2(cashDrawer + cashStore + bankBalance + qrisBalance + ewalletBalance + openingAr + invTotal);
+    const equityAmount = round2(totalAssets - openingAp);
+    const locked = Boolean(raw.locked) || String(raw.status || '').toUpperCase() === 'POSTED';
+    return {
+      status: locked ? 'POSTED' : 'DRAFT',
+      locked,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim()) ? String(raw.date).trim() : todayIso(),
+      cashDrawer,
+      cashStore,
+      bankBalance,
+      qrisBalance,
+      ewalletBalance,
+      openingAr,
+      openingAp,
+      equityAmount,
+      inventoryItems: invItems,
+      note: String(raw.note || '').trim().slice(0, 240),
+      postedAt: raw.postedAt ? String(raw.postedAt) : null,
+      postedBy: String(raw.postedBy || '').trim(),
+      journalId: String(raw.journalId || '').trim(),
+    };
+  }
+
+  function normalizeFundTransferRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const amount = Math.max(0, Math.round((Number(raw.amount) || 0) * 100) / 100);
+    const fromAccountCode = String(raw.fromAccountCode || '').trim();
+    const toAccountCode = String(raw.toAccountCode || '').trim();
+    if (amount <= 0 || !fromAccountCode || !toAccountCode || fromAccountCode === toAccountCode) return null;
+    return {
+      id: String(raw.id || uid('trf')),
+      transferNo: String(raw.transferNo || `TRF-${todayIso().replace(/-/g, '')}`),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim()) ? String(raw.date).trim() : todayIso(),
+      fromAccountCode,
+      toAccountCode,
+      amount,
+      refNo: String(raw.refNo || '').trim().slice(0, 60),
+      note: String(raw.note || '').trim().slice(0, 200),
+      shiftId: String(raw.shiftId || '').trim(),
+      createdBy: String(raw.createdBy || 'Admin').trim(),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      journalId: String(raw.journalId || '').trim(),
+    };
+  }
+
+  function normalizeSalesReturnRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const items = Array.isArray(raw.items)
+      ? raw.items
+          .filter((it) => it && typeof it === 'object' && it.productId)
+          .map((it) => ({
+            productId: String(it.productId),
+            name: String(it.name || ''),
+            unitName: String(it.unitName || 'Pcs'),
+            conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
+            qty: Math.max(0, roundQty(it.qty)),
+            baseQty: Math.max(0, roundQty(it.baseQty !== undefined ? it.baseQty : (Number(it.qty) || 0) * (Number(it.conversionQty) || 1))),
+            unitPrice: Math.max(0, round2(it.unitPrice)),
+            unitCost: Math.max(0, round2(it.unitCost)),
+            subtotal: Math.max(0, round2(it.subtotal)),
+            totalCost: Math.max(0, round2(it.totalCost)),
+          }))
+          .filter((it) => it.qty > 0)
+      : [];
+    const totalReturnAmount = Math.max(0, round2(raw.totalReturnAmount || items.reduce((s, it) => s + it.subtotal, 0)));
+    if (totalReturnAmount <= 0) return null;
+    const refundMode = String(raw.refundMode || '').toUpperCase() === 'CUT_AR' ? 'CUT_AR' : 'REFUND';
+    return {
+      id: String(raw.id || uid('sret')),
+      returnNo: String(raw.returnNo || `RJ-${todayIso().replace(/-/g, '')}`),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim()) ? String(raw.date).trim() : todayIso(),
+      txId: String(raw.txId || '').trim(),
+      invoiceNo: String(raw.invoiceNo || '').trim(),
+      customerName: String(raw.customerName || 'Pelanggan Umum').trim(),
+      items,
+      totalReturnAmount,
+      totalCost: Math.max(0, round2(raw.totalCost || items.reduce((s, it) => s + it.totalCost, 0))),
+      refundMode,
+      refundAccountCode: ['1101', '1102', '1103', '1104', '1105'].includes(String(raw.refundAccountCode || ''))
+        ? String(raw.refundAccountCode)
+        : '1101',
+      restockItems: raw.restockItems !== false,
+      reason: String(raw.reason || '').trim().slice(0, 200),
+      createdBy: String(raw.createdBy || 'Admin').trim(),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      journalId: String(raw.journalId || '').trim(),
+    };
+  }
+
+  function normalizePurchaseReturnRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const items = Array.isArray(raw.items)
+      ? raw.items
+          .filter((it) => it && typeof it === 'object' && it.productId)
+          .map((it) => ({
+            productId: String(it.productId),
+            name: String(it.name || ''),
+            unitName: String(it.unitName || 'Pcs'),
+            conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
+            qty: Math.max(0, roundQty(it.qty)),
+            baseQty: Math.max(0, roundQty(it.baseQty !== undefined ? it.baseQty : (Number(it.qty) || 0) * (Number(it.conversionQty) || 1))),
+            unitCost: Math.max(0, round2(it.unitCost)),
+            subtotal: Math.max(0, round2(it.subtotal)),
+          }))
+          .filter((it) => it.qty > 0)
+      : [];
+    const totalReturnAmount = Math.max(0, round2(raw.totalReturnAmount || items.reduce((s, it) => s + it.subtotal, 0)));
+    if (totalReturnAmount <= 0) return null;
+    const settlementMode = String(raw.settlementMode || '').toUpperCase() === 'CUT_AP' ? 'CUT_AP' : 'REFUND';
+    return {
+      id: String(raw.id || uid('pret')),
+      returnNo: String(raw.returnNo || `RB-${todayIso().replace(/-/g, '')}`),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim()) ? String(raw.date).trim() : todayIso(),
+      purchaseId: String(raw.purchaseId || '').trim(),
+      transactionNo: String(raw.transactionNo || '').trim(),
+      supplierName: String(raw.supplierName || 'Supplier').trim(),
+      items,
+      totalReturnAmount,
+      settlementMode,
+      refundAccountCode: ['1101', '1102', '1103', '1104', '1105'].includes(String(raw.refundAccountCode || ''))
+        ? String(raw.refundAccountCode)
+        : '1103',
+      reason: String(raw.reason || '').trim().slice(0, 200),
+      createdBy: String(raw.createdBy || 'Admin').trim(),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      journalId: String(raw.journalId || '').trim(),
+    };
+  }
+
+  function normalizeJournalEntryRecord(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.lines) || raw.lines.length < 2) return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const lines = raw.lines
+      .filter((l) => l && typeof l === 'object' && l.accountCode)
+      .map((l) => ({
+        accountCode: String(l.accountCode).trim().toUpperCase(),
+        accountName: String(l.accountName || l.accountCode).trim(),
+        debit: Math.max(0, round2(l.debit)),
+        credit: Math.max(0, round2(l.credit)),
+        note: String(l.note || '').trim().slice(0, 140),
+      }))
+      .filter((l) => l.debit > 0 || l.credit > 0);
+    if (lines.length < 2) return null;
+    const totalDebit = round2(lines.reduce((s, l) => s + l.debit, 0));
+    const totalCredit = round2(lines.reduce((s, l) => s + l.credit, 0));
+    if (totalDebit <= 0 || Math.abs(totalDebit - totalCredit) > 0.01) return null;
+    return {
+      id: String(raw.id || uid('jrn')),
+      journalNo: String(raw.journalNo || `JRN-${todayIso().replace(/-/g, '')}`),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '').trim()) ? String(raw.date).trim() : todayIso(),
+      sourceType: String(raw.sourceType || 'MANUAL').trim().toUpperCase(),
+      sourceId: String(raw.sourceId || '').trim(),
+      sourceKey: String(raw.sourceKey || '').trim(),
+      refNo: String(raw.refNo || '').trim(),
+      memo: String(raw.memo || '').trim().slice(0, 240),
+      totalDebit,
+      totalCredit,
+      createdBy: String(raw.createdBy || 'Sistem').trim(),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      lines,
+    };
+  }
+
+  function loadAccountingStore() {
+    const ls = getLocalStorageSafe();
+    if (!ls) return null;
+    try {
+      const raw = ls.getItem(ACCOUNTING_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveAccountingStore(stateObj) {
+    const ls = getLocalStorageSafe();
+    if (!ls || !stateObj || typeof stateObj !== 'object') return;
+    try {
+      const payload = {
+        coa: Array.isArray(stateObj.coa) ? stateObj.coa : [],
+        openingBalance: stateObj.openingBalance || createDefaultOpeningBalance(),
+        journalEntries: Array.isArray(stateObj.journalEntries) ? stateObj.journalEntries.slice(-2000) : [],
+        fundTransfers: Array.isArray(stateObj.fundTransfers) ? stateObj.fundTransfers : [],
+        salesReturns: Array.isArray(stateObj.salesReturns) ? stateObj.salesReturns : [],
+        purchaseReturns: Array.isArray(stateObj.purchaseReturns) ? stateObj.purchaseReturns : [],
+        updatedAt: new Date().toISOString(),
+      };
+      ls.setItem(ACCOUNTING_STORAGE_KEY, JSON.stringify(payload));
+    } catch (err) {
+      // Abaikan bila storage penuh
+    }
   }
 
   function normalizeDenomBreakdown(raw) {
@@ -663,6 +927,12 @@
     { key: 'jadwal_piket.view', module: 'Karyawan', label: 'Lihat Menu & Daftar Jadwal Piket', desc: 'Melihat menu Jadwal Piket, status checklist harian, dan mencetak lembar piket fisik.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'jadwal_piket.check', module: 'Karyawan', label: 'Ceklis Tugas Jadwal Piket', desc: 'Mencentang atau membatalkan status selesai pada checklist tugas piket harian.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'jadwal_piket.manage', module: 'Karyawan', label: 'Kelola Master Tugas Piket', desc: 'Menambah, mengedit, mengatur urutan, mengarsipkan, atau menghapus master tugas piket.', defaults: { owner: true, admin: true, cashier: false } },
+    // Akuntansi Granular
+    { key: 'acc_opening_balance', module: 'Akuntansi', label: 'Persediaan Awal & Saldo Awal', desc: 'Mengisi, memposting, dan mengunci saldo awal stok, kas/bank, piutang, hutang & modal.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'acc_payables', module: 'Akuntansi', label: 'Daftar Hutang Dagang (AP)', desc: 'Memantau tagihan tempo supplier dan mencatat pembayaran/pelunasan hutang.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'acc_cash_bank', module: 'Akuntansi', label: 'Kas, Bank & Mutasi Dana', desc: 'Melihat saldo per akun kas/bank/QRIS/e-wallet dan mencatat mutasi antar akun.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'acc_returns', module: 'Akuntansi', label: 'Retur Penjualan & Pembelian', desc: 'Memproses retur nota POS & retur ke supplier beserta koreksi stok dan jurnal.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'acc_ledger_coa', module: 'Akuntansi', label: 'Jurnal Umum, Buku Besar & COA', desc: 'Mengelola Chart of Accounts (COA), melihat buku besar, dan posting jurnal penyesuaian.', defaults: { owner: true, admin: true, cashier: false } },
   ];
 
   const PIKET_SHIFTS = ['Shift 1', 'Shift 2', 'Semua'];
@@ -2535,6 +2805,12 @@
       shiftHandovers: [],
       expenses: [],
       expenseCategories: DEFAULT_EXPENSE_CATEGORIES.slice(),
+      coa: PetStock.Accounting && typeof PetStock.Accounting.normalizeCoaList === 'function' ? PetStock.Accounting.normalizeCoaList(null) : [],
+      openingBalance: createDefaultOpeningBalance(),
+      journalEntries: [],
+      fundTransfers: [],
+      salesReturns: [],
+      purchaseReturns: [],
       purchases: createDemoPurchases(),
       supplierPrices: createDemoSupplierPrices(),
       opnameDraft: {
@@ -2842,6 +3118,40 @@
       ? parsed.expenses.map(normalizeExpenseRecord).filter(Boolean)
       : [];
     const expenseCategories = normalizeExpenseCategories(parsed.expenseCategories, expenses);
+    const storedAcc = loadAccountingStore();
+    const rawCoa = Array.isArray(parsed.coa) && parsed.coa.length ? parsed.coa : storedAcc?.coa;
+    const coa = PetStock.Accounting && typeof PetStock.Accounting.normalizeCoaList === 'function'
+      ? PetStock.Accounting.normalizeCoaList(rawCoa)
+      : Array.isArray(rawCoa)
+        ? rawCoa
+        : [];
+    const openingBalance = normalizeOpeningBalance(
+      parsed.openingBalance !== undefined ? parsed.openingBalance : storedAcc?.openingBalance
+    );
+    const rawJournals = Array.isArray(parsed.journalEntries)
+      ? parsed.journalEntries
+      : Array.isArray(storedAcc?.journalEntries)
+        ? storedAcc.journalEntries
+        : [];
+    const journalEntries = rawJournals.map(normalizeJournalEntryRecord).filter(Boolean).slice(-2000);
+    const rawTransfers = Array.isArray(parsed.fundTransfers)
+      ? parsed.fundTransfers
+      : Array.isArray(storedAcc?.fundTransfers)
+        ? storedAcc.fundTransfers
+        : [];
+    const fundTransfers = rawTransfers.map(normalizeFundTransferRecord).filter(Boolean);
+    const rawSalesReturns = Array.isArray(parsed.salesReturns)
+      ? parsed.salesReturns
+      : Array.isArray(storedAcc?.salesReturns)
+        ? storedAcc.salesReturns
+        : [];
+    const salesReturns = rawSalesReturns.map(normalizeSalesReturnRecord).filter(Boolean);
+    const rawPurchaseReturns = Array.isArray(parsed.purchaseReturns)
+      ? parsed.purchaseReturns
+      : Array.isArray(storedAcc?.purchaseReturns)
+        ? storedAcc.purchaseReturns
+        : [];
+    const purchaseReturns = rawPurchaseReturns.map(normalizePurchaseReturnRecord).filter(Boolean);
 
     const loadedState = {
       settings,
@@ -2871,6 +3181,12 @@
         : [],
       expenses,
       expenseCategories,
+      coa,
+      openingBalance,
+      journalEntries,
+      fundTransfers,
+      salesReturns,
+      purchaseReturns,
       purchases,
       supplierPrices: Array.isArray(parsed.supplierPrices)
         ? parsed.supplierPrices
@@ -3488,6 +3804,9 @@
           checklists: state.piketChecklists,
         });
       }
+      if (state && (Array.isArray(state.journalEntries) || state.openingBalance || Array.isArray(state.fundTransfers))) {
+        saveAccountingStore(state);
+      }
     } catch (err) {
       // Hindari throw agar alur kasir tetap responsif jika kuota localStorage terbatas
     }
@@ -4050,6 +4369,7 @@
     SECURITY_SETTING_FIELDS,
     PIKET_STORAGE_KEY,
     PIKET_SHIFTS,
+    ACCOUNTING_STORAGE_KEY,
     SESSION_STORAGE_KEY,
     SESSION_SENTINEL_KEY,
     POS_AUTO_HOLD_DRAFT_KEY,
@@ -4116,6 +4436,14 @@
     getCustomerCustomPrice,
     normalizeExpenseCategories,
     normalizeExpenseRecord,
+    createDefaultOpeningBalance,
+    normalizeOpeningBalance,
+    normalizeFundTransferRecord,
+    normalizeSalesReturnRecord,
+    normalizePurchaseReturnRecord,
+    normalizeJournalEntryRecord,
+    loadAccountingStore,
+    saveAccountingStore,
     normalizeTransactionCreditFields,
     normalizePoShortageLogRecord,
     normalizePurchaseOrderPaymentFields,

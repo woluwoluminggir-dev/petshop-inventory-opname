@@ -2,7 +2,7 @@
   'use strict';
 
   const PetStock = (global.PetStock = global.PetStock || {});
-  const { Planner, Pricing, Store, Charts, Export, AI } = PetStock;
+  const { Planner, Pricing, Store, Charts, Export, AI, Accounting } = PetStock;
   const { escapeHtml } = Charts;
   const { formatRupiah, formatRupiahInput, formatLiveRupiahTyping, parseRupiah, parseQtyTiers, formatNumber } = Planner;
 
@@ -59,6 +59,11 @@
   let isKaryawanNavExpanded = false;
   let isStokNavExpanded = false;
   let isOrderNavExpanded = false;
+  let isAkuntansiNavExpanded = false;
+  let financeStatementView = 'overview'; // 'overview' | 'pnl' | 'bs' | 'cf'
+  let returnsSubView = 'sales'; // 'sales' | 'purchase'
+  let ledgerSubView = 'journal'; // 'journal' | 'gl' | 'coa'
+  let openingDraftInventory = null;
   let attendanceQuickStatus = 'ALL';
   let attendanceQuickShift = 'ALL';
   let isAttendanceDropdownOpen = false;
@@ -418,6 +423,30 @@
     piket: {
       title: 'Jadwal Piket',
       subtitle: 'Checklist tugas piket harian per shift, kelola master tugas, dan cetak lembar piket fisik.',
+    },
+    opening: {
+      title: 'Persediaan Awal & Saldo Awal',
+      subtitle: 'Titik tolak Neraca: stok awal per SKU/batch/FEFO, kas/bank awal, piutang, hutang & modal awal.',
+    },
+    payables: {
+      title: 'Daftar Hutang Dagang (AP)',
+      subtitle: 'Pantau tagihan tempo ke supplier, jatuh tempo, sisa kewajiban, dan catat pembayaran hutang.',
+    },
+    cashbank: {
+      title: 'Kas, Bank & Mutasi Dana',
+      subtitle: 'Pantau saldo Kas Laci, Kas Toko, Bank, QRIS & E-Wallet, catat mutasi antar akun, dan rekonsiliasi shift.',
+    },
+    expenses: {
+      title: 'Beban & Pengeluaran Operasional',
+      subtitle: 'Catat biaya rutin toko per kategori akun beban COA, sumber dana, dan nomor bukti.',
+    },
+    returns: {
+      title: 'Retur Penjualan & Retur Pembelian',
+      subtitle: 'Proses retur nota POS & retur ke supplier lengkap dengan koreksi stok, refund/potong tagihan, dan jurnal.',
+    },
+    ledger: {
+      title: 'Jurnal Umum, Buku Besar & COA',
+      subtitle: 'Chart of Accounts standar ritel petshop, jurnal debit-kredit otomatis, buku besar, dan jurnal penyesuaian.',
     },
   };
 
@@ -989,6 +1018,19 @@
     return tab === 'planner' || tab === 'po';
   }
 
+  function isAkuntansiGroupTab(tab = activeTab) {
+    return (
+      tab === 'finance' ||
+      tab === 'opening' ||
+      tab === 'receivables' ||
+      tab === 'payables' ||
+      tab === 'cashbank' ||
+      tab === 'expenses' ||
+      tab === 'returns' ||
+      tab === 'ledger'
+    );
+  }
+
   function getActiveSubmenuKey() {
     if (activeTab === 'employees') return 'employees';
     if (activeTab === 'piket') return 'piket';
@@ -999,6 +1041,7 @@
     }
     if (activeTab === 'lowstock' || activeTab === 'opname' || activeTab === 'stocklog') return activeTab;
     if (activeTab === 'planner' || activeTab === 'po') return activeTab;
+    if (isAkuntansiGroupTab(activeTab)) return activeTab;
     return '';
   }
 
@@ -1223,14 +1266,17 @@
       const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
       const hasActiveStok = isStokGroupTab(activeTab);
       const hasActiveOrder = isOrderGroupTab(activeTab);
+      const hasActiveAkuntansi = isAkuntansiGroupTab(activeTab);
       if (autoExpandIfActive) {
         if (hasActiveKaryawan) isKaryawanNavExpanded = true;
         if (hasActiveStok) isStokNavExpanded = true;
         if (hasActiveOrder) isOrderNavExpanded = true;
+        if (hasActiveAkuntansi) isAkuntansiNavExpanded = true;
       }
       syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
       syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
       syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
+      syncAccordionGroupDom('navAkuntansiGroup', 'navAkuntansiGroupToggle', 'navAkuntansiSubmenu', isAkuntansiNavExpanded, hasActiveAkuntansi);
 
       const activeKey = getActiveSubmenuKey();
       document.querySelectorAll('.nav-subitem').forEach((btn) => {
@@ -1458,6 +1504,22 @@
       'stockMovementsBody',
       'piketKpis',
       'piketTableBody',
+      'openingKpis',
+      'openingInvTableBody',
+      'payablesKpis',
+      'payablesTableBody',
+      'cashBankAccountsGrid',
+      'fundTransfersTableBody',
+      'expensesDedicatedKpis',
+      'expPageTableBody',
+      'salesReturnsTableBody',
+      'purchaseReturnsTableBody',
+      'journalTableBody',
+      'glTableBody',
+      'coaTableBody',
+      'finPnlBody',
+      'finBalanceSheetBody',
+      'finCashFlowBody',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -1964,6 +2026,12 @@
     suppliers: 'Order',
     receivables: 'Keuangan & Audit',
     finance: 'Keuangan & Audit',
+    opening: 'Akuntansi & Keuangan',
+    payables: 'Akuntansi & Keuangan',
+    cashbank: 'Akuntansi & Keuangan',
+    expenses: 'Akuntansi & Keuangan',
+    returns: 'Akuntansi & Keuangan',
+    ledger: 'Akuntansi & Keuangan',
     history: 'Keuangan & Audit',
     employees: 'Karyawan & RJAB',
     piket: 'Karyawan & RJAB',
@@ -2334,6 +2402,8 @@
     isKaryawanNavExpanded = false;
     isStokNavExpanded = false;
     isOrderNavExpanded = false;
+    isAkuntansiNavExpanded = false;
+    openingDraftInventory = null;
     attendanceQuickStatus = 'ALL';
     attendanceQuickShift = 'ALL';
     setAttendanceDropdownOpen(false);
@@ -2884,6 +2954,12 @@
     purchases: ['inv_receive_purchase'],
     receivables: ['fin_receivables'],
     finance: ['fin_view_reports'],
+    opening: ['acc_opening_balance'],
+    payables: ['acc_payables'],
+    cashbank: ['acc_cash_bank'],
+    expenses: ['fin_manage_expenses', 'fin_view_reports'],
+    returns: ['acc_returns'],
+    ledger: ['acc_ledger_coa'],
     history: ['fin_history_audit'],
     stocklog: ['inv_view_products', 'inv_opname_input', 'inv_opname_approve', 'fin_history_audit'],
     suppliers: ['master_customers_suppliers'],
@@ -3105,6 +3181,20 @@
       const canSeeOrderGroup = canAccessTab('planner') || canAccessTab('po');
       if (orderGroupEl.classList) orderGroupEl.classList.toggle('is-rjab-restricted', !canSeeOrderGroup);
       orderGroupEl.hidden = !canSeeOrderGroup;
+    }
+    const akuntansiGroupEl = document.getElementById('navAkuntansiGroup');
+    if (akuntansiGroupEl) {
+      const canSeeAkuntansiGroup =
+        canAccessTab('finance') ||
+        canAccessTab('opening') ||
+        canAccessTab('receivables') ||
+        canAccessTab('payables') ||
+        canAccessTab('cashbank') ||
+        canAccessTab('expenses') ||
+        canAccessTab('returns') ||
+        canAccessTab('ledger');
+      if (akuntansiGroupEl.classList) akuntansiGroupEl.classList.toggle('is-rjab-restricted', !canSeeAkuntansiGroup);
+      akuntansiGroupEl.hidden = !canSeeAkuntansiGroup;
     }
 
     const toggleElState = (id, allowed, lockedTitle = '') => {
@@ -3426,6 +3516,36 @@
       navPiketPendingBadge.title = `${pendingPiketCount} tugas piket hari ini belum selesai`;
     }
 
+    const openPayables = (state.purchases || [])
+      .map((p) => (p ? Store.normalizePurchasePaymentFields(p) : null))
+      .filter((p) => p && p.paymentType === 'TEMPO' && Number(p.remainingBalance) > 0.005);
+    const overduePayablesCount = openPayables.filter((p) => p.dueDate && p.dueDate < todayStr).length;
+    const navPayablesBadge = document.getElementById('navPayablesBadge');
+    if (navPayablesBadge) {
+      navPayablesBadge.textContent = String(openPayables.length);
+      navPayablesBadge.hidden = !canAccessTab('payables') || openPayables.length === 0;
+      navPayablesBadge.title = `${openPayables.length} tagihan tempo supplier belum lunas (${overduePayablesCount} jatuh tempo)`;
+    }
+    const navOpeningStatusBadge = document.getElementById('navOpeningStatusBadge');
+    if (navOpeningStatusBadge) {
+      const isOpeningPosted = Boolean(state.openingBalance && state.openingBalance.locked);
+      navOpeningStatusBadge.textContent = isOpeningPosted ? 'Kunci' : 'Draft';
+      navOpeningStatusBadge.hidden = !canAccessTab('opening');
+      if (navOpeningStatusBadge.classList) {
+        navOpeningStatusBadge.classList.toggle('is-live', isOpeningPosted);
+      }
+    }
+    const navAkuntansiAlertBadge = document.getElementById('navAkuntansiAlertBadge');
+    if (navAkuntansiAlertBadge) {
+      const openArCount = (state.transactions || []).filter(
+        (t) => t && t.status !== 'VOID' && (t.isCredit || String(t.paymentMethod || '').toUpperCase() === 'TEMPO') && Number(t.remainingBalance) > 0.005
+      ).length;
+      const totalAlert = (canAccessTab('receivables') ? openArCount : 0) + (canAccessTab('payables') ? openPayables.length : 0);
+      navAkuntansiAlertBadge.textContent = String(totalAlert);
+      navAkuntansiAlertBadge.hidden = totalAlert === 0;
+      navAkuntansiAlertBadge.title = `${openArCount} piutang aktif • ${openPayables.length} hutang supplier aktif`;
+    }
+
     const navKaryawanActiveBadge = document.getElementById('navKaryawanActiveBadge');
     const navKaryawanActiveCount = document.getElementById('navKaryawanActiveCount');
     if (navKaryawanActiveBadge) {
@@ -3646,6 +3766,12 @@
       else if (activeTab === 'suppliers') renderSuppliers(enriched);
       else if (activeTab === 'history' || activeTab === 'stocklog') renderHistory();
       else if (activeTab === 'finance') renderFinance(enriched);
+      else if (activeTab === 'opening') renderOpeningTab();
+      else if (activeTab === 'payables') renderPayablesTab();
+      else if (activeTab === 'cashbank') renderCashBankTab();
+      else if (activeTab === 'expenses') renderExpensesDedicatedTab();
+      else if (activeTab === 'returns') renderReturnsTab();
+      else if (activeTab === 'ledger') renderLedgerTab();
       else if (activeTab === 'settings') renderSettings();
 
       const posHistoryModalEl = document.getElementById('posHistoryModal');
@@ -4540,6 +4666,9 @@
 
     state.transactions = state.transactions || [];
     state.transactions.push(tx);
+    if (Accounting && typeof Accounting.postPosSaleJournal === 'function') {
+      Accounting.postPosSaleJournal(state, tx, tx.cashier);
+    }
     recordAuditLog({
       module: 'POS',
       action: 'SALE',
@@ -5256,7 +5385,7 @@
       });
 
       const opId = Store.uid('op');
-      state.opnameHistory.push({
+      const opRecPrePo = {
         id: opId,
         type: 'PRE_PO',
         date: opDate,
@@ -5275,7 +5404,11 @@
         totalPhysicalValue: summary.totalPhysicalValue,
         stockUpdated: Boolean(syncStock),
         items: counted,
-      });
+      };
+      state.opnameHistory.push(opRecPrePo);
+      if (syncStock && Accounting && typeof Accounting.postOpnameAdjustmentJournal === 'function') {
+        Accounting.postOpnameAdjustmentJournal(state, opRecPrePo, actor.name);
+      }
       recordAuditLog({
         module: 'OPNAME',
         action: 'PRE_PO_VERIFY',
@@ -7078,7 +7211,7 @@
     const activeShift = getActiveShift();
 
     const nextLogs = Array.isArray(currentPur.paymentLogs) ? currentPur.paymentLogs.slice() : [];
-    nextLogs.push({
+    const newApPayLog = {
       id: Store.uid('ppay'),
       paidAt: nowIso,
       date: payDate,
@@ -7089,7 +7222,8 @@
       shiftNo: fundingSource === 'POS_DRAWER' && activeShift ? (activeShift.shiftNo || '') : '',
       note,
       recordedBy: actor,
-    });
+    };
+    nextLogs.push(newApPayLog);
 
     const updated = Store.normalizePurchasePaymentFields(
       Object.assign({}, currentPur, {
@@ -7098,6 +7232,9 @@
       })
     );
     state.purchases[idx] = updated;
+    if (Accounting && typeof Accounting.postApPaymentJournal === 'function') {
+      Accounting.postApPaymentJournal(state, updated, newApPayLog, actor);
+    }
     if (fundingSource === 'POS_DRAWER' && activeShift) {
       recomputeClosedShiftCash(activeShift.id);
     }
@@ -11850,6 +11987,9 @@
 
     state.purchases = state.purchases || [];
     state.purchases.push(newPur);
+    if (Accounting && typeof Accounting.postPurchaseJournal === 'function') {
+      Accounting.postPurchaseJournal(state, newPur, user);
+    }
     return newPur;
   }
 
@@ -12675,6 +12815,9 @@
     if (voidActiveShift && voidActiveShift.id !== tx.shiftId) {
       recomputeClosedShiftCash(voidActiveShift.id);
     }
+    if (Accounting && typeof Accounting.postPosVoidJournal === 'function') {
+      Accounting.postPosVoidJournal(state, state.transactions[txIdx], actorName);
+    }
 
     recordAuditLog({
       module: 'POS',
@@ -13327,6 +13470,21 @@
     document.getElementById('expenseFundingSelect').value = existing?.fundingSource || 'STORE_OWNER';
     document.getElementById('expenseNoteInput').value = existing?.note || '';
 
+    const proofEl = document.getElementById('expenseProofRefInput');
+    if (proofEl) proofEl.value = existing?.proofRef || '';
+    const coaSel = document.getElementById('expenseCoaSelect');
+    if (coaSel && Accounting) {
+      const expAccounts = Accounting.normalizeCoaList(state.coa).filter((a) => a.type === 'EXPENSE');
+      coaSel.innerHTML = expAccounts.map((a) => `<option value="${escapeHtml(a.code)}">${escapeHtml(a.code)} — ${escapeHtml(a.name)}</option>`).join('');
+      const resolvedCoa = Accounting.resolveExpenseAccountCode(existing?.category || '', existing?.accountCode || '');
+      coaSel.value = resolvedCoa;
+    }
+    const fundAccSel = document.getElementById('expenseFundingAccountSelect');
+    if (fundAccSel) {
+      const defFundAcc = existing?.fundingAccountCode || (existing?.fundingSource === 'POS_DRAWER' ? '1101' : '1102');
+      fundAccSel.value = defFundAcc;
+    }
+
     const newCatRow = document.getElementById('expenseNewCatRow');
     const newCatIn = document.getElementById('expenseNewCatInput');
     if (newCatRow) newCatRow.hidden = true;
@@ -13571,6 +13729,1559 @@
           </div>`;
       }
     }
+
+    renderFinanceStatements(range);
+  }
+
+  function renderFinanceStatements(range) {
+    const tabBar = document.getElementById('finStatementTabs');
+    if (tabBar && typeof tabBar.querySelectorAll === 'function') {
+      tabBar.querySelectorAll('.btn-cust-tab').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset?.finView || 'overview') === financeStatementView);
+      });
+    }
+    const ovPane = document.getElementById('finOverviewPane');
+    const pnlPane = document.getElementById('finPnlPane');
+    const bsPane = document.getElementById('finBalanceSheetPane');
+    const cfPane = document.getElementById('finCashFlowPane');
+    if (ovPane) ovPane.hidden = financeStatementView !== 'overview';
+    if (pnlPane) pnlPane.hidden = financeStatementView !== 'pnl';
+    if (bsPane) bsPane.hidden = financeStatementView !== 'bs';
+    if (cfPane) cfPane.hidden = financeStatementView !== 'cf';
+
+    if (!Accounting) return;
+    const fromDate = range?.from || '';
+    const toDate = range?.to || Store.todayIso();
+
+    const pnlBody = document.getElementById('finPnlBody');
+    if (pnlBody) {
+      const pnl = Accounting.computeIncomeStatement(state, { fromDate, toDate });
+      const badge = document.getElementById('finPnlJournalBadge');
+      if (badge) badge.textContent = `${pnl.journalCount} jurnal`;
+      const meta = document.getElementById('finPnlMeta');
+      if (meta) meta.textContent = `Periode ${fromDate || 'Awal'} s/d ${toDate} • Otomatis dari Jurnal Umum Double-Entry`;
+
+      const expLinesHtml = pnl.expenseRows.length
+        ? pnl.expenseRows
+            .map(
+              (r) =>
+                `<div class="acc-stmt-row"><span>${escapeHtml(r.code)} — ${escapeHtml(r.name)}</span><span>${formatRupiah(r.balance)}</span></div>`
+            )
+            .join('')
+        : '<div class="acc-stmt-row"><span class="muted">Belum ada beban operasional pada periode ini</span><span>Rp 0,00</span></div>';
+
+      const cogsLinesHtml = pnl.cogsRows
+        .filter((r) => r.balance !== 0 || r.code === '5101')
+        .map(
+          (r) =>
+            `<div class="acc-stmt-row"><span>${escapeHtml(r.code)} — ${escapeHtml(r.name)}</span><span>${formatRupiah(r.balance)}</span></div>`
+        )
+        .join('');
+
+      pnlBody.innerHTML = `
+        <div class="acc-stmt-section">Pendapatan Usaha</div>
+        <div class="acc-stmt-row"><span>4101 — Penjualan Barang (POS)</span><span>${formatRupiah(pnl.grossSales)}</span></div>
+        <div class="acc-stmt-row"><span>4102 — Retur &amp; Potongan Penjualan</span><span>-${formatRupiah(pnl.salesReturns)}</span></div>
+        ${pnl.otherRevenue !== 0 ? `<div class="acc-stmt-row"><span>Pendapatan Lain-lain</span><span>${formatRupiah(pnl.otherRevenue)}</span></div>` : ''}
+        <div class="acc-stmt-row is-subtotal"><span>Pendapatan Bersih</span><span>${formatRupiah(pnl.netRevenue)}</span></div>
+
+        <div class="acc-stmt-section">Harga Pokok Penjualan (HPP)</div>
+        ${cogsLinesHtml}
+        <div class="acc-stmt-row is-subtotal"><span>Total HPP</span><span>${formatRupiah(pnl.totalCogs)}</span></div>
+
+        <div class="acc-stmt-row is-subtotal"><span>Laba Kotor (Gross Profit)</span><span>${formatRupiah(pnl.grossProfit)}</span></div>
+
+        <div class="acc-stmt-section">Beban Operasional</div>
+        ${expLinesHtml}
+        <div class="acc-stmt-row is-subtotal"><span>Total Beban Operasional</span><span>${formatRupiah(pnl.totalExpenses)}</span></div>
+
+        <div class="acc-stmt-row is-total"><span>LABA / (RUGI) BERSIH PERIODE</span><span>${formatRupiah(pnl.netProfit)}</span></div>
+      `;
+    }
+
+    const bsBody = document.getElementById('finBalanceSheetBody');
+    if (bsBody) {
+      const bs = Accounting.computeBalanceSheet(state, { asOfDate: toDate });
+      const bsBadge = document.getElementById('finBsBalanceBadge');
+      if (bsBadge) {
+        bsBadge.className = `badge ${bs.isBalanced ? 'badge-optimal' : 'badge-danger'}`;
+        bsBadge.textContent = bs.isBalanced ? 'Seimbang (Selisih Rp 0,00)' : `Selisih: ${formatRupiah(bs.diff)}`;
+      }
+      const bsMeta = document.getElementById('finBsMeta');
+      if (bsMeta) bsMeta.textContent = `Posisi Neraca per tanggal ${toDate}`;
+
+      const renderRows = (rows) =>
+        rows
+          .map(
+            (r) =>
+              `<div class="acc-stmt-row"><span>${escapeHtml(r.code)} — ${escapeHtml(r.name)}</span><span>${formatRupiah(r.balance)}</span></div>`
+          )
+          .join('');
+
+      bsBody.innerHTML = `
+        <div class="acc-bs-col">
+          <div class="acc-stmt-section" style="margin-top:0;">ASET (HARTA)</div>
+          ${renderRows(bs.assetRows)}
+          <div class="acc-stmt-row is-total"><span>TOTAL ASET</span><span>${formatRupiah(bs.totalAssets)}</span></div>
+        </div>
+        <div class="acc-bs-col">
+          <div class="acc-stmt-section" style="margin-top:0;">KEWAJIBAN (HUTANG)</div>
+          ${renderRows(bs.liabilityRows)}
+          <div class="acc-stmt-row is-subtotal"><span>Total Kewajiban</span><span>${formatRupiah(bs.totalLiabilities)}</span></div>
+
+          <div class="acc-stmt-section">EKUITAS (MODAL)</div>
+          ${renderRows(bs.equityRows)}
+          <div class="acc-stmt-row"><span>Laba / (Rugi) Berjalan</span><span>${formatRupiah(bs.currentEarnings)}</span></div>
+          <div class="acc-stmt-row is-subtotal"><span>Total Ekuitas</span><span>${formatRupiah(bs.totalEquity)}</span></div>
+
+          <div class="acc-stmt-row is-total"><span>TOTAL KEWAJIBAN + EKUITAS</span><span>${formatRupiah(bs.totalLiabilitiesAndEquity)}</span></div>
+        </div>
+      `;
+    }
+
+    const cfBody = document.getElementById('finCashFlowBody');
+    if (cfBody) {
+      const cf = Accounting.computeCashFlowStatement(state, { fromDate, toDate });
+      const cfBadge = document.getElementById('finCfEndingBadge');
+      if (cfBadge) cfBadge.textContent = `Saldo Akhir Kas & Bank: ${formatRupiah(cf.endingCash)}`;
+      const cfMeta = document.getElementById('finCfMeta');
+      if (cfMeta) cfMeta.textContent = `Periode ${fromDate || 'Awal'} s/d ${toDate} • Gabungan 1101–1105`;
+
+      cfBody.innerHTML = `
+        <div class="acc-stmt-section">Arus Kas dari Aktivitas Operasi</div>
+        <div class="acc-stmt-row"><span>Penerimaan Penjualan &amp; Pelunasan Piutang</span><span>${formatRupiah(cf.breakdown.salesAndArIn)}</span></div>
+        <div class="acc-stmt-row"><span>Pembayaran Pembelian Stok &amp; Hutang Supplier</span><span>-${formatRupiah(cf.breakdown.purchaseAndApOut)}</span></div>
+        <div class="acc-stmt-row"><span>Pembayaran Beban Operasional</span><span>-${formatRupiah(cf.breakdown.expensesOut)}</span></div>
+        <div class="acc-stmt-row"><span>Dampak Kas Retur Jual / Beli</span><span>${formatRupiah(cf.breakdown.returnsNet)}</span></div>
+        ${cf.breakdown.otherOperatingNet !== 0 ? `<div class="acc-stmt-row"><span>Aktivitas Operasi / Jurnal Manual Lainnya</span><span>${formatRupiah(cf.breakdown.otherOperatingNet)}</span></div>` : ''}
+        <div class="acc-stmt-row is-subtotal"><span>Arus Kas Bersih Operasi</span><span>${formatRupiah(cf.netOperating)}</span></div>
+
+        <div class="acc-stmt-section">Saldo Awal, Pendanaan &amp; Mutasi Internal</div>
+        <div class="acc-stmt-row"><span>Saldo Awal Kas &amp; Bank (Setoran Modal Awal)</span><span>${formatRupiah(cf.netFinancing)}</span></div>
+        <div class="acc-stmt-row"><span>Volume Mutasi Antar Akun Kas/Bank (Net Rp 0,00)</span><span class="muted">${formatRupiah(cf.transferVolume)}</span></div>
+
+        <div class="acc-stmt-section">Rekonsiliasi Saldo Kas &amp; Bank</div>
+        <div class="acc-stmt-row"><span>Saldo Kas &amp; Bank Awal Periode</span><span>${formatRupiah(cf.openingCash)}</span></div>
+        <div class="acc-stmt-row"><span>Kenaikan / (Penurunan) Kas Bersih</span><span>${formatRupiah(cf.netChange)}</span></div>
+        <div class="acc-stmt-row is-total"><span>SALDO KAS &amp; BANK AKHIR PERIODE</span><span>${formatRupiah(cf.endingCash)}</span></div>
+      `;
+    }
+  }
+
+  // ==================== MODUL AKUNTANSI 1: SALDO AWAL / PERSEDIAAN AWAL ====================
+  function ensureOpeningDraftLoaded() {
+    state.openingBalance = Store.normalizeOpeningBalance(state.openingBalance);
+    if (!Array.isArray(openingDraftInventory)) {
+      openingDraftInventory = (state.openingBalance.inventoryItems || []).map((it) => Object.assign({}, it));
+    }
+  }
+
+  function readOpeningDraftFromForm() {
+    ensureOpeningDraftLoaded();
+    const ob = state.openingBalance;
+    const readRp = (id, fallback) => {
+      const el = document.getElementById(id);
+      return el ? Planner.roundCurrency(Math.max(0, parseRupiah(el.value || 0))) : fallback;
+    };
+    return Store.normalizeOpeningBalance({
+      status: ob.status,
+      locked: ob.locked,
+      date: document.getElementById('opBalDate')?.value || ob.date || Store.todayIso(),
+      cashDrawer: readRp('opBalCashDrawer', ob.cashDrawer),
+      cashStore: readRp('opBalCashStore', ob.cashStore),
+      bankBalance: readRp('opBalBank', ob.bankBalance),
+      qrisBalance: readRp('opBalQris', ob.qrisBalance),
+      ewalletBalance: readRp('opBalEwallet', ob.ewalletBalance),
+      openingAr: readRp('opBalAr', ob.openingAr),
+      openingAp: readRp('opBalAp', ob.openingAp),
+      note: document.getElementById('opBalNote')?.value.trim() ?? ob.note,
+      inventoryItems: openingDraftInventory,
+      postedAt: ob.postedAt,
+      postedBy: ob.postedBy,
+      journalId: ob.journalId,
+    });
+  }
+
+  function renderOpeningTab() {
+    if (!hasPermission('acc_opening_balance')) {
+      switchTab('pos');
+      return;
+    }
+    ensureOpeningDraftLoaded();
+    const ob = state.openingBalance;
+    const locked = Boolean(ob.locked);
+
+    const statusBadge = document.getElementById('openingStatusBadge');
+    if (statusBadge) {
+      statusBadge.className = `badge ${locked ? 'badge-optimal' : 'badge-reorder'}`;
+      statusBadge.textContent = locked ? 'Terkunci / Sudah Diposting' : 'Draft — Belum Diposting';
+    }
+    const lockNotice = document.getElementById('openingLockNotice');
+    if (lockNotice) {
+      if (locked) {
+        lockNotice.hidden = false;
+        lockNotice.className = 'shift-role-notice is-locked';
+        lockNotice.innerHTML = `${uiIconHtml('lock', { size: 15 })}<span>Saldo Awal telah diposting &amp; dikunci oleh <strong>${escapeHtml(ob.postedBy || 'Owner')}</strong> pada ${escapeHtml(ob.date)}. Untuk koreksi angka setelah berjalan, gunakan tombol <strong>Koreksi via Jurnal Penyesuaian</strong> agar histori neraca tetap audit-trail.</span>`;
+      } else {
+        lockNotice.hidden = true;
+      }
+    }
+
+    const setField = (id, val, isRupiah = false) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = isRupiah ? formatRupiahInput(val || 0) : String(val || '');
+      el.disabled = locked;
+    };
+    setField('opBalDate', ob.date || Store.todayIso());
+    setField('opBalCashDrawer', ob.cashDrawer, true);
+    setField('opBalCashStore', ob.cashStore, true);
+    setField('opBalBank', ob.bankBalance, true);
+    setField('opBalQris', ob.qrisBalance, true);
+    setField('opBalEwallet', ob.ewalletBalance, true);
+    setField('opBalAr', ob.openingAr, true);
+    setField('opBalAp', ob.openingAp, true);
+    setField('opBalNote', ob.note || '');
+
+    const snapBtn = document.getElementById('btnOpeningSnapshotStock');
+    const saveBtn = document.getElementById('btnOpeningSaveDraft');
+    const postBtn = document.getElementById('btnOpeningPostLock');
+    const adjBtn = document.getElementById('btnOpeningAdjustJournal');
+    const addSkuBar = document.getElementById('openingAddSkuBar');
+    if (snapBtn) snapBtn.hidden = locked;
+    if (saveBtn) saveBtn.hidden = locked;
+    if (postBtn) postBtn.hidden = locked;
+    if (adjBtn) adjBtn.hidden = !locked;
+    if (addSkuBar) addSkuBar.hidden = locked;
+
+    const prodSel = document.getElementById('opInvProductSelect');
+    if (prodSel) {
+      const products = (state.products || []).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+      prodSel.innerHTML = products
+        .map((p) => `<option value="${escapeHtml(p.id)}">[${escapeHtml(p.sku)}] ${escapeHtml(p.name)} (HPP ${formatRupiah(p.costPrice || 0)})</option>`)
+        .join('');
+    }
+
+    const invItems = locked ? (ob.inventoryItems || []) : (openingDraftInventory || []);
+    const invTotal = Planner.roundCurrency(invItems.reduce((s, it) => s + (Number(it.totalValue) || 0), 0));
+    const totalCashBank = Planner.roundCurrency(
+      (Number(ob.cashDrawer) || 0) +
+      (Number(ob.cashStore) || 0) +
+      (Number(ob.bankBalance) || 0) +
+      (Number(ob.qrisBalance) || 0) +
+      (Number(ob.ewalletBalance) || 0)
+    );
+    const totalAssets = Planner.roundCurrency(totalCashBank + (Number(ob.openingAr) || 0) + invTotal);
+    const equity = Planner.roundCurrency(totalAssets - (Number(ob.openingAp) || 0));
+
+    const kpisEl = document.getElementById('openingKpis');
+    if (kpisEl) {
+      kpisEl.innerHTML = `
+        <div class="kpi-card info">
+          <div class="kpi-label">Total Persediaan Awal (1301)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(invTotal)}</div>
+          <div class="kpi-sub">${invItems.length} SKU/batch persediaan awal</div>
+        </div>
+        <div class="kpi-card success">
+          <div class="kpi-label">Total Kas &amp; Bank Awal</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(totalCashBank)}</div>
+          <div class="kpi-sub">Kas Laci, Kas Toko, Bank, QRIS &amp; E-Wallet</div>
+        </div>
+        <div class="kpi-card warning">
+          <div class="kpi-label">Piutang / Hutang Awal</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(ob.openingAr || 0)}</div>
+          <div class="kpi-sub">Hutang Awal (AP): ${formatRupiah(ob.openingAp || 0)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Modal Awal Neraca (3101)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(equity)}</div>
+          <div class="kpi-sub">Otomatis: Total Aset (${formatRupiah(totalAssets)}) &minus; Hutang</div>
+        </div>
+      `;
+    }
+
+    const tbody = document.getElementById('openingInvTableBody');
+    if (tbody) {
+      if (!invItems.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada rincian persediaan awal SKU. Tambahkan SKU di atas atau klik "Tarik Stok SKU Saat Ini".</td></tr>';
+      } else {
+        tbody.innerHTML = invItems
+          .map(
+            (it, idx) => `
+          <tr>
+            <td><strong>${escapeHtml(it.name)}</strong><div class="prod-sub">${escapeHtml(it.sku)}</div></td>
+            <td><span class="badge badge-neutral">${escapeHtml(it.batchCode || 'OPENING')}</span>${it.expiryDate ? `<div class="prod-sub">Exp: ${escapeHtml(it.expiryDate)}</div>` : ''}</td>
+            <td class="num tabular-nums">${formatQty(it.qty)} ${escapeHtml(it.unit || 'Pcs')}</td>
+            <td class="num tabular-nums">${formatRupiah(it.unitCost)}</td>
+            <td class="num tabular-nums"><strong>${formatRupiah(it.totalValue)}</strong></td>
+            <td class="col-center">${locked ? '<span class="muted">Terkunci</span>' : `<button type="button" class="btn btn-sm btn-danger-outline btn-del-opening-inv" data-idx="${idx}">Hapus</button>`}</td>
+          </tr>`
+          )
+          .join('');
+      }
+    }
+  }
+
+  function snapshotCurrentStockToOpening() {
+    if (!hasPermission('acc_opening_balance') || state.openingBalance?.locked) return;
+    const rows = [];
+    (state.products || []).forEach((p) => {
+      const qty = Math.max(0, Number(p.stock) || 0);
+      if (qty <= 0) return;
+      const unitCost = Math.max(0, Number(p.costPrice) || 0);
+      const batches = Store.getProductBatchesFefo(state, p.id);
+      const firstBatch = batches[0];
+      rows.push({
+        productId: p.id,
+        sku: p.sku || '',
+        name: p.name || '',
+        unit: p.unit || 'Pcs',
+        qty: Store.roundQty(qty),
+        unitCost: Planner.roundCurrency(unitCost),
+        batchCode: firstBatch?.batchCode || `INIT-${String(p.sku || p.id).slice(0, 8)}`,
+        expiryDate: firstBatch?.expiryDate || '',
+        totalValue: Planner.roundCurrency(qty * unitCost),
+      });
+    });
+    openingDraftInventory = rows;
+    state.openingBalance = readOpeningDraftFromForm();
+    persist();
+    renderOpeningTab();
+    showToast(`Berhasil menarik ${rows.length} SKU dari stok berjalan ke Draft Saldo Awal.`);
+  }
+
+  function postAndLockOpeningBalance() {
+    if (!hasPermission('acc_opening_balance')) {
+      showToast('Izin Persediaan & Saldo Awal dibatasi (acc_opening_balance).', 'warning');
+      return false;
+    }
+    if (state.openingBalance?.locked) {
+      showToast('Saldo Awal sudah diposting dan terkunci. Gunakan Koreksi via Jurnal Penyesuaian.', 'info');
+      return false;
+    }
+    const nextOb = readOpeningDraftFromForm();
+    const actor = getActiveUserActor();
+    const postedRes = Accounting ? Accounting.postOpeningBalanceJournal(state, nextOb, actor.name) : { ok: false, error: 'Modul Akuntansi belum termuat.' };
+    if (!postedRes.ok) {
+      showToast(postedRes.error || 'Gagal memposting Saldo Awal.', 'error');
+      return false;
+    }
+
+    // Sinkronkan batch awal FEFO untuk SKU yang belum memiliki stok / batch awal
+    (nextOb.inventoryItems || []).forEach((it) => {
+      const prod = (state.products || []).find((p) => p.id === it.productId);
+      if (!prod) return;
+      const existingBatches = (state.productBatches || []).filter((b) => b && b.productId === prod.id && Number(b.remainingQty) > 0);
+      if (!existingBatches.length && it.qty > 0) {
+        state.productBatches = state.productBatches || [];
+        state.productBatches.push({
+          id: Store.uid('bat'),
+          productId: prod.id,
+          batchCode: it.batchCode || `INIT-${nextOb.date.replace(/-/g, '')}`,
+          expiryDate: it.expiryDate || '',
+          remainingQty: it.qty,
+          initialQty: it.qty,
+          buyPrice: it.unitCost,
+          unitCost: it.unitCost,
+          supplierName: 'Saldo Awal',
+          receivedAt: nextOb.date,
+          createdAt: new Date().toISOString(),
+        });
+        Store.syncProductFromBatches(state, prod.id);
+      }
+    });
+
+    nextOb.status = 'POSTED';
+    nextOb.locked = true;
+    nextOb.postedAt = new Date().toISOString();
+    nextOb.postedBy = actor.name;
+    nextOb.journalId = postedRes.entry.id;
+    state.openingBalance = nextOb;
+    openingDraftInventory = (nextOb.inventoryItems || []).map((it) => Object.assign({}, it));
+
+    recordAuditLog({
+      module: 'AKUNTANSI',
+      action: 'OPENING_BALANCE_POST',
+      refNo: postedRes.entry.journalNo,
+      summary: `Posting & Kunci Saldo Awal (${nextOb.date}) • Modal Awal ${formatRupiah(nextOb.equityAmount)} • Jurnal ${postedRes.entry.journalNo}.`,
+    });
+    persist();
+    renderOpeningTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Saldo Awal berhasil diposting (${postedRes.entry.journalNo}) dan dikunci.`);
+    return true;
+  }
+
+  // ==================== MODUL AKUNTANSI 2: DAFTAR HUTANG DAGANG (AP) ====================
+  function renderPayablesTab() {
+    if (!hasPermission('acc_payables')) {
+      switchTab('pos');
+      return;
+    }
+    const tbody = document.getElementById('payablesTableBody');
+    const kpiEl = document.getElementById('payablesKpis');
+    if (!tbody || !kpiEl) return;
+
+    const todayStr = Store.todayIso();
+    const soonDate = Store.addDaysToIso(todayStr, 7);
+    const tempoPurchases = (state.purchases || [])
+      .map((p) => (p ? Store.normalizePurchasePaymentFields(p) : null))
+      .filter((p) => p && p.paymentType === 'TEMPO')
+      .sort((a, b) => String(a.dueDate || '9999-12-31').localeCompare(String(b.dueDate || '9999-12-31')));
+
+    const openingAp = state.openingBalance?.locked ? Math.max(0, Number(state.openingBalance.openingAp) || 0) : 0;
+
+    let openTotal = openingAp;
+    let overdueTotal = 0;
+    let overdueCount = 0;
+    let dueSoonCount = 0;
+    let paidCount = 0;
+    let paidSum = 0;
+
+    tempoPurchases.forEach((p) => {
+      const rem = Math.max(0, Number(p.remainingBalance) || 0);
+      paidSum += Math.max(0, Number(p.paidTotal) || 0);
+      if (rem > 0.005) {
+        openTotal += rem;
+        if (p.dueDate && p.dueDate < todayStr) {
+          overdueCount++;
+          overdueTotal += rem;
+        } else if (p.dueDate && p.dueDate <= soonDate) {
+          dueSoonCount++;
+        }
+      } else {
+        paidCount++;
+      }
+    });
+
+    kpiEl.innerHTML = `
+      <div class="kpi-card warning">
+        <div class="kpi-label">Total Sisa Hutang Dagang (AP)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(openTotal)}</div>
+        <div class="kpi-sub">${tempoPurchases.filter((p) => p.remainingBalance > 0.005).length} faktur tempo aktif${openingAp > 0 ? ` + Saldo Awal ${formatRupiah(openingAp)}` : ''}</div>
+      </div>
+      <div class="kpi-card danger">
+        <div class="kpi-label">Hutang Jatuh Tempo (Overdue)</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(overdueTotal)}</div>
+        <div class="kpi-sub">${overdueCount} faktur melewati jatuh tempo</div>
+      </div>
+      <div class="kpi-card info">
+        <div class="kpi-label">Jatuh Tempo &le; 7 Hari</div>
+        <div class="kpi-value tabular-nums">${dueSoonCount}</div>
+        <div class="kpi-sub">Tagihan perlu disiapkan dananya</div>
+      </div>
+      <div class="kpi-card success">
+        <div class="kpi-label">Total Terbayar ke Supplier</div>
+        <div class="kpi-value tabular-nums">${formatRupiah(paidSum)}</div>
+        <div class="kpi-sub">${paidCount} faktur tempo berstatus Lunas</div>
+      </div>
+    `;
+
+    const q = (document.getElementById('payablesSearchInput')?.value || '').trim().toLowerCase();
+    const stFilter = document.getElementById('payablesStatusFilter')?.value || 'OPEN';
+
+    const filtered = tempoPurchases.filter((p) => {
+      const rem = Number(p.remainingBalance) || 0;
+      const isOverdue = rem > 0.005 && p.dueDate && p.dueDate < todayStr;
+      if (stFilter === 'OPEN' && rem <= 0.005) return false;
+      if (stFilter === 'OVERDUE' && !isOverdue) return false;
+      if (stFilter === 'PAID' && rem > 0.005) return false;
+      if (q && !`${p.transactionNo || ''} ${p.supplierName || ''} ${p.invoiceNoteNo || ''} ${p.poNumber || ''}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    const sumEl = document.getElementById('payablesFilterSummary');
+    if (sumEl) sumEl.textContent = `Menampilkan ${filtered.length} dari ${tempoPurchases.length} faktur tempo`;
+
+    if (!filtered.length && openingAp <= 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-state">Tidak ada tagihan hutang supplier yang sesuai filter.</td></tr>';
+      return;
+    }
+
+    const rowsHtml = filtered.map((p) => {
+      const rem = Math.max(0, Number(p.remainingBalance) || 0);
+      const isOverdue = rem > 0.005 && p.dueDate && p.dueDate < todayStr;
+      const stBadge =
+        rem <= 0.005
+          ? '<span class="badge badge-optimal">Lunas</span>'
+          : isOverdue
+            ? '<span class="badge badge-danger">Jatuh Tempo</span>'
+            : p.paidTotal > 0
+              ? '<span class="badge badge-info">Sebagian</span>'
+              : '<span class="badge badge-reorder">Belum Lunas</span>';
+      return `
+        <tr>
+          <td class="whitespace-nowrap"><strong>${escapeHtml(p.transactionNo || p.id)}</strong>${p.poNumber ? `<div class="prod-sub">${escapeHtml(p.poNumber)}</div>` : ''}</td>
+          <td>${escapeHtml(p.supplierName || '-')}</td>
+          <td class="tabular-nums whitespace-nowrap">${escapeHtml(p.purchaseDate || '-')}</td>
+          <td class="tabular-nums whitespace-nowrap">${escapeHtml(p.dueDate || '-')}</td>
+          <td class="num tabular-nums">${formatRupiah(p.grandTotal)}</td>
+          <td class="num tabular-nums">${formatRupiah(p.paidTotal)}</td>
+          <td class="num tabular-nums"><strong>${formatRupiah(rem)}</strong></td>
+          <td class="col-center">${stBadge}</td>
+          <td class="col-center">
+            <div class="table-actions-group">
+              ${rem > 0.005 ? `<button type="button" class="btn btn-sm btn-primary btn-ap-pay" data-id="${escapeHtml(p.id)}">Bayar / Lunasi</button>` : '<span class="muted">Selesai</span>'}
+            </div>
+          </td>
+        </tr>`;
+    });
+
+    if (openingAp > 0 && (stFilter === 'ALL' || stFilter === 'OPEN')) {
+      rowsHtml.push(`
+        <tr>
+          <td><strong>SALDO-AWAL-AP</strong></td>
+          <td>Hutang Dagang Pembuka (Neraca Awal)</td>
+          <td class="tabular-nums">${escapeHtml(state.openingBalance?.date || '-')}</td>
+          <td>-</td>
+          <td class="num tabular-nums">${formatRupiah(openingAp)}</td>
+          <td class="num tabular-nums">Rp 0,00</td>
+          <td class="num tabular-nums"><strong>${formatRupiah(openingAp)}</strong></td>
+          <td class="col-center"><span class="badge badge-neutral">Saldo Awal</span></td>
+          <td class="col-center"><button type="button" class="btn btn-sm btn-outline btn-ap-open-journal">Bayar via Jurnal</button></td>
+        </tr>`);
+    }
+
+    tbody.innerHTML = rowsHtml.join('');
+  }
+
+  // ==================== MODUL AKUNTANSI 3: KAS, BANK & MUTASI DANA ====================
+  function renderCashBankTab() {
+    if (!hasPermission('acc_cash_bank')) {
+      switchTab('pos');
+      return;
+    }
+    if (!Accounting) return;
+    const gridEl = document.getElementById('cashBankAccountsGrid');
+    const cb = Accounting.computeCashBankBalances(state);
+
+    if (gridEl) {
+      gridEl.innerHTML =
+        cb.accounts
+          .map(
+            (acc) => `
+        <div class="kpi-card ${acc.balance >= 0 ? 'info' : 'danger'}">
+          <div class="kpi-label">${escapeHtml(acc.code)} — ${escapeHtml(acc.name)}</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(acc.balance)}</div>
+          <div class="kpi-sub">Masuk: ${formatRupiah(acc.debit)} &bull; Keluar: ${formatRupiah(acc.credit)}</div>
+        </div>`
+          )
+          .join('') +
+        `<div class="kpi-card success">
+          <div class="kpi-label">Total Likuiditas Kas &amp; Bank</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(cb.totalCashBank)}</div>
+          <div class="kpi-sub">Gabungan ${cb.accounts.length} akun kas/bank aktif</div>
+        </div>`;
+    }
+
+    const recBox = document.getElementById('cashShiftReconcileBox');
+    if (recBox) {
+      const drawerLedgerBal = cb.byCode.get('1101')?.balance || 0;
+      const activeShift = getActiveShift();
+      const latestShift = activeShift || (state.shifts || []).slice().reverse()[0] || null;
+      const shiftExpected = latestShift ? Number(latestShift.expectedCash ?? latestShift.openingCash) || 0 : 0;
+      const diff = Planner.roundCurrency(drawerLedgerBal - shiftExpected);
+      recBox.innerHTML = `
+        <div class="acc-reconcile-item">
+          <div class="acc-reconcile-label">Saldo Buku Besar 1101 (Kas Laci POS)</div>
+          <div class="acc-reconcile-val">${formatRupiah(drawerLedgerBal)}</div>
+        </div>
+        <div class="acc-reconcile-item">
+          <div class="acc-reconcile-label">Estimasi Kas Shift (${latestShift ? escapeHtml(latestShift.shiftNo || latestShift.cashierName) : 'Belum Ada Shift'})</div>
+          <div class="acc-reconcile-val">${formatRupiah(shiftExpected)}</div>
+        </div>
+        <div class="acc-reconcile-item">
+          <div class="acc-reconcile-label">Selisih Buku Besar vs Shift</div>
+          <div class="acc-reconcile-val" style="color:${Math.abs(diff) <= 0.01 ? '#059669' : '#c2410c'};">${formatRupiah(diff)}</div>
+        </div>
+      `;
+    }
+
+    const filterAcc = document.getElementById('cashTransferAccountFilter')?.value || 'ALL';
+    const transfers = (state.fundTransfers || [])
+      .filter((t) => t && (filterAcc === 'ALL' || t.fromAccountCode === filterAcc || t.toAccountCode === filterAcc))
+      .slice()
+      .reverse();
+
+    const tbody = document.getElementById('fundTransfersTableBody');
+    if (tbody) {
+      if (!transfers.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Belum ada catatan mutasi antar akun Kas &amp; Bank.</td></tr>';
+      } else {
+        tbody.innerHTML = transfers
+          .map(
+            (t) => `
+          <tr>
+            <td class="whitespace-nowrap"><strong>${escapeHtml(t.transferNo)}</strong></td>
+            <td class="tabular-nums whitespace-nowrap">${escapeHtml(t.date)}</td>
+            <td>${escapeHtml(t.fromAccountCode)} — ${escapeHtml(Accounting.getAccountName(state, t.fromAccountCode))}</td>
+            <td>${escapeHtml(t.toAccountCode)} — ${escapeHtml(Accounting.getAccountName(state, t.toAccountCode))}</td>
+            <td class="num tabular-nums"><strong>${formatRupiah(t.amount)}</strong></td>
+            <td>${t.refNo ? `<span class="badge badge-neutral">${escapeHtml(t.refNo)}</span> ` : ''}${escapeHtml(t.note || '-')}</td>
+            <td>${escapeHtml(t.createdBy || '-')}</td>
+            <td class="col-center"><button type="button" class="btn btn-sm btn-danger-outline btn-del-transfer" data-id="${escapeHtml(t.id)}">Hapus</button></td>
+          </tr>`
+          )
+          .join('');
+      }
+    }
+  }
+
+  function openFundTransferModal({ fromCode = '1101', toCode = '1103', note = '' } = {}) {
+    if (!hasPermission('acc_cash_bank')) {
+      showToast('Izin Mutasi Kas & Bank dibatasi (acc_cash_bank).', 'warning');
+      return;
+    }
+    const form = document.getElementById('fundTransferForm');
+    if (form && typeof form.reset === 'function') form.reset();
+    const dateEl = document.getElementById('trfDateInput');
+    if (dateEl) dateEl.value = Store.todayIso();
+    const fromEl = document.getElementById('trfFromAccountSelect');
+    const toEl = document.getElementById('trfToAccountSelect');
+    if (fromEl) fromEl.value = fromCode;
+    if (toEl) toEl.value = toCode;
+    const noteEl = document.getElementById('trfNoteInput');
+    if (noteEl && note) noteEl.value = note;
+    openModal('fundTransferModal');
+    focusNoScroll(document.getElementById('trfAmountInput'));
+  }
+
+  function submitFundTransfer() {
+    if (!hasPermission('acc_cash_bank')) return false;
+    const date = document.getElementById('trfDateInput')?.value || Store.todayIso();
+    const fromAccountCode = document.getElementById('trfFromAccountSelect')?.value || '1101';
+    const toAccountCode = document.getElementById('trfToAccountSelect')?.value || '1103';
+    const amount = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('trfAmountInput')?.value || 0)));
+    const refNo = document.getElementById('trfRefInput')?.value.trim() || '';
+    const note = document.getElementById('trfNoteInput')?.value.trim() || '';
+
+    if (amount <= 0) {
+      showToast('Nominal mutasi dana harus lebih dari Rp 0,00.', 'warning');
+      return false;
+    }
+    if (fromAccountCode === toAccountCode) {
+      showToast('Akun asal dan tujuan mutasi harus berbeda.', 'warning');
+      return false;
+    }
+
+    const actor = getActiveUserActor();
+    const seq = (state.fundTransfers || []).length + 1;
+    const transfer = Store.normalizeFundTransferRecord({
+      id: Store.uid('trf'),
+      transferNo: `TRF-${date.replace(/-/g, '')}-${String(seq).padStart(3, '0')}`,
+      date,
+      fromAccountCode,
+      toAccountCode,
+      amount,
+      refNo,
+      note,
+      shiftId: fromAccountCode === '1101' || toAccountCode === '1101' ? (getActiveShift()?.id || '') : '',
+      createdBy: actor.name,
+      createdAt: new Date().toISOString(),
+    });
+    if (!transfer) return false;
+
+    const jRes = Accounting ? Accounting.postFundTransferJournal(state, transfer, actor.name) : { ok: false };
+    if (jRes.ok) transfer.journalId = jRes.entry.id;
+
+    state.fundTransfers = state.fundTransfers || [];
+    state.fundTransfers.push(transfer);
+    recordAuditLog({
+      module: 'AKUNTANSI',
+      action: 'FUND_TRANSFER',
+      refNo: transfer.transferNo,
+      summary: `Mutasi dana ${formatRupiah(amount)} dari ${fromAccountCode} ke ${toAccountCode}${note ? ` (${note})` : ''}.`,
+    });
+    persist();
+    closeModal('fundTransferModal');
+    renderCashBankTab();
+    showToast(`Mutasi dana ${transfer.transferNo} (${formatRupiah(amount)}) disimpan & dijurnal.`);
+    return true;
+  }
+
+  // ==================== MODUL AKUNTANSI 4: BEBAN OPERASIONAL DEDICATED ====================
+  function renderExpensesDedicatedTab() {
+    if (!(hasPermission('fin_manage_expenses') || hasPermission('fin_view_reports'))) {
+      switchTab('pos');
+      return;
+    }
+    const allExp = (state.expenses || []).map((e) => Store.normalizeExpenseRecord(e)).filter(Boolean);
+    const catSel = document.getElementById('expPageCategoryFilter');
+    if (catSel) {
+      const prev = catSel.value || 'ALL';
+      const cats = getExpenseCategoriesList();
+      catSel.innerHTML = '<option value="ALL">Semua Kategori</option>' + cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      catSel.value = prev === 'ALL' || cats.includes(prev) ? prev : 'ALL';
+    }
+
+    const q = (document.getElementById('expPageSearch')?.value || '').trim().toLowerCase();
+    const catFilter = document.getElementById('expPageCategoryFilter')?.value || 'ALL';
+    const fundFilter = document.getElementById('expPageFundFilter')?.value || 'ALL';
+    const fromD = document.getElementById('expPageFromDate')?.value || '';
+    const toD = document.getElementById('expPageToDate')?.value || '';
+
+    const filtered = allExp
+      .filter((ex) => {
+        if (catFilter !== 'ALL' && ex.category !== catFilter) return false;
+        if (fundFilter !== 'ALL' && ex.fundingAccountCode !== fundFilter) return false;
+        if (fromD && ex.date < fromD) return false;
+        if (toD && ex.date > toD) return false;
+        if (q && !`${ex.category} ${ex.note} ${ex.proofRef || ''} ${ex.accountCode || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+
+    const totalAll = Planner.roundCurrency(filtered.reduce((s, e) => s + e.amount, 0));
+    const drawerTotal = Planner.roundCurrency(filtered.filter((e) => e.fundingAccountCode === '1101').reduce((s, e) => s + e.amount, 0));
+    const bankStoreTotal = Planner.roundCurrency(totalAll - drawerTotal);
+    const topCatMap = {};
+    filtered.forEach((e) => {
+      topCatMap[e.category] = (topCatMap[e.category] || 0) + e.amount;
+    });
+    const topCat = Object.entries(topCatMap).sort((a, b) => b[1] - a[1])[0];
+
+    const kpiEl = document.getElementById('expensesDedicatedKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card danger">
+          <div class="kpi-label">Total Beban Operasional</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(totalAll)}</div>
+          <div class="kpi-sub">${filtered.length} transaksi beban (otomatis potong Laba Bersih)</div>
+        </div>
+        <div class="kpi-card warning">
+          <div class="kpi-label">Dari Kas Laci POS (1101)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(drawerTotal)}</div>
+          <div class="kpi-sub">Tersinkron ke estimasi kas shift</div>
+        </div>
+        <div class="kpi-card info">
+          <div class="kpi-label">Dari Kas Toko / Bank / Non-Tunai</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(bankStoreTotal)}</div>
+          <div class="kpi-sub">Akun 1102 / 1103 / 1104 / 1105</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Kategori Beban Terbesar</div>
+          <div class="kpi-value" style="font-size:1.05rem;">${topCat ? escapeHtml(topCat[0]) : '-'}</div>
+          <div class="kpi-sub tabular-nums">${topCat ? formatRupiah(topCat[1]) : 'Belum ada beban'}</div>
+        </div>
+      `;
+    }
+
+    const canManage = hasPermission('fin_manage_expenses');
+    const addBtn = document.getElementById('btnExpPageAdd');
+    if (addBtn) addBtn.hidden = !canManage;
+
+    const tbody = document.getElementById('expPageTableBody');
+    if (tbody) {
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada catatan beban operasional yang sesuai filter.</td></tr>';
+      } else {
+        tbody.innerHTML = filtered
+          .map((ex) => {
+            const expCode = Accounting ? Accounting.resolveExpenseAccountCode(ex.category, ex.accountCode) : (ex.accountCode || '6199');
+            const fundLabel = Accounting ? `${ex.fundingAccountCode} — ${Accounting.getAccountName(state, ex.fundingAccountCode)}` : ex.fundingSource;
+            const actionsHtml = canManage
+              ? `<div class="table-actions-group">
+                   <button type="button" class="btn btn-sm btn-outline btn-edit-expense" data-id="${escapeHtml(ex.id)}">Edit</button>
+                   <button type="button" class="btn btn-sm btn-danger-outline btn-del-expense" data-id="${escapeHtml(ex.id)}">Hapus</button>
+                 </div>`
+              : '<span class="muted">Baca saja</span>';
+            return `
+              <tr>
+                <td class="tabular-nums whitespace-nowrap">${escapeHtml(ex.date)}</td>
+                <td><span class="badge badge-info">${escapeHtml(ex.category)}</span><div class="prod-sub">${escapeHtml(expCode)}</div></td>
+                <td>${ex.proofRef ? `<span class="badge badge-neutral">${escapeHtml(ex.proofRef)}</span> ` : ''}${escapeHtml(ex.note || '-')}</td>
+                <td><span class="badge ${ex.fundingAccountCode === '1101' ? 'badge-reorder' : 'badge-neutral'}">${escapeHtml(fundLabel)}</span></td>
+                <td class="num tabular-nums"><strong>${formatRupiah(ex.amount)}</strong></td>
+                <td>${escapeHtml(ex.createdBy || '-')}</td>
+                <td class="col-center">${actionsHtml}</td>
+              </tr>`;
+          })
+          .join('');
+      }
+    }
+  }
+
+  // ==================== MODUL AKUNTANSI 5: RETUR PENJUALAN & PEMBELIAN ====================
+  function renderReturnsTab() {
+    if (!hasPermission('acc_returns')) {
+      switchTab('pos');
+      return;
+    }
+    const tabBar = document.getElementById('returnsSubTabs');
+    if (tabBar && typeof tabBar.querySelectorAll === 'function') {
+      tabBar.querySelectorAll('.btn-cust-tab').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset?.returnView || 'sales') === returnsSubView);
+      });
+    }
+    const sPane = document.getElementById('salesReturnsPane');
+    const pPane = document.getElementById('purchaseReturnsPane');
+    if (sPane) sPane.hidden = returnsSubView !== 'sales';
+    if (pPane) pPane.hidden = returnsSubView !== 'purchase';
+
+    const salesRets = (state.salesReturns || []).slice().reverse();
+    const purRets = (state.purchaseReturns || []).slice().reverse();
+    const totalSalesRet = Planner.roundCurrency(salesRets.reduce((s, r) => s + (Number(r.totalReturnAmount) || 0), 0));
+    const totalPurRet = Planner.roundCurrency(purRets.reduce((s, r) => s + (Number(r.totalReturnAmount) || 0), 0));
+
+    const kpiEl = document.getElementById('returnsKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card warning">
+          <div class="kpi-label">Total Retur Penjualan (4102)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(totalSalesRet)}</div>
+          <div class="kpi-sub">${salesRets.length} nota retur pelanggan</div>
+        </div>
+        <div class="kpi-card info">
+          <div class="kpi-label">Total Retur Pembelian (Supplier)</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(totalPurRet)}</div>
+          <div class="kpi-sub">${purRets.length} nota retur ke distributor</div>
+        </div>
+        <div class="kpi-card success">
+          <div class="kpi-label">Otomatisasi Stok &amp; Jurnal</div>
+          <div class="kpi-value tabular-nums">${salesRets.length + purRets.length}</div>
+          <div class="kpi-sub">Semua retur tersinkron ke FEFO, AR/AP &amp; Buku Besar</div>
+        </div>
+      `;
+    }
+
+    const sTbody = document.getElementById('salesReturnsTableBody');
+    if (sTbody) {
+      if (!salesRets.length) {
+        sTbody.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada catatan Retur Penjualan POS.</td></tr>';
+      } else {
+        sTbody.innerHTML = salesRets
+          .map((r) => {
+            const itemsTxt = (r.items || []).map((it) => `${it.name} (${formatQty(it.qty)} ${it.unitName})`).join(', ');
+            const settleBadge =
+              r.refundMode === 'CUT_AR'
+                ? '<span class="badge badge-info">Potong Piutang (AR)</span>'
+                : `<span class="badge badge-reorder">Refund ${escapeHtml(Accounting ? Accounting.getAccountName(state, r.refundAccountCode) : r.refundAccountCode)}</span>`;
+            return `
+              <tr>
+                <td class="whitespace-nowrap"><strong>${escapeHtml(r.returnNo)}</strong></td>
+                <td class="tabular-nums whitespace-nowrap">${escapeHtml(r.date)}</td>
+                <td><strong>${escapeHtml(r.invoiceNo)}</strong><div class="prod-sub">${escapeHtml(r.customerName)}</div></td>
+                <td>${escapeHtml(itemsTxt)}${r.restockItems ? '<div class="prod-sub">Stok dikembalikan ke FEFO</div>' : '<div class="prod-sub">Barang rusak (tidak masuk stok)</div>'}</td>
+                <td>${settleBadge}</td>
+                <td class="num tabular-nums"><strong>${formatRupiah(r.totalReturnAmount)}</strong></td>
+                <td>${escapeHtml(r.reason || '-')}<div class="prod-sub">${escapeHtml(r.createdBy || '-')}</div></td>
+              </tr>`;
+          })
+          .join('');
+      }
+    }
+
+    const pTbody = document.getElementById('purchaseReturnsTableBody');
+    if (pTbody) {
+      if (!purRets.length) {
+        pTbody.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada catatan Retur Pembelian ke Supplier.</td></tr>';
+      } else {
+        pTbody.innerHTML = purRets
+          .map((r) => {
+            const itemsTxt = (r.items || []).map((it) => `${it.name} (${formatQty(it.qty)} ${it.unitName})`).join(', ');
+            const settleBadge =
+              r.settlementMode === 'CUT_AP'
+                ? '<span class="badge badge-info">Potong Hutang (AP)</span>'
+                : `<span class="badge badge-optimal">Refund ${escapeHtml(Accounting ? Accounting.getAccountName(state, r.refundAccountCode) : r.refundAccountCode)}</span>`;
+            return `
+              <tr>
+                <td class="whitespace-nowrap"><strong>${escapeHtml(r.returnNo)}</strong></td>
+                <td class="tabular-nums whitespace-nowrap">${escapeHtml(r.date)}</td>
+                <td><strong>${escapeHtml(r.transactionNo)}</strong><div class="prod-sub">${escapeHtml(r.supplierName)}</div></td>
+                <td>${escapeHtml(itemsTxt)}</td>
+                <td>${settleBadge}</td>
+                <td class="num tabular-nums"><strong>${formatRupiah(r.totalReturnAmount)}</strong></td>
+                <td>${escapeHtml(r.reason || '-')}<div class="prod-sub">${escapeHtml(r.createdBy || '-')}</div></td>
+              </tr>`;
+          })
+          .join('');
+      }
+    }
+  }
+
+  function populateSalesReturnItemsForTx(txId) {
+    const tbody = document.getElementById('sretItemsBody');
+    const tx = (state.transactions || []).find((t) => t && t.id === txId);
+    if (!tbody) return;
+    if (!tx || !Array.isArray(tx.items)) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Pilih nota POS yang valid.</td></tr>';
+      updateSalesReturnPreview();
+      return;
+    }
+    tbody.innerHTML = tx.items
+      .map((it, idx) => {
+        const unitPrice = Number(it.finalUnitPrice ?? it.unitPrice) || 0;
+        const unitCost = Number(it.costSnapshot) || 0;
+        return `
+          <tr data-idx="${idx}" data-product-id="${escapeHtml(it.productId)}" data-unit-price="${unitPrice}" data-unit-cost="${unitCost}" data-conv="${Number(it.conversionQty) || 1}" data-unit-name="${escapeHtml(it.unitName || 'Pcs')}" data-name="${escapeHtml(it.name || '')}">
+            <td><strong>${escapeHtml(it.name)}</strong><div class="prod-sub">${escapeHtml(it.unitName || 'Pcs')}</div></td>
+            <td class="num tabular-nums">${formatQty(it.qty)}</td>
+            <td class="num"><input type="number" class="sret-qty-input" min="0" max="${Number(it.qty) || 0}" step="1" value="0" style="width:76px;text-align:right;" /></td>
+            <td class="num tabular-nums">${formatRupiah(unitPrice)}</td>
+            <td class="num tabular-nums sret-row-sub">Rp 0,00</td>
+          </tr>`;
+      })
+      .join('');
+    const modeSel = document.getElementById('sretRefundModeSelect');
+    if (modeSel) {
+      const hasOpenAr = (Number(tx.remainingBalance) || 0) > 0.005;
+      modeSel.value = hasOpenAr ? 'CUT_AR' : 'REFUND';
+      const accWrap = document.getElementById('sretRefundAccountWrap');
+      if (accWrap) accWrap.hidden = modeSel.value === 'CUT_AR';
+    }
+    updateSalesReturnPreview();
+  }
+
+  function updateSalesReturnPreview() {
+    let total = 0;
+    document.querySelectorAll('#sretItemsBody tr[data-product-id]').forEach((tr) => {
+      const qty = Math.max(0, Number(tr.querySelector('.sret-qty-input')?.value) || 0);
+      const price = Number(tr.dataset.unitPrice) || 0;
+      const sub = Planner.roundCurrency(qty * price);
+      total = Planner.roundCurrency(total + sub);
+      const subEl = tr.querySelector('.sret-row-sub');
+      if (subEl) subEl.textContent = formatRupiah(sub);
+    });
+    const prevEl = document.getElementById('sretTotalPreview');
+    if (prevEl) prevEl.textContent = `Total Retur: ${formatRupiah(total)}`;
+  }
+
+  function openSalesReturnModal() {
+    if (!hasPermission('acc_returns')) {
+      showToast('Izin Retur Penjualan dibatasi (acc_returns).', 'warning');
+      return;
+    }
+    const validTxs = (state.transactions || []).filter((t) => t && t.status !== 'VOID').slice().reverse();
+    if (!validTxs.length) {
+      showToast('Belum ada nota penjualan POS yang dapat diretur.', 'warning');
+      return;
+    }
+    const sel = document.getElementById('sretTxSelect');
+    if (sel) {
+      sel.innerHTML = validTxs
+        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.invoiceNo)} — ${escapeHtml(t.customerName || 'Umum')} (${formatRupiah(t.grandTotal)})</option>`)
+        .join('');
+    }
+    const dateEl = document.getElementById('sretDateInput');
+    if (dateEl) dateEl.value = Store.todayIso();
+    const reasonEl = document.getElementById('sretReasonInput');
+    if (reasonEl) reasonEl.value = '';
+    const restockEl = document.getElementById('sretRestockCheck');
+    if (restockEl) restockEl.checked = true;
+    populateSalesReturnItemsForTx(validTxs[0].id);
+    openModal('salesReturnModal');
+  }
+
+  function submitSalesReturn() {
+    if (!hasPermission('acc_returns')) return false;
+    const txId = document.getElementById('sretTxSelect')?.value || '';
+    const tx = (state.transactions || []).find((t) => t && t.id === txId);
+    if (!tx) return false;
+    const date = document.getElementById('sretDateInput')?.value || Store.todayIso();
+    const refundMode = document.getElementById('sretRefundModeSelect')?.value === 'CUT_AR' ? 'CUT_AR' : 'REFUND';
+    const refundAccountCode = document.getElementById('sretRefundAccountSelect')?.value || '1101';
+    const restockItems = Boolean(document.getElementById('sretRestockCheck')?.checked);
+    const reason = document.getElementById('sretReasonInput')?.value.trim() || '';
+
+    const items = [];
+    document.querySelectorAll('#sretItemsBody tr[data-product-id]').forEach((tr) => {
+      const qtyIn = tr.querySelector('.sret-qty-input');
+      const maxQty = Number(qtyIn?.max) || 0;
+      const qty = Store.roundQty(Math.min(maxQty, Math.max(0, Number(qtyIn?.value) || 0)));
+      if (qty <= 0) return;
+      const conv = Math.max(0.001, Number(tr.dataset.conv) || 1);
+      const baseQty = Store.roundQty(qty * conv);
+      const unitPrice = Number(tr.dataset.unitPrice) || 0;
+      const unitCost = Number(tr.dataset.unitCost) || 0;
+      items.push({
+        productId: tr.dataset.productId,
+        name: tr.dataset.name || '',
+        unitName: tr.dataset.unitName || 'Pcs',
+        conversionQty: conv,
+        qty,
+        baseQty,
+        unitPrice,
+        unitCost,
+        subtotal: Planner.roundCurrency(qty * unitPrice),
+        totalCost: Planner.roundCurrency(qty * unitCost),
+      });
+    });
+
+    if (!items.length) {
+      showToast('Masukkan minimal 1 item dengan Qty Retur > 0.', 'warning');
+      return false;
+    }
+
+    const totalReturnAmount = Planner.roundCurrency(items.reduce((s, it) => s + it.subtotal, 0));
+    const totalCost = Planner.roundCurrency(items.reduce((s, it) => s + it.totalCost, 0));
+    const actor = getActiveUserActor();
+    const seq = (state.salesReturns || []).length + 1;
+    const returnNo = `RJ-${date.replace(/-/g, '')}-${String(seq).padStart(3, '0')}`;
+
+    if (restockItems) {
+      items.forEach((it) => {
+        const prod = (state.products || []).find((p) => p.id === it.productId);
+        if (!prod) return;
+        const prevStock = Number(prod.stock) || 0;
+        const baseUnitCost = Planner.roundCurrency(it.unitCost / Math.max(0.001, it.conversionQty));
+        state.productBatches = state.productBatches || [];
+        state.productBatches.push({
+          id: Store.uid('bat'),
+          productId: prod.id,
+          batchCode: `RET-${returnNo}`,
+          expiryDate: '',
+          remainingQty: it.baseQty,
+          initialQty: it.baseQty,
+          buyPrice: baseUnitCost || Number(prod.costPrice) || 0,
+          unitCost: baseUnitCost || Number(prod.costPrice) || 0,
+          supplierName: `Retur ${tx.customerName || 'Pelanggan'}`,
+          receivedAt: date,
+          createdAt: new Date().toISOString(),
+        });
+        Store.syncProductFromBatches(state, prod.id);
+        logMovement('RETURN', prod, it.baseQty, `Retur Penjualan ${returnNo} (${tx.invoiceNo})`, {
+          refNo: returnNo,
+          unitName: it.unitName,
+          txQty: it.qty,
+          conversionQty: it.conversionQty,
+          customerName: tx.customerName || 'Umum',
+          prevStock,
+          createdBy: actor.name,
+        });
+      });
+    }
+
+    if (refundMode === 'CUT_AR' && (Number(tx.remainingBalance) || 0) > 0) {
+      tx.remainingBalance = Planner.roundCurrency(Math.max(0, (Number(tx.remainingBalance) || 0) - totalReturnAmount));
+      if (tx.remainingBalance <= 0.005) {
+        tx.remainingBalance = 0;
+        tx.paymentStatus = 'PAID';
+        tx.settledAt = new Date().toISOString();
+      }
+    }
+
+    const retDoc = Store.normalizeSalesReturnRecord({
+      id: Store.uid('sret'),
+      returnNo,
+      date,
+      txId: tx.id,
+      invoiceNo: tx.invoiceNo,
+      customerName: tx.customerName || 'Pelanggan Umum',
+      items,
+      totalReturnAmount,
+      totalCost,
+      refundMode,
+      refundAccountCode,
+      restockItems,
+      reason,
+      createdBy: actor.name,
+      createdAt: new Date().toISOString(),
+    });
+    const jRes = Accounting ? Accounting.postSalesReturnJournal(state, retDoc, actor.name) : { ok: false };
+    if (jRes.ok) retDoc.journalId = jRes.entry.id;
+
+    state.salesReturns = state.salesReturns || [];
+    state.salesReturns.push(retDoc);
+    recordAuditLog({
+      module: 'AKUNTANSI',
+      action: 'SALES_RETURN',
+      refNo: returnNo,
+      summary: `Retur Penjualan ${returnNo} (${tx.invoiceNo}) sebesar ${formatRupiah(totalReturnAmount)} (${refundMode === 'CUT_AR' ? 'Potong Piutang' : 'Refund'}).`,
+    });
+    persist();
+    closeModal('salesReturnModal');
+    renderReturnsTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Retur Penjualan ${returnNo} (${formatRupiah(totalReturnAmount)}) berhasil diproses & dijurnal.`);
+    return true;
+  }
+
+  function populatePurchaseReturnItems(purId) {
+    const tbody = document.getElementById('pretItemsBody');
+    const pur = (state.purchases || []).find((p) => p && p.id === purId);
+    if (!tbody) return;
+    if (!pur || !Array.isArray(pur.items)) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Pilih faktur pembelian yang valid.</td></tr>';
+      updatePurchaseReturnPreview();
+      return;
+    }
+    tbody.innerHTML = pur.items
+      .map((it, idx) => {
+        const unitCost = Number(it.buyPrice) || 0;
+        const conv = Math.max(0.001, Number(it.conversionQty) || 1);
+        return `
+          <tr data-idx="${idx}" data-product-id="${escapeHtml(it.productId)}" data-unit-cost="${unitCost}" data-conv="${conv}" data-unit-name="${escapeHtml(it.unitName || 'Pcs')}" data-name="${escapeHtml(it.name || '')}">
+            <td><strong>${escapeHtml(it.name)}</strong><div class="prod-sub">${escapeHtml(it.unitName || 'Pcs')}</div></td>
+            <td class="num tabular-nums">${formatQty(it.qty)}</td>
+            <td class="num"><input type="number" class="pret-qty-input" min="0" max="${Number(it.qty) || 0}" step="1" value="0" style="width:76px;text-align:right;" /></td>
+            <td class="num tabular-nums">${formatRupiah(unitCost)}</td>
+            <td class="num tabular-nums pret-row-sub">Rp 0,00</td>
+          </tr>`;
+      })
+      .join('');
+    const normPur = Store.normalizePurchasePaymentFields(pur);
+    const modeSel = document.getElementById('pretSettlementModeSelect');
+    if (modeSel) {
+      modeSel.value = normPur.paymentType === 'TEMPO' && normPur.remainingBalance > 0.005 ? 'CUT_AP' : 'REFUND';
+      const accWrap = document.getElementById('pretRefundAccountWrap');
+      if (accWrap) accWrap.hidden = modeSel.value === 'CUT_AP';
+    }
+    updatePurchaseReturnPreview();
+  }
+
+  function updatePurchaseReturnPreview() {
+    let total = 0;
+    document.querySelectorAll('#pretItemsBody tr[data-product-id]').forEach((tr) => {
+      const qty = Math.max(0, Number(tr.querySelector('.pret-qty-input')?.value) || 0);
+      const cost = Number(tr.dataset.unitCost) || 0;
+      const sub = Planner.roundCurrency(qty * cost);
+      total = Planner.roundCurrency(total + sub);
+      const subEl = tr.querySelector('.pret-row-sub');
+      if (subEl) subEl.textContent = formatRupiah(sub);
+    });
+    const prevEl = document.getElementById('pretTotalPreview');
+    if (prevEl) prevEl.textContent = `Total Retur: ${formatRupiah(total)}`;
+  }
+
+  function openPurchaseReturnModal() {
+    if (!hasPermission('acc_returns')) {
+      showToast('Izin Retur Pembelian dibatasi (acc_returns).', 'warning');
+      return;
+    }
+    const validPurs = (state.purchases || []).filter((p) => p && Array.isArray(p.items) && p.items.length).slice().reverse();
+    if (!validPurs.length) {
+      showToast('Belum ada faktur pembelian yang dapat diretur ke supplier.', 'warning');
+      return;
+    }
+    const sel = document.getElementById('pretPurchaseSelect');
+    if (sel) {
+      sel.innerHTML = validPurs
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.transactionNo || p.id)} — ${escapeHtml(p.supplierName || 'Supplier')} (${formatRupiah(p.grandTotal)})</option>`)
+        .join('');
+    }
+    const dateEl = document.getElementById('pretDateInput');
+    if (dateEl) dateEl.value = Store.todayIso();
+    const reasonEl = document.getElementById('pretReasonInput');
+    if (reasonEl) reasonEl.value = '';
+    populatePurchaseReturnItems(validPurs[0].id);
+    openModal('purchaseReturnModal');
+  }
+
+  function submitPurchaseReturn() {
+    if (!hasPermission('acc_returns')) return false;
+    const purId = document.getElementById('pretPurchaseSelect')?.value || '';
+    const purIdx = (state.purchases || []).findIndex((p) => p && p.id === purId);
+    if (purIdx === -1) return false;
+    const pur = Store.normalizePurchasePaymentFields(state.purchases[purIdx]);
+    const date = document.getElementById('pretDateInput')?.value || Store.todayIso();
+    const settlementMode = document.getElementById('pretSettlementModeSelect')?.value === 'CUT_AP' ? 'CUT_AP' : 'REFUND';
+    const refundAccountCode = document.getElementById('pretRefundAccountSelect')?.value || '1103';
+    const reason = document.getElementById('pretReasonInput')?.value.trim() || '';
+
+    const items = [];
+    document.querySelectorAll('#pretItemsBody tr[data-product-id]').forEach((tr) => {
+      const qtyIn = tr.querySelector('.pret-qty-input');
+      const maxQty = Number(qtyIn?.max) || 0;
+      const qty = Store.roundQty(Math.min(maxQty, Math.max(0, Number(qtyIn?.value) || 0)));
+      if (qty <= 0) return;
+      const conv = Math.max(0.001, Number(tr.dataset.conv) || 1);
+      const baseQty = Store.roundQty(qty * conv);
+      const unitCost = Number(tr.dataset.unitCost) || 0;
+      items.push({
+        productId: tr.dataset.productId,
+        name: tr.dataset.name || '',
+        unitName: tr.dataset.unitName || 'Pcs',
+        conversionQty: conv,
+        qty,
+        baseQty,
+        unitCost,
+        subtotal: Planner.roundCurrency(qty * unitCost),
+      });
+    });
+
+    if (!items.length) {
+      showToast('Masukkan minimal 1 item dengan Qty Retur > 0.', 'warning');
+      return false;
+    }
+
+    const totalReturnAmount = Planner.roundCurrency(items.reduce((s, it) => s + it.subtotal, 0));
+    const actor = getActiveUserActor();
+    const seq = (state.purchaseReturns || []).length + 1;
+    const returnNo = `RB-${date.replace(/-/g, '')}-${String(seq).padStart(3, '0')}`;
+
+    items.forEach((it) => {
+      const prod = (state.products || []).find((p) => p.id === it.productId);
+      if (!prod) return;
+      const prevStock = Number(prod.stock) || 0;
+      Store.deductStockFefo(state, prod.id, it.baseQty);
+      logMovement('OUT', prod, -it.baseQty, `Retur Pembelian ${returnNo} ke ${pur.supplierName || 'Supplier'}`, {
+        refNo: returnNo,
+        unitName: it.unitName,
+        txQty: it.qty,
+        conversionQty: it.conversionQty,
+        supplierName: pur.supplierName || 'Supplier',
+        prevStock,
+        createdBy: actor.name,
+      });
+    });
+
+    if (settlementMode === 'CUT_AP' && pur.paymentType === 'TEMPO' && pur.remainingBalance > 0.005) {
+      const cutAmt = Math.min(pur.remainingBalance, totalReturnAmount);
+      const nextGrand = Planner.roundCurrency(Math.max(0, (Number(pur.grandTotal) || 0) - cutAmt));
+      state.purchases[purIdx] = Store.normalizePurchasePaymentFields(
+        Object.assign({}, pur, { grandTotal: nextGrand, updatedBy: actor.name })
+      );
+    }
+
+    const retDoc = Store.normalizePurchaseReturnRecord({
+      id: Store.uid('pret'),
+      returnNo,
+      date,
+      purchaseId: pur.id,
+      transactionNo: pur.transactionNo || pur.id,
+      supplierName: pur.supplierName || 'Supplier',
+      items,
+      totalReturnAmount,
+      settlementMode,
+      refundAccountCode,
+      reason,
+      createdBy: actor.name,
+      createdAt: new Date().toISOString(),
+    });
+    const jRes = Accounting ? Accounting.postPurchaseReturnJournal(state, retDoc, actor.name) : { ok: false };
+    if (jRes.ok) retDoc.journalId = jRes.entry.id;
+
+    state.purchaseReturns = state.purchaseReturns || [];
+    state.purchaseReturns.push(retDoc);
+    recordAuditLog({
+      module: 'AKUNTANSI',
+      action: 'PURCHASE_RETURN',
+      refNo: returnNo,
+      summary: `Retur Pembelian ${returnNo} (${pur.supplierName}) sebesar ${formatRupiah(totalReturnAmount)} (${settlementMode === 'CUT_AP' ? 'Potong Hutang' : 'Refund'}).`,
+    });
+    persist();
+    closeModal('purchaseReturnModal');
+    renderReturnsTab();
+    renderGlobalBadges(getEnrichedProducts());
+    showToast(`Retur Pembelian ${returnNo} (${formatRupiah(totalReturnAmount)}) berhasil diproses & dijurnal.`);
+    return true;
+  }
+
+  // ==================== MODUL AKUNTANSI 6: JURNAL UMUM, BUKU BESAR & COA ====================
+  function renderLedgerTab() {
+    if (!hasPermission('acc_ledger_coa')) {
+      switchTab('pos');
+      return;
+    }
+    if (!Accounting) return;
+
+    const tabBar = document.getElementById('ledgerSubTabs');
+    if (tabBar && typeof tabBar.querySelectorAll === 'function') {
+      tabBar.querySelectorAll('.btn-cust-tab').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset?.ledgerView || 'journal') === ledgerSubView);
+      });
+    }
+    const jPane = document.getElementById('ledgerJournalPane');
+    const glPane = document.getElementById('ledgerGlPane');
+    const coaPane = document.getElementById('ledgerCoaPane');
+    if (jPane) jPane.hidden = ledgerSubView !== 'journal';
+    if (glPane) glPane.hidden = ledgerSubView !== 'gl';
+    if (coaPane) coaPane.hidden = ledgerSubView !== 'coa';
+
+    const tbAll = Accounting.computeTrialBalance(state);
+    const kpiEl = document.getElementById('ledgerKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card info">
+          <div class="kpi-label">Total Jurnal Diposting</div>
+          <div class="kpi-value tabular-nums">${tbAll.journalCount}</div>
+          <div class="kpi-sub">${tbAll.rows.length} akun COA aktif</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Mutasi Debit</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(tbAll.totalDebit)}</div>
+          <div class="kpi-sub">Seluruh jurnal double-entry</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Mutasi Kredit</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(tbAll.totalCredit)}</div>
+          <div class="kpi-sub">Seluruh jurnal double-entry</div>
+        </div>
+        <div class="kpi-card ${tbAll.isBalanced ? 'success' : 'danger'}">
+          <div class="kpi-label">Keseimbangan Neraca Saldo</div>
+          <div class="kpi-value">${tbAll.isBalanced ? 'SEIMBANG' : 'SELISIH'}</div>
+          <div class="kpi-sub tabular-nums">Selisih: ${formatRupiah(tbAll.totalDebit - tbAll.totalCredit)}</div>
+        </div>
+      `;
+    }
+
+    // 1. Jurnal Umum
+    const jTbody = document.getElementById('journalTableBody');
+    if (jTbody) {
+      const q = (document.getElementById('journalSearchInput')?.value || '').trim().toLowerCase();
+      const srcFilter = document.getElementById('journalSourceFilter')?.value || 'ALL';
+      const fromD = document.getElementById('journalFromDate')?.value || '';
+      const toD = document.getElementById('journalToDate')?.value || '';
+      const entries = (state.journalEntries || [])
+        .filter((j) => {
+          if (!j || !Array.isArray(j.lines)) return false;
+          if (srcFilter !== 'ALL' && j.sourceType !== srcFilter) return false;
+          if (fromD && j.date < fromD) return false;
+          if (toD && j.date > toD) return false;
+          if (q) {
+            const hay = `${j.journalNo} ${j.refNo} ${j.memo} ${j.sourceType} ${j.lines.map((l) => `${l.accountCode} ${l.accountName}`).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .slice()
+        .reverse();
+
+      const cntEl = document.getElementById('journalCountMeta');
+      if (cntEl) cntEl.textContent = `${entries.length} jurnal ditampilkan`;
+
+      if (!entries.length) {
+        jTbody.innerHTML = '<tr><td colspan="5" class="empty-state">Belum ada entri jurnal. Klik "Sinkron Transaksi ke Jurnal" atau catat transaksi baru.</td></tr>';
+      } else {
+        jTbody.innerHTML = entries
+          .map((j) => {
+            const headRow = `
+              <tr class="acc-jrn-head-row">
+                <td class="whitespace-nowrap"><strong>${escapeHtml(j.journalNo)}</strong> &bull; <span class="tabular-nums">${escapeHtml(j.date)}</span></td>
+                <td><span class="badge badge-info">${escapeHtml(j.sourceType)}</span>${j.refNo ? ` <span class="muted">${escapeHtml(j.refNo)}</span>` : ''}</td>
+                <td>${escapeHtml(j.memo || '-')} <span class="muted">(${escapeHtml(j.createdBy || 'Sistem')})</span></td>
+                <td class="num tabular-nums"><strong>${formatRupiah(j.totalDebit)}</strong></td>
+                <td class="num tabular-nums"><strong>${formatRupiah(j.totalCredit)}</strong></td>
+              </tr>`;
+            const lineRows = j.lines
+              .map(
+                (ln) => `
+              <tr class="acc-jrn-line-row">
+                <td></td>
+                <td></td>
+                <td class="${ln.credit > 0 && ln.debit === 0 ? 'acc-jrn-credit-indent' : ''}"><strong>${escapeHtml(ln.accountCode)}</strong> — ${escapeHtml(ln.accountName)}${ln.note ? ` <span class="muted">(${escapeHtml(ln.note)})</span>` : ''}</td>
+                <td class="num tabular-nums">${ln.debit > 0 ? formatRupiah(ln.debit) : '-'}</td>
+                <td class="num tabular-nums">${ln.credit > 0 ? formatRupiah(ln.credit) : '-'}</td>
+              </tr>`
+              )
+              .join('');
+            return headRow + lineRows;
+          })
+          .join('');
+      }
+    }
+
+    // 2. Buku Besar (GL)
+    const glSel = document.getElementById('glAccountSelect');
+    const coaList = Accounting.normalizeCoaList(state.coa);
+    if (glSel) {
+      const prevAcc = glSel.value || '1101';
+      glSel.innerHTML = coaList
+        .map((a) => `<option value="${escapeHtml(a.code)}">${escapeHtml(a.code)} — ${escapeHtml(a.name)} (${escapeHtml(a.type)})</option>`)
+        .join('');
+      glSel.value = coaList.some((a) => a.code === prevAcc) ? prevAcc : (coaList[0]?.code || '1101');
+    }
+    const glTbody = document.getElementById('glTableBody');
+    if (glTbody && glSel) {
+      const fromD = document.getElementById('glFromDate')?.value || '';
+      const toD = document.getElementById('glToDate')?.value || '';
+      const gl = Accounting.computeAccountLedger(state, glSel.value, { fromDate: fromD, toDate: toD });
+      const endBadge = document.getElementById('glEndingBalanceBadge');
+      if (endBadge) endBadge.textContent = `Saldo Akhir ${gl.account.code}: ${formatRupiah(gl.endingBalance)}`;
+      if (!gl.movements.length) {
+        glTbody.innerHTML = `<tr><td colspan="6" class="empty-state">Belum ada mutasi pada akun ${escapeHtml(gl.account.code)} — ${escapeHtml(gl.account.name)}.</td></tr>`;
+      } else {
+        const openingRow = fromD
+          ? `<tr><td class="tabular-nums">${escapeHtml(fromD)}</td><td colspan="4"><strong>Saldo Awal Sebelum Periode</strong></td><td class="num tabular-nums"><strong>${formatRupiah(gl.openingBalance)}</strong></td></tr>`
+          : '';
+        glTbody.innerHTML =
+          openingRow +
+          gl.movements
+            .map(
+              (m) => `
+            <tr>
+              <td class="tabular-nums whitespace-nowrap">${escapeHtml(m.date)}</td>
+              <td class="whitespace-nowrap"><strong>${escapeHtml(m.journalNo)}</strong> <span class="badge badge-neutral">${escapeHtml(m.sourceType)}</span></td>
+              <td>${m.refNo ? `<strong>${escapeHtml(m.refNo)}</strong> &bull; ` : ''}${escapeHtml(m.memo || '-')}</td>
+              <td class="num tabular-nums">${m.debit > 0 ? formatRupiah(m.debit) : '-'}</td>
+              <td class="num tabular-nums">${m.credit > 0 ? formatRupiah(m.credit) : '-'}</td>
+              <td class="num tabular-nums"><strong>${formatRupiah(m.runningBalance)}</strong></td>
+            </tr>`
+            )
+            .join('');
+      }
+    }
+
+    // 3. COA Table
+    const coaTbody = document.getElementById('coaTableBody');
+    if (coaTbody) {
+      const typeFilter = document.getElementById('coaTypeFilter')?.value || 'ALL';
+      const coaRows = tbAll.rows.filter((r) => typeFilter === 'ALL' || r.type === typeFilter);
+      const coaCnt = document.getElementById('coaCountMeta');
+      if (coaCnt) coaCnt.textContent = `${coaRows.length} dari ${tbAll.rows.length} akun`;
+      coaTbody.innerHTML = coaRows
+        .map(
+          (r) => `
+        <tr>
+          <td class="whitespace-nowrap"><strong>${escapeHtml(r.code)}</strong></td>
+          <td>${escapeHtml(r.name)}${r.isCashBank ? ' <span class="badge badge-info">Kas/Bank</span>' : ''}</td>
+          <td><span class="badge badge-neutral">${escapeHtml(r.type)}</span></td>
+          <td>${escapeHtml(r.normalSide)}</td>
+          <td class="num tabular-nums">${formatRupiah(r.debit)}</td>
+          <td class="num tabular-nums">${formatRupiah(r.credit)}</td>
+          <td class="num tabular-nums"><strong>${formatRupiah(r.balance)}</strong></td>
+        </tr>`
+        )
+        .join('');
+    }
+  }
+
+  function buildCoaSelectOptionsHtml(selectedCode = '') {
+    const list = Accounting ? Accounting.normalizeCoaList(state.coa) : [];
+    return list
+      .map(
+        (a) =>
+          `<option value="${escapeHtml(a.code)}" ${a.code === selectedCode ? 'selected' : ''}>${escapeHtml(a.code)} — ${escapeHtml(a.name)}</option>`
+      )
+      .join('');
+  }
+
+  function appendManualJournalLineRow({ accountCode = '1101', debit = '', credit = '', note = '' } = {}) {
+    const tbody = document.getElementById('mjLinesBody');
+    if (!tbody) return;
+    tbody.insertAdjacentHTML(
+      'beforeend',
+      `<tr>
+        <td><select class="mj-acc-select">${buildCoaSelectOptionsHtml(accountCode)}</select></td>
+        <td><input type="number" class="mj-debit-input tabular-nums" min="0" step="100" value="${debit}" placeholder="0" style="width:100%;text-align:right;" /></td>
+        <td><input type="number" class="mj-credit-input tabular-nums" min="0" step="100" value="${credit}" placeholder="0" style="width:100%;text-align:right;" /></td>
+        <td><input type="text" class="mj-note-input" value="${escapeHtml(note)}" placeholder="Catatan..." style="width:100%;" /></td>
+        <td class="col-center"><button type="button" class="btn btn-sm btn-danger-outline btn-del-mj-line">&times;</button></td>
+      </tr>`
+    );
+    updateManualJournalBalanceStatus();
+  }
+
+  function updateManualJournalBalanceStatus() {
+    let dr = 0;
+    let cr = 0;
+    document.querySelectorAll('#mjLinesBody tr').forEach((tr) => {
+      dr = Planner.roundCurrency(dr + Math.max(0, Number(tr.querySelector('.mj-debit-input')?.value) || 0));
+      cr = Planner.roundCurrency(cr + Math.max(0, Number(tr.querySelector('.mj-credit-input')?.value) || 0));
+    });
+    const el = document.getElementById('mjBalanceStatus');
+    if (el) {
+      const balanced = dr > 0 && Math.abs(dr - cr) <= 0.01;
+      el.style.color = balanced ? '#059669' : '#c2410c';
+      el.textContent = `Debit: ${formatRupiah(dr)} | Kredit: ${formatRupiah(cr)} — ${balanced ? 'SEIMBANG' : `Selisih ${formatRupiah(Math.abs(dr - cr))}`}`;
+    }
+  }
+
+  function openManualJournalModal({ refNo = '', memo = '', presetLines = null } = {}) {
+    if (!hasPermission('acc_ledger_coa') && !hasPermission('acc_opening_balance')) {
+      showToast('Izin Jurnal Umum dibatasi (acc_ledger_coa).', 'warning');
+      return;
+    }
+    const form = document.getElementById('manualJournalForm');
+    if (form && typeof form.reset === 'function') form.reset();
+    const dateEl = document.getElementById('mjDateInput');
+    if (dateEl) dateEl.value = Store.todayIso();
+    const refEl = document.getElementById('mjRefInput');
+    if (refEl) refEl.value = refNo;
+    const memoEl = document.getElementById('mjMemoInput');
+    if (memoEl) memoEl.value = memo;
+    const tbody = document.getElementById('mjLinesBody');
+    if (tbody) tbody.innerHTML = '';
+    const initLines = Array.isArray(presetLines) && presetLines.length >= 2
+      ? presetLines
+      : [
+          { accountCode: '1102', debit: '', credit: '', note: '' },
+          { accountCode: '3101', debit: '', credit: '', note: '' },
+        ];
+    initLines.forEach(appendManualJournalLineRow);
+    openModal('manualJournalModal');
+  }
+
+  function submitManualJournal() {
+    if (!hasPermission('acc_ledger_coa') && !hasPermission('acc_opening_balance')) return false;
+    const date = document.getElementById('mjDateInput')?.value || Store.todayIso();
+    const refNo = document.getElementById('mjRefInput')?.value.trim() || '';
+    const memo = document.getElementById('mjMemoInput')?.value.trim() || '';
+    if (!memo) {
+      showToast('Keterangan jurnal wajib diisi.', 'warning');
+      return false;
+    }
+    const lines = [];
+    document.querySelectorAll('#mjLinesBody tr').forEach((tr) => {
+      const accountCode = tr.querySelector('.mj-acc-select')?.value || '';
+      const debit = Math.max(0, Number(tr.querySelector('.mj-debit-input')?.value) || 0);
+      const credit = Math.max(0, Number(tr.querySelector('.mj-credit-input')?.value) || 0);
+      const note = tr.querySelector('.mj-note-input')?.value.trim() || '';
+      if (accountCode && (debit > 0 || credit > 0)) {
+        lines.push({ accountCode, debit, credit, note });
+      }
+    });
+    const actor = getActiveUserActor();
+    const res = Accounting
+      ? Accounting.upsertSourceJournal(state, {
+          date,
+          sourceType: 'MANUAL',
+          refNo,
+          memo,
+          createdBy: actor.name,
+          lines,
+        })
+      : { ok: false, error: 'Modul Akuntansi belum termuat.' };
+    if (!res.ok) {
+      showToast(res.error || 'Jurnal tidak seimbang.', 'error');
+      return false;
+    }
+    recordAuditLog({
+      module: 'AKUNTANSI',
+      action: 'MANUAL_JOURNAL',
+      refNo: res.entry.journalNo,
+      summary: `Jurnal Manual ${res.entry.journalNo} (${formatRupiah(res.entry.totalDebit)}) — ${memo}`,
+    });
+    persist();
+    closeModal('manualJournalModal');
+    renderActiveTab();
+    showToast(`Jurnal ${res.entry.journalNo} (${formatRupiah(res.entry.totalDebit)}) berhasil diposting.`);
+    return true;
+  }
+
+  function submitCoaAccount() {
+    if (!hasPermission('acc_ledger_coa')) {
+      showToast('Izin kelola COA dibatasi (acc_ledger_coa).', 'warning');
+      return false;
+    }
+    const code = String(document.getElementById('coaCodeInput')?.value || '').trim().toUpperCase();
+    const name = String(document.getElementById('coaNameInput')?.value || '').trim();
+    const type = document.getElementById('coaTypeSelect')?.value || 'EXPENSE';
+    const isCashBank = Boolean(document.getElementById('coaIsCashBankCheck')?.checked);
+    if (!code || !name) {
+      showToast('Kode dan nama akun COA wajib diisi.', 'warning');
+      return false;
+    }
+    const list = Accounting ? Accounting.normalizeCoaList(state.coa) : [];
+    if (list.some((a) => a.code === code)) {
+      showToast(`Kode akun ${code} sudah terdaftar di COA.`, 'warning');
+      return false;
+    }
+    list.push({ code, name, type, isCashBank, isSystem: false });
+    state.coa = Accounting ? Accounting.normalizeCoaList(list) : list;
+    recordAuditLog({
+      module: 'AKUNTANSI',
+      action: 'COA_ADD',
+      refNo: code,
+      summary: `Tambah akun COA ${code} — ${name} (${type}).`,
+    });
+    persist();
+    closeModal('coaAccountModal');
+    renderLedgerTab();
+    showToast(`Akun COA ${code} — ${name} ditambahkan.`);
+    return true;
   }
 
   // ==================== TAB 7B: DAFTAR PIUTANG & PELUNASAN MULTI-METODE ====================
@@ -13971,7 +15682,7 @@
     );
 
     tx.settlementLogs = Array.isArray(tx.settlementLogs) ? tx.settlementLogs : [];
-    tx.settlementLogs.push({
+    const newArSettleLog = {
       id: Store.uid('stl'),
       paidAt: nowIso,
       date: payDate,
@@ -13981,7 +15692,11 @@
       recordedBy: actor,
       shiftId: hasCashPortion && activeShift ? activeShift.id : '',
       payments,
-    });
+    };
+    tx.settlementLogs.push(newArSettleLog);
+    if (Accounting && typeof Accounting.postArPaymentJournal === 'function') {
+      Accounting.postArPaymentJournal(state, tx, newArSettleLog, actor);
+    }
 
     tx.paidTotal = Math.min(grand, Planner.roundCurrency(prevPaid + totalCollected));
     let nextBalance = Planner.roundCurrency(Math.max(0, grand - tx.paidTotal));
@@ -16842,6 +18557,12 @@
         syncKaryawanNavUi();
       });
     });
+    document.getElementById('navAkuntansiGroupToggle')?.addEventListener('click', () => {
+      preserveSidebarNavScroll(() => {
+        isAkuntansiNavExpanded = !isAkuntansiNavExpanded;
+        syncKaryawanNavUi();
+      });
+    });
     document.querySelectorAll('.nav-subitem').forEach((btn) => {
       btn.addEventListener('click', () => {
         const targetTab = btn.dataset?.tab;
@@ -19509,6 +21230,9 @@
           );
           if (prevShiftId) recomputeClosedShiftCash(prevShiftId);
           if (nextDpShiftId && nextDpShiftId !== prevShiftId) recomputeClosedShiftCash(nextDpShiftId);
+          if (Accounting && typeof Accounting.postPurchaseJournal === 'function') {
+            Accounting.postPurchaseJournal(state, state.purchases[idx], user);
+          }
 
           affectedProds.forEach((pid) => {
             const prod = state.products.find((p) => p.id === pid);
@@ -20022,7 +21746,7 @@
           prod.lastOpnameSyncedToStock = Boolean(syncStock);
         });
         const opId = Store.uid('op');
-        state.opnameHistory.push({
+        const opRecFull = {
           id: opId,
           date: state.opnameDraft.date || Store.todayIso(),
           officer: state.opnameDraft.officer || actor.name || state.settings.defaultOfficer,
@@ -20040,7 +21764,11 @@
           totalPhysicalValue: summary.totalPhysicalValue,
           stockUpdated: syncStock,
           items: countedRows,
-        });
+        };
+        state.opnameHistory.push(opRecFull);
+        if (syncStock && Accounting && typeof Accounting.postOpnameAdjustmentJournal === 'function') {
+          Accounting.postOpnameAdjustmentJournal(state, opRecFull, actor.name);
+        }
         recordAuditLog({
           module: 'OPNAME',
           action: 'OPNAME_FINALIZE',
@@ -22032,6 +23760,17 @@
       const dateVal = document.getElementById('expenseDateInput')?.value || Store.todayIso();
       const categoryVal = String(document.getElementById('expenseCategorySelect')?.value || '').trim() || 'Lain-lain';
       const fundingVal = document.getElementById('expenseFundingSelect')?.value === 'POS_DRAWER' ? 'POS_DRAWER' : 'STORE_OWNER';
+      const rawFundAcc = document.getElementById('expenseFundingAccountSelect')?.value || '';
+      const fundingAccountCode = ['1101', '1102', '1103', '1104', '1105'].includes(rawFundAcc)
+        ? rawFundAcc
+        : fundingVal === 'POS_DRAWER'
+          ? '1101'
+          : '1102';
+      const effectiveFundingVal = fundingAccountCode === '1101' ? 'POS_DRAWER' : fundingVal;
+      const accountCode = Accounting
+        ? Accounting.resolveExpenseAccountCode(categoryVal, document.getElementById('expenseCoaSelect')?.value || '')
+        : String(document.getElementById('expenseCoaSelect')?.value || '');
+      const proofRef = document.getElementById('expenseProofRefInput')?.value.trim() || '';
       const noteVal = document.getElementById('expenseNoteInput')?.value.trim() || '';
       const amountVal = Planner.roundCurrency(Math.max(0, parseRupiah(document.getElementById('expenseAmountInput')?.value || 0)));
       if (amountVal <= 0) {
@@ -22059,7 +23798,7 @@
 
         let nextShiftId = '';
         let nextShiftNo = '';
-        if (fundingVal === 'POS_DRAWER') {
+        if (effectiveFundingVal === 'POS_DRAWER') {
           if (prev.fundingSource === 'POS_DRAWER' && prev.shiftId) {
             nextShiftId = prev.shiftId;
             nextShiftNo = prev.shiftNo || '';
@@ -22070,40 +23809,54 @@
           if (nextShiftId) affectedShiftIds.add(nextShiftId);
         }
 
-        state.expenses[idx] = Object.assign({}, prev, {
-          date: dateVal,
-          category: categoryVal,
-          note: noteVal,
-          amount: amountVal,
-          fundingSource: fundingVal,
-          shiftId: nextShiftId,
-          shiftNo: nextShiftNo,
-          updatedBy: actorName,
-          updatedAt: nowIso,
-        });
+        state.expenses[idx] = Store.normalizeExpenseRecord(
+          Object.assign({}, prev, {
+            date: dateVal,
+            category: categoryVal,
+            accountCode,
+            proofRef,
+            note: noteVal,
+            amount: amountVal,
+            fundingSource: effectiveFundingVal,
+            fundingAccountCode,
+            shiftId: nextShiftId,
+            shiftNo: nextShiftNo,
+            updatedBy: actorName,
+            updatedAt: nowIso,
+          })
+        );
+        if (Accounting && typeof Accounting.postExpenseJournal === 'function') {
+          Accounting.postExpenseJournal(state, state.expenses[idx], actorName);
+        }
         affectedShiftIds.forEach((sid) => recomputeClosedShiftCash(sid));
         persist();
         closeModal('expenseModal');
         renderActiveTab();
         showToast(`Pengeluaran ${categoryVal} (${formatRupiah(amountVal)}) diperbarui.`);
       } else {
-        const linkedShift = fundingVal === 'POS_DRAWER' ? activeShift : null;
+        const linkedShift = effectiveFundingVal === 'POS_DRAWER' ? activeShift : null;
         if (linkedShift) affectedShiftIds.add(linkedShift.id);
-        const rec = {
+        const rec = Store.normalizeExpenseRecord({
           id: Store.uid('exp'),
           date: dateVal,
           category: categoryVal,
+          accountCode,
+          proofRef,
           note: noteVal,
           amount: amountVal,
-          fundingSource: fundingVal,
+          fundingSource: effectiveFundingVal,
+          fundingAccountCode,
           shiftId: linkedShift ? linkedShift.id : '',
           shiftNo: linkedShift ? (linkedShift.shiftNo || '') : '',
           createdBy: actorName,
           createdAt: nowIso,
           updatedBy: '',
           updatedAt: null,
-        };
+        });
         state.expenses.push(rec);
+        if (Accounting && typeof Accounting.postExpenseJournal === 'function') {
+          Accounting.postExpenseJournal(state, rec, actorName);
+        }
         affectedShiftIds.forEach((sid) => recomputeClosedShiftCash(sid));
         persist();
         closeModal('expenseModal');
@@ -22111,12 +23864,12 @@
         if (linkedShift) {
           showToast(`Pengeluaran ${formatRupiah(amountVal)} dicatat & memotong estimasi kas shift ${linkedShift.shiftNo || linkedShift.cashierName}.`);
         } else {
-          showToast(`Pengeluaran ${categoryVal} (${formatRupiah(amountVal)}) berhasil dicatat.`);
+          showToast(`Pengeluaran ${categoryVal} (${formatRupiah(amountVal)}) berhasil dicatat & dijurnal.`);
         }
       }
     });
 
-    document.getElementById('expenseTableBody')?.addEventListener('click', (e) => {
+    const handleExpenseTableAction = (e) => {
       const editBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-edit-expense') : null;
       if (editBtn) {
         if (!isAdminOrOwnerRole()) {
@@ -22136,13 +23889,17 @@
         if (!ex) return;
         if (!confirm(`Hapus catatan pengeluaran "${ex.category}" sebesar ${formatRupiah(ex.amount)}?`)) return;
         state.expenses = (state.expenses || []).filter((x) => x.id !== ex.id);
+        if (Accounting && typeof Accounting.removeSourceJournal === 'function') {
+          Accounting.removeSourceJournal(state, `EXPENSE:${ex.id}`);
+        }
         if (ex.shiftId) recomputeClosedShiftCash(ex.shiftId);
         persist();
         renderActiveTab();
-      } else {
         showToast(`Pengeluaran ${ex.category} (${formatRupiah(ex.amount)}) dihapus.`);
       }
-    });
+    };
+    document.getElementById('expenseTableBody')?.addEventListener('click', handleExpenseTableAction);
+    document.getElementById('expPageTableBody')?.addEventListener('click', handleExpenseTableAction);
 
     // ==================== DAFTAR PIUTANG & PELUNASAN MULTI-METODE ====================
     document.getElementById('btnTopReceivables')?.addEventListener('click', () => {
@@ -22980,6 +24737,8 @@
         isKaryawanNavExpanded = false;
         isStokNavExpanded = false;
         isOrderNavExpanded = false;
+        isAkuntansiNavExpanded = false;
+        openingDraftInventory = null;
         attendanceQuickStatus = 'ALL';
         attendanceQuickShift = 'ALL';
         setAttendanceDropdownOpen(false);
@@ -23286,6 +25045,224 @@
         deletePiketTask(delBtn.dataset?.id || '');
       }
     });
+
+    // ==================== MODUL AKUNTANSI EVENTS ====================
+    document.getElementById('finStatementTabs')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
+      if (!btn || !btn.dataset?.finView) return;
+      financeStatementView = btn.dataset.finView;
+      renderFinance();
+    });
+    const runLegacyJournalSync = () => {
+      if (!Accounting) return;
+      const added = Accounting.syncLegacyOperationalJournals(state, getActiveUserActor().name);
+      persist();
+      renderActiveTab();
+      showToast(added > 0 ? `Berhasil menyinkronkan ${added} transaksi ke Jurnal Umum.` : 'Seluruh transaksi operasional sudah tersinkron di Jurnal Umum.', 'info');
+    };
+    document.getElementById('btnFinSyncJournals')?.addEventListener('click', runLegacyJournalSync);
+    document.getElementById('btnLedgerSyncLegacy')?.addEventListener('click', runLegacyJournalSync);
+
+    document.getElementById('expenseCategorySelect')?.addEventListener('change', (e) => {
+      const coaSel = document.getElementById('expenseCoaSelect');
+      if (coaSel && Accounting) {
+        coaSel.value = Accounting.resolveExpenseAccountCode(e.target?.value || '');
+      }
+    });
+    document.getElementById('expenseFundingSelect')?.addEventListener('change', (e) => {
+      const fundAccSel = document.getElementById('expenseFundingAccountSelect');
+      if (fundAccSel) {
+        fundAccSel.value = e.target?.value === 'POS_DRAWER' ? '1101' : '1102';
+      }
+    });
+    document.getElementById('expenseFundingAccountSelect')?.addEventListener('change', (e) => {
+      const fundSel = document.getElementById('expenseFundingSelect');
+      if (fundSel) {
+        fundSel.value = e.target?.value === '1101' ? 'POS_DRAWER' : 'STORE_OWNER';
+        updateExpenseShiftNotice();
+      }
+    });
+
+    // Opening Balance events
+    document.getElementById('btnOpeningSnapshotStock')?.addEventListener('click', snapshotCurrentStockToOpening);
+    document.getElementById('btnOpeningSaveDraft')?.addEventListener('click', () => {
+      if (!hasPermission('acc_opening_balance') || state.openingBalance?.locked) return;
+      state.openingBalance = readOpeningDraftFromForm();
+      persist();
+      renderOpeningTab();
+      showToast('Draft Saldo Awal berhasil disimpan.');
+    });
+    document.getElementById('btnOpeningPostLock')?.addEventListener('click', postAndLockOpeningBalance);
+    document.getElementById('btnOpeningAdjustJournal')?.addEventListener('click', () => {
+      openManualJournalModal({
+        refNo: 'ADJ-OPENING',
+        memo: 'Penyesuaian Saldo Awal Neraca',
+        presetLines: [
+          { accountCode: '1301', debit: '', credit: '', note: 'Koreksi persediaan / aset awal' },
+          { accountCode: '3101', debit: '', credit: '', note: 'Penyesuaian modal awal' },
+        ],
+      });
+    });
+    document.getElementById('btnOpeningAddSkuRow')?.addEventListener('click', () => {
+      if (!hasPermission('acc_opening_balance') || state.openingBalance?.locked) return;
+      ensureOpeningDraftLoaded();
+      const pid = document.getElementById('opInvProductSelect')?.value || '';
+      const prod = (state.products || []).find((p) => p.id === pid);
+      if (!prod) return;
+      const qty = Store.roundQty(Math.max(0.01, Number(document.getElementById('opInvQtyInput')?.value) || 0));
+      const rawCost = Number(document.getElementById('opInvCostInput')?.value);
+      const unitCost = Planner.roundCurrency(Number.isFinite(rawCost) && rawCost > 0 ? rawCost : (Number(prod.costPrice) || 0));
+      const batchCode = document.getElementById('opInvBatchInput')?.value.trim() || `INIT-${String(prod.sku || prod.id).slice(0, 8)}`;
+      const expiryDate = document.getElementById('opInvExpInput')?.value || '';
+      openingDraftInventory.push({
+        productId: prod.id,
+        sku: prod.sku || '',
+        name: prod.name || '',
+        unit: prod.unit || 'Pcs',
+        qty,
+        unitCost,
+        batchCode,
+        expiryDate,
+        totalValue: Planner.roundCurrency(qty * unitCost),
+      });
+      state.openingBalance = readOpeningDraftFromForm();
+      renderOpeningTab();
+    });
+    document.getElementById('openingInvTableBody')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-del-opening-inv') : null;
+      if (!btn || state.openingBalance?.locked) return;
+      const idx = parseInt(btn.dataset.idx, 10);
+      if (Number.isFinite(idx) && Array.isArray(openingDraftInventory)) {
+        openingDraftInventory.splice(idx, 1);
+        state.openingBalance = readOpeningDraftFromForm();
+        renderOpeningTab();
+      }
+    });
+
+    // Payables (AP) events
+    document.getElementById('payablesSearchInput')?.addEventListener('input', renderPayablesTab);
+    document.getElementById('payablesStatusFilter')?.addEventListener('change', renderPayablesTab);
+    document.getElementById('payablesTableBody')?.addEventListener('click', (e) => {
+      const payBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-ap-pay') : null;
+      if (payBtn && payBtn.dataset?.id) {
+        openPurchasePayModal(payBtn.dataset.id);
+        return;
+      }
+      const jrnBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-ap-open-journal') : null;
+      if (jrnBtn) {
+        openManualJournalModal({
+          refNo: 'PAY-AP-AWAL',
+          memo: 'Pembayaran Hutang Dagang Saldo Awal',
+          presetLines: [
+            { accountCode: '2101', debit: '', credit: '', note: 'Pelunasan hutang awal' },
+            { accountCode: '1103', debit: '', credit: '', note: 'Transfer pembayaran supplier' },
+          ],
+        });
+      }
+    });
+
+    // Cash & Bank Transfer events
+    document.getElementById('btnOpenFundTransferModal')?.addEventListener('click', () => openFundTransferModal());
+    document.getElementById('btnCashQuickDepositBank')?.addEventListener('click', () =>
+      openFundTransferModal({ fromCode: '1101', toCode: '1103', note: 'Setoran tunai kasir ke rekening bank toko' })
+    );
+    document.getElementById('cashTransferAccountFilter')?.addEventListener('change', renderCashBankTab);
+    document.getElementById('fundTransferForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitFundTransfer();
+    });
+    document.getElementById('fundTransfersTableBody')?.addEventListener('click', (e) => {
+      const delBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-del-transfer') : null;
+      if (!delBtn || !hasPermission('acc_cash_bank')) return;
+      const trf = (state.fundTransfers || []).find((x) => x.id === delBtn.dataset.id);
+      if (!trf || !confirm(`Hapus mutasi dana ${trf.transferNo} (${formatRupiah(trf.amount)})?`)) return;
+      state.fundTransfers = (state.fundTransfers || []).filter((x) => x.id !== trf.id);
+      if (Accounting) Accounting.removeSourceJournal(state, `TRANSFER:${trf.id}`);
+      persist();
+      renderCashBankTab();
+      showToast(`Mutasi ${trf.transferNo} dihapus.`);
+    });
+
+    // Dedicated Expenses page events
+    document.getElementById('btnExpPageAdd')?.addEventListener('click', () => openExpenseModal());
+    ['expPageSearch', 'expPageCategoryFilter', 'expPageFundFilter', 'expPageFromDate', 'expPageToDate'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderExpensesDedicatedTab);
+      if (el.tagName === 'SELECT' || el.type === 'date') el.addEventListener('change', renderExpensesDedicatedTab);
+    });
+
+    // Returns events
+    document.getElementById('returnsSubTabs')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
+      if (!btn || !btn.dataset?.returnView) return;
+      returnsSubView = btn.dataset.returnView;
+      renderReturnsTab();
+    });
+    document.getElementById('btnOpenSalesReturnModal')?.addEventListener('click', openSalesReturnModal);
+    document.getElementById('btnOpenPurchaseReturnModal')?.addEventListener('click', openPurchaseReturnModal);
+    document.getElementById('sretTxSelect')?.addEventListener('change', (e) => populateSalesReturnItemsForTx(e.target?.value || ''));
+    document.getElementById('sretItemsBody')?.addEventListener('input', updateSalesReturnPreview);
+    document.getElementById('sretRefundModeSelect')?.addEventListener('change', (e) => {
+      const wrap = document.getElementById('sretRefundAccountWrap');
+      if (wrap) wrap.hidden = e.target?.value === 'CUT_AR';
+    });
+    document.getElementById('salesReturnForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitSalesReturn();
+    });
+    document.getElementById('pretPurchaseSelect')?.addEventListener('change', (e) => populatePurchaseReturnItems(e.target?.value || ''));
+    document.getElementById('pretItemsBody')?.addEventListener('input', updatePurchaseReturnPreview);
+    document.getElementById('pretSettlementModeSelect')?.addEventListener('change', (e) => {
+      const wrap = document.getElementById('pretRefundAccountWrap');
+      if (wrap) wrap.hidden = e.target?.value === 'CUT_AP';
+    });
+    document.getElementById('purchaseReturnForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitPurchaseReturn();
+    });
+
+    // Ledger / Journal / COA events
+    document.getElementById('ledgerSubTabs')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
+      if (!btn || !btn.dataset?.ledgerView) return;
+      ledgerSubView = btn.dataset.ledgerView;
+      renderLedgerTab();
+    });
+    ['journalSearchInput', 'journalSourceFilter', 'journalFromDate', 'journalToDate', 'glAccountSelect', 'glFromDate', 'glToDate', 'coaTypeFilter'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', renderLedgerTab);
+      if (el.tagName === 'SELECT' || el.type === 'date') el.addEventListener('change', renderLedgerTab);
+    });
+    document.getElementById('btnOpenManualJournalModal')?.addEventListener('click', () => openManualJournalModal());
+    document.getElementById('btnAddMjLine')?.addEventListener('click', () => appendManualJournalLineRow({ accountCode: '1102' }));
+    document.getElementById('mjLinesBody')?.addEventListener('input', updateManualJournalBalanceStatus);
+    document.getElementById('mjLinesBody')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-del-mj-line') : null;
+      if (!btn) return;
+      if (document.querySelectorAll('#mjLinesBody tr').length > 2) {
+        btn.closest('tr')?.remove();
+        updateManualJournalBalanceStatus();
+      }
+    });
+    document.getElementById('manualJournalForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitManualJournal();
+    });
+    document.getElementById('btnOpenCoaModal')?.addEventListener('click', () => {
+      if (!hasPermission('acc_ledger_coa')) {
+        showToast('Izin kelola COA dibatasi (acc_ledger_coa).', 'warning');
+        return;
+      }
+      const form = document.getElementById('coaAccountForm');
+      if (form && typeof form.reset === 'function') form.reset();
+      openModal('coaAccountModal');
+    });
+    document.getElementById('coaAccountForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitCoaAccount();
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -23306,6 +25283,11 @@
     closeModal('shiftTemplateModal');
     closeModal('piketTaskModal');
     closeModal('piketTemplateModal');
+    closeModal('fundTransferModal');
+    closeModal('salesReturnModal');
+    closeModal('purchaseReturnModal');
+    closeModal('manualJournalModal');
+    closeModal('coaAccountModal');
     closeModal('topbarProfilePopover');
     document.getElementById('btnRetryModuleRender')?.addEventListener('click', () => {
       clearModuleErrorBoundary();

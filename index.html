@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261229d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261230a" />
 </head>
 
 <body class="is-auth-locked">
@@ -278,28 +278,115 @@
         </button>
 
         <div class="nav-group-label">KEUANGAN &amp; DATA</div>
-        <button class="nav-item" data-tab="receivables" title="Tagihan tempo pelanggan &amp; cicilan">
-          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-            </svg></span>
-          <span class="nav-text">
-            <span class="nav-label">Daftar Piutang</span>
-          </span>
-          <span class="nav-badge danger" id="navReceivablesBadge" hidden>0</span>
-        </button>
-        <button class="nav-item" data-tab="finance" title="Laba rugi, kas &amp; pengeluaran">
-          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path
-                d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
-              <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
-            </svg></span>
-          <span class="nav-text">
-            <span class="nav-label">Laporan Keuangan</span>
-          </span>
-        </button>
+        <div class="nav-accordion" id="navAkuntansiGroup">
+          <button type="button" class="nav-item nav-accordion-trigger" id="navAkuntansiGroupToggle" aria-expanded="false"
+            aria-controls="navAkuntansiSubmenu" title="Laporan keuangan, saldo awal, piutang, hutang, kas/bank, beban, retur &amp; jurnal">
+            <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path
+                  d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+              </svg></span>
+            <span class="nav-text">
+              <span class="nav-label">Akuntansi &amp; Keuangan</span>
+            </span>
+            <span class="nav-accordion-meta">
+              <span class="nav-badge danger" id="navAkuntansiAlertBadge" title="Piutang / hutang aktif &amp; jatuh tempo"
+                hidden>0</span>
+              <span class="nav-chevron" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6" />
+                </svg></span>
+            </span>
+          </button>
+
+          <div class="nav-submenu" id="navAkuntansiSubmenu" role="region" aria-label="Submenu Akuntansi dan Keuangan" hidden>
+            <button type="button" class="nav-subitem" data-tab="finance" data-subkey="finance"
+              title="Laba rugi, neraca &amp; arus kas">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v18h18" />
+                  <path d="M18 17V9" />
+                  <path d="M13 17V5" />
+                  <path d="M8 17v-3" />
+                </svg></span>
+              <span class="nav-sublabel">Laporan Keuangan</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="opening" data-subkey="opening"
+              title="Persediaan awal per SKU/batch, kas/bank awal, piutang, hutang &amp; modal awal">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v20" />
+                  <path d="m17 5-5-3-5 3" />
+                  <path d="M4 11h16" />
+                  <path d="M4 17h16" />
+                </svg></span>
+              <span class="nav-sublabel">Saldo Awal</span>
+              <span class="nav-badge" id="navOpeningStatusBadge" hidden>Draft</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="receivables" data-subkey="receivables"
+              title="Tagihan tempo pelanggan &amp; pelunasan piutang">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                </svg></span>
+              <span class="nav-sublabel">Daftar Piutang</span>
+              <span class="nav-badge danger" id="navReceivablesBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="payables" data-subkey="payables"
+              title="Tagihan tempo ke supplier &amp; pelunasan hutang dagang">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="20" height="14" x="2" y="5" rx="2" />
+                  <line x1="2" x2="22" y1="10" y2="10" />
+                </svg></span>
+              <span class="nav-sublabel">Daftar Hutang (AP)</span>
+              <span class="nav-badge danger" id="navPayablesBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="cashbank" data-subkey="cashbank"
+              title="Saldo kas laci, bank, QRIS, e-wallet &amp; mutasi antar akun">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 3 4 7l4 4" />
+                  <path d="M4 7h16" />
+                  <path d="m16 21 4-4-4-4" />
+                  <path d="M20 17H4" />
+                </svg></span>
+              <span class="nav-sublabel">Kas, Bank &amp; Mutasi</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="expenses" data-subkey="expenses"
+              title="Catat beban operasional rutin, kategori akun &amp; bukti">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+                  <path d="M14 8H8" />
+                  <path d="M16 12H8" />
+                  <path d="M13 16H8" />
+                </svg></span>
+              <span class="nav-sublabel">Beban Operasional</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="returns" data-subkey="returns"
+              title="Retur penjualan POS &amp; retur pembelian ke supplier">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg></span>
+              <span class="nav-sublabel">Retur Jual &amp; Beli</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="ledger" data-subkey="ledger"
+              title="Jurnal umum debit-kredit, buku besar &amp; Chart of Accounts (COA)">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                  <path d="M8 7h6" />
+                  <path d="M8 11h8" />
+                </svg></span>
+              <span class="nav-sublabel">Jurnal &amp; Buku Besar</span>
+            </button>
+          </div>
+        </div>
         <button class="nav-item" data-tab="history" title="Log shift, opname &amp; kartu stok">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -2287,6 +2374,7 @@
                     <option value="Inventori">Modul: Inventori</option>
                     <option value="Keuangan & Data">Modul: Keuangan &amp; Data</option>
                     <option value="Karyawan">Modul: Karyawan</option>
+                    <option value="Akuntansi">Modul: Akuntansi</option>
                   </select>
                   <select id="rjabMatrixPermFilter" aria-label="Filter Status Izin">
                     <option value="ALL">Semua Aturan Izin</option>
@@ -3437,6 +3525,16 @@
                 <span class="badge badge-neutral tabular-nums" id="finActivePeriodLabel">Bulan Ini</span>
               </div>
               <div class="finance-toolbar-actions">
+                <button type="button" class="btn btn-outline" id="btnFinSyncJournals"
+                  title="Sinkronkan transaksi POS, pembelian, piutang &amp; beban ke Jurnal Umum"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg></span> Sinkron Jurnal</button>
                 <button type="button" class="btn btn-primary" id="btnAddExpense"><span class="ui-icon ui-icon-sm"
                     aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                       stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -3445,10 +3543,17 @@
                     </svg></span> Catat Pengeluaran</button>
               </div>
             </div>
+            <div class="acc-subtab-bar" id="finStatementTabs" role="tablist" aria-label="Pilihan Laporan Keuangan">
+              <button type="button" class="btn-cust-tab active" data-fin-view="overview">Ringkasan &amp; Beban</button>
+              <button type="button" class="btn-cust-tab" data-fin-view="pnl">Laba Rugi (P&amp;L)</button>
+              <button type="button" class="btn-cust-tab" data-fin-view="bs">Neraca (Balance Sheet)</button>
+              <button type="button" class="btn-cust-tab" data-fin-view="cf">Arus Kas (Cash Flow)</button>
+            </div>
           </div>
 
           <div class="kpi-grid finance-kpi-grid" id="financeKpis"></div>
 
+          <div id="finOverviewPane">
           <div class="finance-grid">
             <div class="card">
               <div class="card-header" style="flex-wrap:wrap;gap:0.65rem;">
@@ -3509,6 +3614,490 @@
                 </div>
               </div>
               <div id="expenseCategorySummaryBody" class="finance-cat-summary tabular-nums"></div>
+            </div>
+          </div>
+          </div>
+
+          <div id="finPnlPane" class="acc-statement-pane" hidden>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Laporan Laba Rugi (Income Statement)</h3>
+                  <p class="muted" id="finPnlMeta">Dihitung otomatis dari Jurnal Umum Double-Entry pada periode terpilih</p>
+                </div>
+                <span class="badge badge-info" id="finPnlJournalBadge">0 jurnal</span>
+              </div>
+              <div id="finPnlBody" class="acc-statement-body tabular-nums"></div>
+            </div>
+          </div>
+
+          <div id="finBalanceSheetPane" class="acc-statement-pane" hidden>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Neraca Keuangan (Balance Sheet)</h3>
+                  <p class="muted" id="finBsMeta">Posisi Aset, Kewajiban &amp; Ekuitas s/d akhir periode</p>
+                </div>
+                <span class="badge badge-optimal" id="finBsBalanceBadge">Seimbang (Rp 0,00)</span>
+              </div>
+              <div id="finBalanceSheetBody" class="acc-bs-grid tabular-nums"></div>
+            </div>
+          </div>
+
+          <div id="finCashFlowPane" class="acc-statement-pane" hidden>
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Laporan Arus Kas (Cash Flow Statement)</h3>
+                  <p class="muted" id="finCfMeta">Pergerakan seluruh akun Kas Laci, Kas Toko, Bank, QRIS &amp; E-Wallet</p>
+                </div>
+                <span class="badge badge-neutral tabular-nums" id="finCfEndingBadge">Saldo Akhir: Rp 0,00</span>
+              </div>
+              <div id="finCashFlowBody" class="acc-statement-body tabular-nums"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB ACC-1: PERSEDIAAN AWAL / SALDO AWAL ==================== -->
+        <section class="tab-panel" id="tab-opening">
+          <div class="kpi-grid acc-kpi-grid" id="openingKpis"></div>
+
+          <div class="card" style="margin-bottom:1rem;">
+            <div class="card-header acc-header-wrap">
+              <div>
+                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M12 2v20" />
+                      <path d="m17 5-5-3-5 3" />
+                      <path d="M4 11h16" />
+                      <path d="M4 17h16" />
+                    </svg></span> Persediaan Awal &amp; Saldo Awal Neraca</h3>
+                <p class="muted">Titik tolak Neraca toko (terpisah dari Stok Opname). Setelah diposting, saldo terkunci dan koreksi dilakukan via Jurnal Penyesuaian.</p>
+              </div>
+              <div class="acc-header-actions">
+                <span class="badge badge-neutral" id="openingStatusBadge">Draft — Belum Diposting</span>
+                <button type="button" class="btn btn-outline" id="btnOpeningSnapshotStock">Tarik Stok SKU Saat Ini</button>
+                <button type="button" class="btn btn-outline" id="btnOpeningSaveDraft">Simpan Draft</button>
+                <button type="button" class="btn btn-primary" id="btnOpeningPostLock">Posting &amp; Kunci Saldo Awal</button>
+                <button type="button" class="btn btn-outline" id="btnOpeningAdjustJournal" hidden>Koreksi via Jurnal Penyesuaian</button>
+              </div>
+            </div>
+
+            <div class="shift-role-notice is-unlocked" id="openingLockNotice" hidden></div>
+
+            <div class="acc-opening-form-grid">
+              <div class="form-group">
+                <label for="opBalDate">Tanggal Saldo Awal</label>
+                <input type="date" id="opBalDate" />
+              </div>
+              <div class="form-group">
+                <label for="opBalCashDrawer">Kas Laci POS Awal (1101)</label>
+                <input type="text" inputmode="decimal" id="opBalCashDrawer" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group">
+                <label for="opBalCashStore">Kas Toko / Owner Awal (1102)</label>
+                <input type="text" inputmode="decimal" id="opBalCashStore" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group">
+                <label for="opBalBank">Rekening Bank Awal (1103)</label>
+                <input type="text" inputmode="decimal" id="opBalBank" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group">
+                <label for="opBalQris">Saldo QRIS Awal (1104)</label>
+                <input type="text" inputmode="decimal" id="opBalQris" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group">
+                <label for="opBalEwallet">Saldo E-Wallet Awal (1105)</label>
+                <input type="text" inputmode="decimal" id="opBalEwallet" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group">
+                <label for="opBalAr">Piutang Dagang Awal (1201)</label>
+                <input type="text" inputmode="decimal" id="opBalAr" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group">
+                <label for="opBalAp">Hutang Dagang Awal (2101)</label>
+                <input type="text" inputmode="decimal" id="opBalAp" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" />
+              </div>
+              <div class="form-group acc-opening-note-span">
+                <label for="opBalNote">Catatan Saldo Awal</label>
+                <input type="text" id="opBalNote" placeholder="Contoh: Cut-off pembukuan awal periode WOLU WOLU PET STORE" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header acc-header-wrap">
+              <div>
+                <h3>Rincian Persediaan Awal per SKU / Batch / FEFO</h3>
+                <p class="muted" id="openingInvSummaryMeta">Nilai persediaan awal otomatis masuk akun 1301 Persediaan Barang Dagang dan membentuk Modal Awal (3101).</p>
+              </div>
+              <div class="acc-header-actions" id="openingAddSkuBar">
+                <select id="opInvProductSelect" aria-label="Pilih SKU Persediaan Awal"></select>
+                <input type="number" id="opInvQtyInput" min="0.01" step="0.01" value="1" placeholder="Qty" style="width:90px;" />
+                <input type="number" id="opInvCostInput" min="0" step="100" placeholder="HPP/Unit" style="width:125px;" />
+                <input type="text" id="opInvBatchInput" placeholder="Kode Batch" style="width:120px;" />
+                <input type="date" id="opInvExpInput" title="Tanggal Kedaluwarsa FEFO" style="width:140px;" />
+                <button type="button" class="btn btn-primary" id="btnOpeningAddSkuRow">+ Tambah SKU</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>SKU &amp; Nama Produk</th>
+                    <th>Batch / FEFO</th>
+                    <th class="num">Qty Awal</th>
+                    <th class="num">HPP / Unit</th>
+                    <th class="num">Total Nilai</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="openingInvTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB ACC-2: DAFTAR HUTANG DAGANG (AP) ==================== -->
+        <section class="tab-panel" id="tab-payables">
+          <div class="kpi-grid acc-kpi-grid" id="payablesKpis"></div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg></span>
+                  <input type="text" id="payablesSearchInput" placeholder="Cari supplier, no. faktur, atau no. PO..." autocomplete="off" />
+                </div>
+                <select id="payablesStatusFilter" aria-label="Filter Status Hutang Supplier">
+                  <option value="OPEN">Belum Lunas / Sebagian</option>
+                  <option value="OVERDUE">Jatuh Tempo (Overdue)</option>
+                  <option value="PAID">Sudah Lunas</option>
+                  <option value="ALL">Semua Faktur Tempo</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <span class="muted tabular-nums" id="payablesFilterSummary">0 faktur</span>
+                <button type="button" class="btn btn-outline" data-goto="purchases">Buka Daftar Pembelian</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>No. Faktur / PO</th>
+                    <th>Supplier</th>
+                    <th>Tgl Beli</th>
+                    <th>Jatuh Tempo</th>
+                    <th class="num">Total Faktur</th>
+                    <th class="num">Terbayar</th>
+                    <th class="num">Sisa Hutang</th>
+                    <th class="col-center">Status</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="payablesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB ACC-3: KAS, BANK & MUTASI DANA ==================== -->
+        <section class="tab-panel" id="tab-cashbank">
+          <div class="kpi-grid acc-cashbank-grid" id="cashBankAccountsGrid"></div>
+
+          <div class="card" style="margin-bottom:1rem;">
+            <div class="card-header acc-header-wrap">
+              <div>
+                <h3>Rekonsiliasi Saldo Kas Laci POS vs Shift Kasir</h3>
+                <p class="muted">Membandingkan saldo buku besar akun 1101 (Kas Laci POS) dengan estimasi kas shift aktif/terakhir.</p>
+              </div>
+              <div class="acc-header-actions">
+                <button type="button" class="btn btn-outline" id="btnCashQuickDepositBank">Setor Kasir ke Bank</button>
+                <button type="button" class="btn btn-primary" id="btnOpenFundTransferModal">+ Catat Mutasi Dana</button>
+              </div>
+            </div>
+            <div id="cashShiftReconcileBox" class="acc-reconcile-grid tabular-nums"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header acc-header-wrap">
+              <div>
+                <h3>Riwayat Mutasi Antar Akun Kas &amp; Bank</h3>
+                <p class="muted">Setoran kasir ke rekening bank, tarik tunai ke laci kasir, atau pencairan saldo QRIS/E-Wallet.</p>
+              </div>
+              <select id="cashTransferAccountFilter" aria-label="Filter Akun Mutasi" style="width:auto;min-width:190px;">
+                <option value="ALL">Semua Akun Kas/Bank</option>
+                <option value="1101">1101 — Kas Laci POS</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1103">1103 — Rekening Bank</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>No. Mutasi</th>
+                    <th>Tanggal</th>
+                    <th>Dari Akun</th>
+                    <th>Ke Akun</th>
+                    <th class="num">Nominal (Rp)</th>
+                    <th>No. Bukti &amp; Catatan</th>
+                    <th>User</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="fundTransfersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB ACC-4: BEBAN OPERASIONAL ==================== -->
+        <section class="tab-panel" id="tab-expenses">
+          <div class="kpi-grid acc-kpi-grid" id="expensesDedicatedKpis"></div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-box">
+                  <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg></span>
+                  <input type="text" id="expPageSearch" placeholder="Cari kategori, bukti, atau keterangan..." autocomplete="off" />
+                </div>
+                <select id="expPageCategoryFilter" aria-label="Filter Kategori Beban">
+                  <option value="ALL">Semua Kategori</option>
+                </select>
+                <select id="expPageFundFilter" aria-label="Filter Sumber Dana Beban">
+                  <option value="ALL">Semua Sumber Dana</option>
+                  <option value="1101">1101 — Kas Laci POS</option>
+                  <option value="1102">1102 — Kas Toko / Owner</option>
+                  <option value="1103">1103 — Rekening Bank</option>
+                  <option value="1104">1104 — Saldo QRIS</option>
+                  <option value="1105">1105 — E-Wallet</option>
+                </select>
+                <input type="date" id="expPageFromDate" aria-label="Dari Tanggal Beban" />
+                <input type="date" id="expPageToDate" aria-label="Sampai Tanggal Beban" />
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-primary" id="btnExpPageAdd">+ Catat Beban Operasional</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Kategori &amp; Akun COA</th>
+                    <th>Keterangan &amp; Bukti</th>
+                    <th>Sumber Dana</th>
+                    <th class="num">Nominal (Rp)</th>
+                    <th>User</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="expPageTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB ACC-5: RETUR PENJUALAN & PEMBELIAN ==================== -->
+        <section class="tab-panel" id="tab-returns">
+          <div class="kpi-grid acc-kpi-grid" id="returnsKpis"></div>
+
+          <div class="card">
+            <div class="card-header acc-header-wrap">
+              <div class="acc-subtab-bar" id="returnsSubTabs" role="tablist">
+                <button type="button" class="btn-cust-tab active" data-return-view="sales">Retur Penjualan (POS)</button>
+                <button type="button" class="btn-cust-tab" data-return-view="purchase">Retur Pembelian (Supplier)</button>
+              </div>
+              <div class="acc-header-actions">
+                <button type="button" class="btn btn-primary" id="btnOpenSalesReturnModal">+ Buat Retur Penjualan</button>
+                <button type="button" class="btn btn-outline" id="btnOpenPurchaseReturnModal">+ Buat Retur Pembelian</button>
+              </div>
+            </div>
+
+            <div id="salesReturnsPane">
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>No. Retur</th>
+                      <th>Tanggal</th>
+                      <th>Nota POS &amp; Pelanggan</th>
+                      <th>Item Diretur</th>
+                      <th>Penyelesaian</th>
+                      <th class="num">Total Retur</th>
+                      <th>Alasan &amp; User</th>
+                    </tr>
+                  </thead>
+                  <tbody id="salesReturnsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="purchaseReturnsPane" hidden>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>No. Retur</th>
+                      <th>Tanggal</th>
+                      <th>Faktur &amp; Supplier</th>
+                      <th>Item Diretur</th>
+                      <th>Penyelesaian</th>
+                      <th class="num">Total Retur</th>
+                      <th>Alasan &amp; User</th>
+                    </tr>
+                  </thead>
+                  <tbody id="purchaseReturnsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB ACC-6: JURNAL UMUM, BUKU BESAR & COA ==================== -->
+        <section class="tab-panel" id="tab-ledger">
+          <div class="kpi-grid acc-kpi-grid" id="ledgerKpis"></div>
+
+          <div class="card">
+            <div class="card-header acc-header-wrap">
+              <div class="acc-subtab-bar" id="ledgerSubTabs" role="tablist">
+                <button type="button" class="btn-cust-tab active" data-ledger-view="journal">Jurnal Umum</button>
+                <button type="button" class="btn-cust-tab" data-ledger-view="gl">Buku Besar (General Ledger)</button>
+                <button type="button" class="btn-cust-tab" data-ledger-view="coa">Daftar Akun (COA)</button>
+              </div>
+              <div class="acc-header-actions">
+                <button type="button" class="btn btn-outline" id="btnLedgerSyncLegacy">Sinkron Transaksi ke Jurnal</button>
+                <button type="button" class="btn btn-outline" id="btnOpenCoaModal">+ Tambah Akun COA</button>
+                <button type="button" class="btn btn-primary" id="btnOpenManualJournalModal">+ Jurnal Penyesuaian</button>
+              </div>
+            </div>
+
+            <div id="ledgerJournalPane">
+              <div class="toolbar">
+                <div class="toolbar-left">
+                  <div class="search-box">
+                    <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                      </svg></span>
+                    <input type="text" id="journalSearchInput" placeholder="Cari no. jurnal, ref, akun, atau keterangan..." autocomplete="off" />
+                  </div>
+                  <select id="journalSourceFilter" aria-label="Filter Sumber Jurnal">
+                    <option value="ALL">Semua Sumber</option>
+                    <option value="OPENING">Saldo Awal</option>
+                    <option value="POS_SALE">Penjualan POS</option>
+                    <option value="PURCHASE">Pembelian Stok</option>
+                    <option value="AP_PAYMENT">Bayar Hutang (AP)</option>
+                    <option value="AR_PAYMENT">Pelunasan Piutang (AR)</option>
+                    <option value="EXPENSE">Beban Operasional</option>
+                    <option value="FUND_TRANSFER">Mutasi Kas/Bank</option>
+                    <option value="SALES_RETURN">Retur Penjualan</option>
+                    <option value="PURCHASE_RETURN">Retur Pembelian</option>
+                    <option value="OPNAME">Penyesuaian Opname</option>
+                    <option value="MANUAL">Jurnal Manual / Penyesuaian</option>
+                  </select>
+                  <input type="date" id="journalFromDate" aria-label="Dari Tanggal Jurnal" />
+                  <input type="date" id="journalToDate" aria-label="Sampai Tanggal Jurnal" />
+                </div>
+                <div class="toolbar-right">
+                  <span class="muted tabular-nums" id="journalCountMeta">0 jurnal</span>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact acc-journal-table">
+                  <thead>
+                    <tr>
+                      <th>No. Jurnal &amp; Tgl</th>
+                      <th>Sumber &amp; Ref</th>
+                      <th>Akun &amp; Keterangan</th>
+                      <th class="num">Debit (Rp)</th>
+                      <th class="num">Kredit (Rp)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="journalTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="ledgerGlPane" hidden>
+              <div class="toolbar">
+                <div class="toolbar-left">
+                  <select id="glAccountSelect" aria-label="Pilih Akun Buku Besar" style="min-width:260px;"></select>
+                  <input type="date" id="glFromDate" aria-label="Dari Tanggal Buku Besar" />
+                  <input type="date" id="glToDate" aria-label="Sampai Tanggal Buku Besar" />
+                </div>
+                <div class="toolbar-right">
+                  <span class="badge badge-info tabular-nums" id="glEndingBalanceBadge">Saldo Akhir: Rp 0,00</span>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Tanggal</th>
+                      <th>No. Jurnal &amp; Sumber</th>
+                      <th>Referensi &amp; Keterangan</th>
+                      <th class="num">Debit (Rp)</th>
+                      <th class="num">Kredit (Rp)</th>
+                      <th class="num">Saldo Berjalan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="glTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="ledgerCoaPane" hidden>
+              <div class="toolbar">
+                <div class="toolbar-left">
+                  <select id="coaTypeFilter" aria-label="Filter Kelompok Akun COA">
+                    <option value="ALL">Semua Kelompok Akun</option>
+                    <option value="ASSET">Aset (1xxx)</option>
+                    <option value="LIABILITY">Kewajiban (2xxx)</option>
+                    <option value="EQUITY">Modal / Ekuitas (3xxx)</option>
+                    <option value="REVENUE">Pendapatan (4xxx)</option>
+                    <option value="COGS">HPP (5xxx)</option>
+                    <option value="EXPENSE">Beban Operasional (6xxx)</option>
+                  </select>
+                </div>
+                <div class="toolbar-right">
+                  <span class="muted tabular-nums" id="coaCountMeta">0 akun</span>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Kode</th>
+                      <th>Nama Akun</th>
+                      <th>Kelompok</th>
+                      <th>Saldo Normal</th>
+                      <th class="num">Mutasi Debit</th>
+                      <th class="num">Mutasi Kredit</th>
+                      <th class="num">Saldo Saat Ini</th>
+                    </tr>
+                  </thead>
+                  <tbody id="coaTableBody"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>
@@ -6513,13 +7102,44 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label for="expenseFundingSelect">Sumber Dana *</label>
-            <select id="expenseFundingSelect" required>
-              <option value="STORE_OWNER">Kas Toko / Owner (Di luar laci kasir)</option>
-              <option value="POS_DRAWER">Kas Laci POS (Potong Estimasi Kas Shift Aktif)</option>
-            </select>
-            <div class="shift-meta-notice" id="expenseShiftNotice" hidden></div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="expenseCoaSelect">Akun Beban (COA)</label>
+              <select id="expenseCoaSelect">
+                <option value="6101">6101 — Beban Listrik &amp; Air</option>
+                <option value="6102">6102 — Beban Plastik &amp; Kemasan</option>
+                <option value="6103">6103 — Beban Gaji Karyawan</option>
+                <option value="6104">6104 — Beban Transportasi / Bensin</option>
+                <option value="6105">6105 — Beban Sewa Tempat</option>
+                <option value="6106">6106 — Beban Kebersihan &amp; Pemeliharaan</option>
+                <option value="6199">6199 — Beban Operasional Lain-lain</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="expenseProofRefInput">No. Bukti / Nota (Opsional)</label>
+              <input type="text" id="expenseProofRefInput" maxlength="60" placeholder="Mis. KW-001 / STRUK-PLN" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="expenseFundingSelect">Sumber Dana *</label>
+              <select id="expenseFundingSelect" required>
+                <option value="STORE_OWNER">Kas Toko / Owner (Di luar laci kasir)</option>
+                <option value="POS_DRAWER">Kas Laci POS (Potong Estimasi Kas Shift Aktif)</option>
+              </select>
+              <div class="shift-meta-notice" id="expenseShiftNotice" hidden></div>
+            </div>
+            <div class="form-group">
+              <label for="expenseFundingAccountSelect">Akun Pembayaran (Kas / Bank)</label>
+              <select id="expenseFundingAccountSelect">
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1101">1101 — Kas Laci POS</option>
+                <option value="1103">1103 — Rekening Bank Toko</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
           </div>
 
           <div class="form-group" style="margin-bottom:0;">
@@ -7734,6 +8354,314 @@
     </div>
   </div>
 
+  <!-- Modal: Mutasi Antar Akun Kas & Bank -->
+  <div class="modal-backdrop" id="fundTransferModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="fundTransferModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="fundTransferModalTitle">Catat Mutasi Antar Akun Kas &amp; Bank</h3>
+          <p class="modal-sub">Setoran kasir ke bank, tarik tunai ke laci kasir, atau pencairan QRIS/E-Wallet.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="fundTransferModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="fundTransferForm" novalidate>
+        <div class="modal-body">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="trfDateInput">Tanggal Mutasi *</label>
+              <input type="date" id="trfDateInput" required />
+            </div>
+            <div class="form-group">
+              <label for="trfAmountInput">Nominal (Rp) *</label>
+              <input type="text" inputmode="decimal" id="trfAmountInput" class="rupiah-input rupiah-live tabular-nums" placeholder="Rp 0,00" required />
+            </div>
+          </div>
+          <div class="form-row-2" style="margin-top:0.7rem;">
+            <div class="form-group">
+              <label for="trfFromAccountSelect">Dari Akun (Kredit) *</label>
+              <select id="trfFromAccountSelect" required>
+                <option value="1101">1101 — Kas Laci POS / Shift</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1103">1103 — Rekening Bank Toko</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="trfToAccountSelect">Ke Akun (Debit) *</label>
+              <select id="trfToAccountSelect" required>
+                <option value="1103">1103 — Rekening Bank Toko</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1101">1101 — Kas Laci POS / Shift</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:0.7rem;">
+            <label for="trfRefInput">No. Bukti / Referensi (Opsional)</label>
+            <input type="text" id="trfRefInput" maxlength="60" placeholder="Mis. SLIP-BCA-01 / SETOR-S1" />
+          </div>
+          <div class="form-group" style="margin-top:0.7rem;margin-bottom:0;">
+            <label for="trfNoteInput">Catatan</label>
+            <textarea id="trfNoteInput" rows="2" maxlength="200" placeholder="Contoh: Setoran tunai kasir shift 1 ke rekening bank toko"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="fundTransferModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan &amp; Posting Jurnal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Retur Penjualan (dari Nota POS) -->
+  <div class="modal-backdrop" id="salesReturnModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="salesReturnModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="salesReturnModalTitle">Buat Retur Penjualan (Nota POS)</h3>
+          <p class="modal-sub">Pilih nota POS, tentukan qty retur, pengembalian stok, serta refund/potong piutang + jurnal otomatis.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="salesReturnModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="salesReturnForm" novalidate>
+        <div class="modal-body">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="sretTxSelect">Pilih Nota Penjualan POS *</label>
+              <select id="sretTxSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="sretDateInput">Tanggal Retur *</label>
+              <input type="date" id="sretDateInput" required />
+            </div>
+          </div>
+          <div class="table-responsive" style="margin:0.75rem 0;">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th class="num">Qty Nota</th>
+                  <th class="num">Qty Retur</th>
+                  <th class="num">Harga Satuan</th>
+                  <th class="num">Subtotal Retur</th>
+                </tr>
+              </thead>
+              <tbody id="sretItemsBody"></tbody>
+            </table>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="sretRefundModeSelect">Metode Penyelesaian *</label>
+              <select id="sretRefundModeSelect">
+                <option value="REFUND">Refund Dana (Kas / Bank / QRIS)</option>
+                <option value="CUT_AR">Potong Piutang Pelanggan (AR)</option>
+              </select>
+            </div>
+            <div class="form-group" id="sretRefundAccountWrap">
+              <label for="sretRefundAccountSelect">Akun Refund Dana</label>
+              <select id="sretRefundAccountSelect">
+                <option value="1101">1101 — Kas Laci POS</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1103">1103 — Rekening Bank</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row-2" style="margin-top:0.65rem;">
+            <label class="printer-check-card" for="sretRestockCheck">
+              <input type="checkbox" id="sretRestockCheck" checked />
+              <span>Kembalikan barang retur ke stok &amp; batch FEFO</span>
+            </label>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="sretReasonInput">Alasan Retur</label>
+              <input type="text" id="sretReasonInput" maxlength="200" placeholder="Contoh: Salah rasa / tukar kemasan" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-split">
+          <strong class="tabular-nums" id="sretTotalPreview">Total Retur: Rp 0,00</strong>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-outline" data-close="salesReturnModal">Batal</button>
+            <button type="submit" class="btn btn-primary">Proses Retur &amp; Jurnal</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Retur Pembelian (ke Supplier) -->
+  <div class="modal-backdrop" id="purchaseReturnModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="purchaseReturnModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="purchaseReturnModalTitle">Buat Retur Pembelian (ke Supplier)</h3>
+          <p class="modal-sub">Pilih faktur pembelian, kurangi stok/batch, serta potong hutang supplier atau catat refund + jurnal.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="purchaseReturnModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="purchaseReturnForm" novalidate>
+        <div class="modal-body">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="pretPurchaseSelect">Pilih Faktur Pembelian *</label>
+              <select id="pretPurchaseSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="pretDateInput">Tanggal Retur *</label>
+              <input type="date" id="pretDateInput" required />
+            </div>
+          </div>
+          <div class="table-responsive" style="margin:0.75rem 0;">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th class="num">Qty Faktur</th>
+                  <th class="num">Qty Retur</th>
+                  <th class="num">Harga Beli</th>
+                  <th class="num">Subtotal Retur</th>
+                </tr>
+              </thead>
+              <tbody id="pretItemsBody"></tbody>
+            </table>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="pretSettlementModeSelect">Penyelesaian Supplier *</label>
+              <select id="pretSettlementModeSelect">
+                <option value="CUT_AP">Potong Hutang Supplier (AP)</option>
+                <option value="REFUND">Refund Masuk Kas / Bank</option>
+              </select>
+            </div>
+            <div class="form-group" id="pretRefundAccountWrap" hidden>
+              <label for="pretRefundAccountSelect">Akun Penerimaan Refund</label>
+              <select id="pretRefundAccountSelect">
+                <option value="1103">1103 — Rekening Bank</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1101">1101 — Kas Laci POS</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:0.65rem;margin-bottom:0;">
+            <label for="pretReasonInput">Alasan Retur ke Supplier</label>
+            <input type="text" id="pretReasonInput" maxlength="200" placeholder="Contoh: Kemasan bocor / mendekati expired saat diterima" />
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-split">
+          <strong class="tabular-nums" id="pretTotalPreview">Total Retur: Rp 0,00</strong>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-outline" data-close="purchaseReturnModal">Batal</button>
+            <button type="submit" class="btn btn-primary">Proses Retur &amp; Jurnal</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Jurnal Penyesuaian / Manual (Double-Entry) -->
+  <div class="modal-backdrop" id="manualJournalModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="manualJournalModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="manualJournalModalTitle">Buat Jurnal Umum / Penyesuaian</h3>
+          <p class="modal-sub">Total Debit harus sama dengan Total Kredit sebelum diposting ke Buku Besar.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="manualJournalModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="manualJournalForm" novalidate>
+        <div class="modal-body">
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="mjDateInput">Tanggal *</label>
+              <input type="date" id="mjDateInput" required />
+            </div>
+            <div class="form-group">
+              <label for="mjRefInput">No. Referensi</label>
+              <input type="text" id="mjRefInput" maxlength="40" placeholder="Mis. ADJ-001" />
+            </div>
+            <div class="form-group">
+              <label for="mjMemoInput">Keterangan Jurnal *</label>
+              <input type="text" id="mjMemoInput" maxlength="200" required placeholder="Contoh: Penyesuaian saldo awal kas/persediaan" />
+            </div>
+          </div>
+          <div class="table-responsive" style="margin-top:0.75rem;">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>Akun COA</th>
+                  <th class="num" style="width:155px;">Debit (Rp)</th>
+                  <th class="num" style="width:155px;">Kredit (Rp)</th>
+                  <th>Catatan Baris</th>
+                  <th class="col-center" style="width:52px;">&times;</th>
+                </tr>
+              </thead>
+              <tbody id="mjLinesBody"></tbody>
+            </table>
+          </div>
+          <div style="margin-top:0.55rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <button type="button" class="btn btn-sm btn-outline" id="btnAddMjLine">+ Tambah Baris</button>
+            <div class="tabular-nums" id="mjBalanceStatus" style="font-size:12.5px;font-weight:700;">Debit: Rp 0,00 | Kredit: Rp 0,00</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="manualJournalModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSubmitManualJournal">Posting Jurnal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah Akun COA -->
+  <div class="modal-backdrop" id="coaAccountModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="coaAccountModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="coaAccountModalTitle">Tambah Akun Chart of Accounts (COA)</h3>
+          <p class="modal-sub">Tambahkan akun khusus sesuai kebutuhan pembukuan toko.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="coaAccountModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="coaAccountForm" novalidate>
+        <div class="modal-body">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="coaCodeInput">Kode Akun *</label>
+              <input type="text" id="coaCodeInput" required maxlength="12" placeholder="Contoh: 6107" />
+            </div>
+            <div class="form-group">
+              <label for="coaTypeSelect">Kelompok Akun *</label>
+              <select id="coaTypeSelect" required>
+                <option value="ASSET">Aset (1xxx)</option>
+                <option value="LIABILITY">Kewajiban (2xxx)</option>
+                <option value="EQUITY">Modal / Ekuitas (3xxx)</option>
+                <option value="REVENUE">Pendapatan (4xxx)</option>
+                <option value="COGS">HPP (5xxx)</option>
+                <option value="EXPENSE" selected>Beban Operasional (6xxx)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:0.7rem;">
+            <label for="coaNameInput">Nama Akun *</label>
+            <input type="text" id="coaNameInput" required maxlength="100" placeholder="Contoh: Beban Internet &amp; WiFi Toko" />
+          </div>
+          <label class="printer-check-card" for="coaIsCashBankCheck" style="margin-top:0.65rem;">
+            <input type="checkbox" id="coaIsCashBankCheck" />
+            <span>Tandai sebagai akun Kas / Bank (ikut masuk laporan Arus Kas &amp; Mutasi)</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="coaAccountModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Akun COA</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Print Area (Visible only during printing) -->
   <div id="printReportArea" class="print-only"></div>
 
@@ -7741,12 +8669,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261229d"></script>
-  <script src="js/store.js?v=20261229d"></script>
-  <script src="js/charts.js?v=20261229d"></script>
-  <script src="js/ai.js?v=20261229d"></script>
-  <script src="js/export.js?v=20261229d"></script>
-  <script src="js/app.js?v=20261229d"></script>
+  <script src="js/planner.js?v=20261230a"></script>
+  <script src="js/accounting.js?v=20261230a"></script>
+  <script src="js/store.js?v=20261230a"></script>
+  <script src="js/charts.js?v=20261230a"></script>
+  <script src="js/ai.js?v=20261230a"></script>
+  <script src="js/export.js?v=20261230a"></script>
+  <script src="js/app.js?v=20261230a"></script>
 </body>
 
 </html>
