@@ -516,14 +516,12 @@
   }
 
   /**
-   * Klasifikasi ABC berdasarkan kontribusi omzet 30 hari (Pareto 80% / 95% / 100%).
+   * Klasifikasi 3 Tier (Tier A, Tier B, Tier C) berbasis Pareto omzet 30 hari (80% / 95% / 100%).
    */
   const PRODUCT_TIERS = [
-    { tier: 'A', label: 'Tier A — Barang Perputaran Cepat', shortLabel: 'Tier A — Cepat', desc: 'Kontributor omzet teratas (top ~65% Pareto) dengan perputaran sangat cepat.' },
-    { tier: 'B', label: 'Tier B — Perputaran Menengah-Cepat', shortLabel: 'Tier B', desc: 'Kontributor omzet menengah-atas (65%–85% Pareto) dengan permintaan rutin.' },
-    { tier: 'C', label: 'Tier C — Perputaran Stabil', shortLabel: 'Tier C', desc: 'Kontributor omzet stabil (85%–95% Pareto) yang tetap laku berkala.' },
-    { tier: 'D', label: 'Tier D — Perputaran Lambat', shortLabel: 'Tier D', desc: 'Kontributor omzet rendah (> 95% Pareto) atau umur stok lambat (> 60 hari).' },
-    { tier: 'E', label: 'Tier E — Sangat Lambat / Dead Stock', shortLabel: 'Tier E', desc: 'Barang tanpa penjualan, sangat lambat laku, atau berstatus Dead Stock.' },
+    { tier: 'A', label: 'Tier A', shortLabel: 'Tier A', desc: 'Kontributor omzet teratas (top 80% Pareto).' },
+    { tier: 'B', label: 'Tier B', shortLabel: 'Tier B', desc: 'Kontributor omzet menengah (80%–95% Pareto).' },
+    { tier: 'C', label: 'Tier C', shortLabel: 'Tier C', desc: 'Kontributor omzet sisanya atau perputaran lambat.' },
   ];
 
   function getTierMeta(tierCode) {
@@ -542,33 +540,21 @@
     const tierMap = {};
     sorted.forEach((p) => {
       const rev = p.metrics.monthlyRevenue || 0;
-      const daily = Number(p.avgDailySales) || 0;
-      const dos = Number(p.metrics.daysOfSupply);
       cumulative += rev;
-      if (totalRev <= 0 || rev <= 0 || p.metrics.isDeadStock) {
-        classMap[p.id] = 'C';
-      } else {
+      let autoClass = 'C';
+      if (totalRev > 0 && rev > 0 && !p.metrics.isDeadStock) {
         const ratio = (cumulative - rev * 0.5) / totalRev;
-        classMap[p.id] = ratio <= 0.8 ? 'A' : ratio <= 0.95 ? 'B' : 'C';
+        autoClass = ratio <= 0.8 ? 'A' : ratio <= 0.95 ? 'B' : 'C';
       }
+      classMap[p.id] = autoClass;
 
       const manualTier = String(p.tierOverride || '').trim().toUpperCase();
-      if (['A', 'B', 'C', 'D', 'E'].includes(manualTier)) {
-        tierMap[p.id] = manualTier;
-      } else if (totalRev <= 0 || rev <= 0 || daily <= 0 || p.metrics.isDeadStock) {
-        tierMap[p.id] = 'E';
-      } else {
-        const ratio = (cumulative - rev * 0.5) / totalRev;
-        if (ratio <= 0.65) tierMap[p.id] = 'A';
-        else if (ratio <= 0.85) tierMap[p.id] = 'B';
-        else if (ratio <= 0.95 && !(Number.isFinite(dos) && dos > 60)) tierMap[p.id] = 'C';
-        else tierMap[p.id] = 'D';
-      }
+      tierMap[p.id] = ['A', 'B', 'C'].includes(manualTier) ? manualTier : autoClass;
     });
 
     enrichedProducts.forEach((p) => {
       p.metrics.abcClass = classMap[p.id] || 'C';
-      const tierCode = tierMap[p.id] || 'E';
+      const tierCode = tierMap[p.id] || 'C';
       p.metrics.tierClass = tierCode;
       p.metrics.tierMeta = getTierMeta(tierCode);
     });
