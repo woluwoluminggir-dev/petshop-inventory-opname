@@ -1082,12 +1082,70 @@
     };
   }
 
+  function calculateUnitMarkupPct(costPrice, sellPrice) {
+    const hpp = Number(costPrice);
+    const sell = Number(sellPrice);
+    if (!Number.isFinite(hpp) || hpp <= 0 || !Number.isFinite(sell)) return null;
+    return ((sell - hpp) / hpp) * 100;
+  }
+
+  function formatUnitMarkupPct(pct) {
+    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '-';
+    const val = Number(pct);
+    const abs = Math.abs(val);
+    const decimals = abs > 0 && abs < 0.1 ? 2 : 1;
+    const factor = decimals === 2 ? 100 : 10;
+    const rounded = Math.round(val * factor) / factor;
+    const normalized = Math.abs(rounded) < 1e-9 ? 0 : rounded;
+    const sign = normalized > 0 ? '+' : '';
+    const numStr = formatNumber(normalized, decimals);
+    return `${sign}${numStr}%`;
+  }
+
+  function parsePercentInput(raw) {
+    if (raw === null || raw === undefined) return null;
+    const s = String(raw)
+      .replace(/%/g, '')
+      .replace(/\s+/g, '')
+      .trim();
+    if (!s || s === '-' || s === '+') return null;
+    const normalized = s.includes(',') && s.includes('.')
+      ? s.replace(/\./g, '').replace(',', '.')
+      : s.replace(',', '.');
+    const n = Number(normalized);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function applyPriceRounding(price, step = 0) {
+    const val = Math.max(0, Number(price) || 0);
+    const s = Math.max(0, Number(step) || 0);
+    if (val <= 0) return 0;
+    if (s <= 0) return roundCurrency(val);
+    const rounded = Math.round(val / s) * s;
+    return rounded > 0 ? rounded : s;
+  }
+
+  function calculateSellingPriceFromMarkup(costPrice, markupPct, roundStep = 0) {
+    const hpp = Math.max(0, Number(costPrice) || 0);
+    if (hpp <= 0 || markupPct === null || markupPct === undefined || !Number.isFinite(Number(markupPct))) {
+      return 0;
+    }
+    const rawSell = hpp * (1 + Number(markupPct) / 100);
+    if (rawSell <= 0) return 0;
+    return applyPriceRounding(rawSell, roundStep);
+  }
+
   PetStock.Planner = {
     roundCurrency,
     parseRupiah,
     formatRupiah,
     formatRupiahInput,
     formatLiveRupiahTyping,
+    calculateUnitMarkupPct,
+    formatUnitMarkupPct,
+    parsePercentInput,
+    applyPriceRounding,
+    calculateSellingPriceFromMarkup,
     parseQtyTiers,
     formatNumber,
     daysBetweenToday,

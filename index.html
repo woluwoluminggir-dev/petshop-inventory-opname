@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101f" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101g" />
 </head>
 
 <body class="is-auth-locked">
@@ -5200,7 +5200,29 @@
                   <div>
                     <strong>Tabel Konversi &amp; Harga Multi-Satuan</strong>
                     <div class="hint">Ubah HPP Karung/Sak atau HPP Satuan Dasar — nilainya otomatis saling menghitung
-                      sesuai konversi.</div>
+                      sesuai konversi &amp; mode margin.</div>
+                  </div>
+                  <div class="unit-margin-toolbar">
+                    <div class="unit-margin-mode-group" id="unitMarginModeToggle" role="group"
+                      aria-label="Mode Sinkronisasi HPP dan Margin">
+                      <button type="button" class="btn-unit-mode active" data-margin-mode="LOCK_PCT"
+                        aria-pressed="true"
+                        title="Saat HPP berubah, % margin dipertahankan dan Harga Jual dihitung otomatis">Kunci %
+                        (Auto-Harga)</button>
+                      <button type="button" class="btn-unit-mode" data-margin-mode="LOCK_PRICE" aria-pressed="false"
+                        title="Saat HPP berubah, Harga Jual tetap dan % margin dihitung otomatis">Kunci Harga
+                        (Auto-%)</button>
+                    </div>
+                    <div class="unit-round-wrap">
+                      <select id="unitPriceRoundStep" aria-label="Pembulatan perkiraan harga jual baru"
+                        title="Bulatkan hasil perkiraan Harga Jual baru ke kelipatan terdekat">
+                        <option value="0">Tanpa Pembulatan</option>
+                        <option value="500">Bulatkan Rp 500</option>
+                        <option value="1000">Bulatkan Rp 1.000</option>
+                      </select>
+                      <button type="button" class="btn btn-sm btn-outline" id="btnApplyUnitRounding" hidden
+                        title="Terapkan pembulatan ke semua Harga Jual di tabel">Bulatkan</button>
+                    </div>
                   </div>
                 </div>
                 <div class="table-responsive unit-pricing-table-wrap">
@@ -5213,6 +5235,7 @@
                         <th class="col-barcode">Barcode</th>
                         <th class="num col-hpp">Harga Pokok / HPP</th>
                         <th class="num col-sell">Harga Jual</th>
+                        <th class="num col-margin">Margin / %</th>
                         <th class="col-center col-action">Aksi</th>
                       </tr>
                     </thead>
@@ -8952,13 +8975,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101f"></script>
-  <script src="js/accounting.js?v=20270101f"></script>
-  <script src="js/store.js?v=20270101f"></script>
-  <script src="js/charts.js?v=20270101f"></script>
-  <script src="js/ai.js?v=20270101f"></script>
-  <script src="js/export.js?v=20270101f"></script>
-  <script src="js/app.js?v=20270101f"></script>
+  <script src="js/planner.js?v=20270101g"></script>
+  <script src="js/accounting.js?v=20270101g"></script>
+  <script src="js/store.js?v=20270101g"></script>
+  <script src="js/charts.js?v=20270101g"></script>
+  <script src="js/ai.js?v=20270101g"></script>
+  <script src="js/export.js?v=20270101g"></script>
+  <script src="js/app.js?v=20270101g"></script>
 </body>
 
 </html>

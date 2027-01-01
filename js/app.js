@@ -82,6 +82,8 @@
   let employeeRosterMode = 'monthly';
   let employeeAnchorDate = Store.todayIso();
   let selectedRosterCell = null;
+  let unitMarginLockMode = 'LOCK_PCT'; // 'LOCK_PCT' (Kunci % / Auto-Harga) | 'LOCK_PRICE' (Kunci Harga / Auto-%)
+  let unitPriceRoundStep = 0; // 0 | 500 | 1000
   let activeClosingShiftId = null;
   let pendingSupervisorAuth = null;
   let loginRoleFilter = 'ALL';
@@ -17909,6 +17911,136 @@
     return `${left} = ${qty} × ${baseUpper}`;
   }
 
+  function getUnitMarginTone(pct) {
+    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 'is-empty';
+    const val = Number(pct);
+    if (val < -0.005) return 'is-loss';
+    if (Math.abs(val) <= 0.005) return 'is-zero';
+    return 'is-profit';
+  }
+
+  function formatUnitMarginInputVal(pct) {
+    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '';
+    const val = Number(pct);
+    const abs = Math.abs(val);
+    const decimals = abs > 0 && abs < 0.1 ? 2 : 1;
+    const factor = decimals === 2 ? 100 : 10;
+    const rounded = Math.round(val * factor) / factor;
+    return formatNumber(Math.abs(rounded) < 1e-9 ? 0 : rounded, decimals);
+  }
+
+  function formatUnitMarginHintText(pct) {
+    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '-';
+    const formatted = Planner.formatUnitMarkupPct(pct);
+    return Number(pct) < -0.005 ? `${formatted} (Rugi)` : formatted;
+  }
+
+  function getStoredRowLockedMargin(row) {
+    if (!row) return null;
+    const rawStored = row.dataset ? row.dataset.lockedMarginPct : '';
+    if (rawStored !== undefined && rawStored !== null && String(rawStored).trim() !== '') {
+      const n = Number(rawStored);
+      if (Number.isFinite(n)) return n;
+    }
+    const cost = Math.max(0, parseRupiah(row.querySelector('.u-cost')?.value || 0));
+    const sell = Math.max(0, parseRupiah(row.querySelector('.u-price')?.value || 0));
+    return Planner.calculateUnitMarkupPct(cost, sell);
+  }
+
+  function applyToneClassToEl(el, tone) {
+    if (!el || !el.classList) return;
+    ['is-profit', 'is-loss', 'is-zero', 'is-empty'].forEach((cls) => {
+      el.classList.toggle(cls, cls === tone);
+    });
+  }
+
+  function refreshUnitRowMarginUi(row, { preserveLocked = false, skipInputValue = false } = {}) {
+    if (!row) return;
+    const cost = Math.max(0, parseRupiah(row.querySelector('.u-cost')?.value || 0));
+    const sell = Math.max(0, parseRupiah(row.querySelector('.u-price')?.value || 0));
+    const pct = Planner.calculateUnitMarkupPct(cost, sell);
+    if (!preserveLocked && row.dataset) {
+      if (pct !== null) {
+        row.dataset.lockedMarginPct = String(pct);
+      } else {
+        delete row.dataset.lockedMarginPct;
+      }
+    }
+    const tone = getUnitMarginTone(pct);
+    const wrapEl = row.querySelector('.u-margin-wrap');
+    const marginIn = row.querySelector('.u-margin');
+    const hintEl = row.querySelector('.unit-margin-hint');
+    applyToneClassToEl(wrapEl, tone);
+    applyToneClassToEl(hintEl, tone);
+    if (marginIn) {
+      if (!skipInputValue) {
+        marginIn.value = formatUnitMarginInputVal(pct);
+      }
+      marginIn.title =
+        pct === null
+          ? 'Isi HPP > 0 untuk menghitung % margin'
+          : `Margin / markup dari HPP ke Harga Jual: ${Planner.formatUnitMarkupPct(pct)}`;
+    }
+    if (hintEl) {
+      hintEl.textContent = formatUnitMarginHintText(pct);
+    }
+  }
+
+  function applyLockedMarginToRow(row, newCost) {
+    if (!row) return;
+    const lockedPct = getStoredRowLockedMargin(row);
+    const sellEl = row.querySelector('.u-price');
+    if (newCost > 0 && lockedPct !== null && sellEl) {
+      const nextSell = Planner.calculateSellingPriceFromMarkup(newCost, lockedPct, unitPriceRoundStep);
+      sellEl.value = formatRupiahInput(nextSell);
+      if (!sellEl.dataset?.manualSell) {
+        sellEl.dataset.autoSell = String(nextSell);
+      }
+    }
+    refreshUnitRowMarginUi(row, { preserveLocked: true });
+  }
+
+  function syncUnitMarginControlsUi() {
+    const modeWrap = document.getElementById('unitMarginModeToggle');
+    if (modeWrap && typeof modeWrap.querySelectorAll === 'function') {
+      modeWrap.querySelectorAll('[data-margin-mode]').forEach((btn) => {
+        const isAct = btn.dataset?.marginMode === unitMarginLockMode;
+        if (btn.classList) btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+      });
+    }
+    const roundSel = document.getElementById('unitPriceRoundStep');
+    if (roundSel) roundSel.value = String(unitPriceRoundStep);
+    const roundBtn = document.getElementById('btnApplyUnitRounding');
+    if (roundBtn) roundBtn.hidden = unitPriceRoundStep <= 0;
+  }
+
+  function applyRoundingToAllUnitRows() {
+    if (unitPriceRoundStep <= 0) return;
+    const rows = getUnitGridRows();
+    rows.forEach((row) => {
+      const cost = Math.max(0, parseRupiah(row.querySelector('.u-cost')?.value || 0));
+      const sellEl = row.querySelector('.u-price');
+      if (!sellEl) return;
+      const curSell = Math.max(0, parseRupiah(sellEl.value || 0));
+      if (unitMarginLockMode === 'LOCK_PCT' && cost > 0) {
+        const lockedPct = getStoredRowLockedMargin(row);
+        if (lockedPct !== null) {
+          const nextSell = Planner.calculateSellingPriceFromMarkup(cost, lockedPct, unitPriceRoundStep);
+          sellEl.value = formatRupiahInput(nextSell);
+          refreshUnitRowMarginUi(row, { preserveLocked: true });
+          return;
+        }
+      }
+      if (curSell > 0) {
+        const nextSell = Planner.applyPriceRounding(curSell, unitPriceRoundStep);
+        sellEl.value = formatRupiahInput(nextSell);
+        refreshUnitRowMarginUi(row, { preserveLocked: false });
+      }
+    });
+    updateModalPlannerPreview();
+  }
+
   function createUnitRowHtml(u = {}, rowIndex = 0, baseUnitName = 'Pcs') {
     const isBase = rowIndex === 0;
     const unitName = (u.unitName || (isBase ? baseUnitName : 'Sak')).trim();
@@ -17916,8 +18048,16 @@
     const costVal = u.unitCostPrice ?? 0;
     const sellVal = u.unitSellingPrice ?? 0;
     const convHint = isBase ? 'Basis 1' : formatUnitConversionFormula(unitName, conv, baseUnitName);
+    const initPct = Planner.calculateUnitMarkupPct(costVal, sellVal);
+    const toneCls = getUnitMarginTone(initPct);
+    const marginInputVal = formatUnitMarginInputVal(initPct);
+    const marginHint = formatUnitMarginHintText(initPct);
+    const marginTitle =
+      initPct === null
+        ? 'Isi HPP > 0 untuk menghitung % margin'
+        : `Margin / markup dari HPP ke Harga Jual: ${Planner.formatUnitMarkupPct(initPct)}`;
     return `
-      <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}" data-prev-unit="${escapeHtml(unitName)}">
+      <tr class="unit-row-grid ${isBase ? 'is-base-unit-row' : 'is-conv-unit-row'}" data-prev-unit="${escapeHtml(unitName)}" data-locked-margin-pct="${initPct !== null ? escapeHtml(String(initPct)) : ''}">
         <td class="col-unit">
           <div class="u-name-wrap">
             <select class="u-name">${buildUnitSelectOptionsHtml(unitName)}</select>
@@ -17946,6 +18086,13 @@
             <input type="text" inputmode="decimal" class="u-price rupiah-input tabular-nums" placeholder="Rp 0,00" value="${escapeHtml(formatRupiahInput(sellVal))}" />
             <span class="unit-sell-status" title="Status sinkronisasi harga"></span>
           </div>
+        </td>
+        <td class="num col-margin tabular-nums">
+          <div class="u-margin-wrap ${toneCls}">
+            <input type="text" inputmode="decimal" class="u-margin tabular-nums" placeholder="-" value="${escapeHtml(marginInputVal)}" aria-label="Margin atau markup persen" title="${escapeHtml(marginTitle)}" />
+            <span class="u-margin-suffix" aria-hidden="true">%</span>
+          </div>
+          <div class="unit-margin-hint tabular-nums ${toneCls}">${escapeHtml(marginHint)}</div>
         </td>
         <td class="col-center col-action">
           ${isBase ? `<span class="unit-lock-indicator" title="Satuan dasar terkunci" aria-label="Satuan dasar terkunci">${uiIconHtml('lock', { size: 14, cls: 'ui-icon-muted' })}</span>` : `<button type="button" class="btn-icon btn-del-unit" title="Hapus satuan konversi" aria-label="Hapus satuan konversi">${uiIconHtml('trash-2', { size: 15 })}</button>`}
@@ -18376,6 +18523,9 @@
       );
       renderQtyTierRows([], 'Pcs');
     }
+    unitMarginLockMode = 'LOCK_PCT';
+    unitPriceRoundStep = 0;
+    syncUnitMarginControlsUi();
     updateModalPlannerPreview();
     openModal('productModal');
   }
@@ -21103,6 +21253,7 @@
       const uConvIn = e.target.closest('.u-conv');
       const uCostIn = e.target.closest('.u-cost');
       const uPriceIn = e.target.closest('.u-price');
+      const uMarginIn = e.target.closest('.u-margin');
 
       if (uNameSel) {
         const prevUnitName = row.dataset.prevUnit || '';
@@ -21149,6 +21300,7 @@
             baseRow.querySelector('.u-price').value = formatRupiahInput(derivedBaseSell);
           }
         }
+        rows.forEach((r) => refreshUnitRowMarginUi(r, { preserveLocked: false }));
         refreshUnitGridMeta();
         updateModalPlannerPreview();
         return;
@@ -21156,6 +21308,7 @@
 
       if (uCostIn) {
         const enteredCost = Math.max(0, parseRupiah(uCostIn.value));
+        const touchedRows = new Set([row]);
         if (rowIdx === 0) {
           // HPP Satuan Dasar diubah -> hitung otomatis semua baris konversi yang belum override
           rows.forEach((otherRow, idx) => {
@@ -21169,6 +21322,7 @@
               otherCostEl.value = formatRupiahInput(suggested);
               otherCostEl.dataset.autoCost = String(suggested);
               delete otherCostEl.dataset.manualCost;
+              touchedRows.add(otherRow);
             }
           });
         } else {
@@ -21177,6 +21331,7 @@
           const derivedBaseCost = Planner.roundCurrency(enteredCost / conv);
           const baseCostEl = baseRow.querySelector('.u-cost');
           baseCostEl.value = formatRupiahInput(derivedBaseCost);
+          touchedRows.add(baseRow);
           uCostIn.dataset.autoCost = String(enteredCost);
           delete uCostIn.dataset.manualCost;
 
@@ -21188,9 +21343,18 @@
               const suggested = Planner.roundCurrency(derivedBaseCost * otherConv);
               otherCostEl.value = formatRupiahInput(suggested);
               otherCostEl.dataset.autoCost = String(suggested);
+              touchedRows.add(otherRow);
             }
           });
         }
+        touchedRows.forEach((tRow) => {
+          const tCost = Math.max(0, parseRupiah(tRow.querySelector('.u-cost')?.value || 0));
+          if (unitMarginLockMode === 'LOCK_PCT') {
+            applyLockedMarginToRow(tRow, tCost);
+          } else {
+            refreshUnitRowMarginUi(tRow, { preserveLocked: false });
+          }
+        });
         updateModalPlannerPreview();
         return;
       }
@@ -21213,6 +21377,7 @@
         } else {
           uPriceIn.dataset.manualSell = '1';
         }
+        rows.forEach((r) => refreshUnitRowMarginUi(r, { preserveLocked: false }));
         // Perbarui hint harga default pada blok grosir satuan yang belum memiliki tier tanpa mereset input yang sedang diketik
         const activeFocus = typeof document !== 'undefined' ? document.activeElement : null;
         if (!activeFocus || !activeFocus.closest || !activeFocus.closest('#prodQtyTiersList')) {
@@ -21225,12 +21390,76 @@
           }
         }
         updateModalPlannerPreview();
+        return;
+      }
+
+      if (uMarginIn) {
+        const pct = Planner.parsePercentInput(uMarginIn.value);
+        if (pct === null) {
+          if (row.dataset) delete row.dataset.lockedMarginPct;
+          applyToneClassToEl(row.querySelector('.u-margin-wrap'), 'is-empty');
+          const hintEl = row.querySelector('.unit-margin-hint');
+          if (hintEl) {
+            hintEl.textContent = '-';
+            applyToneClassToEl(hintEl, 'is-empty');
+          }
+          return;
+        }
+        if (row.dataset) row.dataset.lockedMarginPct = String(pct);
+        const rowCost = Math.max(0, parseRupiah(row.querySelector('.u-cost')?.value || 0));
+        const sellEl = row.querySelector('.u-price');
+        if (rowCost > 0 && sellEl) {
+          const nextSell = Planner.calculateSellingPriceFromMarkup(rowCost, pct, unitPriceRoundStep);
+          sellEl.value = formatRupiahInput(nextSell);
+          if (rowIdx > 0) {
+            sellEl.dataset.manualSell = '1';
+          } else {
+            rows.forEach((otherRow, idx) => {
+              if (idx === 0) return;
+              const conv = Math.max(0.001, Number(otherRow.querySelector('.u-conv').value) || 1);
+              const otherSellEl = otherRow.querySelector('.u-price');
+              if (otherSellEl && !otherSellEl.dataset.manualSell) {
+                const otherCost = Math.max(0, parseRupiah(otherRow.querySelector('.u-cost')?.value || 0));
+                const nextOtherSell =
+                  otherCost > 0
+                    ? Planner.calculateSellingPriceFromMarkup(otherCost, pct, unitPriceRoundStep)
+                    : Planner.applyPriceRounding(nextSell * conv, unitPriceRoundStep);
+                otherSellEl.value = formatRupiahInput(nextOtherSell);
+                otherSellEl.dataset.autoSell = String(nextOtherSell);
+                if (otherRow.dataset) otherRow.dataset.lockedMarginPct = String(pct);
+                refreshUnitRowMarginUi(otherRow, { preserveLocked: true });
+              }
+            });
+          }
+        }
+        refreshUnitRowMarginUi(row, { preserveLocked: true, skipInputValue: e.type === 'input' });
+        updateModalPlannerPreview();
       }
     }
 
     const prodUnitsListEl = document.getElementById('prodUnitsList');
     prodUnitsListEl.addEventListener('input', handleUnitGridChange);
     prodUnitsListEl.addEventListener('change', handleUnitGridChange);
+    document.getElementById('unitMarginModeToggle')?.addEventListener('click', (e) => {
+      const btn = e.target?.closest ? e.target.closest('[data-margin-mode]') : null;
+      if (!btn) return;
+      const nextMode = btn.dataset?.marginMode === 'LOCK_PRICE' ? 'LOCK_PRICE' : 'LOCK_PCT';
+      unitMarginLockMode = nextMode;
+      if (nextMode === 'LOCK_PCT') {
+        getUnitGridRows().forEach((r) => refreshUnitRowMarginUi(r, { preserveLocked: false }));
+      }
+      syncUnitMarginControlsUi();
+    });
+    document.getElementById('unitPriceRoundStep')?.addEventListener('change', (e) => {
+      unitPriceRoundStep = Math.max(0, Number(e.target?.value) || 0);
+      syncUnitMarginControlsUi();
+      if (unitPriceRoundStep > 0) {
+        applyRoundingToAllUnitRows();
+      }
+    });
+    document.getElementById('btnApplyUnitRounding')?.addEventListener('click', () => {
+      applyRoundingToAllUnitRows();
+    });
     prodUnitsListEl.addEventListener('click', (e) => {
       const editUnitBtn = e.target.closest('.btn-edit-row-unit');
       if (editUnitBtn) {

@@ -3064,7 +3064,79 @@ body.modal-open {
 }
 
 .unit-grid-header {
-  margin-bottom: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 0.85rem;
+  margin-bottom: 0.6rem;
+}
+
+.unit-margin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.unit-margin-mode-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  gap: 2px;
+}
+
+.btn-unit-mode {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0.3rem 0.58rem;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-unit-mode:hover {
+  color: #0f172a;
+}
+
+.btn-unit-mode.active {
+  background: #ffffff;
+  color: #ea580c;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.unit-round-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.unit-round-wrap select {
+  height: 30px;
+  min-height: 30px;
+  padding: 0.15rem 0.5rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  width: auto;
+}
+
+.unit-round-wrap .btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 0.55rem;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .unit-pricing-table-wrap {
@@ -3073,12 +3145,13 @@ body.modal-open {
   border-radius: var(--radius-sm);
   background: var(--surface);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
 }
 
 .unit-pricing-table {
   width: 100%;
-  min-width: 860px;
+  min-width: 980px;
   border-collapse: collapse;
   font-size: 12.5px;
 }
@@ -3197,6 +3270,115 @@ body.modal-open {
 .unit-pricing-table .col-sell {
   min-width: 158px;
   text-align: right;
+}
+
+.unit-pricing-table .col-margin {
+  min-width: 122px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.unit-pricing-table .u-margin-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 98px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #ffffff;
+  padding-right: 0.4rem;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.unit-pricing-table .u-margin-wrap:focus-within {
+  border-color: #f97316;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.16);
+}
+
+.unit-pricing-table .u-margin-wrap.is-profit {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.unit-pricing-table .u-margin-wrap.is-loss {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.unit-pricing-table .u-margin-wrap.is-zero {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.unit-pricing-table .u-margin-wrap.is-empty {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.unit-pricing-table input.u-margin {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 64px;
+  border: 0;
+  background: transparent;
+  padding: 0.34rem 0.2rem 0.34rem 0.42rem;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  box-shadow: none;
+}
+
+.unit-pricing-table input.u-margin:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.unit-pricing-table .u-margin-suffix {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.unit-pricing-table .u-margin-wrap.is-profit input.u-margin,
+.unit-pricing-table .u-margin-wrap.is-profit .u-margin-suffix {
+  color: #047857;
+}
+
+.unit-pricing-table .u-margin-wrap.is-loss input.u-margin,
+.unit-pricing-table .u-margin-wrap.is-loss .u-margin-suffix {
+  color: #b91c1c;
+}
+
+.unit-pricing-table .u-margin-wrap.is-zero input.u-margin,
+.unit-pricing-table .u-margin-wrap.is-zero .u-margin-suffix {
+  color: #b45309;
+}
+
+.unit-margin-hint {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 3px;
+  text-align: right;
+  white-space: nowrap;
+  color: #64748b;
+}
+
+.unit-margin-hint.is-profit {
+  color: #047857;
+}
+
+.unit-margin-hint.is-loss {
+  color: #b91c1c;
+}
+
+.unit-margin-hint.is-zero {
+  color: #b45309;
 }
 
 .unit-pricing-table .u-cost {
