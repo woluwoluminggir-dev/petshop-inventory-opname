@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101g" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101h" />
 </head>
 
 <body class="is-auth-locked">
@@ -8968,6 +8968,30 @@
     </div>
   </div>
 
+  <!-- Global Reusable Confirm Dialog (Unsaved Changes & Save Guard) -->
+  <div class="modal-backdrop confirm-guard-backdrop" id="editConfirmModal" data-confirm-ready="1" hidden>
+    <div class="modal confirm-guard-dialog" role="alertdialog" aria-modal="true"
+      aria-labelledby="editConfirmTitle" aria-describedby="editConfirmMessage">
+      <div class="confirm-guard-head">
+        <span class="confirm-guard-icon is-save" id="editConfirmIcon" aria-hidden="true"><svg width="20" height="20"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+            stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <path d="m9 12 2 2 4-4" />
+          </svg></span>
+        <div class="confirm-guard-head-text">
+          <h3 id="editConfirmTitle">Konfirmasi Perubahan</h3>
+          <p class="confirm-guard-identity" id="editConfirmIdentity" hidden></p>
+        </div>
+      </div>
+      <p class="confirm-guard-msg" id="editConfirmMessage">Simpan perubahan ini?</p>
+      <div class="confirm-guard-actions">
+        <button type="button" class="btn btn-outline" id="btnEditConfirmCancel">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnEditConfirmOk">Ya, Simpan</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Print Area (Visible only during printing) -->
   <div id="printReportArea" class="print-only"></div>
 
@@ -8975,13 +8999,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101g"></script>
-  <script src="js/accounting.js?v=20270101g"></script>
-  <script src="js/store.js?v=20270101g"></script>
-  <script src="js/charts.js?v=20270101g"></script>
-  <script src="js/ai.js?v=20270101g"></script>
-  <script src="js/export.js?v=20270101g"></script>
-  <script src="js/app.js?v=20270101g"></script>
+  <script src="js/planner.js?v=20270101h"></script>
+  <script src="js/accounting.js?v=20270101h"></script>
+  <script src="js/store.js?v=20270101h"></script>
+  <script src="js/charts.js?v=20270101h"></script>
+  <script src="js/ai.js?v=20270101h"></script>
+  <script src="js/export.js?v=20270101h"></script>
+  <script src="js/app.js?v=20270101h"></script>
 </body>
 
 </html>

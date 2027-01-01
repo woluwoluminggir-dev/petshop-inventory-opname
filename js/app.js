@@ -2191,12 +2191,28 @@
     return rawTab;
   }
 
-  function switchTab(tab) {
+  function switchTab(tab, opts = {}) {
     if (!requireAuthGuard()) {
       return;
     }
     if (!tab || typeof tab !== 'string') return;
     tab = resolveTabAlias(tab);
+    if (!opts.bypassDirtyGuard && tab !== activeTab && isInlineTabDirty(activeTab) && isEditConfirmDialogMounted()) {
+      const tabCfg = INLINE_TAB_GUARD_REGISTRY[activeTab];
+      openEditConfirmDialog({
+        variant: 'discard',
+        title: 'Batalkan Perubahan?',
+        identity: tabCfg ? tabCfg.getIdentity() : '',
+        message: 'Perubahan belum disimpan. Apakah Anda yakin ingin membatalkan perubahan edit?',
+        cancelLabel: 'Lanjut Mengedit',
+        confirmLabel: 'Ya, Batalkan',
+        onConfirm: () => {
+          clearInlineTabDirtySnapshot(activeTab);
+          switchTab(tab, { bypassDirtyGuard: true });
+        },
+      });
+      return;
+    }
     if (!canAccessTab(tab)) {
       const roleLabel = Store.fromAppRole(getActiveUserRole());
       const metaBlocked = TAB_META[tab] || { title: tab };
@@ -2249,6 +2265,9 @@
     }
     if (reqSeq !== tabSwitchSeq) return;
     renderActiveTab();
+    if (INLINE_TAB_GUARD_REGISTRY[tab]) {
+      captureInlineTabDirtySnapshot(tab);
+    }
     if (reqSeq === tabSwitchSeq && tab === 'pos' && !isPosPaymentOrProtectedFocus()) {
       focusNoScroll(document.getElementById('posSearchInput'));
     }
@@ -2354,6 +2373,10 @@
   function closeAllOverlaysForAuthTransition({ exceptModalId = '' } = {}) {
     pendingSupervisorAuth = null;
     plannerPopupOpen = false;
+    closeEditConfirmDialog();
+    Object.keys(editDirtySnapshots).forEach((k) => { delete editDirtySnapshots[k]; });
+    Object.keys(inlineTabDirtySnapshots).forEach((k) => { delete inlineTabDirtySnapshots[k]; });
+    inFlightSaveLocks.clear();
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('.modal-backdrop').forEach((m) => {
         if (m && m.id && m.id !== exceptModalId) {
@@ -8950,6 +8973,7 @@
     renderEmployeeRosterView();
     renderEmployeeScheduleSettings();
     renderEmployeeHandoverBridge();
+    captureInlineTabDirtySnapshot('employees');
   }
 
   function renderEmployeeCellDetailCard() {
@@ -16805,6 +16829,7 @@
 
     renderMasterUnits();
     renderCloudSyncStatus();
+    captureInlineTabDirtySnapshot('settings');
   }
 
   function createShiftDenomController({
@@ -17487,16 +17512,571 @@
     return useBodyScrollLock(hasVisibleBlockingOverlay());
   }
 
+  // ==================== GLOBAL REUSABLE FORM DIRTY GUARD & CONFIRM DIALOG ====================
+  const editDirtySnapshots = Object.create(null);
+  const inlineTabDirtySnapshots = Object.create(null);
+  const inFlightSaveLocks = new Set();
+  let activeEditConfirmState = null;
+
+  const IGNORED_DIRTY_INPUT_IDS = new Set([
+    'opnameSearch',
+    'opnameCatFilter',
+    'opnameCategoryFilter',
+    'opnameStatusFilter',
+    'unitSearchInput',
+    'backupFileInput',
+    'restoreJsonInput',
+    'empAnchorDate',
+    'empAnchorMonth',
+    'empShiftFilter',
+    'empSearchInput',
+    'unitPriceRoundStep',
+  ]);
+
+  function isEditConfirmDialogMounted() {
+    const modal = document.getElementById('editConfirmModal');
+    if (!modal) return false;
+    if (modal.dataset && modal.dataset.confirmReady === '1') return true;
+    if (typeof modal.getAttribute === 'function' && modal.getAttribute('data-confirm-ready') === '1') return true;
+    return false;
+  }
+
+  function isEditConfirmDialogOpen() {
+    const modal = document.getElementById('editConfirmModal');
+    return Boolean(modal && !modal.hidden && activeEditConfirmState);
+  }
+
+  function captureContainerSnapshot(containerEl, extraFn = null) {
+    const parts = [];
+    if (containerEl && typeof containerEl.querySelectorAll === 'function') {
+      const fields = containerEl.querySelectorAll('input, select, textarea');
+      for (let i = 0; i < fields.length; i++) {
+        const el = fields[i];
+        if (!el) continue;
+        const type = String(el.type || '').toLowerCase();
+        if (type === 'button' || type === 'submit' || type === 'reset' || type === 'file') continue;
+        if (el.id && IGNORED_DIRTY_INPUT_IDS.has(el.id)) continue;
+        if (el.dataset && el.dataset.ignoreDirty === '1') continue;
+        const val = type === 'checkbox' || type === 'radio' ? (el.checked ? '1' : '0') : String(el.value ?? '');
+        parts.push(`${i}:${el.tagName || ''}:${el.id || ''}:${el.name || ''}:${type}=${val}`);
+      }
+    }
+    if (typeof extraFn === 'function') {
+      try {
+        parts.push(`EXTRA:${String(extraFn() ?? '')}`);
+      } catch (_err) {
+        // ignore snapshot helper error
+      }
+    }
+    return parts.join('\u001f');
+  }
+
+  function getTrimmedVal(id, fallback = '') {
+    const el = document.getElementById(id);
+    const v = el && el.value !== undefined && el.value !== null ? String(el.value).trim() : '';
+    return v || fallback;
+  }
+
+  function getTrimmedText(id, fallback = '') {
+    const el = document.getElementById(id);
+    const v = el && el.textContent ? String(el.textContent).trim() : '';
+    return v || fallback;
+  }
+
+  const MODAL_GUARD_REGISTRY = {
+    productModal: {
+      formId: 'productForm',
+      label: 'Item / Produk',
+      isEditMode: () => Boolean(getTrimmedVal('prodId')),
+      getIdentity: () => {
+        const name = getTrimmedVal('prodName');
+        const sku = getTrimmedVal('prodSku');
+        if (name) return sku ? `Item: ${name} (${sku})` : `Item: ${name}`;
+        return getTrimmedText('productModalTitle', 'Edit Item / Produk');
+      },
+      customSnapshot: () => {
+        const rows = [...document.querySelectorAll('#prodUnitsList tr.unit-row-grid')];
+        return rows
+          .map((r, i) => {
+            const u = r.querySelector?.('.u-name')?.value ?? '';
+            const c = r.querySelector?.('.u-conv')?.value ?? '';
+            const b = r.querySelector?.('.u-barcode')?.value ?? '';
+            const h = r.querySelector?.('.u-cost')?.value ?? '';
+            const p = r.querySelector?.('.u-price')?.value ?? '';
+            const m = r.querySelector?.('.u-margin')?.value ?? '';
+            return `${i}|${u}|${c}|${b}|${h}|${p}|${m}`;
+          })
+          .join(';');
+      },
+    },
+    cashierModal: {
+      formId: 'cashierForm',
+      label: 'Akun Pengguna',
+      isEditMode: () => Boolean(getTrimmedVal('cashierEditOriginalId')),
+      getIdentity: () => {
+        const nama = getTrimmedVal('cashierNameInput');
+        const role = getTrimmedVal('cashierRoleInput');
+        return nama ? `Akun: ${nama}${role ? ` (${role})` : ''}` : getTrimmedText('cashierModalTitle', 'Edit Akun');
+      },
+    },
+    rosterEntryModal: {
+      formId: 'rosterEntryForm',
+      label: 'Jadwal Shift',
+      isEditMode: () => true,
+      getIdentity: () => getTrimmedText('rosterEntryModalTitle', 'Jadwal Shift Karyawan'),
+    },
+    rosterSwapModal: {
+      formId: 'rosterSwapForm',
+      label: 'Tukar Jadwal Shift',
+      isEditMode: () => true,
+      getIdentity: () => 'Tukar Jadwal Shift',
+    },
+    shiftTemplateModal: {
+      formId: 'shiftTemplateForm',
+      label: 'Template Shift',
+      isEditMode: () => true,
+      getIdentity: () => getTrimmedText('shiftTemplateModalTitle', 'Template Jadwal Shift'),
+    },
+    piketTaskModal: {
+      formId: 'piketTaskForm',
+      label: 'Tugas Jadwal Piket',
+      isEditMode: () => Boolean(getTrimmedVal('piketTaskEditId')),
+      getIdentity: () => {
+        const t = getTrimmedVal('piketTaskTitleInput');
+        return t ? `Piket: ${t}` : getTrimmedText('piketTaskModalTitle', 'Jadwal Piket');
+      },
+    },
+    supplierModal: {
+      formId: 'supplierForm',
+      label: 'Supplier',
+      isEditMode: () => Boolean(getTrimmedVal('supId')),
+      getIdentity: () => {
+        const name = getTrimmedVal('supName');
+        return name ? `Supplier: ${name}` : getTrimmedText('supplierModalTitle', 'Supplier');
+      },
+    },
+    customerModal: {
+      formId: 'customerForm',
+      label: 'Pelanggan',
+      isEditMode: () => Boolean(getTrimmedVal('custId')),
+      getIdentity: () => {
+        const name = getTrimmedVal('custName');
+        return name ? `Pelanggan: ${name}` : getTrimmedText('customerModalTitle', 'Pelanggan');
+      },
+    },
+    purchasePayModal: {
+      formId: 'purchasePayForm',
+      label: 'Daftar Hutang',
+      isEditMode: () => true,
+      getIdentity: () => getTrimmedText('purchasePayModalTitle', 'Pembayaran Daftar Hutang'),
+    },
+    receivablePayModal: {
+      formId: 'receivablePayForm',
+      label: 'Daftar Piutang',
+      isEditMode: () => true,
+      getIdentity: () => getTrimmedText('receivablePayModalTitle', 'Pembayaran Daftar Piutang'),
+    },
+    expenseModal: {
+      formId: 'expenseForm',
+      label: 'Beban Operasional',
+      isEditMode: () => Boolean(getTrimmedVal('expenseId')),
+      getIdentity: () => {
+        const cat = getTrimmedVal('expenseCategorySelect');
+        return cat ? `Beban: ${cat}` : getTrimmedText('expenseModalTitle', 'Beban Operasional');
+      },
+    },
+    purchaseModal: {
+      formId: 'purchaseForm',
+      label: 'Daftar Pembelian',
+      isEditMode: () => Boolean(getTrimmedVal('purId')),
+      getIdentity: () => getTrimmedText('purchaseModalTitle', 'Faktur Pembelian'),
+    },
+    unitModal: {
+      formId: 'unitForm',
+      label: 'Master Satuan',
+      isEditMode: () => Boolean(unitModalOriginalName),
+      getIdentity: () => {
+        const u = getTrimmedVal('unitNameInput');
+        return u ? `Satuan: ${u}` : getTrimmedText('unitModalTitle', 'Master Satuan');
+      },
+    },
+    supplierPriceModal: {
+      formId: 'supplierPriceForm',
+      label: 'Harga Agen / Supplier',
+      isEditMode: () => true,
+      getIdentity: () => 'Edit Harga Agen / Supplier',
+    },
+    poReceiveModal: {
+      formId: 'poReceiveForm',
+      label: 'Penerimaan PO',
+      isEditMode: () => true,
+      getIdentity: () => getTrimmedText('poReceiveModalTitle', 'Penerimaan Purchase Order'),
+    },
+    posTxEditModal: {
+      formId: 'posTxEditModal',
+      label: 'Transaksi POS',
+      isEditMode: () => true,
+      getIdentity: () => (posTxEditDraft?.invoiceNo ? `Transaksi: ${posTxEditDraft.invoiceNo}` : 'Edit Transaksi POS'),
+      customSnapshot: () => (posTxEditDraft ? JSON.stringify(posTxEditDraft) : ''),
+    },
+    fundTransferModal: {
+      formId: 'fundTransferForm',
+      label: 'Mutasi Dana Kas/Bank',
+      isEditMode: () => true,
+      getIdentity: () => 'Mutasi Dana Kas & Bank',
+    },
+    salesReturnModal: {
+      formId: 'salesReturnForm',
+      label: 'Retur Penjualan',
+      isEditMode: () => true,
+      getIdentity: () => 'Retur Penjualan POS',
+    },
+    purchaseReturnModal: {
+      formId: 'purchaseReturnForm',
+      label: 'Retur Pembelian',
+      isEditMode: () => true,
+      getIdentity: () => 'Retur Pembelian Supplier',
+    },
+    manualJournalModal: {
+      formId: 'manualJournalForm',
+      label: 'Jurnal Umum',
+      isEditMode: () => true,
+      getIdentity: () => {
+        const memo = getTrimmedVal('mjMemoInput');
+        return memo ? `Jurnal: ${memo}` : 'Jurnal Umum / Penyesuaian';
+      },
+    },
+    coaAccountModal: {
+      formId: 'coaAccountForm',
+      label: 'Akun COA',
+      isEditMode: () => true,
+      getIdentity: () => {
+        const code = getTrimmedVal('coaCodeInput');
+        const name = getTrimmedVal('coaNameInput');
+        return code || name ? `COA: ${code} ${name}`.trim() : 'Akun COA';
+      },
+    },
+  };
+
+  const FORM_SAVE_GUARD_REGISTRY = {
+    productForm: { modalId: 'productModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.productModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.productModal.getIdentity() },
+    cashierForm: { modalId: 'cashierModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.cashierModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.cashierModal.getIdentity() },
+    rosterEntryForm: { modalId: 'rosterEntryModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.rosterEntryModal.getIdentity() },
+    rosterSwapForm: { modalId: 'rosterSwapModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.rosterSwapModal.getIdentity() },
+    shiftTemplateForm: { modalId: 'shiftTemplateModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.shiftTemplateModal.getIdentity() },
+    piketTaskForm: { modalId: 'piketTaskModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.piketTaskModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.piketTaskModal.getIdentity() },
+    supplierForm: { modalId: 'supplierModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.supplierModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.supplierModal.getIdentity() },
+    customerForm: { modalId: 'customerModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.customerModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.customerModal.getIdentity() },
+    purchasePayForm: { modalId: 'purchasePayModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.purchasePayModal.getIdentity() },
+    receivablePayForm: { modalId: 'receivablePayModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.receivablePayModal.getIdentity() },
+    expenseForm: { modalId: 'expenseModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.expenseModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.expenseModal.getIdentity() },
+    purchaseForm: { modalId: 'purchaseModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.purchaseModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.purchaseModal.getIdentity() },
+    unitForm: { modalId: 'unitModal', requireEditMode: true, isEditMode: () => MODAL_GUARD_REGISTRY.unitModal.isEditMode(), getIdentity: () => MODAL_GUARD_REGISTRY.unitModal.getIdentity() },
+    supplierPriceForm: { modalId: 'supplierPriceModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.supplierPriceModal.getIdentity() },
+    poReceiveForm: { modalId: 'poReceiveModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.poReceiveModal.getIdentity() },
+    fundTransferForm: { modalId: 'fundTransferModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.fundTransferModal.getIdentity() },
+    salesReturnForm: { modalId: 'salesReturnModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.salesReturnModal.getIdentity() },
+    purchaseReturnForm: { modalId: 'purchaseReturnModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.purchaseReturnModal.getIdentity() },
+    manualJournalForm: { modalId: 'manualJournalModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.manualJournalModal.getIdentity() },
+    coaAccountForm: { modalId: 'coaAccountModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.coaAccountModal.getIdentity() },
+    empScheduleSettingsForm: { inlineTab: 'employees', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Jadwal Shift' },
+    settingsForm: { inlineTab: 'settings', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Toko & Gemini AI' },
+    printerSettingsForm: { inlineTab: 'settings', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Printer Struk & Termal (58mm)' },
+    securitySettingsForm: { inlineTab: 'settings', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Keamanan & Auto-Logout' },
+  };
+
+  const INLINE_TAB_GUARD_REGISTRY = {
+    settings: {
+      containerId: 'tab-settings',
+      getIdentity: () => 'Pengaturan & AI',
+    },
+    opening: {
+      containerId: 'tab-opening',
+      getIdentity: () => 'Saldo Awal',
+      isEditable: () => !state.openingBalance?.locked && hasPermission('acc_opening_balance'),
+      customSnapshot: () => JSON.stringify(openingDraftInventory || []),
+    },
+    opname: {
+      containerId: 'tab-opname',
+      getIdentity: () => 'Stok Opname',
+      customSnapshot: () => JSON.stringify(state.opnameDraft?.items || {}),
+    },
+    employees: {
+      containerId: 'empScheduleSettingsForm',
+      getIdentity: () => 'Pengaturan Jadwal Shift',
+    },
+  };
+
+  function captureModalDirtySnapshot(modalId) {
+    const cfg = MODAL_GUARD_REGISTRY[modalId];
+    if (!cfg) return;
+    const container = document.getElementById(cfg.formId) || document.getElementById(modalId);
+    if (!container) return;
+    editDirtySnapshots[modalId] = captureContainerSnapshot(container, cfg.customSnapshot);
+  }
+
+  function clearModalDirtySnapshot(modalId) {
+    delete editDirtySnapshots[modalId];
+  }
+
+  function isModalDirty(modalId) {
+    const cfg = MODAL_GUARD_REGISTRY[modalId];
+    if (!cfg) return false;
+    if (!Object.prototype.hasOwnProperty.call(editDirtySnapshots, modalId)) return false;
+    const container = document.getElementById(cfg.formId) || document.getElementById(modalId);
+    if (!container) return false;
+    const current = captureContainerSnapshot(container, cfg.customSnapshot);
+    return current !== editDirtySnapshots[modalId];
+  }
+
+  function captureInlineTabDirtySnapshot(tabId) {
+    const cfg = INLINE_TAB_GUARD_REGISTRY[tabId];
+    if (!cfg) return;
+    if (typeof cfg.isEditable === 'function' && !cfg.isEditable()) {
+      delete inlineTabDirtySnapshots[tabId];
+      return;
+    }
+    const container = document.getElementById(cfg.containerId);
+    if (!container) return;
+    inlineTabDirtySnapshots[tabId] = captureContainerSnapshot(container, cfg.customSnapshot);
+  }
+
+  function clearInlineTabDirtySnapshot(tabId) {
+    delete inlineTabDirtySnapshots[tabId];
+  }
+
+  function isInlineTabDirty(tabId) {
+    if (!tabId || tabId === 'pos') return false;
+    const cfg = INLINE_TAB_GUARD_REGISTRY[tabId];
+    if (!cfg) return false;
+    if (typeof cfg.isEditable === 'function' && !cfg.isEditable()) return false;
+    if (!Object.prototype.hasOwnProperty.call(inlineTabDirtySnapshots, tabId)) return false;
+    const container = document.getElementById(cfg.containerId);
+    if (!container) return false;
+    const current = captureContainerSnapshot(container, cfg.customSnapshot);
+    return current !== inlineTabDirtySnapshots[tabId];
+  }
+
+  function closeEditConfirmDialog() {
+    const modal = document.getElementById('editConfirmModal');
+    if (modal) modal.hidden = true;
+    const okBtn = document.getElementById('btnEditConfirmOk');
+    if (okBtn) okBtn.disabled = false;
+    activeEditConfirmState = null;
+    syncBodyModalLock();
+  }
+
+  function cancelActiveEditConfirmDialog() {
+    const st = activeEditConfirmState;
+    closeEditConfirmDialog();
+    if (st && typeof st.onCancel === 'function') {
+      st.onCancel();
+    }
+  }
+
+  function confirmActiveEditConfirmDialog() {
+    const st = activeEditConfirmState;
+    if (!st || st.busy) return;
+    st.busy = true;
+    const okBtn = document.getElementById('btnEditConfirmOk');
+    if (okBtn) okBtn.disabled = true;
+    closeEditConfirmDialog();
+    if (typeof st.onConfirm === 'function') {
+      st.onConfirm();
+    }
+  }
+
+  function openEditConfirmDialog({
+    variant = 'save',
+    title = 'Konfirmasi Perubahan',
+    identity = '',
+    message = 'Simpan perubahan ini?',
+    cancelLabel = 'Batal',
+    confirmLabel = 'Ya, Simpan',
+    onConfirm = null,
+    onCancel = null,
+  } = {}) {
+    if (!isEditConfirmDialogMounted()) {
+      if (typeof onConfirm === 'function') onConfirm();
+      return;
+    }
+    if (activeEditConfirmState) return;
+    const modal = document.getElementById('editConfirmModal');
+    const iconEl = document.getElementById('editConfirmIcon');
+    const titleEl = document.getElementById('editConfirmTitle');
+    const idEl = document.getElementById('editConfirmIdentity');
+    const msgEl = document.getElementById('editConfirmMessage');
+    const cancelBtn = document.getElementById('btnEditConfirmCancel');
+    const okBtn = document.getElementById('btnEditConfirmOk');
+    const isDiscard = variant === 'discard';
+
+    if (iconEl) {
+      iconEl.className = `confirm-guard-icon ${isDiscard ? 'is-discard' : 'is-save'}`;
+      iconEl.innerHTML = uiIconHtml(isDiscard ? 'alert-triangle' : 'check-circle-2', { size: 20 });
+    }
+    if (titleEl) titleEl.textContent = title;
+    if (idEl) {
+      const cleanId = String(identity || '').trim();
+      idEl.textContent = cleanId;
+      idEl.hidden = !cleanId;
+    }
+    if (msgEl) msgEl.textContent = message;
+    if (cancelBtn) cancelBtn.textContent = cancelLabel;
+    if (okBtn) {
+      okBtn.textContent = confirmLabel;
+      okBtn.disabled = false;
+      okBtn.className = isDiscard ? 'btn btn-confirm-discard' : 'btn btn-primary';
+    }
+
+    activeEditConfirmState = { variant, onConfirm, onCancel, busy: false };
+    modal.hidden = false;
+    syncBodyModalLock();
+    focusNoScroll(isDiscard ? cancelBtn : okBtn);
+  }
+
+  function executeGuardedSave(guardKey, fn) {
+    const key = String(guardKey || 'default');
+    if (inFlightSaveLocks.has(key)) return false;
+    inFlightSaveLocks.add(key);
+    try {
+      if (typeof fn === 'function') fn();
+    } finally {
+      inFlightSaveLocks.delete(key);
+    }
+    return true;
+  }
+
+  function confirmSaveAction({
+    guardKey = 'default',
+    identity = '',
+    title = 'Konfirmasi Simpan',
+    message = 'Simpan perubahan ini?',
+    onConfirm = null,
+    onCancel = null,
+  } = {}) {
+    const key = String(guardKey || 'default');
+    if (inFlightSaveLocks.has(key)) return;
+    if (!isEditConfirmDialogMounted()) {
+      executeGuardedSave(key, onConfirm);
+      return;
+    }
+    openEditConfirmDialog({
+      variant: 'save',
+      title,
+      identity,
+      message,
+      cancelLabel: 'Batal',
+      confirmLabel: 'Ya, Simpan',
+      onConfirm: () => executeGuardedSave(key, onConfirm),
+      onCancel,
+    });
+  }
+
+  function requestCloseModal(id, onClosed = null) {
+    if (!id) {
+      syncBodyModalLock();
+      return;
+    }
+    if (id === 'editConfirmModal') {
+      cancelActiveEditConfirmDialog();
+      return;
+    }
+    if (id === 'cashierLoginModal' && !isUserAuthenticated()) {
+      syncAuthGateUi();
+      return;
+    }
+    const cfg = MODAL_GUARD_REGISTRY[id];
+    if (cfg && isEditConfirmDialogMounted() && isModalDirty(id)) {
+      openEditConfirmDialog({
+        variant: 'discard',
+        title: 'Batalkan Perubahan?',
+        identity: typeof cfg.getIdentity === 'function' ? cfg.getIdentity() : cfg.label,
+        message: 'Perubahan belum disimpan. Apakah Anda yakin ingin membatalkan perubahan edit?',
+        cancelLabel: 'Lanjut Mengedit',
+        confirmLabel: 'Ya, Batalkan',
+        onConfirm: () => {
+          clearModalDirtySnapshot(id);
+          closeModal(id);
+          if (typeof onClosed === 'function') onClosed();
+        },
+      });
+      return;
+    }
+    closeModal(id);
+    if (typeof onClosed === 'function') onClosed();
+  }
+
+  function bindEditConfirmGuardEvents() {
+    document.getElementById('btnEditConfirmCancel')?.addEventListener('click', cancelActiveEditConfirmDialog);
+    document.getElementById('btnEditConfirmOk')?.addEventListener('click', confirmActiveEditConfirmDialog);
+
+    Object.keys(FORM_SAVE_GUARD_REGISTRY).forEach((formId) => {
+      const form = document.getElementById(formId);
+      const cfg = FORM_SAVE_GUARD_REGISTRY[formId];
+      if (!form || !cfg) return;
+      form.addEventListener('submit', (e) => {
+        if (form.dataset && form.dataset.guardBypass === '1') {
+          delete form.dataset.guardBypass;
+          return;
+        }
+        if (inFlightSaveLocks.has(formId)) {
+          e.preventDefault();
+          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+          return;
+        }
+        if (!isEditConfirmDialogMounted()) return;
+        const shouldConfirm = !cfg.requireEditMode || (typeof cfg.isEditMode === 'function' && cfg.isEditMode());
+        if (!shouldConfirm) return;
+        e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        confirmSaveAction({
+          guardKey: formId,
+          identity: typeof cfg.getIdentity === 'function' ? cfg.getIdentity() : formId,
+          message: 'Simpan perubahan ini?',
+          onConfirm: () => {
+            if (form.dataset) form.dataset.guardBypass = '1';
+            const submitEv =
+              typeof Event === 'function'
+                ? new Event('submit', { bubbles: true, cancelable: true })
+                : { type: 'submit', cancelable: true, preventDefault() {}, stopImmediatePropagation() {} };
+            form.dispatchEvent(submitEv);
+            if (cfg.inlineTab) {
+              captureInlineTabDirtySnapshot(cfg.inlineTab);
+            }
+          },
+        });
+      });
+    });
+  }
+
+  PetStock.EditGuard = {
+    isModalDirty,
+    isInlineTabDirty,
+    captureModalDirtySnapshot,
+    captureInlineTabDirtySnapshot,
+    requestCloseModal,
+    confirmSaveAction,
+    openEditConfirmDialog,
+    closeEditConfirmDialog,
+  };
+
   function openModal(id) {
     const backdrop = document.getElementById(id);
     if (!backdrop) return;
     backdrop.hidden = false;
     const bodyEl = backdrop.querySelector('.prod-modal-content') || backdrop.querySelector('.modal-body');
     if (bodyEl) bodyEl.scrollTop = 0;
+    if (MODAL_GUARD_REGISTRY[id]) {
+      captureModalDirtySnapshot(id);
+    }
     syncBodyModalLock();
   }
 
   function closeModal(id) {
+    if (id === 'editConfirmModal') {
+      closeEditConfirmDialog();
+      return;
+    }
     if (id === 'cashierLoginModal' && !isUserAuthenticated()) {
       syncAuthGateUi();
       return;
@@ -17507,6 +18087,9 @@
     if (id === 'posTxEditModal') {
       posTxEditDraft = null;
     }
+    clearModalDirtySnapshot(id);
+    const cfg = MODAL_GUARD_REGISTRY[id];
+    if (cfg?.formId) inFlightSaveLocks.delete(cfg.formId);
     const backdrop = document.getElementById(id);
     if (backdrop) {
       backdrop.hidden = true;
@@ -19439,6 +20022,7 @@
 
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
+    bindEditConfirmGuardEvents();
     bindSidebarEvents();
     document.querySelectorAll('.nav-item').forEach((btn) => {
       if (!btn.dataset?.tab) return;
@@ -19525,23 +20109,25 @@
           return;
         }
         const editingPay = isEditingPaymentAmount(document.activeElement);
-        closeModal(modalId);
-        if (
-          (modalId === 'posHistoryModal' || modalId === 'posItemPickerModal') &&
-          activeTab === 'pos' &&
-          !editingPay &&
-          !document.querySelector('.modal-backdrop:not([hidden])')
-        ) {
-          focusNoScroll(document.getElementById('posSearchInput'));
-        }
+        requestCloseModal(modalId, () => {
+          if (
+            (modalId === 'posHistoryModal' || modalId === 'posItemPickerModal') &&
+            activeTab === 'pos' &&
+            !editingPay &&
+            !document.querySelector('.modal-backdrop:not([hidden])')
+          ) {
+            focusNoScroll(document.getElementById('posSearchInput'));
+          }
+        });
       })
     );
 
-    // Klik langsung pada area gelap backdrop menutup modal (kecuali Login Gate saat belum login) & melepas scroll lock
+    // Klik langsung pada area gelap backdrop menutup modal (kecuali Login Gate / Confirm Dialog) & melepas scroll lock
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
       if (!backdrop || !backdrop.id) return;
       backdrop.addEventListener('click', (e) => {
         if (e.target !== backdrop) return;
+        if (backdrop.id === 'editConfirmModal') return;
         if (backdrop.id === 'cashierLoginModal' && !isUserAuthenticated()) return;
         if (backdrop.id === 'plannerManualSearchPopup') {
           closePlannerManualPopup();
@@ -19551,13 +20137,19 @@
           closePosItemPickerAndRefocus();
           return;
         }
-        closeModal(backdrop.id);
+        requestCloseModal(backdrop.id);
       });
     });
 
     // Global Escape handler untuk menutup modal aktif di semua tab & selalu melepas scroll lock
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      if (isEditConfirmDialogOpen()) {
+        e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        cancelActiveEditConfirmDialog();
+        return;
+      }
       const openModals = [...document.querySelectorAll('.modal-backdrop')].filter((el) => el && !el.hidden);
       if (!openModals.length) return;
       const topModal = openModals[openModals.length - 1];
@@ -19572,7 +20164,7 @@
         closePlannerManualPopup();
         return;
       }
-      closeModal(topModal.id);
+      requestCloseModal(topModal.id);
     });
 
     // Topbar & quick-action buttons
@@ -19598,13 +20190,13 @@
 
     // Keyboard shortcuts for Kasir POS
     document.addEventListener('keydown', (e) => {
+      if (isEditConfirmDialogOpen()) return;
       if (activeTab !== 'pos') return;
       const txEditModal = document.getElementById('posTxEditModal');
       if (txEditModal && !txEditModal.hidden) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          posTxEditDraft = null;
-          closeModal('posTxEditModal');
+          requestCloseModal('posTxEditModal');
         }
         return;
       }
@@ -22724,82 +23316,92 @@
           showToast('Belum ada item yang dihitung fisiknya.', 'warning');
           return;
         }
-        if (summary.uncounted > 0 && !confirm(`Masih ada ${summary.uncounted} item belum dihitung. Tetap finalisasi?`)) return;
-        const syncStock = confirm(`Simpan laporan opname (${summary.diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}).\n\nOK = Perbarui Stok Sistem sekaligus.`);
-        const countedRows = rows.filter((r) => r.status !== 'UNCOUNTED');
-        if (syncStock) {
+        const proceedFinalize = () => {
+          if (summary.uncounted > 0 && !confirm(`Masih ada ${summary.uncounted} item belum dihitung. Tetap finalisasi?`)) return;
+          const syncStock = confirm(`Simpan laporan opname (${summary.diffCount} selisih, ${formatRupiah(summary.totalVarianceValue)}).\n\nOK = Perbarui Stok Sistem sekaligus.`);
+          const countedRows = rows.filter((r) => r.status !== 'UNCOUNTED');
+          if (syncStock) {
+            countedRows.forEach((r) => {
+              const prod = state.products.find((p) => p.id === r.productId);
+              if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
+                const prevHpp = Number(prod.costPrice) || 0;
+                const adj = Store.applyOpnameBatchAdjustment(state, prod, r.physicalQty, {
+                  date: state.opnameDraft.date || Store.todayIso(),
+                });
+                const phySummary = r.multiUnitPhysical?.text || `${formatQty(r.physicalQty)} ${prod.unit}`;
+                const opNote = r.reason
+                  ? `${r.reason} (Fisik: ${phySummary})`
+                  : `Penyesuaian Opname ${state.opnameDraft.date} (Fisik: ${phySummary})`;
+                logMovement('OPNAME', prod, adj.delta, opNote, {
+                  unitName: prod.unit,
+                  txQty: Math.abs(adj.delta),
+                  conversionQty: 1,
+                  txPrice: prevHpp,
+                  txBasePrice: prevHpp,
+                  hppMethod: prod.hppMethod || 'FEFO',
+                  prevStock: adj.prevStock,
+                  prevHpp,
+                  afterHpp: Number(prod.costPrice) || prevHpp,
+                });
+              }
+            });
+          }
+          clearInlineTabDirtySnapshot('opname');
+          const actor = getActiveUserActor();
+          const verifiedNowIso = new Date().toISOString();
           countedRows.forEach((r) => {
             const prod = state.products.find((p) => p.id === r.productId);
-            if (prod && Math.abs(prod.stock - r.physicalQty) >= 0.001) {
-              const prevHpp = Number(prod.costPrice) || 0;
-              const adj = Store.applyOpnameBatchAdjustment(state, prod, r.physicalQty, {
-                date: state.opnameDraft.date || Store.todayIso(),
-              });
-              const phySummary = r.multiUnitPhysical?.text || `${formatQty(r.physicalQty)} ${prod.unit}`;
-              const opNote = r.reason
-                ? `${r.reason} (Fisik: ${phySummary})`
-                : `Penyesuaian Opname ${state.opnameDraft.date} (Fisik: ${phySummary})`;
-              logMovement('OPNAME', prod, adj.delta, opNote, {
-                unitName: prod.unit,
-                txQty: Math.abs(adj.delta),
-                conversionQty: 1,
-                txPrice: prevHpp,
-                txBasePrice: prevHpp,
-                hppMethod: prod.hppMethod || 'FEFO',
-                prevStock: adj.prevStock,
-                prevHpp,
-                afterHpp: Number(prod.costPrice) || prevHpp,
-              });
-            }
+            if (!prod) return;
+            prod.lastOpnameVerifiedAt = verifiedNowIso;
+            prod.lastOpnamePhysicalQty = r.physicalQty;
+            prod.lastOpnameSystemQty = r.systemQty;
+            prod.lastOpnameVariance = r.diffQty;
+            prod.lastOpnameBy = state.opnameDraft.officer || actor.name || '';
+            prod.lastOpnameSyncedToStock = Boolean(syncStock);
           });
-        }
-        const actor = getActiveUserActor();
-        const verifiedNowIso = new Date().toISOString();
-        countedRows.forEach((r) => {
-          const prod = state.products.find((p) => p.id === r.productId);
-          if (!prod) return;
-          prod.lastOpnameVerifiedAt = verifiedNowIso;
-          prod.lastOpnamePhysicalQty = r.physicalQty;
-          prod.lastOpnameSystemQty = r.systemQty;
-          prod.lastOpnameVariance = r.diffQty;
-          prod.lastOpnameBy = state.opnameDraft.officer || actor.name || '';
-          prod.lastOpnameSyncedToStock = Boolean(syncStock);
-        });
-        const opId = Store.uid('op');
-        const opRecFull = {
-          id: opId,
-          date: state.opnameDraft.date || Store.todayIso(),
-          officer: state.opnameDraft.officer || actor.name || state.settings.defaultOfficer,
-          officerRole: actor.role,
-          officerJabatan: actor.jabatan,
-          authorizedBy: authorizedBy ? `${authorizedBy.nama} (${authorizedBy.role})` : '',
-          note: state.opnameDraft.note || 'Stok Opname',
-          totalSkus: summary.totalSkus,
-          counted: summary.counted,
-          matchedCount: summary.matchedCount,
-          diffCount: summary.diffCount,
-          totalVarianceQty: summary.totalVarianceQty,
-          totalVarianceValue: summary.totalVarianceValue,
-          totalSystemValue: summary.totalSystemValue,
-          totalPhysicalValue: summary.totalPhysicalValue,
-          stockUpdated: syncStock,
-          items: countedRows,
+          const opId = Store.uid('op');
+          const opRecFull = {
+            id: opId,
+            date: state.opnameDraft.date || Store.todayIso(),
+            officer: state.opnameDraft.officer || actor.name || state.settings.defaultOfficer,
+            officerRole: actor.role,
+            officerJabatan: actor.jabatan,
+            authorizedBy: authorizedBy ? `${authorizedBy.nama} (${authorizedBy.role})` : '',
+            note: state.opnameDraft.note || 'Stok Opname',
+            totalSkus: summary.totalSkus,
+            counted: summary.counted,
+            matchedCount: summary.matchedCount,
+            diffCount: summary.diffCount,
+            totalVarianceQty: summary.totalVarianceQty,
+            totalVarianceValue: summary.totalVarianceValue,
+            totalSystemValue: summary.totalSystemValue,
+            totalPhysicalValue: summary.totalPhysicalValue,
+            stockUpdated: syncStock,
+            items: countedRows,
+          };
+          state.opnameHistory.push(opRecFull);
+          if (syncStock && Accounting && typeof Accounting.postOpnameAdjustmentJournal === 'function') {
+            Accounting.postOpnameAdjustmentJournal(state, opRecFull, actor.name);
+          }
+          recordAuditLog({
+            module: 'OPNAME',
+            action: 'OPNAME_FINALIZE',
+            refNo: opId,
+            summary: `Finalisasi Opname (${countedRows.length} item, ${summary.diffCount} selisih, Stok diperbarui: ${syncStock ? 'Ya' : 'Tidak'})`,
+            authorizedBy,
+          });
+          state.opnameDraft.items = {};
+          persist();
+          showToast('Laporan stok opname difinalisasi.');
+          renderActiveTab();
+          captureInlineTabDirtySnapshot('opname');
         };
-        state.opnameHistory.push(opRecFull);
-        if (syncStock && Accounting && typeof Accounting.postOpnameAdjustmentJournal === 'function') {
-          Accounting.postOpnameAdjustmentJournal(state, opRecFull, actor.name);
-        }
-        recordAuditLog({
-          module: 'OPNAME',
-          action: 'OPNAME_FINALIZE',
-          refNo: opId,
-          summary: `Finalisasi Opname (${countedRows.length} item, ${summary.diffCount} selisih, Stok diperbarui: ${syncStock ? 'Ya' : 'Tidak'})`,
-          authorizedBy,
+        confirmSaveAction({
+          guardKey: 'opname_finalize',
+          identity: `Stok Opname (${summary.counted} SKU dihitung, ${summary.diffCount} selisih)`,
+          message: 'Simpan perubahan ini?',
+          onConfirm: proceedFinalize,
         });
-        state.opnameDraft.items = {};
-        persist();
-        showToast('Laporan stok opname difinalisasi.');
-        renderActiveTab();
       };
       guardPermission('inv_opname_approve', 'Approve & Finalisasi Stok Opname', executeOpnameFinalize);
     });
@@ -23868,8 +24470,28 @@
     });
     document.getElementById('btnLowStockBulkOpname')?.addEventListener('click', () => openPrePoOpname(resolveLowStockTargetIds()));
     document.getElementById('btnLowStockBulkPo')?.addEventListener('click', () => addLowStockItemsToPlannerDraft(resolveLowStockTargetIds()));
-    document.getElementById('btnSavePrePoVerify')?.addEventListener('click', () => savePrePoVerification({ goToPlanner: false }));
-    document.getElementById('btnSavePrePoAndPlanPo')?.addEventListener('click', () => savePrePoVerification({ goToPlanner: true }));
+    document.getElementById('btnSavePrePoVerify')?.addEventListener('click', () =>
+      confirmSaveAction({
+        guardKey: 'opname_prepo_verify',
+        identity: 'Stok Opname — Verifikasi Fisik Pre-PO',
+        message: 'Simpan perubahan ini?',
+        onConfirm: () => {
+          savePrePoVerification({ goToPlanner: false });
+          captureInlineTabDirtySnapshot('opname');
+        },
+      })
+    );
+    document.getElementById('btnSavePrePoAndPlanPo')?.addEventListener('click', () =>
+      confirmSaveAction({
+        guardKey: 'opname_prepo_plan',
+        identity: 'Stok Opname — Simpan Verifikasi & Rencana PO',
+        message: 'Simpan perubahan ini?',
+        onConfirm: () => {
+          clearInlineTabDirtySnapshot('opname');
+          savePrePoVerification({ goToPlanner: true });
+        },
+      })
+    );
     document.getElementById('btnExitPrePoOpname')?.addEventListener('click', exitPrePoOpname);
     document.getElementById('poCreateUnverifiedWarn')?.addEventListener('click', (e) => {
       const goBtn = typeof e.target?.closest === 'function' ? e.target.closest('#btnPoCreateGoPrePo') : null;
@@ -24264,7 +24886,14 @@
       updateTxEditSummaryDisplay();
     });
     document.getElementById('btnTxEditSave')?.addEventListener('click', () => {
-      guardPermission('pos_edit_void', 'Simpan Perubahan Transaksi POS', () => savePosTxEdit());
+      guardPermission('pos_edit_void', 'Simpan Perubahan Transaksi POS', () =>
+        confirmSaveAction({
+          guardKey: 'posTxEditModal',
+          identity: posTxEditDraft?.invoiceNo ? `Transaksi: ${posTxEditDraft.invoiceNo}` : 'Edit Transaksi POS',
+          message: 'Simpan perubahan ini?',
+          onConfirm: () => savePosTxEdit(),
+        })
+      );
     });
     document.getElementById('btnTxEditVoid')?.addEventListener('click', () => {
       if (!posTxEditDraft) return;
@@ -25216,21 +25845,33 @@
         showToast('Owner harus selalu memiliki akses Manajemen RJAB.', 'warning');
         return;
       }
-      state.rjabSettings = Store.normalizeRjabSettings(state.rjabSettings);
-      state.rjabSettings.rolePermissions[roleKey][permKey] = Boolean(cb.checked);
-      state.rjabSettings.updatedAt = new Date().toISOString();
-      state.rjabSettings.updatedBy = getActiveUserActor().name;
       const permMeta = getPermissionMeta(permKey);
-      recordAuditLog({
-        module: 'RJAB',
-        action: 'RJAB_MATRIX_UPDATE',
-        refNo: `${roleKey.toUpperCase()}:${permKey}`,
-        summary: `Ubah izin RJAB "${permMeta.label}" untuk ${Store.fromAppRole(roleKey)} → ${cb.checked ? 'Diizinkan' : 'Dibatasi'}`,
+      const nextChecked = Boolean(cb.checked);
+      const applyRjabChange = () => {
+        state.rjabSettings = Store.normalizeRjabSettings(state.rjabSettings);
+        state.rjabSettings.rolePermissions[roleKey][permKey] = nextChecked;
+        state.rjabSettings.updatedAt = new Date().toISOString();
+        state.rjabSettings.updatedBy = getActiveUserActor().name;
+        recordAuditLog({
+          module: 'RJAB',
+          action: 'RJAB_MATRIX_UPDATE',
+          refNo: `${roleKey.toUpperCase()}:${permKey}`,
+          summary: `Ubah izin RJAB "${permMeta.label}" untuk ${Store.fromAppRole(roleKey)} → ${nextChecked ? 'Diizinkan' : 'Dibatasi'}`,
+        });
+        persist();
+        renderGlobalBadges(getEnrichedProducts());
+        renderRjabMatrixTable();
+        renderCashiersMasterTable();
+      };
+      confirmSaveAction({
+        guardKey: `rjab_${roleKey}_${permKey}`,
+        identity: `Hak Akses: ${permMeta.label} (${Store.fromAppRole(roleKey)}) → ${nextChecked ? 'Diizinkan' : 'Dibatasi'}`,
+        message: 'Simpan perubahan ini?',
+        onConfirm: applyRjabChange,
+        onCancel: () => {
+          cb.checked = !nextChecked;
+        },
       });
-      persist();
-      renderGlobalBadges(getEnrichedProducts());
-      renderRjabMatrixTable();
-      renderCashiersMasterTable();
     });
 
     ['opnameHistSearch', 'opnameHistStatusFilter', 'opnameHistDateFilter'].forEach((id) => {
@@ -26141,12 +26782,31 @@
     document.getElementById('btnOpeningSnapshotStock')?.addEventListener('click', snapshotCurrentStockToOpening);
     document.getElementById('btnOpeningSaveDraft')?.addEventListener('click', () => {
       if (!hasPermission('acc_opening_balance') || state.openingBalance?.locked) return;
-      state.openingBalance = readOpeningDraftFromForm();
-      persist();
-      renderOpeningTab();
-      showToast('Draft Saldo Awal berhasil disimpan.');
+      confirmSaveAction({
+        guardKey: 'opening_draft',
+        identity: 'Saldo Awal — Draft Neraca',
+        message: 'Simpan perubahan ini?',
+        onConfirm: () => {
+          state.openingBalance = readOpeningDraftFromForm();
+          persist();
+          renderOpeningTab();
+          captureInlineTabDirtySnapshot('opening');
+          showToast('Draft Saldo Awal berhasil disimpan.');
+        },
+      });
     });
-    document.getElementById('btnOpeningPostLock')?.addEventListener('click', postAndLockOpeningBalance);
+    document.getElementById('btnOpeningPostLock')?.addEventListener('click', () => {
+      if (!hasPermission('acc_opening_balance') || state.openingBalance?.locked) return;
+      confirmSaveAction({
+        guardKey: 'opening_post_lock',
+        identity: 'Saldo Awal — Posting & Kunci Neraca',
+        message: 'Simpan perubahan ini?',
+        onConfirm: () => {
+          postAndLockOpeningBalance();
+          clearInlineTabDirtySnapshot('opening');
+        },
+      });
+    });
     document.getElementById('btnOpeningAdjustJournal')?.addEventListener('click', () => {
       openManualJournalModal({
         refNo: 'ADJ-OPENING',
