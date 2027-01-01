@@ -56,6 +56,9 @@
   let activeHistoryCustomerId = null;
   let cashierSubView = 'master';
   let employeeSubView = 'roster';
+  let dashboardSubView = 'overview'; // 'overview' | 'restock' | 'fefo' | 'deadstock' | 'tier:A'..'tier:E'
+  let isDashboardNavExpanded = false;
+  let isDashTierNavExpanded = false;
   let isKaryawanNavExpanded = false;
   let isStokNavExpanded = false;
   let isOrderNavExpanded = false;
@@ -362,8 +365,8 @@
       subtitle: 'Kasir Grosir & Ecer • Scan Barcode & Pakan Curah',
     },
     dashboard: {
-      title: 'Dashboard Kesehatan Stok & ABC',
-      subtitle: 'Pantau stok kritis, klasifikasi ABC, peringatan FEFO (< 30-60 hari), dan potensi dead stock.',
+      title: 'Dashboard',
+      subtitle: 'Pantau prioritas belanja, peringatan FEFO (< 30–60 hari), dead stock, dan klasifikasi Tier Barang A–E.',
     },
     opname: {
       title: 'Stok Opname Toko / Petshop',
@@ -1008,6 +1011,22 @@
     return `<span class="badge ${cls}">Kelas ${escapeHtml(abcClass || 'C')}</span>`;
   }
 
+  function getTierBadge(tierCode) {
+    const clean = String(tierCode || 'C').trim().toUpperCase();
+    const code = ['A', 'B', 'C', 'D', 'E'].includes(clean) ? clean : 'C';
+    return `<span class="badge badge-tier-${code.toLowerCase()}">Tier ${escapeHtml(code)}</span>`;
+  }
+
+  function normalizeDashboardSubView(view) {
+    const clean = String(view || 'overview').trim();
+    const valid = ['overview', 'restock', 'fefo', 'deadstock', 'tier:A', 'tier:B', 'tier:C', 'tier:D', 'tier:E'];
+    return valid.includes(clean) ? clean : 'overview';
+  }
+
+  function isDashboardGroupTab(tab = activeTab) {
+    return tab === 'dashboard';
+  }
+
   function formatDaysCover(days) {
     if (days === Infinity) return '∞ (Tidak ada jual)';
     if (days <= 0) return '0 hari';
@@ -1047,6 +1066,10 @@
   }
 
   function getActiveSubmenuKey() {
+    if (activeTab === 'dashboard') {
+      const normalized = normalizeDashboardSubView(dashboardSubView);
+      return normalized !== 'overview' ? `dashboard:${normalized}` : '';
+    }
     if (activeTab === 'employees') return 'employees';
     if (activeTab === 'piket') return 'piket';
     if (activeTab === 'cashiers') {
@@ -1278,18 +1301,24 @@
 
   function syncKaryawanNavUi({ autoExpandIfActive = false } = {}) {
     preserveSidebarNavScroll(() => {
+      const hasActiveDashboard = isDashboardGroupTab(activeTab);
+      const hasActiveDashTier = hasActiveDashboard && normalizeDashboardSubView(dashboardSubView).startsWith('tier:');
       const hasActiveKaryawan = isKaryawanGroupTab(activeTab);
       const hasActiveStok = isStokGroupTab(activeTab);
       const hasActiveOrder = isOrderGroupTab(activeTab);
       const hasActiveKeuangan = isKeuanganGroupTab(activeTab);
       const hasActiveAkuntansi = isAkuntansiGroupTab(activeTab);
       if (autoExpandIfActive) {
+        if (hasActiveDashboard) isDashboardNavExpanded = true;
+        if (hasActiveDashTier) isDashTierNavExpanded = true;
         if (hasActiveKaryawan) isKaryawanNavExpanded = true;
         if (hasActiveStok) isStokNavExpanded = true;
         if (hasActiveOrder) isOrderNavExpanded = true;
         if (hasActiveKeuangan) isKeuanganNavExpanded = true;
         if (hasActiveAkuntansi) isAkuntansiNavExpanded = true;
       }
+      syncAccordionGroupDom('navDashboardGroup', 'navDashboardGroupToggle', 'navDashboardSubmenu', isDashboardNavExpanded, hasActiveDashboard);
+      syncAccordionGroupDom('navDashTierGroup', 'navDashTierToggle', 'navDashTierSubmenu', isDashTierNavExpanded, hasActiveDashTier);
       syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
       syncAccordionGroupDom('navStokGroup', 'navStokGroupToggle', 'navStokSubmenu', isStokNavExpanded, hasActiveStok);
       syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
@@ -1509,6 +1538,7 @@
       'dashboardKpis',
       'dashRestockBody',
       'dashWarningBody',
+      'dashTierTableBody',
       'financeKpis',
       'expenseTableBody',
       'expenseCategorySummaryBody',
@@ -2123,6 +2153,22 @@
       financeStatementView = 'cf';
       return 'finance';
     }
+    if (clean === 'prioritas_belanja' || clean === 'prioritas-belanja') {
+      dashboardSubView = 'restock';
+      return 'dashboard';
+    }
+    if (clean === 'peringatan_fefo' || clean === 'fefo') {
+      dashboardSubView = 'fefo';
+      return 'dashboard';
+    }
+    if (clean === 'dead_stock' || clean === 'deadstock') {
+      dashboardSubView = 'deadstock';
+      return 'dashboard';
+    }
+    if (/^tier[_:-]?([a-e])$/.test(clean)) {
+      dashboardSubView = `tier:${clean.slice(-1).toUpperCase()}`;
+      return 'dashboard';
+    }
     return rawTab;
   }
 
@@ -2437,6 +2483,9 @@
     posTxEditDraft = null;
     cashierSubView = 'master';
     employeeSubView = 'roster';
+    dashboardSubView = 'overview';
+    isDashboardNavExpanded = false;
+    isDashTierNavExpanded = false;
     isKaryawanNavExpanded = false;
     isStokNavExpanded = false;
     isOrderNavExpanded = false;
@@ -3207,6 +3256,12 @@
       if (btn.classList) btn.classList.toggle('is-rjab-restricted', !allowed);
       btn.hidden = !allowed;
     });
+    const dashboardGroupEl = document.getElementById('navDashboardGroup');
+    if (dashboardGroupEl) {
+      const canSeeDashboardGroup = canAccessTab('dashboard');
+      if (dashboardGroupEl.classList) dashboardGroupEl.classList.toggle('is-rjab-restricted', !canSeeDashboardGroup);
+      dashboardGroupEl.hidden = !canSeeDashboardGroup;
+    }
     const karyawanGroupEl = document.getElementById('navKaryawanGroup');
     if (karyawanGroupEl) {
       const canSeeKaryawanGroup = canAccessTab('employees') || canAccessTab('piket') || canAccessTab('cashiers');
@@ -3423,6 +3478,57 @@
     const restockBadge = document.getElementById('navRestockBadge');
     restockBadge.textContent = restockCount;
     restockBadge.hidden = restockCount === 0;
+
+    // Dashboard Accordion & Nested Tier Badges
+    const canSeeDash = canAccessTab('dashboard');
+    const dashFefoCount = enriched.filter((p) => p.metrics.expirySeverity !== 'none').length;
+    const dashFefoDangerCount = enriched.filter((p) => p.metrics.expirySeverity === 'danger').length;
+    const dashDeadStockCount = enriched.filter(
+      (p) => p.metrics.isDeadStock || p.metrics.status === 'OVERSTOCK'
+    ).length;
+    const dashUrgentUniqueCount = enriched.filter(
+      (p) =>
+        p.metrics.status === 'CRITICAL' ||
+        p.metrics.status === 'REORDER' ||
+        p.metrics.expirySeverity !== 'none'
+    ).length;
+    const dashParentBadge = document.getElementById('navDashboardAlertBadge');
+    if (dashParentBadge) {
+      dashParentBadge.textContent = String(dashUrgentUniqueCount);
+      dashParentBadge.hidden = !canSeeDash || dashUrgentUniqueCount === 0;
+      if (dashParentBadge.classList) {
+        dashParentBadge.classList.toggle('danger', restockCount > 0 || dashFefoDangerCount > 0);
+      }
+      dashParentBadge.title = `${restockCount} prioritas belanja • ${dashFefoCount} peringatan FEFO • ${dashDeadStockCount} dead stock`;
+    }
+    const dashRestockBadge = document.getElementById('navDashRestockBadge');
+    if (dashRestockBadge) {
+      dashRestockBadge.textContent = String(restockCount);
+      dashRestockBadge.hidden = !canSeeDash || restockCount === 0;
+    }
+    const dashFefoBadge = document.getElementById('navDashFefoBadge');
+    if (dashFefoBadge) {
+      dashFefoBadge.textContent = String(dashFefoCount);
+      dashFefoBadge.hidden = !canSeeDash || dashFefoCount === 0;
+      if (dashFefoBadge.classList) dashFefoBadge.classList.toggle('danger', dashFefoDangerCount > 0);
+    }
+    const dashDeadStockBadge = document.getElementById('navDashDeadStockBadge');
+    if (dashDeadStockBadge) {
+      dashDeadStockBadge.textContent = String(dashDeadStockCount);
+      dashDeadStockBadge.hidden = !canSeeDash || dashDeadStockCount === 0;
+    }
+    const tierCounts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+    enriched.forEach((p) => {
+      const t = p.metrics.tierClass || 'E';
+      if (tierCounts[t] !== undefined) tierCounts[t] += 1;
+    });
+    ['A', 'B', 'C', 'D', 'E'].forEach((code) => {
+      const el = document.getElementById(`navDashTier${code}Badge`);
+      if (!el) return;
+      const cnt = tierCounts[code] || 0;
+      el.textContent = String(cnt);
+      el.hidden = !canSeeDash || cnt === 0;
+    });
 
     const poBadge = document.getElementById('navPendingPoBadge');
     if (poBadge) {
@@ -4822,6 +4928,38 @@
 
   // ==================== DASHBOARD ====================
   function renderDashboard(enriched) {
+    const view = normalizeDashboardSubView(dashboardSubView);
+    dashboardSubView = view;
+    const isTierView = view.startsWith('tier:');
+
+    const filterBar = document.getElementById('dashViewFilterBar');
+    if (filterBar && typeof filterBar.querySelectorAll === 'function') {
+      filterBar.querySelectorAll('[data-dash-view]').forEach((btn) => {
+        const isAct = btn.dataset?.dashView === view;
+        if (btn.classList) btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+    }
+
+    if (activeTab === 'dashboard') {
+      const subEl = document.getElementById('pageSubtitle');
+      if (subEl) {
+        if (view === 'restock') {
+          subEl.textContent = 'Prioritas Belanja — Daftar lengkap SKU kritis dan perlu segera restok (ROP).';
+        } else if (view === 'fefo') {
+          subEl.textContent = 'Peringatan FEFO — Pemantauan batch dan produk mendekati tanggal kadaluarsa (< 30–60 hari).';
+        } else if (view === 'deadstock') {
+          subEl.textContent = 'Dead Stock — Pemantauan stok lambat laku (> 60 hari) dan modal tertahan overstock.';
+        } else if (isTierView) {
+          const tCode = view.slice(5);
+          const tMeta = typeof Planner.getTierMeta === 'function' ? Planner.getTierMeta(tCode) : { label: `Tier ${tCode}`, desc: '' };
+          subEl.textContent = `${tMeta.label} — ${tMeta.desc}`;
+        } else {
+          subEl.textContent = TAB_META.dashboard.subtitle;
+        }
+      }
+    }
+
     const counts = { CRITICAL: 0, REORDER: 0, OPTIMAL: 0, OVERSTOCK: 0 };
     let totalStockValue = 0;
     let totalOverstockValue = 0;
@@ -4842,7 +4980,9 @@
       return d !== null && d <= 60;
     }).length;
 
-    document.getElementById('dashboardKpis').innerHTML = `
+    const kpisEl = document.getElementById('dashboardKpis');
+    if (kpisEl) {
+      kpisEl.innerHTML = `
       <div class="kpi-card">
         <div class="kpi-label">Total Nilai Aset Stok</div>
         <div class="kpi-value">${formatRupiah(totalStockValue)}</div>
@@ -4864,21 +5004,48 @@
         <div class="kpi-sub">Modal overstock: ${formatRupiah(totalOverstockValue)}</div>
       </div>
     `;
+    }
+
+    const chartsGrid = document.getElementById('dashChartsGrid');
+    const tablesGrid = document.getElementById('dashTablesGrid');
+    const restockCard = document.getElementById('dashRestockCard');
+    const warningCard = document.getElementById('dashWarningCard');
+    const tierCard = document.getElementById('dashTierCard');
+
+    if (chartsGrid) chartsGrid.hidden = view !== 'overview';
+    if (tablesGrid) {
+      tablesGrid.hidden = isTierView;
+      if (tablesGrid.classList) {
+        tablesGrid.classList.toggle('is-single-col', view === 'restock' || view === 'fefo' || view === 'deadstock');
+      }
+    }
+    if (restockCard) restockCard.hidden = view === 'fefo' || view === 'deadstock' || isTierView;
+    if (warningCard) warningCard.hidden = view === 'restock' || isTierView;
+    if (tierCard) tierCard.hidden = !isTierView;
 
     Charts.renderStatusDonut(document.getElementById('statusDonutChart'), counts);
     Charts.renderCategoryBarChart(document.getElementById('categoryBarChart'), enriched);
 
-    const restockList = enriched
+    const allRestock = enriched
       .filter((p) => p.metrics.status === 'CRITICAL' || p.metrics.status === 'REORDER')
-      .sort((a, b) => a.metrics.daysOfSupply - b.metrics.daysOfSupply)
-      .slice(0, 7);
+      .sort((a, b) => a.metrics.daysOfSupply - b.metrics.daysOfSupply);
+    const restockList = view === 'restock' ? allRestock : allRestock.slice(0, 7);
+
+    const restockSub = document.getElementById('dashRestockSub');
+    if (restockSub) {
+      restockSub.textContent =
+        view === 'restock'
+          ? `Menampilkan seluruh ${allRestock.length} SKU kritis & perlu restok agar tidak kehabisan`
+          : 'Barang yang harus segera masuk daftar belanja agar tidak kehabisan';
+    }
 
     const restockBody = document.getElementById('dashRestockBody');
-    restockBody.innerHTML = !restockList.length
-      ? '<tr><td colspan="6" class="empty-state">Semua stok aman.</td></tr>'
-      : restockList
-          .map(
-            (p) => `
+    if (restockBody) {
+      restockBody.innerHTML = !restockList.length
+        ? '<tr><td colspan="6" class="empty-state">Semua stok aman.</td></tr>'
+        : restockList
+            .map(
+              (p) => `
           <tr class="${p.metrics.status === 'CRITICAL' ? 'row-critical' : ''}">
             <td>
               <div class="prod-title">${escapeHtml(p.name)}</div>
@@ -4888,28 +5055,70 @@
             <td class="num">${p.metrics.reorderPoint}</td>
             <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
             <td class="num"><strong>${p.metrics.recommendedOrderQty} ${escapeHtml(p.unit)}</strong></td>
-            <td>${getAbcBadge(p.metrics.abcClass)} ${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
+            <td>${getTierBadge(p.metrics.tierClass)} ${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
           </tr>`
-          )
-          .join('');
+            )
+            .join('');
+    }
 
-    const warningList = enriched
-      .filter((p) => p.metrics.expirySeverity !== 'none' || p.metrics.isDeadStock || p.metrics.status === 'OVERSTOCK')
-      .slice(0, 7);
+    const warnTitleEl = document.getElementById('dashWarningTitle');
+    const warnSubEl = document.getElementById('dashWarningSub');
+    let warningList = [];
+    let warnEmptyMsg = 'Tidak ada barang mendekati expired atau dead stock.';
+
+    if (view === 'fefo') {
+      warningList = enriched
+        .filter((p) => p.metrics.expirySeverity !== 'none')
+        .sort((a, b) => (a.metrics.daysUntilExpiry ?? 9999) - (b.metrics.daysUntilExpiry ?? 9999));
+      if (warnTitleEl) {
+        warnTitleEl.innerHTML = `${uiIconHtml('clock', { size: 18, cls: 'ui-icon-warn' })} Peringatan FEFO (&lt; 30–60 Hari)`;
+      }
+      if (warnSubEl) {
+        warnSubEl.textContent = `Menampilkan ${warningList.length} SKU dengan peringatan kadaluarsa (Merah < 30 hari promo cuci gudang, Kuning 30–60 hari).`;
+      }
+      warnEmptyMsg = 'Tidak ada barang mendekati tanggal kadaluarsa (< 60 hari).';
+    } else if (view === 'deadstock') {
+      warningList = enriched
+        .filter((p) => p.metrics.isDeadStock || p.metrics.status === 'OVERSTOCK')
+        .sort((a, b) => (b.metrics.stockValue || 0) - (a.metrics.stockValue || 0));
+      if (warnTitleEl) {
+        warnTitleEl.innerHTML = `${uiIconHtml('package', { size: 18, cls: 'ui-icon-warn' })} Dead Stock &amp; Overstock (&gt; 60 Hari)`;
+      }
+      if (warnSubEl) {
+        warnSubEl.textContent = `Menampilkan ${warningList.length} SKU lambat laku (> 60 hari) atau berstatus overstock.`;
+      }
+      warnEmptyMsg = 'Tidak ada barang berstatus dead stock atau overstock saat ini.';
+    } else {
+      warningList = enriched
+        .filter((p) => p.metrics.expirySeverity !== 'none' || p.metrics.isDeadStock || p.metrics.status === 'OVERSTOCK')
+        .slice(0, 7);
+      if (warnTitleEl) {
+        warnTitleEl.innerHTML = `${uiIconHtml('alert-triangle', { size: 18, cls: 'ui-icon-warn' })} Peringatan FEFO (&lt; 30–60 Hr) &amp; Dead Stock`;
+      }
+      if (warnSubEl) {
+        warnSubEl.textContent = 'Merah (< 30 hari promo cuci gudang), Kuning (30–60 hari), & stok lambat laku (> 60 hari)';
+      }
+    }
 
     const warnBody = document.getElementById('dashWarningBody');
-    warnBody.innerHTML = !warningList.length
-      ? '<tr><td colspan="4" class="empty-state">Tidak ada barang mendekati expired atau dead stock.</td></tr>'
-      : warningList
-          .map((p) => {
-            const badges = [];
-            if (p.metrics.expirySeverity !== 'none') {
-              badges.push(`<span class="tag-exp ${p.metrics.expirySeverity}">${escapeHtml(p.metrics.expiryNote)}</span>`);
-            }
-            if (p.metrics.isDeadStock) {
-              badges.push('<span class="badge badge-overstock">Kelas C / Dead Stock &gt;60h</span>');
-            }
-            return `
+    if (warnBody) {
+      warnBody.innerHTML = !warningList.length
+        ? `<tr><td colspan="4" class="empty-state">${escapeHtml(warnEmptyMsg)}</td></tr>`
+        : warningList
+            .map((p) => {
+              const badges = [];
+              if (view !== 'deadstock' && p.metrics.expirySeverity !== 'none') {
+                badges.push(`<span class="tag-exp ${p.metrics.expirySeverity}">${escapeHtml(p.metrics.expiryNote)}</span>`);
+              }
+              if (view !== 'fefo' && (p.metrics.isDeadStock || p.metrics.status === 'OVERSTOCK')) {
+                badges.push(
+                  `<span class="badge badge-overstock">${p.metrics.isDeadStock ? 'Dead Stock &gt; 60 Hr' : 'Overstock'}</span>`
+                );
+              }
+              if (!badges.length) {
+                badges.push(getTierBadge(p.metrics.tierClass));
+              }
+              return `
               <tr>
                 <td>
                   <div class="prod-title">${escapeHtml(p.name)}</div>
@@ -4919,8 +5128,61 @@
                 <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
                 <td>${badges.join(' ')}</td>
               </tr>`;
-          })
-          .join('');
+            })
+            .join('');
+    }
+
+    if (isTierView) {
+      const tierCode = view.slice(5);
+      const tierMeta =
+        typeof Planner.getTierMeta === 'function'
+          ? Planner.getTierMeta(tierCode)
+          : { tier: tierCode, label: `Tier ${tierCode}`, desc: '' };
+      const tierItems = enriched
+        .filter((p) => (p.metrics.tierClass || 'E') === tierCode)
+        .sort(
+          (a, b) =>
+            (b.metrics.monthlyRevenue || 0) - (a.metrics.monthlyRevenue || 0) ||
+            (b.metrics.stockValue || 0) - (a.metrics.stockValue || 0) ||
+            String(a.name || '').localeCompare(String(b.name || ''))
+        );
+      const tierStockValue = tierItems.reduce((sum, p) => sum + (p.metrics.stockValue || 0), 0);
+
+      const headingEl = document.getElementById('dashTierHeading');
+      const descEl = document.getElementById('dashTierDesc');
+      const countEl = document.getElementById('dashTierCountBadge');
+      const valEl = document.getElementById('dashTierValueBadge');
+      const tierBody = document.getElementById('dashTierTableBody');
+
+      if (headingEl) headingEl.textContent = tierMeta.label;
+      if (descEl) descEl.textContent = tierMeta.desc;
+      if (countEl) countEl.textContent = `${tierItems.length} SKU`;
+      if (valEl) valEl.textContent = `Nilai: ${formatRupiah(tierStockValue)}`;
+      if (tierBody) {
+        tierBody.innerHTML = !tierItems.length
+          ? `<tr><td colspan="7" class="empty-state">Belum ada produk pada kategori <strong>${escapeHtml(tierMeta.label)}</strong> saat ini.</td></tr>`
+          : tierItems
+              .map(
+                (p) => `
+            <tr class="${p.metrics.status === 'CRITICAL' ? 'row-critical' : ''}">
+              <td>
+                <div class="prod-title">${escapeHtml(p.name)}</div>
+                <div class="prod-sub">${escapeHtml(p.sku || '-')}</div>
+              </td>
+              <td>
+                <div>${escapeHtml(p.category || '-')}</div>
+                <div class="prod-sub">${escapeHtml(p.supplier || '-')}</div>
+              </td>
+              <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
+              <td class="num tabular-nums">${formatNumber(p.metrics.avgDailySales, 1)} ${escapeHtml(p.unit)}/hr</td>
+              <td class="num tabular-nums"><strong>${formatRupiah(p.metrics.monthlyRevenue)}</strong></td>
+              <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
+              <td class="col-center">${getTierBadge(p.metrics.tierClass)} ${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
+            </tr>`
+              )
+              .join('');
+      }
+    }
   }
 
   // ==================== STOK OPNAME ====================
@@ -18951,6 +19213,18 @@
       if (!btn.dataset?.tab) return;
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+    document.getElementById('navDashboardGroupToggle')?.addEventListener('click', () => {
+      preserveSidebarNavScroll(() => {
+        isDashboardNavExpanded = !isDashboardNavExpanded;
+        syncKaryawanNavUi();
+      });
+    });
+    document.getElementById('navDashTierToggle')?.addEventListener('click', () => {
+      preserveSidebarNavScroll(() => {
+        isDashTierNavExpanded = !isDashTierNavExpanded;
+        syncKaryawanNavUi();
+      });
+    });
     document.getElementById('navKaryawanGroupToggle')?.addEventListener('click', () => {
       preserveSidebarNavScroll(() => {
         isKaryawanNavExpanded = !isKaryawanNavExpanded;
@@ -18985,13 +19259,27 @@
       btn.addEventListener('click', () => {
         const targetTab = btn.dataset?.tab;
         if (!targetTab) return;
-        if (targetTab === 'cashiers' && btn.dataset?.cashierView) {
+        if (targetTab === 'dashboard' && btn.dataset?.dashView) {
+          dashboardSubView = normalizeDashboardSubView(btn.dataset.dashView);
+        } else if (targetTab === 'cashiers' && btn.dataset?.cashierView) {
           cashierSubView = btn.dataset.cashierView;
         } else if (targetTab === 'employees' && btn.dataset?.empView) {
           employeeSubView = btn.dataset.empView;
         }
         switchTab(targetTab);
       });
+    });
+    document.getElementById('dashViewFilterBar')?.addEventListener('click', (e) => {
+      const btn = e.target?.closest ? e.target.closest('[data-dash-view]') : null;
+      if (!btn) return;
+      dashboardSubView = normalizeDashboardSubView(btn.dataset.dashView);
+      syncKaryawanNavUi({ autoExpandIfActive: true });
+      renderDashboard(getEnrichedProducts());
+    });
+    document.getElementById('btnDashBackOverview')?.addEventListener('click', () => {
+      dashboardSubView = 'overview';
+      syncKaryawanNavUi({ autoExpandIfActive: true });
+      renderDashboard(getEnrichedProducts());
     });
     document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.goto)));
     document.querySelectorAll('.modal-close, [data-close]').forEach((btn) =>
@@ -25152,6 +25440,9 @@
         posTxEditDraft = null;
         cashierSubView = 'master';
         employeeSubView = 'roster';
+        dashboardSubView = 'overview';
+        isDashboardNavExpanded = false;
+        isDashTierNavExpanded = false;
         isKaryawanNavExpanded = false;
         isStokNavExpanded = false;
         isOrderNavExpanded = false;

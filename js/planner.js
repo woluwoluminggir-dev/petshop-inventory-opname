@@ -518,6 +518,19 @@
   /**
    * Klasifikasi ABC berdasarkan kontribusi omzet 30 hari (Pareto 80% / 95% / 100%).
    */
+  const PRODUCT_TIERS = [
+    { tier: 'A', label: 'Tier A — Barang Perputaran Cepat', shortLabel: 'Tier A — Cepat', desc: 'Kontributor omzet teratas (top ~65% Pareto) dengan perputaran sangat cepat.' },
+    { tier: 'B', label: 'Tier B — Perputaran Menengah-Cepat', shortLabel: 'Tier B', desc: 'Kontributor omzet menengah-atas (65%–85% Pareto) dengan permintaan rutin.' },
+    { tier: 'C', label: 'Tier C — Perputaran Stabil', shortLabel: 'Tier C', desc: 'Kontributor omzet stabil (85%–95% Pareto) yang tetap laku berkala.' },
+    { tier: 'D', label: 'Tier D — Perputaran Lambat', shortLabel: 'Tier D', desc: 'Kontributor omzet rendah (> 95% Pareto) atau umur stok lambat (> 60 hari).' },
+    { tier: 'E', label: 'Tier E — Sangat Lambat / Dead Stock', shortLabel: 'Tier E', desc: 'Barang tanpa penjualan, sangat lambat laku, atau berstatus Dead Stock.' },
+  ];
+
+  function getTierMeta(tierCode) {
+    const clean = String(tierCode || 'C').trim().toUpperCase();
+    return PRODUCT_TIERS.find((t) => t.tier === clean) || PRODUCT_TIERS[2];
+  }
+
   function attachAbcClasses(enrichedProducts) {
     const totalRev = enrichedProducts.reduce((s, p) => s + (p.metrics.monthlyRevenue || 0), 0);
     const sorted = enrichedProducts
@@ -526,8 +539,11 @@
 
     let cumulative = 0;
     const classMap = {};
+    const tierMap = {};
     sorted.forEach((p) => {
       const rev = p.metrics.monthlyRevenue || 0;
+      const daily = Number(p.avgDailySales) || 0;
+      const dos = Number(p.metrics.daysOfSupply);
       cumulative += rev;
       if (totalRev <= 0 || rev <= 0 || p.metrics.isDeadStock) {
         classMap[p.id] = 'C';
@@ -535,10 +551,26 @@
         const ratio = (cumulative - rev * 0.5) / totalRev;
         classMap[p.id] = ratio <= 0.8 ? 'A' : ratio <= 0.95 ? 'B' : 'C';
       }
+
+      const manualTier = String(p.tierOverride || '').trim().toUpperCase();
+      if (['A', 'B', 'C', 'D', 'E'].includes(manualTier)) {
+        tierMap[p.id] = manualTier;
+      } else if (totalRev <= 0 || rev <= 0 || daily <= 0 || p.metrics.isDeadStock) {
+        tierMap[p.id] = 'E';
+      } else {
+        const ratio = (cumulative - rev * 0.5) / totalRev;
+        if (ratio <= 0.65) tierMap[p.id] = 'A';
+        else if (ratio <= 0.85) tierMap[p.id] = 'B';
+        else if (ratio <= 0.95 && !(Number.isFinite(dos) && dos > 60)) tierMap[p.id] = 'C';
+        else tierMap[p.id] = 'D';
+      }
     });
 
     enrichedProducts.forEach((p) => {
       p.metrics.abcClass = classMap[p.id] || 'C';
+      const tierCode = tierMap[p.id] || 'E';
+      p.metrics.tierClass = tierCode;
+      p.metrics.tierMeta = getTierMeta(tierCode);
     });
     return enrichedProducts;
   }
@@ -1077,6 +1109,8 @@
     getRecommendedOrderPlan,
     convertOrderQtyForUnitChange,
     calculateProductMetrics,
+    PRODUCT_TIERS,
+    getTierMeta,
     attachAbcClasses,
     buildPendingPoMap,
     buildWhatsappOrderText,

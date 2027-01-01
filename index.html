@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20261230b" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101a" />
 </head>
 
 <body class="is-auth-locked">
@@ -37,17 +37,114 @@
           </span>
           <span class="nav-badge" id="navPosHoldBadge" hidden>0</span>
         </button>
-        <button class="nav-item" data-tab="dashboard" title="Ringkasan omzet &amp; analisis Pareto">
-          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10" />
-              <line x1="12" y1="20" x2="12" y2="4" />
-              <line x1="6" y1="20" x2="6" y2="14" />
-            </svg></span>
-          <span class="nav-text">
-            <span class="nav-label">Dashboard &amp; ABC</span>
-          </span>
-        </button>
+        <div class="nav-accordion" id="navDashboardGroup">
+          <button type="button" class="nav-item nav-accordion-trigger" id="navDashboardGroupToggle" aria-expanded="false"
+            aria-controls="navDashboardSubmenu" title="Ringkasan kesehatan stok, prioritas belanja, FEFO, dead stock &amp; tier barang">
+            <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="20" x2="18" y2="10" />
+                <line x1="12" y1="20" x2="12" y2="4" />
+                <line x1="6" y1="20" x2="6" y2="14" />
+              </svg></span>
+            <span class="nav-text">
+              <span class="nav-label">Dashboard</span>
+            </span>
+            <span class="nav-accordion-meta">
+              <span class="nav-badge danger" id="navDashboardAlertBadge" title="SKU kritis &amp; perlu restok"
+                hidden>0</span>
+              <span class="nav-chevron" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6" />
+                </svg></span>
+            </span>
+          </button>
+
+          <div class="nav-submenu" id="navDashboardSubmenu" role="region" aria-label="Submenu Dashboard" hidden>
+            <button type="button" class="nav-subitem" data-tab="dashboard" data-dash-view="restock"
+              data-subkey="dashboard:restock" title="Prioritas Belanja — Kritis &amp; Perlu Restok">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg></span>
+              <span class="nav-sublabel">Prioritas Belanja</span>
+              <span class="nav-badge danger" id="navDashRestockBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="dashboard" data-dash-view="fefo"
+              data-subkey="dashboard:fefo" title="Peringatan kadaluarsa / FEFO kurang dari 30–60 hari">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg></span>
+              <span class="nav-sublabel">Peringatan FEFO</span>
+              <span class="nav-badge" id="navDashFefoBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="dashboard" data-dash-view="deadstock"
+              data-subkey="dashboard:deadstock" title="Stok lambat laku &amp; overstock lebih dari 60 hari">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg></span>
+              <span class="nav-sublabel">Dead Stock</span>
+              <span class="nav-badge" id="navDashDeadStockBadge" hidden>0</span>
+            </button>
+
+            <div class="nav-nested-accordion" id="navDashTierGroup">
+              <button type="button" class="nav-subitem nav-nested-trigger" id="navDashTierToggle"
+                aria-expanded="false" aria-controls="navDashTierSubmenu"
+                title="Klasifikasi perputaran barang Tier A sampai Tier E">
+                <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+                    <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+                    <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+                  </svg></span>
+                <span class="nav-sublabel">Tier Barang</span>
+                <span class="nav-nested-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg></span>
+              </button>
+
+              <div class="nav-sub-submenu" id="navDashTierSubmenu" role="region" aria-label="Kategori Tier Barang" hidden>
+                <button type="button" class="nav-subitem nav-tier-subitem" data-tab="dashboard" data-dash-view="tier:A"
+                  data-subkey="dashboard:tier:A" title="Tier A — Barang perputaran cepat">
+                  <span class="nav-tier-dot tier-a" aria-hidden="true"></span>
+                  <span class="nav-sublabel">Tier A — Cepat</span>
+                  <span class="nav-badge" id="navDashTierABadge" hidden>0</span>
+                </button>
+                <button type="button" class="nav-subitem nav-tier-subitem" data-tab="dashboard" data-dash-view="tier:B"
+                  data-subkey="dashboard:tier:B" title="Tier B — Perputaran menengah-cepat">
+                  <span class="nav-tier-dot tier-b" aria-hidden="true"></span>
+                  <span class="nav-sublabel">Tier B</span>
+                  <span class="nav-badge" id="navDashTierBBadge" hidden>0</span>
+                </button>
+                <button type="button" class="nav-subitem nav-tier-subitem" data-tab="dashboard" data-dash-view="tier:C"
+                  data-subkey="dashboard:tier:C" title="Tier C — Perputaran stabil">
+                  <span class="nav-tier-dot tier-c" aria-hidden="true"></span>
+                  <span class="nav-sublabel">Tier C</span>
+                  <span class="nav-badge" id="navDashTierCBadge" hidden>0</span>
+                </button>
+                <button type="button" class="nav-subitem nav-tier-subitem" data-tab="dashboard" data-dash-view="tier:D"
+                  data-subkey="dashboard:tier:D" title="Tier D — Perputaran lambat">
+                  <span class="nav-tier-dot tier-d" aria-hidden="true"></span>
+                  <span class="nav-sublabel">Tier D</span>
+                  <span class="nav-badge" id="navDashTierDBadge" hidden>0</span>
+                </button>
+                <button type="button" class="nav-subitem nav-tier-subitem" data-tab="dashboard" data-dash-view="tier:E"
+                  data-subkey="dashboard:tier:E" title="Tier E — Sangat lambat / Dead Stock">
+                  <span class="nav-tier-dot tier-e" aria-hidden="true"></span>
+                  <span class="nav-sublabel">Tier E</span>
+                  <span class="nav-badge" id="navDashTierEBadge" hidden>0</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="nav-accordion" id="navKaryawanGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navKaryawanGroupToggle" aria-expanded="false"
             aria-controls="navKaryawanSubmenu"
@@ -1009,7 +1106,20 @@
         <section class="tab-panel" id="tab-dashboard">
           <div class="kpi-grid" id="dashboardKpis"></div>
 
-          <div class="dashboard-grid">
+          <div class="dash-view-filterbar" id="dashViewFilterBar" role="tablist" aria-label="Filter Tampilan Dashboard">
+            <button type="button" class="btn-cust-tab active" data-dash-view="overview">Ringkasan</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="restock">Prioritas Belanja</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="fefo">Peringatan FEFO</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="deadstock">Dead Stock</button>
+            <span class="dash-filter-sep" aria-hidden="true"></span>
+            <button type="button" class="btn-cust-tab" data-dash-view="tier:A">Tier A</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="tier:B">Tier B</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="tier:C">Tier C</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="tier:D">Tier D</button>
+            <button type="button" class="btn-cust-tab" data-dash-view="tier:E">Tier E</button>
+          </div>
+
+          <div class="dashboard-grid" id="dashChartsGrid">
             <div class="card">
               <div class="card-header">
                 <div>
@@ -1032,8 +1142,8 @@
             </div>
           </div>
 
-          <div class="dashboard-grid">
-            <div class="card">
+          <div class="dashboard-grid" id="dashTablesGrid">
+            <div class="card" id="dashRestockCard">
               <div class="card-header">
                 <div>
                   <h3><span class="ui-icon ui-icon-lg ui-icon-danger" aria-hidden="true"><svg width="18" height="18"
@@ -1043,7 +1153,7 @@
                         <path d="M12 9v4" />
                         <path d="M12 17h.01" />
                       </svg></span> Prioritas Belanja (Kritis &amp; Perlu Restok)</h3>
-                  <p class="muted">Barang yang harus segera masuk daftar belanja agar tidak kehabisan</p>
+                  <p class="muted" id="dashRestockSub">Barang yang harus segera masuk daftar belanja agar tidak kehabisan</p>
                 </div>
                 <button class="btn btn-sm btn-primary" data-goto="planner">Buat Daftar Belanja</button>
               </div>
@@ -1056,7 +1166,7 @@
                       <th class="num">ROP</th>
                       <th class="num">Habis Dalam</th>
                       <th class="num">Saran Beli</th>
-                      <th>ABC / Status</th>
+                      <th>Tier / Status</th>
                     </tr>
                   </thead>
                   <tbody id="dashRestockBody"></tbody>
@@ -1064,17 +1174,17 @@
               </div>
             </div>
 
-            <div class="card">
+            <div class="card" id="dashWarningCard">
               <div class="card-header">
                 <div>
-                  <h3><span class="ui-icon ui-icon-lg ui-icon-warn" aria-hidden="true"><svg width="18" height="18"
+                  <h3 id="dashWarningTitle"><span class="ui-icon ui-icon-lg ui-icon-warn" aria-hidden="true"><svg width="18" height="18"
                         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                         stroke-linejoin="round">
                         <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
                         <path d="M12 9v4" />
                         <path d="M12 17h.01" />
                       </svg></span> Peringatan FEFO (&lt; 30–60 Hr) &amp; Dead Stock</h3>
-                  <p class="muted">Merah (&lt; 30 hari promo cuci gudang), Kuning (30–60 hari), &amp; stok lambat laku
+                  <p class="muted" id="dashWarningSub">Merah (&lt; 30 hari promo cuci gudang), Kuning (30–60 hari), &amp; stok lambat laku
                     (&gt; 60 hari)</p>
                 </div>
               </div>
@@ -1091,6 +1201,36 @@
                   <tbody id="dashWarningBody"></tbody>
                 </table>
               </div>
+            </div>
+          </div>
+
+          <div class="card" id="dashTierCard" hidden>
+            <div class="card-header acc-header-wrap">
+              <div>
+                <h3 id="dashTierHeading">Tier A — Barang Perputaran Cepat</h3>
+                <p class="muted" id="dashTierDesc">Kontributor omzet teratas dengan perputaran cepat.</p>
+              </div>
+              <div class="acc-header-actions">
+                <span class="badge badge-info tabular-nums" id="dashTierCountBadge">0 SKU</span>
+                <span class="badge badge-neutral tabular-nums" id="dashTierValueBadge">Nilai: Rp 0,00</span>
+                <button type="button" class="btn btn-sm btn-outline" id="btnDashBackOverview">Kembali ke Ringkasan</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table compact">
+                <thead>
+                  <tr>
+                    <th>SKU &amp; Produk</th>
+                    <th>Kategori &amp; Supplier</th>
+                    <th class="num">Stok</th>
+                    <th class="num">Terjual / Hari</th>
+                    <th class="num">Est. Omzet / Bln</th>
+                    <th class="num">Umur Stok</th>
+                    <th class="col-center">Tier &amp; Status</th>
+                  </tr>
+                </thead>
+                <tbody id="dashTierTableBody"></tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -8787,13 +8927,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20261230b"></script>
-  <script src="js/accounting.js?v=20261230b"></script>
-  <script src="js/store.js?v=20261230b"></script>
-  <script src="js/charts.js?v=20261230b"></script>
-  <script src="js/ai.js?v=20261230b"></script>
-  <script src="js/export.js?v=20261230b"></script>
-  <script src="js/app.js?v=20261230b"></script>
+  <script src="js/planner.js?v=20270101a"></script>
+  <script src="js/accounting.js?v=20270101a"></script>
+  <script src="js/store.js?v=20270101a"></script>
+  <script src="js/charts.js?v=20270101a"></script>
+  <script src="js/ai.js?v=20270101a"></script>
+  <script src="js/export.js?v=20270101a"></script>
+  <script src="js/app.js?v=20270101a"></script>
 </body>
 
 </html>
