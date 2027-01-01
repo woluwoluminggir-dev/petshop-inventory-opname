@@ -13,7 +13,7 @@
     { code: '1201', name: 'Piutang Dagang (AR)', type: 'ASSET', normalSide: 'DEBIT', subType: 'ar', isCashBank: false, isSystem: true },
     { code: '1301', name: 'Persediaan Barang Dagang', type: 'ASSET', normalSide: 'DEBIT', subType: 'inventory', isCashBank: false, isSystem: true },
     // KEWAJIBAN (2xxx)
-    { code: '2101', name: 'Hutang Dagang (AP)', type: 'LIABILITY', normalSide: 'CREDIT', subType: 'ap', isCashBank: false, isSystem: true },
+    { code: '2101', name: 'Hutang Dagang', type: 'LIABILITY', normalSide: 'CREDIT', subType: 'ap', isCashBank: false, isSystem: true },
     { code: '2102', name: 'Hutang Biaya / Lainnya', type: 'LIABILITY', normalSide: 'CREDIT', subType: 'other_liability', isCashBank: false, isSystem: true },
     // MODAL / EKUITAS (3xxx)
     { code: '3101', name: 'Modal Awal Pemilik', type: 'EQUITY', normalSide: 'CREDIT', subType: 'equity', isCashBank: false, isSystem: true },

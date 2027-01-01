@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101d" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101e" />
 </head>
 
 <body class="is-auth-locked">
@@ -386,13 +386,13 @@
               <span class="nav-badge danger" id="navReceivablesBadge" hidden>0</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="payables" data-subkey="payables"
-              title="Tagihan tempo ke supplier &amp; pelunasan hutang dagang">
+              title="Tagihan tempo ke supplier &amp; pelunasan hutang">
               <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <rect width="20" height="14" x="2" y="5" rx="2" />
                   <line x1="2" x2="22" y1="10" y2="10" />
                 </svg></span>
-              <span class="nav-sublabel">Daftar Hutang (AP)</span>
+              <span class="nav-sublabel">Daftar Hutang</span>
               <span class="nav-badge danger" id="navPayablesBadge" hidden>0</span>
             </button>
             <button type="button" class="nav-subitem" data-tab="returns" data-subkey="returns"
@@ -4292,7 +4292,7 @@
                     <option value="OPENING">Saldo Awal</option>
                     <option value="POS_SALE">Penjualan POS</option>
                     <option value="PURCHASE">Pembelian Stok</option>
-                    <option value="AP_PAYMENT">Bayar Hutang (AP)</option>
+                    <option value="AP_PAYMENT">Bayar Hutang</option>
                     <option value="AR_PAYMENT">Pelunasan Piutang (AR)</option>
                     <option value="EXPENSE">Beban Operasional</option>
                     <option value="FUND_TRANSFER">Mutasi Kas/Bank</option>
@@ -8824,7 +8824,7 @@
             <div class="form-group">
               <label for="pretSettlementModeSelect">Penyelesaian Supplier *</label>
               <select id="pretSettlementModeSelect">
-                <option value="CUT_AP">Potong Hutang Supplier (AP)</option>
+                <option value="CUT_AP">Potong Hutang Supplier</option>
                 <option value="REFUND">Refund Masuk Kas / Bank</option>
               </select>
             </div>
@@ -8966,13 +8966,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101d"></script>
-  <script src="js/accounting.js?v=20270101d"></script>
-  <script src="js/store.js?v=20270101d"></script>
-  <script src="js/charts.js?v=20270101d"></script>
-  <script src="js/ai.js?v=20270101d"></script>
-  <script src="js/export.js?v=20270101d"></script>
-  <script src="js/app.js?v=20270101d"></script>
+  <script src="js/planner.js?v=20270101e"></script>
+  <script src="js/accounting.js?v=20270101e"></script>
+  <script src="js/store.js?v=20270101e"></script>
+  <script src="js/charts.js?v=20270101e"></script>
+  <script src="js/ai.js?v=20270101e"></script>
+  <script src="js/export.js?v=20270101e"></script>
+  <script src="js/app.js?v=20270101e"></script>
 </body>
 
 </html>

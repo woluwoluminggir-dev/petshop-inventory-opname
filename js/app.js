@@ -441,7 +441,7 @@
       subtitle: 'Titik tolak Neraca: stok awal per SKU/batch/FEFO, kas/bank awal, piutang, hutang & modal awal.',
     },
     payables: {
-      title: 'Daftar Hutang Dagang (AP)',
+      title: 'Daftar Hutang',
       subtitle: 'Pantau tagihan tempo ke supplier, jatuh tempo, sisa kewajiban, dan catat pembayaran hutang.',
     },
     cashbank: {
@@ -2182,6 +2182,9 @@
     }
     if (clean === 'log_aktivitas' || clean === 'log-aktivitas' || clean === 'mutasi_stok') {
       return 'stocklog';
+    }
+    if (clean === 'daftar_hutang' || clean === 'daftar-hutang' || clean === 'hutang') {
+      return 'payables';
     }
     return rawTab;
   }
@@ -14742,7 +14745,7 @@
         <div class="kpi-card warning">
           <div class="kpi-label">Piutang / Hutang Awal</div>
           <div class="kpi-value tabular-nums">${formatRupiah(ob.openingAr || 0)}</div>
-          <div class="kpi-sub">Hutang Awal (AP): ${formatRupiah(ob.openingAp || 0)}</div>
+          <div class="kpi-sub">Hutang Awal: ${formatRupiah(ob.openingAp || 0)}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Modal Awal Neraca (3101)</div>
@@ -14908,7 +14911,7 @@
 
     kpiEl.innerHTML = `
       <div class="kpi-card warning">
-        <div class="kpi-label">Total Sisa Hutang Dagang (AP)</div>
+        <div class="kpi-label">Total Sisa Hutang</div>
         <div class="kpi-value tabular-nums">${formatRupiah(openTotal)}</div>
         <div class="kpi-sub">${tempoPurchases.filter((p) => p.remainingBalance > 0.005).length} faktur tempo aktif${openingAp > 0 ? ` + Saldo Awal ${formatRupiah(openingAp)}` : ''}</div>
       </div>
@@ -15335,7 +15338,7 @@
             const itemsTxt = (r.items || []).map((it) => `${it.name} (${formatQty(it.qty)} ${it.unitName})`).join(', ');
             const settleBadge =
               r.settlementMode === 'CUT_AP'
-                ? '<span class="badge badge-info">Potong Hutang (AP)</span>'
+                ? '<span class="badge badge-info">Potong Hutang</span>'
                 : `<span class="badge badge-optimal">Refund ${escapeHtml(Accounting ? Accounting.getAccountName(state, r.refundAccountCode) : r.refundAccountCode)}</span>`;
             return `
               <tr>
