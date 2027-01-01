@@ -69,6 +69,14 @@
   let pnlDateFrom = '';
   let pnlDateTo = '';
   let pnlShiftFilter = 'ALL';
+  let salesReportPeriodMode = 'MONTH'; // 'DAY' | 'MONTH' | 'YEAR' | 'CUSTOM'
+  let salesReportDateFrom = '';
+  let salesReportDateTo = '';
+  let salesReportViewMode = 'period'; // 'period' | 'item'
+  let salesReportGroupBy = 'DAILY'; // 'DAILY' | 'MONTHLY' | 'YEARLY' | 'TX'
+  let salesReportSelectedProductIds = new Set();
+  let salesReportItemQuery = '';
+  let isSrItemPickerOpen = false;
   let returnsSubView = 'sales'; // 'sales' | 'purchase'
   let ledgerSubView = 'journal'; // 'journal' | 'gl' | 'coa'
   let openingDraftInventory = null;
@@ -465,6 +473,10 @@
     profitloss: {
       title: 'Laporan Laba Rugi',
       subtitle: 'Analisis Pendapatan Penjualan bersih, HPP, Laba Kotor, rincian Beban Operasional, dan Laba/Rugi Bersih.',
+    },
+    reports: {
+      title: 'Laporan Penjualan',
+      subtitle: 'Ringkasan omzet, transaksi, qty terjual, serta rekap penjualan per periode dan per item.',
     },
   };
 
@@ -1580,6 +1592,15 @@
       'pnlKpis',
       'pnlMainStatementBody',
       'pnlMainExpenseBody',
+      'salesReportKpis',
+      'srPeriodHead',
+      'srPeriodBody',
+      'srPeriodFoot',
+      'srItemHead',
+      'srItemBody',
+      'srItemFoot',
+      'srItemPickerList',
+      'srSelectedItemsChips',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -1795,6 +1816,9 @@
 
       selectedPosHistoryTxId = null;
       posTxEditDraft = null;
+      salesReportSelectedProductIds = new Set();
+      salesReportItemQuery = '';
+      setSrItemPickerOpen(false);
       clearPrivateViewsDom();
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
       resetActiveTabToPosWithoutRender();
@@ -2094,6 +2118,7 @@
     returns: 'Keuangan',
     ledger: 'Akuntansi',
     profitloss: 'Akuntansi',
+    reports: 'Keuangan & Data',
     history: 'Keuangan & Audit',
     employees: 'Karyawan & RJAB',
     piket: 'Karyawan & RJAB',
@@ -2154,6 +2179,15 @@
   function resolveTabAlias(rawTab) {
     const clean = String(rawTab || '').trim().toLowerCase();
     if (clean === 'laba_rugi' || clean === 'laba-rugi' || clean === 'pnl') return 'profitloss';
+    if (
+      clean === 'laporan' ||
+      clean === 'laporan_penjualan' ||
+      clean === 'laporan-penjualan' ||
+      clean === 'sales_report' ||
+      clean === 'sales-report'
+    ) {
+      return 'reports';
+    }
     if (clean === 'laporan_keuangan') return 'finance';
     if (clean === 'neraca') {
       financeStatementView = 'bs';
@@ -2541,6 +2575,9 @@
     setAttendanceDropdownOpen(false);
     opnameScopeIds = null;
     selectedRosterCell = null;
+    salesReportSelectedProductIds = new Set();
+    salesReportItemQuery = '';
+    setSrItemPickerOpen(false);
     clearPrivateViewsDom();
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
@@ -3094,6 +3131,7 @@
     returns: ['acc_returns'],
     ledger: ['acc_ledger_coa'],
     profitloss: ['laba_rugi.view'],
+    reports: ['laporan.view'],
     history: ['fin_history_audit'],
     stocklog: ['inv_view_products', 'inv_opname_input', 'inv_opname_approve', 'fin_history_audit'],
     suppliers: ['master_customers_suppliers'],
@@ -3949,6 +3987,7 @@
       else if (activeTab === 'history' || activeTab === 'stocklog' || activeTab === 'stockcard') renderHistory();
       else if (activeTab === 'finance') renderFinance(enriched);
       else if (activeTab === 'profitloss') renderProfitLossTab();
+      else if (activeTab === 'reports') renderSalesReportTab();
       else if (activeTab === 'opening') renderOpeningTab();
       else if (activeTab === 'payables') renderPayablesTab();
       else if (activeTab === 'cashbank') renderCashBankTab();
@@ -14158,6 +14197,757 @@
     }
 
     renderFinanceStatements(range);
+  }
+
+  // ==================== HALAMAN DEDICATED: LAPORAN PENJUALAN ====================
+  const SR_MONTH_NAMES_ID = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  function setSrItemPickerOpen(open) {
+    isSrItemPickerOpen = Boolean(open);
+    const pop = document.getElementById('srItemPickerPopover');
+    const btn = document.getElementById('btnSrItemPickerToggle');
+    if (pop) pop.hidden = !isSrItemPickerOpen;
+    if (btn && typeof btn.setAttribute === 'function') {
+      btn.setAttribute('aria-expanded', isSrItemPickerOpen ? 'true' : 'false');
+    }
+  }
+
+  function formatSrMonthLabel(ym) {
+    const parts = String(ym || '').split('-');
+    const yr = parts[0] || '';
+    const mIdx = Number(parts[1]) - 1;
+    if (mIdx >= 0 && mIdx < SR_MONTH_NAMES_ID.length && yr) {
+      return `${SR_MONTH_NAMES_ID[mIdx]} ${yr}`;
+    }
+    return String(ym || '-');
+  }
+
+  function getSrGroupLabel(groupBy) {
+    if (groupBy === 'MONTHLY') return 'Bulanan';
+    if (groupBy === 'YEARLY') return 'Tahunan';
+    if (groupBy === 'TX') return 'Detail Nota';
+    return 'Harian';
+  }
+
+  function resolveSalesReportDateRange() {
+    const todayStr = Store.todayIso();
+    const monthStart = `${todayStr.slice(0, 7)}-01`;
+    const yearStart = `${todayStr.slice(0, 4)}-01-01`;
+    if (salesReportPeriodMode === 'DAY') {
+      return { mode: 'DAY', from: todayStr, to: todayStr, label: `Per Hari (${todayStr})` };
+    }
+    if (salesReportPeriodMode === 'YEAR') {
+      return { mode: 'YEAR', from: yearStart, to: todayStr, label: `Per Tahun (${yearStart} s/d ${todayStr})` };
+    }
+    if (salesReportPeriodMode === 'CUSTOM') {
+      let from = salesReportDateFrom || monthStart;
+      let to = salesReportDateTo || todayStr;
+      if (from && to && from > to) {
+        const tmp = from;
+        from = to;
+        to = tmp;
+      }
+      return { mode: 'CUSTOM', from, to, label: `${from} s/d ${to}` };
+    }
+    return { mode: 'MONTH', from: monthStart, to: todayStr, label: `Per Bulan (${monthStart} s/d ${todayStr})` };
+  }
+
+  function matchesSalesReportProductQuery(prod, rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    if (!q) return true;
+    const fields = [
+      prod?.sku,
+      prod?.barcode,
+      prod?.name,
+      prod?.brand,
+      prod?.category,
+      prod?.unit,
+    ];
+    if (Array.isArray(prod?.units)) {
+      prod.units.forEach((u) => {
+        if (u?.unitBarcode) fields.push(u.unitBarcode);
+        if (u?.unitName) fields.push(u.unitName);
+      });
+    }
+    return fields.some((f) => String(f || '').toLowerCase().includes(q));
+  }
+
+  function getSalesReportItemFilterLabel() {
+    const selSize = salesReportSelectedProductIds.size;
+    if (selSize === 0) return 'Semua Item';
+    if (selSize === 1) {
+      const onlyId = Array.from(salesReportSelectedProductIds)[0];
+      const prod = (state.products || []).find((p) => p && p.id === onlyId);
+      return prod ? `${prod.name}${prod.sku ? ` (${prod.sku})` : ''}` : '1 Item Dipilih';
+    }
+    return `${selSize} Item Dipilih`;
+  }
+
+  function computeSalesReportData(range, selectedIdsSet, groupBy) {
+    const fromDate = range?.from || '';
+    const toDate = range?.to || Store.todayIso();
+    const hasItemFilter = Boolean(selectedIdsSet && selectedIdsSet.size > 0);
+    const activeGroup = ['DAILY', 'MONTHLY', 'YEARLY', 'TX'].includes(groupBy) ? groupBy : 'DAILY';
+
+    const prodById = new Map();
+    const prodBySku = new Map();
+    (state.products || []).forEach((p) => {
+      if (!p) return;
+      if (p.id) prodById.set(p.id, p);
+      if (p.sku) prodBySku.set(String(p.sku).trim().toUpperCase(), p);
+    });
+
+    const periodMap = new Map();
+    const itemMap = new Map();
+    const txRows = [];
+
+    let totalRevenue = 0;
+    let totalCost = 0;
+    let totalBaseQty = 0;
+    let totalSoldLines = 0;
+
+    const validTxs = (state.transactions || []).filter((tx) => {
+      if (!tx || tx.status === 'VOID') return false;
+      const d = toLocalIsoDate(tx.timestamp);
+      if (!d) return false;
+      if (fromDate && d < fromDate) return false;
+      if (toDate && d > toDate) return false;
+      return true;
+    });
+
+    validTxs.forEach((tx) => {
+      const dateIso = toLocalIsoDate(tx.timestamp);
+      const items = Array.isArray(tx.items) ? tx.items : [];
+      const rawLineSubs = items.map((it) => {
+        if (it?.subtotal !== undefined && it?.subtotal !== null) return Number(it.subtotal) || 0;
+        const unitPrice = Number(it?.finalUnitPrice ?? it?.baseSellingPrice ?? 0) || 0;
+        return Planner.roundCurrency(unitPrice * (Number(it?.qty) || 0));
+      });
+      const sumRawLines = rawLineSubs.reduce((acc, v) => acc + v, 0);
+      const txGrandTotal =
+        tx.grandTotal !== undefined && tx.grandTotal !== null ? Number(tx.grandTotal) || 0 : sumRawLines;
+      const txScale = sumRawLines > 0 ? txGrandTotal / sumRawLines : 1;
+
+      const matchedLines = [];
+      items.forEach((it, idx) => {
+        if (!it) return;
+        const skuUpper = String(it.sku || '').trim().toUpperCase();
+        const prod = (it.productId && prodById.get(it.productId)) || (skuUpper && prodBySku.get(skuUpper)) || null;
+        const canonicalId = prod?.id || it.productId || `sku:${skuUpper || it.name || idx}`;
+
+        if (hasItemFilter) {
+          const isSelected =
+            selectedIdsSet.has(canonicalId) || (it.productId && selectedIdsSet.has(it.productId));
+          if (!isSelected) return;
+        }
+
+        const soldQty = Number(it.qty) || 0;
+        const conv = Math.max(0.001, Number(it.conversionQty) || 1);
+        const baseQty =
+          it.baseQty !== undefined && it.baseQty !== null
+            ? Number(it.baseQty) || 0
+            : Store.roundQty(soldQty * conv);
+        const lineRevenue = Planner.roundCurrency(rawLineSubs[idx] * txScale);
+        let lineCost = 0;
+        if (it.totalCost !== undefined && it.totalCost !== null) {
+          lineCost = Number(it.totalCost) || 0;
+        } else if (it.costSnapshot !== undefined && it.costSnapshot !== null) {
+          lineCost = Planner.roundCurrency((Number(it.costSnapshot) || 0) * soldQty);
+        } else {
+          lineCost = Planner.roundCurrency((Number(prod?.costPrice) || 0) * baseQty);
+        }
+
+        matchedLines.push({
+          canonicalId,
+          sku: prod?.sku || it.sku || '-',
+          barcode: prod?.barcode || '',
+          name: prod?.name || it.name || 'Produk Tanpa Nama',
+          baseUnit: prod?.unit || (conv === 1 ? it.unitName : '') || it.unitName || 'Pcs',
+          unitName: it.unitName || prod?.unit || 'Pcs',
+          soldQty,
+          baseQty,
+          lineRevenue,
+          lineCost,
+        });
+      });
+
+      if (!matchedLines.length) {
+        if (hasItemFilter || items.length > 0) return;
+      }
+
+      if (!hasItemFilter && matchedLines.length > 0) {
+        const sumMatchedRev = matchedLines.reduce((s, l) => s + l.lineRevenue, 0);
+        const drift = Planner.roundCurrency(txGrandTotal - sumMatchedRev);
+        if (Math.abs(drift) > 0 && Math.abs(drift) <= 5) {
+          matchedLines[matchedLines.length - 1].lineRevenue = Planner.roundCurrency(
+            matchedLines[matchedLines.length - 1].lineRevenue + drift
+          );
+        }
+      }
+
+      const txRevenue = matchedLines.length
+        ? Planner.roundCurrency(matchedLines.reduce((s, l) => s + l.lineRevenue, 0))
+        : Planner.roundCurrency(txGrandTotal);
+      const txCost = Planner.roundCurrency(matchedLines.reduce((s, l) => s + l.lineCost, 0));
+      const txBaseQty = Store.roundQty(matchedLines.reduce((s, l) => s + l.baseQty, 0));
+
+      totalRevenue = Planner.roundCurrency(totalRevenue + txRevenue);
+      totalCost = Planner.roundCurrency(totalCost + txCost);
+      totalBaseQty = Store.roundQty(totalBaseQty + txBaseQty);
+      totalSoldLines += matchedLines.length;
+
+      txRows.push({
+        id: tx.id || '',
+        invoiceNo: tx.invoiceNo || tx.id || '-',
+        timestamp: tx.timestamp || '',
+        dateIso,
+        dateTimeLabel: formatSyncTimestamp(tx.timestamp),
+        customerName: tx.customerName || 'Pelanggan Umum',
+        cashier: tx.cashier || '-',
+        paymentMethod: tx.paymentMethod || 'TUNAI',
+        lineCount: matchedLines.length,
+        totalBaseQty: txBaseQty,
+        revenue: txRevenue,
+        estHpp: txCost,
+        grossProfit: Planner.roundCurrency(txRevenue - txCost),
+      });
+
+      const periodKey =
+        activeGroup === 'YEARLY'
+          ? dateIso.slice(0, 4)
+          : activeGroup === 'MONTHLY'
+          ? dateIso.slice(0, 7)
+          : dateIso;
+      const periodLabel =
+        activeGroup === 'YEARLY'
+          ? `Tahun ${periodKey}`
+          : activeGroup === 'MONTHLY'
+          ? formatSrMonthLabel(periodKey)
+          : periodKey;
+
+      if (!periodMap.has(periodKey)) {
+        periodMap.set(periodKey, {
+          key: periodKey,
+          label: periodLabel,
+          txCount: 0,
+          totalBaseQty: 0,
+          revenue: 0,
+          estHpp: 0,
+        });
+      }
+      const pBucket = periodMap.get(periodKey);
+      pBucket.txCount += 1;
+      pBucket.totalBaseQty = Store.roundQty(pBucket.totalBaseQty + txBaseQty);
+      pBucket.revenue = Planner.roundCurrency(pBucket.revenue + txRevenue);
+      pBucket.estHpp = Planner.roundCurrency(pBucket.estHpp + txCost);
+
+      matchedLines.forEach((line) => {
+        if (!itemMap.has(line.canonicalId)) {
+          itemMap.set(line.canonicalId, {
+            productId: line.canonicalId,
+            sku: line.sku,
+            barcode: line.barcode,
+            name: line.name,
+            baseUnit: line.baseUnit,
+            totalBaseQty: 0,
+            subtotal: 0,
+            estHpp: 0,
+            txIds: new Set(),
+            unitMap: new Map(),
+          });
+        }
+        const row = itemMap.get(line.canonicalId);
+        row.totalBaseQty = Store.roundQty(row.totalBaseQty + line.baseQty);
+        row.subtotal = Planner.roundCurrency(row.subtotal + line.lineRevenue);
+        row.estHpp = Planner.roundCurrency(row.estHpp + line.lineCost);
+        row.txIds.add(tx.id || tx.invoiceNo || dateIso);
+        const uKey = String(line.unitName || line.baseUnit || 'Pcs').trim();
+        row.unitMap.set(uKey, Store.roundQty((row.unitMap.get(uKey) || 0) + line.soldQty));
+      });
+    });
+
+    const txCount = txRows.length;
+    const grossProfit = Planner.roundCurrency(totalRevenue - totalCost);
+    const grossMarginPct = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
+    const avgTxValue = txCount > 0 ? Planner.roundCurrency(totalRevenue / txCount) : 0;
+
+    txRows.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+    const periodRows = Array.from(periodMap.values())
+      .map((r) => {
+        const gp = Planner.roundCurrency(r.revenue - r.estHpp);
+        return {
+          key: r.key,
+          label: r.label,
+          txCount: r.txCount,
+          totalBaseQty: r.totalBaseQty,
+          avgTxValue: r.txCount > 0 ? Planner.roundCurrency(r.revenue / r.txCount) : 0,
+          revenue: r.revenue,
+          estHpp: r.estHpp,
+          grossProfit: gp,
+          marginPct: r.revenue > 0 ? (gp / r.revenue) * 100 : 0,
+        };
+      })
+      .sort((a, b) => b.key.localeCompare(a.key));
+
+    const itemRows = Array.from(itemMap.values())
+      .map((r) => {
+        const unitParts = Array.from(r.unitMap.entries()).map(([uName, q]) => `${formatQty(q)} ${uName}`);
+        const isSingleSameUnit = r.unitMap.size === 1 && r.unitMap.has(r.baseUnit);
+        const gp = Planner.roundCurrency(r.subtotal - r.estHpp);
+        return {
+          productId: r.productId,
+          sku: r.sku,
+          barcode: r.barcode,
+          name: r.name,
+          baseUnit: r.baseUnit,
+          unitDisplay: r.baseUnit,
+          unitBreakdown: isSingleSameUnit ? '' : unitParts.join(' • '),
+          txCount: r.txIds.size,
+          totalBaseQty: r.totalBaseQty,
+          avgPrice: r.totalBaseQty > 0 ? Planner.roundCurrency(r.subtotal / r.totalBaseQty) : 0,
+          subtotal: r.subtotal,
+          revenueSharePct: totalRevenue > 0 ? (r.subtotal / totalRevenue) * 100 : 0,
+          estHpp: r.estHpp,
+          grossProfit: gp,
+          marginPct: r.subtotal > 0 ? (gp / r.subtotal) * 100 : 0,
+        };
+      })
+      .sort((a, b) => b.subtotal - a.subtotal || b.totalBaseQty - a.totalBaseQty || a.name.localeCompare(b.name));
+
+    return {
+      summary: {
+        totalRevenue,
+        totalCost,
+        grossProfit,
+        grossMarginPct,
+        txCount,
+        avgTxValue,
+        totalBaseQty,
+        totalSoldLines,
+        uniqueItemCount: itemRows.length,
+      },
+      periodRows,
+      txRows,
+      itemRows,
+    };
+  }
+
+  function renderSalesReportItemPicker() {
+    const allProducts = (state.products || []).filter((p) => p && p.id);
+    const validIdSet = new Set(allProducts.map((p) => p.id));
+    salesReportSelectedProductIds.forEach((id) => {
+      if (!validIdSet.has(id)) salesReportSelectedProductIds.delete(id);
+    });
+
+    const filtered = allProducts
+      .filter((p) => matchesSalesReportProductQuery(p, salesReportItemQuery))
+      .sort((a, b) => {
+        const aSel = salesReportSelectedProductIds.has(a.id) ? 0 : 1;
+        const bSel = salesReportSelectedProductIds.has(b.id) ? 0 : 1;
+        if (aSel !== bSel) return aSel - bSel;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+
+    const badgeTextEl = document.getElementById('srItemFilterBadgeText');
+    const toggleBtn = document.getElementById('btnSrItemPickerToggle');
+    const selCount = salesReportSelectedProductIds.size;
+    if (badgeTextEl) {
+      badgeTextEl.textContent = selCount === 0 ? 'Semua Item' : `${selCount} Item Dipilih`;
+    }
+    if (toggleBtn && toggleBtn.classList) {
+      toggleBtn.classList.toggle('has-selection', selCount > 0);
+    }
+
+    const countEl = document.getElementById('srItemPickerCount');
+    if (countEl) {
+      countEl.textContent = `Menampilkan ${filtered.length} dari ${allProducts.length} produk${selCount > 0 ? ` • ${selCount} dipilih` : ' (Semua Item)'}`;
+    }
+
+    const listEl = document.getElementById('srItemPickerList');
+    if (listEl) {
+      if (!filtered.length) {
+        listEl.innerHTML =
+          '<div class="empty-state" style="padding:1rem;font-size:12.5px;">Tidak ada produk yang cocok dengan pencarian SKU / barcode / nama.</div>';
+      } else {
+        listEl.innerHTML = filtered
+          .map((p) => {
+            const checked = salesReportSelectedProductIds.has(p.id);
+            const unitBarcodes = (p.units || [])
+              .map((u) => u?.unitBarcode)
+              .filter(Boolean)
+              .join(', ');
+            const barcodeInfo = p.barcode || unitBarcodes;
+            return `
+              <label class="sr-item-option${checked ? ' is-selected' : ''}">
+                <input type="checkbox" class="sr-item-checkbox" data-product-id="${escapeHtml(p.id)}"${checked ? ' checked' : ''} />
+                <span class="sr-item-option-main">
+                  <span class="sr-item-option-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                  <span class="sr-item-option-meta">${escapeHtml(p.sku || '-')}${barcodeInfo ? ` • Barcode: ${escapeHtml(barcodeInfo)}` : ''}</span>
+                </span>
+                <span class="sr-item-option-unit">${escapeHtml(p.unit || 'Pcs')}</span>
+              </label>`;
+          })
+          .join('');
+      }
+    }
+
+    const chipsEl = document.getElementById('srSelectedItemsChips');
+    if (chipsEl) {
+      if (selCount === 0) {
+        chipsEl.hidden = true;
+        chipsEl.innerHTML = '';
+      } else {
+        const prodMap = new Map(allProducts.map((p) => [p.id, p]));
+        const chipHtml = Array.from(salesReportSelectedProductIds)
+          .map((id) => {
+            const p = prodMap.get(id);
+            if (!p) return '';
+            const label = p.sku ? `[${p.sku}] ${p.name}` : p.name;
+            return `
+              <span class="sr-chip" title="${escapeHtml(label)}">
+                <span class="sr-chip-label">${escapeHtml(label)}</span>
+                <button type="button" class="sr-chip-remove" data-sr-remove-item="${escapeHtml(id)}" aria-label="Hapus filter ${escapeHtml(p.name)}">&times;</button>
+              </span>`;
+          })
+          .join('');
+        const clearAllBtn =
+          selCount > 1
+            ? '<button type="button" class="btn btn-xs btn-outline" data-sr-clear-all="1">Reset Semua</button>'
+            : '';
+        chipsEl.innerHTML = chipHtml + clearAllBtn;
+        chipsEl.hidden = false;
+      }
+    }
+  }
+
+  function renderSalesReportTab() {
+    if (!canAccessTab('reports')) {
+      switchTab('pos');
+      return;
+    }
+    const range = resolveSalesReportDateRange();
+    salesReportDateFrom = range.from;
+    salesReportDateTo = range.to;
+
+    const fromEl = document.getElementById('srDateFrom');
+    const toEl = document.getElementById('srDateTo');
+    if (fromEl && fromEl.value !== range.from) fromEl.value = range.from;
+    if (toEl && toEl.value !== range.to) toEl.value = range.to;
+
+    const periodBar = document.getElementById('srPeriodBar');
+    if (periodBar && typeof periodBar.querySelectorAll === 'function') {
+      periodBar.querySelectorAll('.btn-sr-period').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.srPeriod === range.mode);
+      });
+    }
+
+    const viewTabs = document.getElementById('srViewTabs');
+    if (viewTabs && typeof viewTabs.querySelectorAll === 'function') {
+      viewTabs.querySelectorAll('.btn-cust-tab').forEach((btn) => {
+        const isActive = (btn.dataset?.srView || 'period') === salesReportViewMode;
+        btn.classList.toggle('active', isActive);
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        }
+      });
+    }
+
+    const groupBar = document.getElementById('srGroupByBar');
+    if (groupBar) {
+      groupBar.hidden = salesReportViewMode !== 'period';
+      if (typeof groupBar.querySelectorAll === 'function') {
+        groupBar.querySelectorAll('.btn-sr-group').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset?.srGroup === salesReportGroupBy);
+        });
+      }
+    }
+
+    const periodPane = document.getElementById('srPeriodPane');
+    const itemPane = document.getElementById('srItemPane');
+    if (periodPane) periodPane.hidden = salesReportViewMode !== 'period';
+    if (itemPane) itemPane.hidden = salesReportViewMode !== 'item';
+
+    renderSalesReportItemPicker();
+
+    const canViewMargin = hasPermission('pos_view_margin');
+    const itemFilterLabel = getSalesReportItemFilterLabel();
+    const report = computeSalesReportData(range, salesReportSelectedProductIds, salesReportGroupBy);
+    const { summary, periodRows, txRows, itemRows } = report;
+
+    const metaEl = document.getElementById('srActiveFilterMeta');
+    if (metaEl) {
+      metaEl.textContent = `${range.label} • ${itemFilterLabel}`;
+    }
+
+    const kpiEl = document.getElementById('salesReportKpis');
+    if (kpiEl) {
+      const marginCardHtml = canViewMargin
+        ? `
+        <div class="kpi-card ${summary.grossProfit >= 0 ? 'success' : 'danger'}">
+          <div class="kpi-label">Estimasi HPP &amp; Laba Kotor</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(summary.grossProfit)}</div>
+          <div class="kpi-sub">Est. HPP: ${formatRupiah(summary.totalCost)} • Margin ${formatNumber(summary.grossMarginPct, 1)}%</div>
+        </div>`
+        : `
+        <div class="kpi-card">
+          <div class="kpi-label">Estimasi HPP &amp; Laba Kotor</div>
+          <div class="kpi-value sr-kpi-locked">Terkunci (Akses Margin)</div>
+          <div class="kpi-sub">Memerlukan izin Lihat HPP &amp; Margin pada Hak Akses</div>
+        </div>`;
+
+      kpiEl.innerHTML = `
+        <div class="kpi-card success">
+          <div class="kpi-label">Total Omzet</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(summary.totalRevenue)}</div>
+          <div class="kpi-sub">${escapeHtml(range.label)}</div>
+        </div>
+        <div class="kpi-card info">
+          <div class="kpi-label">Jumlah Transaksi</div>
+          <div class="kpi-value tabular-nums">${formatNumber(summary.txCount, 0)}</div>
+          <div class="kpi-sub">Rata-rata: ${formatRupiah(summary.avgTxValue)} / nota</div>
+        </div>
+        <div class="kpi-card warning">
+          <div class="kpi-label">Total Qty Terjual</div>
+          <div class="kpi-value tabular-nums">${formatQty(summary.totalBaseQty)}</div>
+          <div class="kpi-sub">${formatNumber(summary.uniqueItemCount, 0)} SKU terjual • ${escapeHtml(itemFilterLabel)}</div>
+        </div>
+        ${marginCardHtml}
+      `;
+    }
+
+    const pHead = document.getElementById('srPeriodHead');
+    const pBody = document.getElementById('srPeriodBody');
+    const pFoot = document.getElementById('srPeriodFoot');
+    if (pHead && pBody && pFoot) {
+      if (salesReportGroupBy === 'TX') {
+        const colSpan = canViewMargin ? 8 : 6;
+        pHead.innerHTML = `
+          <tr>
+            <th>No. Struk</th>
+            <th>Tanggal &amp; Jam</th>
+            <th>Pelanggan</th>
+            <th>Metode</th>
+            <th class="num">Qty Terjual</th>
+            <th class="num">Total Omzet</th>
+            ${canViewMargin ? '<th class="num">Estimasi HPP</th><th class="num">Laba Kotor</th>' : ''}
+          </tr>`;
+        if (!txRows.length) {
+          pBody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Tidak ada transaksi penjualan sesuai filter aktif.</td></tr>`;
+          pFoot.innerHTML = '';
+        } else {
+          pBody.innerHTML = txRows
+            .map(
+              (r) => `
+              <tr>
+                <td class="sr-nowrap"><strong>${escapeHtml(r.invoiceNo)}</strong></td>
+                <td class="sr-nowrap">${escapeHtml(r.dateTimeLabel)}</td>
+                <td>${escapeHtml(r.customerName)}<div class="sr-prod-sku">Kasir: ${escapeHtml(r.cashier)}</div></td>
+                <td class="sr-nowrap"><span class="badge">${escapeHtml(r.paymentMethod)}</span></td>
+                <td class="num sr-nowrap">${formatQty(r.totalBaseQty)}</td>
+                <td class="num sr-nowrap"><strong>${formatRupiah(r.revenue)}</strong></td>
+                ${canViewMargin ? `<td class="num sr-nowrap">${formatRupiah(r.estHpp)}</td><td class="num sr-nowrap ${r.grossProfit < 0 ? 'text-danger' : 'text-success'}">${formatRupiah(r.grossProfit)}</td>` : ''}
+              </tr>`
+            )
+            .join('');
+          pFoot.innerHTML = `
+            <tr>
+              <td colspan="4">TOTAL (${formatNumber(summary.txCount, 0)} Transaksi)</td>
+              <td class="num sr-nowrap">${formatQty(summary.totalBaseQty)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalRevenue)}</td>
+              ${canViewMargin ? `<td class="num sr-nowrap">${formatRupiah(summary.totalCost)}</td><td class="num sr-nowrap">${formatRupiah(summary.grossProfit)}</td>` : ''}
+            </tr>`;
+        }
+      } else {
+        const colSpan = canViewMargin ? 8 : 5;
+        pHead.innerHTML = `
+          <tr>
+            <th>Periode (${escapeHtml(getSrGroupLabel(salesReportGroupBy))})</th>
+            <th class="num">Jml Transaksi</th>
+            <th class="num">Total Qty</th>
+            <th class="num">Rata-Rata / Nota</th>
+            <th class="num">Total Omzet</th>
+            ${canViewMargin ? '<th class="num">Estimasi HPP</th><th class="num">Laba Kotor</th><th class="num">Margin %</th>' : ''}
+          </tr>`;
+        if (!periodRows.length) {
+          pBody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Tidak ada transaksi penjualan pada periode &amp; filter item ini.</td></tr>`;
+          pFoot.innerHTML = '';
+        } else {
+          pBody.innerHTML = periodRows
+            .map(
+              (r) => `
+              <tr>
+                <td class="sr-nowrap"><strong>${escapeHtml(r.label)}</strong></td>
+                <td class="num sr-nowrap">${formatNumber(r.txCount, 0)}</td>
+                <td class="num sr-nowrap">${formatQty(r.totalBaseQty)}</td>
+                <td class="num sr-nowrap">${formatRupiah(r.avgTxValue)}</td>
+                <td class="num sr-nowrap"><strong>${formatRupiah(r.revenue)}</strong></td>
+                ${canViewMargin ? `<td class="num sr-nowrap">${formatRupiah(r.estHpp)}</td><td class="num sr-nowrap ${r.grossProfit < 0 ? 'text-danger' : 'text-success'}">${formatRupiah(r.grossProfit)}</td><td class="num sr-nowrap">${formatNumber(r.marginPct, 1)}%</td>` : ''}
+              </tr>`
+            )
+            .join('');
+          pFoot.innerHTML = `
+            <tr>
+              <td>TOTAL (${formatNumber(periodRows.length, 0)} Periode)</td>
+              <td class="num sr-nowrap">${formatNumber(summary.txCount, 0)}</td>
+              <td class="num sr-nowrap">${formatQty(summary.totalBaseQty)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.avgTxValue)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalRevenue)}</td>
+              ${canViewMargin ? `<td class="num sr-nowrap">${formatRupiah(summary.totalCost)}</td><td class="num sr-nowrap">${formatRupiah(summary.grossProfit)}</td><td class="num sr-nowrap">${formatNumber(summary.grossMarginPct, 1)}%</td>` : ''}
+            </tr>`;
+        }
+      }
+    }
+
+    const iHead = document.getElementById('srItemHead');
+    const iBody = document.getElementById('srItemBody');
+    const iFoot = document.getElementById('srItemFoot');
+    if (iHead && iBody && iFoot) {
+      const colSpan = canViewMargin ? 8 : 6;
+      iHead.innerHTML = `
+        <tr>
+          <th>SKU &amp; Produk</th>
+          <th class="num">Qty Terjual</th>
+          <th>Satuan</th>
+          <th class="num">Rata-Rata Harga</th>
+          <th class="num">Subtotal</th>
+          <th class="num">Kontribusi Omzet</th>
+          ${canViewMargin ? '<th class="num">Estimasi HPP</th><th class="num">Laba Kotor</th>' : ''}
+        </tr>`;
+      if (!itemRows.length) {
+        iBody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Tidak ada penjualan item sesuai periode &amp; filter produk terpilih.</td></tr>`;
+        iFoot.innerHTML = '';
+      } else {
+        iBody.innerHTML = itemRows
+          .map((r) => {
+            const pctWidth = Math.max(0, Math.min(100, r.revenueSharePct));
+            return `
+              <tr>
+                <td class="sr-prod-cell">
+                  <div class="sr-prod-name">${escapeHtml(r.name)}</div>
+                  <div class="sr-prod-sku">${escapeHtml(r.sku)}${r.barcode ? ` • ${escapeHtml(r.barcode)}` : ''} • ${formatNumber(r.txCount, 0)} nota</div>
+                </td>
+                <td class="num sr-nowrap"><strong>${formatQty(r.totalBaseQty)}</strong>${r.unitBreakdown ? `<div class="sr-prod-sku">${escapeHtml(r.unitBreakdown)}</div>` : ''}</td>
+                <td class="sr-nowrap">${escapeHtml(r.unitDisplay)}</td>
+                <td class="num sr-nowrap">${formatRupiah(r.avgPrice)}</td>
+                <td class="num sr-nowrap"><strong>${formatRupiah(r.subtotal)}</strong></td>
+                <td class="num sr-nowrap">
+                  <span class="sr-contrib-wrap">
+                    <span class="sr-contrib-track" aria-hidden="true"><span class="sr-contrib-fill" style="width:${pctWidth.toFixed(1)}%"></span></span>
+                    <span>${formatNumber(r.revenueSharePct, 1)}%</span>
+                  </span>
+                </td>
+                ${canViewMargin ? `<td class="num sr-nowrap">${formatRupiah(r.estHpp)}</td><td class="num sr-nowrap ${r.grossProfit < 0 ? 'text-danger' : 'text-success'}">${formatRupiah(r.grossProfit)}</td>` : ''}
+              </tr>`;
+          })
+          .join('');
+        iFoot.innerHTML = `
+          <tr>
+            <td>TOTAL (${formatNumber(itemRows.length, 0)} SKU)</td>
+            <td class="num sr-nowrap">${formatQty(summary.totalBaseQty)}</td>
+            <td>-</td>
+            <td class="num sr-nowrap">-</td>
+            <td class="num sr-nowrap">${formatRupiah(summary.totalRevenue)}</td>
+            <td class="num sr-nowrap">${summary.totalRevenue > 0 ? '100,0%' : '0,0%'}</td>
+            ${canViewMargin ? `<td class="num sr-nowrap">${formatRupiah(summary.totalCost)}</td><td class="num sr-nowrap">${formatRupiah(summary.grossProfit)}</td>` : ''}
+          </tr>`;
+      }
+    }
+  }
+
+  function exportSalesReportCsv() {
+    if (!canAccessTab('reports')) return;
+    const range = resolveSalesReportDateRange();
+    const canViewMargin = hasPermission('pos_view_margin');
+    const report = computeSalesReportData(range, salesReportSelectedProductIds, salesReportGroupBy);
+    const { summary, periodRows, txRows, itemRows } = report;
+
+    if (typeof Export.exportCsv !== 'function') return;
+
+    const baseName = `laporan-penjualan-${salesReportViewMode}-${range.from || Store.todayIso()}-${range.to || Store.todayIso()}.csv`;
+    if (salesReportViewMode === 'item') {
+      const headers = ['SKU', 'Produk', 'Qty Terjual', 'Satuan', 'Rincian Satuan', 'Rata-Rata Harga', 'Subtotal', 'Kontribusi Omzet (%)'];
+      if (canViewMargin) headers.push('Estimasi HPP', 'Laba Kotor');
+      const rows = itemRows.map((r) => {
+        const row = [
+          r.sku,
+          r.name,
+          r.totalBaseQty,
+          r.unitDisplay,
+          r.unitBreakdown || `${r.totalBaseQty} ${r.baseUnit}`,
+          r.avgPrice,
+          r.subtotal,
+          Number(r.revenueSharePct.toFixed(2)),
+        ];
+        if (canViewMargin) row.push(r.estHpp, r.grossProfit);
+        return row;
+      });
+      const totalRow = ['TOTAL', `${itemRows.length} SKU`, summary.totalBaseQty, '-', '-', '', summary.totalRevenue, summary.totalRevenue > 0 ? 100 : 0];
+      if (canViewMargin) totalRow.push(summary.totalCost, summary.grossProfit);
+      rows.push(totalRow);
+      Export.exportCsv(baseName, headers, rows);
+    } else if (salesReportGroupBy === 'TX') {
+      const headers = ['No. Struk', 'Tanggal', 'Pelanggan', 'Kasir', 'Metode', 'Qty Terjual', 'Total Omzet'];
+      if (canViewMargin) headers.push('Estimasi HPP', 'Laba Kotor');
+      const rows = txRows.map((r) => {
+        const row = [r.invoiceNo, r.dateIso, r.customerName, r.cashier, r.paymentMethod, r.totalBaseQty, r.revenue];
+        if (canViewMargin) row.push(r.estHpp, r.grossProfit);
+        return row;
+      });
+      const totalRow = ['TOTAL', `${summary.txCount} Transaksi`, '', '', '', summary.totalBaseQty, summary.totalRevenue];
+      if (canViewMargin) totalRow.push(summary.totalCost, summary.grossProfit);
+      rows.push(totalRow);
+      Export.exportCsv(baseName, headers, rows);
+    } else {
+      const headers = ['Periode', 'Jumlah Transaksi', 'Total Qty', 'Rata-Rata / Nota', 'Total Omzet'];
+      if (canViewMargin) headers.push('Estimasi HPP', 'Laba Kotor', 'Margin (%)');
+      const rows = periodRows.map((r) => {
+        const row = [r.label, r.txCount, r.totalBaseQty, r.avgTxValue, r.revenue];
+        if (canViewMargin) row.push(r.estHpp, r.grossProfit, Number(r.marginPct.toFixed(2)));
+        return row;
+      });
+      const totalRow = ['TOTAL', summary.txCount, summary.totalBaseQty, summary.avgTxValue, summary.totalRevenue];
+      if (canViewMargin) totalRow.push(summary.totalCost, summary.grossProfit, Number(summary.grossMarginPct.toFixed(2)));
+      rows.push(totalRow);
+      Export.exportCsv(baseName, headers, rows);
+    }
+
+    showToast('Laporan Penjualan berhasil diekspor ke CSV.');
+  }
+
+  function printSalesReportPage() {
+    if (!canAccessTab('reports')) return;
+    const range = resolveSalesReportDateRange();
+    const canViewMargin = hasPermission('pos_view_margin');
+    const report = computeSalesReportData(range, salesReportSelectedProductIds, salesReportGroupBy);
+    if (typeof Export.printSalesReport === 'function') {
+      Export.printSalesReport({
+        settings: state.settings,
+        periodLabel: range.label,
+        itemFilterLabel: getSalesReportItemFilterLabel(),
+        viewMode: salesReportViewMode,
+        groupLabel: getSrGroupLabel(salesReportGroupBy),
+        summary: report.summary,
+        periodRows: report.periodRows,
+        txRows: report.txRows,
+        itemRows: report.itemRows,
+        canViewMargin,
+        printedBy: getActiveUserActor().name,
+      });
+    }
   }
 
   // ==================== HALAMAN DEDICATED: LABA RUGI (INCOME STATEMENT) ====================
@@ -26416,6 +27206,11 @@
         setAttendanceDropdownOpen(false);
         opnameScopeIds = null;
         selectedRosterCell = null;
+        salesReportSelectedProductIds = new Set();
+        salesReportItemQuery = '';
+        setSrItemPickerOpen(false);
+        const srSearchEl = document.getElementById('srItemSearchInput');
+        if (srSearchEl) srSearchEl.value = '';
         clearPrivateViewsDom();
         closeAllOverlaysForAuthTransition();
         persist();
@@ -26757,6 +27552,97 @@
     });
     document.getElementById('btnPnlExportCsv')?.addEventListener('click', exportProfitLossCsv);
     document.getElementById('btnPnlPrint')?.addEventListener('click', printProfitLossPage);
+
+    // ==================== MODUL LAPORAN PENJUALAN EVENTS ====================
+    document.getElementById('srPeriodBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-sr-period') : null;
+      if (!btn || !btn.dataset?.srPeriod) return;
+      const nextPeriod = btn.dataset.srPeriod;
+      salesReportPeriodMode = nextPeriod;
+      if (nextPeriod === 'YEAR') salesReportGroupBy = 'MONTHLY';
+      else if (nextPeriod === 'DAY' || nextPeriod === 'MONTH') salesReportGroupBy = 'DAILY';
+      renderSalesReportTab();
+    });
+    document.getElementById('srDateFrom')?.addEventListener('change', (e) => {
+      salesReportDateFrom = String(e.target?.value || '');
+      salesReportPeriodMode = 'CUSTOM';
+      renderSalesReportTab();
+    });
+    document.getElementById('srDateTo')?.addEventListener('change', (e) => {
+      salesReportDateTo = String(e.target?.value || '');
+      salesReportPeriodMode = 'CUSTOM';
+      renderSalesReportTab();
+    });
+    document.getElementById('srViewTabs')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
+      if (!btn || !btn.dataset?.srView) return;
+      salesReportViewMode = btn.dataset.srView === 'item' ? 'item' : 'period';
+      renderSalesReportTab();
+    });
+    document.getElementById('srGroupByBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-sr-group') : null;
+      if (!btn || !btn.dataset?.srGroup) return;
+      salesReportGroupBy = btn.dataset.srGroup;
+      renderSalesReportTab();
+    });
+    document.getElementById('srItemSearchInput')?.addEventListener('focus', () => {
+      renderSalesReportItemPicker();
+      setSrItemPickerOpen(true);
+    });
+    document.getElementById('srItemSearchInput')?.addEventListener('input', (e) => {
+      salesReportItemQuery = String(e.target?.value || '');
+      renderSalesReportItemPicker();
+      setSrItemPickerOpen(true);
+    });
+    document.getElementById('btnSrItemPickerToggle')?.addEventListener('click', () => {
+      if (!isSrItemPickerOpen) renderSalesReportItemPicker();
+      setSrItemPickerOpen(!isSrItemPickerOpen);
+    });
+    document.getElementById('btnSrSelectAllItems')?.addEventListener('click', () => {
+      salesReportSelectedProductIds.clear();
+      salesReportItemQuery = '';
+      const searchEl = document.getElementById('srItemSearchInput');
+      if (searchEl) searchEl.value = '';
+      renderSalesReportTab();
+    });
+    document.getElementById('btnSrCloseItemPicker')?.addEventListener('click', () => {
+      setSrItemPickerOpen(false);
+    });
+    document.getElementById('srItemPickerList')?.addEventListener('change', (e) => {
+      const cb = typeof e.target?.closest === 'function' ? e.target.closest('.sr-item-checkbox') : null;
+      if (!cb || !cb.dataset?.productId) return;
+      const pid = cb.dataset.productId;
+      if (cb.checked) salesReportSelectedProductIds.add(pid);
+      else salesReportSelectedProductIds.delete(pid);
+      renderSalesReportTab();
+    });
+    document.getElementById('srSelectedItemsChips')?.addEventListener('click', (e) => {
+      const rmBtn = typeof e.target?.closest === 'function' ? e.target.closest('[data-sr-remove-item]') : null;
+      if (rmBtn && rmBtn.dataset?.srRemoveItem) {
+        salesReportSelectedProductIds.delete(rmBtn.dataset.srRemoveItem);
+        renderSalesReportTab();
+        return;
+      }
+      const clearBtn = typeof e.target?.closest === 'function' ? e.target.closest('[data-sr-clear-all]') : null;
+      if (clearBtn) {
+        salesReportSelectedProductIds.clear();
+        renderSalesReportTab();
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!isSrItemPickerOpen) return;
+      const picker = document.getElementById('srItemPicker');
+      const target = e.target;
+      if (picker && target && typeof target.closest === 'function' && target.closest('#srItemPicker')) return;
+      setSrItemPickerOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isSrItemPickerOpen) {
+        setSrItemPickerOpen(false);
+      }
+    });
+    document.getElementById('btnSrExportCsv')?.addEventListener('click', exportSalesReportCsv);
+    document.getElementById('btnSrPrint')?.addEventListener('click', printSalesReportPage);
 
     document.getElementById('expenseCategorySelect')?.addEventListener('change', (e) => {
       const coaSel = document.getElementById('expenseCoaSelect');

@@ -1560,6 +1560,227 @@
     return { printed: true, paperSize: 'a4' };
   }
 
+  function printSalesReport({
+    settings,
+    periodLabel,
+    itemFilterLabel,
+    viewMode,
+    groupLabel,
+    summary,
+    periodRows,
+    txRows,
+    itemRows,
+    canViewMargin,
+    printedBy,
+  }) {
+    clearReceiptPrintMode();
+    const { formatRupiah, formatNumber } = PetStock.Planner;
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea || !summary) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket');
+    }
+    applyReceiptPrintPageStyle('a4');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const showMargin = Boolean(canViewMargin);
+    const mode = viewMode === 'item' ? 'item' : 'period';
+    const isDetailTx = mode === 'period' && groupLabel === 'Detail Nota';
+    const modeTitle =
+      mode === 'item'
+        ? 'LAPORAN PENJUALAN — REKAP PER ITEM'
+        : isDetailTx
+        ? 'LAPORAN PENJUALAN — DETAIL TRANSAKSI'
+        : `LAPORAN PENJUALAN — REKAP PERIODE (${String(groupLabel || 'Harian').toUpperCase()})`;
+
+    const fmtQty = (v) => {
+      const n = Number(v) || 0;
+      return Math.abs(n - Math.round(n)) < 1e-6 ? formatNumber(n, 0) : formatNumber(n, 2);
+    };
+
+    let tableHtml = '';
+    if (mode === 'item') {
+      const rows = Array.isArray(itemRows) ? itemRows : [];
+      const bodyHtml = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <tr>
+            <td><strong>${esc(r.name)}</strong><div style="font-size:10px;color:#555;">${esc(r.sku || '-')}</div></td>
+            <td class="num">${fmtQty(r.totalBaseQty)}</td>
+            <td>${esc(r.unitDisplay || r.baseUnit || 'Pcs')}</td>
+            <td class="num">${formatRupiah(r.avgPrice)}</td>
+            <td class="num">${formatRupiah(r.subtotal)}</td>
+            <td class="num">${formatNumber(r.revenueSharePct, 1)}%</td>
+            ${showMargin ? `<td class="num">${formatRupiah(r.estHpp)}</td><td class="num">${formatRupiah(r.grossProfit)}</td>` : ''}
+          </tr>`
+            )
+            .join('')
+        : `<tr><td colspan="${showMargin ? 8 : 6}" style="text-align:center;color:#555;">Tidak ada data penjualan item pada filter aktif.</td></tr>`;
+
+      tableHtml = `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>SKU &amp; Produk</th>
+              <th class="num" style="width:72px;">Qty</th>
+              <th style="width:92px;">Satuan</th>
+              <th class="num" style="width:110px;">Rata-Rata</th>
+              <th class="num" style="width:120px;">Subtotal</th>
+              <th class="num" style="width:75px;">Kontribusi</th>
+              ${showMargin ? '<th class="num" style="width:110px;">Est. HPP</th><th class="num" style="width:110px;">Laba Kotor</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml}
+            <tr>
+              <td><strong>TOTAL (${rows.length} Item)</strong></td>
+              <td class="num"><strong>${fmtQty(summary.totalBaseQty)}</strong></td>
+              <td>-</td>
+              <td class="num">-</td>
+              <td class="num"><strong>${formatRupiah(summary.totalRevenue)}</strong></td>
+              <td class="num"><strong>${summary.totalRevenue > 0 ? '100,0%' : '0,0%'}</strong></td>
+              ${showMargin ? `<td class="num"><strong>${formatRupiah(summary.totalCost)}</strong></td><td class="num"><strong>${formatRupiah(summary.grossProfit)}</strong></td>` : ''}
+            </tr>
+          </tbody>
+        </table>`;
+    } else if (isDetailTx) {
+      const rows = Array.isArray(txRows) ? txRows : [];
+      const bodyHtml = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <tr>
+            <td><strong>${esc(r.invoiceNo)}</strong></td>
+            <td>${esc(r.dateTimeLabel)}</td>
+            <td>${esc(r.customerName)}</td>
+            <td>${esc(r.paymentMethod)}</td>
+            <td class="num">${fmtQty(r.totalBaseQty)}</td>
+            <td class="num">${formatRupiah(r.revenue)}</td>
+            ${showMargin ? `<td class="num">${formatRupiah(r.estHpp)}</td><td class="num">${formatRupiah(r.grossProfit)}</td>` : ''}
+          </tr>`
+            )
+            .join('')
+        : `<tr><td colspan="${showMargin ? 8 : 6}" style="text-align:center;color:#555;">Tidak ada transaksi penjualan pada filter aktif.</td></tr>`;
+
+      tableHtml = `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>No. Struk</th>
+              <th>Tanggal &amp; Jam</th>
+              <th>Pelanggan</th>
+              <th style="width:72px;">Bayar</th>
+              <th class="num" style="width:68px;">Qty</th>
+              <th class="num" style="width:120px;">Omzet</th>
+              ${showMargin ? '<th class="num" style="width:110px;">Est. HPP</th><th class="num" style="width:110px;">Laba Kotor</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml}
+            <tr>
+              <td colspan="4"><strong>TOTAL (${summary.txCount} Transaksi)</strong></td>
+              <td class="num"><strong>${fmtQty(summary.totalBaseQty)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalRevenue)}</strong></td>
+              ${showMargin ? `<td class="num"><strong>${formatRupiah(summary.totalCost)}</strong></td><td class="num"><strong>${formatRupiah(summary.grossProfit)}</strong></td>` : ''}
+            </tr>
+          </tbody>
+        </table>`;
+    } else {
+      const rows = Array.isArray(periodRows) ? periodRows : [];
+      const bodyHtml = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <tr>
+            <td><strong>${esc(r.label)}</strong></td>
+            <td class="num">${formatNumber(r.txCount, 0)}</td>
+            <td class="num">${fmtQty(r.totalBaseQty)}</td>
+            <td class="num">${formatRupiah(r.avgTxValue)}</td>
+            <td class="num">${formatRupiah(r.revenue)}</td>
+            ${showMargin ? `<td class="num">${formatRupiah(r.estHpp)}</td><td class="num">${formatRupiah(r.grossProfit)}</td><td class="num">${formatNumber(r.marginPct, 1)}%</td>` : ''}
+          </tr>`
+            )
+            .join('')
+        : `<tr><td colspan="${showMargin ? 8 : 5}" style="text-align:center;color:#555;">Tidak ada data penjualan pada periode &amp; filter item ini.</td></tr>`;
+
+      tableHtml = `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>Periode</th>
+              <th class="num" style="width:85px;">Transaksi</th>
+              <th class="num" style="width:85px;">Qty Terjual</th>
+              <th class="num" style="width:120px;">Rata-Rata / Nota</th>
+              <th class="num" style="width:125px;">Total Omzet</th>
+              ${showMargin ? '<th class="num" style="width:115px;">Est. HPP</th><th class="num" style="width:115px;">Laba Kotor</th><th class="num" style="width:72px;">Margin</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml}
+            <tr>
+              <td><strong>TOTAL</strong></td>
+              <td class="num"><strong>${formatNumber(summary.txCount, 0)}</strong></td>
+              <td class="num"><strong>${fmtQty(summary.totalBaseQty)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.avgTxValue)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalRevenue)}</strong></td>
+              ${showMargin ? `<td class="num"><strong>${formatRupiah(summary.totalCost)}</strong></td><td class="num"><strong>${formatRupiah(summary.grossProfit)}</strong></td><td class="num"><strong>${formatNumber(summary.grossMarginPct, 1)}%</strong></td>` : ''}
+            </tr>
+          </tbody>
+        </table>`;
+    }
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet pnl-print-sheet sr-print-sheet">
+        <div class="print-header piket-print-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:15.5px;">${esc(modeTitle)}</h2>
+              <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
+              ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="piket-print-meta">
+            <div>Periode: <strong>${esc(periodLabel || '-')}</strong></div>
+            <div>Filter Item: <strong>${esc(itemFilterLabel || 'Semua Item')}</strong></div>
+            <div>Dicetak: <strong>${esc(formatDateTime(new Date().toISOString()))}</strong>${printedBy ? ` (${esc(printedBy)})` : ''}</div>
+          </div>
+        </div>
+
+        <table class="print-table" style="margin-bottom:12px;">
+          <tbody>
+            <tr>
+              <td><strong>Total Omzet</strong><br />${formatRupiah(summary.totalRevenue)}</td>
+              <td><strong>Jumlah Transaksi</strong><br />${formatNumber(summary.txCount, 0)} nota</td>
+              <td><strong>Total Qty Terjual</strong><br />${fmtQty(summary.totalBaseQty)} (${summary.uniqueItemCount || 0} SKU)</td>
+              ${showMargin ? `<td><strong>Est. HPP &amp; Laba Kotor</strong><br />HPP: ${formatRupiah(summary.totalCost)} | Laba: ${formatRupiah(summary.grossProfit)} (${formatNumber(summary.grossMarginPct, 1)}%)</td>` : ''}
+            </tr>
+          </tbody>
+        </table>
+
+        ${tableHtml}
+
+        <div class="print-signatures" style="margin-top:24px;">
+          <div>
+            <div>Disiapkan oleh,</div>
+            <div class="sig-box">${esc(printedBy || '........................')}</div>
+          </div>
+          <div>
+            <div>Mengetahui (Owner / Pemilik),</div>
+            <div class="sig-box">${ownerName ? esc(ownerName) : '........................'}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, paperSize: 'a4' };
+  }
+
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('afterprint', clearReceiptPrintMode);
   }
@@ -1574,6 +1795,7 @@
     printBarcodeLabels,
     printPiketSchedule,
     printProfitLossReport,
+    printSalesReport,
     connectThermalPrinter,
     getThermalPrinterStatus,
     ESCPOS_CODEPAGES,

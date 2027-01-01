@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101h" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101i" />
 </head>
 
 <body class="is-auth-locked">
@@ -460,6 +460,19 @@
             </button>
           </div>
         </div>
+        <button class="nav-item" data-tab="reports" title="Laporan penjualan per hari, bulan, tahun &amp; per item">
+          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+              <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+              <path d="M8 18v-2" />
+              <path d="M12 18v-4" />
+              <path d="M16 18v-6" />
+            </svg></span>
+          <span class="nav-text">
+            <span class="nav-label">Laporan</span>
+          </span>
+        </button>
         <button class="nav-item" data-tab="history" title="Log shift, opname &amp; kartu stok">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -3649,6 +3662,130 @@
                 </thead>
                 <tbody id="auditLogsTableBody"></tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB REPORTS: LAPORAN PENJUALAN ==================== -->
+        <section class="tab-panel" id="tab-reports">
+          <div class="card sr-filter-card" style="margin-bottom:1.05rem;">
+            <div class="sr-filter-top">
+              <div class="finance-period-group" id="srPeriodBar" role="group" aria-label="Preset Periode Laporan Penjualan">
+                <button type="button" class="btn btn-sm btn-outline btn-sr-period" data-sr-period="DAY">Per Hari</button>
+                <button type="button" class="btn btn-sm btn-outline btn-sr-period active" data-sr-period="MONTH">Per Bulan</button>
+                <button type="button" class="btn btn-sm btn-outline btn-sr-period" data-sr-period="YEAR">Per Tahun</button>
+                <button type="button" class="btn btn-sm btn-outline btn-sr-period" data-sr-period="CUSTOM">Rentang Kustom</button>
+              </div>
+              <div class="finance-date-range sr-date-range">
+                <label class="finance-date-field">
+                  <span>Mulai</span>
+                  <input type="date" id="srDateFrom" aria-label="Tanggal Mulai Laporan Penjualan" />
+                </label>
+                <label class="finance-date-field">
+                  <span>Akhir</span>
+                  <input type="date" id="srDateTo" aria-label="Tanggal Akhir Laporan Penjualan" />
+                </label>
+              </div>
+              <div class="sr-toolbar-actions">
+                <button type="button" class="btn btn-outline" id="btnSrExportCsv"><span class="ui-icon ui-icon-sm"
+                    aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" x2="12" y1="15" y2="3" />
+                    </svg></span> Export CSV</button>
+                <button type="button" class="btn btn-primary" id="btnSrPrint"><span class="ui-icon ui-icon-sm"
+                    aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 6 2 18 2 18 9" />
+                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                      <rect width="12" height="8" x="6" y="14" />
+                    </svg></span> Cetak Laporan</button>
+              </div>
+            </div>
+
+            <div class="sr-filter-item-row">
+              <div class="sr-item-picker" id="srItemPicker">
+                <div class="sr-item-input-wrap">
+                  <span class="sr-search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg></span>
+                  <input type="search" id="srItemSearchInput" class="sr-item-search-input"
+                    placeholder="Filter per item: cari SKU, barcode, atau nama produk (kosong = Semua Item)..."
+                    autocomplete="off" aria-label="Cari produk untuk filter laporan penjualan" />
+                  <button type="button" class="btn btn-sm btn-outline sr-picker-toggle" id="btnSrItemPickerToggle"
+                    aria-expanded="false" aria-controls="srItemPickerPopover">
+                    <span id="srItemFilterBadgeText">Semua Item</span>
+                    <span class="ui-icon ui-icon-xs" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg></span>
+                  </button>
+                </div>
+                <div class="sr-item-popover" id="srItemPickerPopover" role="region"
+                  aria-label="Pilih Item Filter Laporan Penjualan" hidden>
+                  <div class="sr-popover-head">
+                    <span class="sr-popover-title" id="srItemPickerCount">Semua Produk</span>
+                    <div class="sr-popover-actions">
+                      <button type="button" class="btn btn-xs btn-outline" id="btnSrSelectAllItems">Semua Item</button>
+                      <button type="button" class="btn btn-xs btn-outline" id="btnSrCloseItemPicker">Selesai</button>
+                    </div>
+                  </div>
+                  <div class="sr-item-list" id="srItemPickerList"></div>
+                </div>
+              </div>
+              <div class="sr-chips-bar" id="srSelectedItemsChips" hidden></div>
+            </div>
+          </div>
+
+          <div class="kpi-grid sr-kpi-grid" id="salesReportKpis"></div>
+
+          <div class="card sr-report-card">
+            <div class="card-header sr-card-header">
+              <div class="sr-card-header-left">
+                <div class="cust-subtabs sr-subtabs" id="srViewTabs" role="tablist"
+                  aria-label="Mode Tampilan Laporan Penjualan">
+                  <button type="button" class="btn-cust-tab active" data-sr-view="period" role="tab"
+                    aria-selected="true">Rekap Transaksi / Periode</button>
+                  <button type="button" class="btn-cust-tab" data-sr-view="item" role="tab"
+                    aria-selected="false">Rekap Per Item</button>
+                </div>
+                <span class="badge badge-info sr-meta-badge" id="srActiveFilterMeta">Per Bulan • Semua Item</span>
+              </div>
+              <div class="sr-group-pills" id="srGroupByBar" role="group" aria-label="Pengelompokan Periode">
+                <button type="button" class="btn btn-xs btn-outline btn-sr-group active"
+                  data-sr-group="DAILY">Harian</button>
+                <button type="button" class="btn btn-xs btn-outline btn-sr-group"
+                  data-sr-group="MONTHLY">Bulanan</button>
+                <button type="button" class="btn btn-xs btn-outline btn-sr-group"
+                  data-sr-group="YEARLY">Tahunan</button>
+                <button type="button" class="btn btn-xs btn-outline btn-sr-group" data-sr-group="TX">Detail
+                  Nota</button>
+              </div>
+            </div>
+
+            <div id="srPeriodPane">
+              <div class="table-responsive sr-table-scroll">
+                <table class="data-table compact sr-table" id="srPeriodTable">
+                  <thead id="srPeriodHead"></thead>
+                  <tbody id="srPeriodBody"></tbody>
+                  <tfoot id="srPeriodFoot"></tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div id="srItemPane" hidden>
+              <div class="table-responsive sr-table-scroll">
+                <table class="data-table compact sr-table" id="srItemTable">
+                  <thead id="srItemHead"></thead>
+                  <tbody id="srItemBody"></tbody>
+                  <tfoot id="srItemFoot"></tfoot>
+                </table>
+              </div>
             </div>
           </div>
         </section>
@@ -8999,13 +9136,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101h"></script>
-  <script src="js/accounting.js?v=20270101h"></script>
-  <script src="js/store.js?v=20270101h"></script>
-  <script src="js/charts.js?v=20270101h"></script>
-  <script src="js/ai.js?v=20270101h"></script>
-  <script src="js/export.js?v=20270101h"></script>
-  <script src="js/app.js?v=20270101h"></script>
+  <script src="js/planner.js?v=20270101i"></script>
+  <script src="js/accounting.js?v=20270101i"></script>
+  <script src="js/store.js?v=20270101i"></script>
+  <script src="js/charts.js?v=20270101i"></script>
+  <script src="js/ai.js?v=20270101i"></script>
+  <script src="js/export.js?v=20270101i"></script>
+  <script src="js/app.js?v=20270101i"></script>
 </body>
 
 </html>
