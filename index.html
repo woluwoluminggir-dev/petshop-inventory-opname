@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101c" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101d" />
 </head>
 
 <body class="is-auth-locked">
@@ -176,7 +176,7 @@
         </div>
 
         <div class="nav-group-label">INVENTORI</div>
-        <button class="nav-item" data-tab="products" title="Katalog produk, stok &amp; FEFO">
+        <button class="nav-item" data-tab="products" title="Katalog produk, multi-satuan, stok &amp; FEFO">
           <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.5 9.4 7.55 4.24" />
@@ -186,7 +186,22 @@
               <line x1="12" y1="22" x2="12" y2="12" />
             </svg></span>
           <span class="nav-text">
-            <span class="nav-label">Daftar Item &amp; Batch</span>
+            <span class="nav-label">Daftar Item</span>
+          </span>
+        </button>
+
+        <button class="nav-item" data-tab="stockcard" title="Riwayat mutasi kartu stok per item, SKU &amp; batch">
+          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              <path d="M12 11h4" />
+              <path d="M12 16h4" />
+              <path d="M8 11h.01" />
+              <path d="M8 16h.01" />
+            </svg></span>
+          <span class="nav-text">
+            <span class="nav-label">Kartu Stok</span>
           </span>
         </button>
 
@@ -1182,7 +1197,8 @@
             <div class="card-header acc-header-wrap">
               <div>
                 <h3 id="dashTierHeading">Daftar Produk — Semua Tier</h3>
-                <p class="muted" id="dashTierDesc">Ringkasan produk berdasarkan klasifikasi Tier A, Tier B, dan Tier C.</p>
+                <p class="muted" id="dashTierDesc">Ringkasan produk berdasarkan klasifikasi Tier A, Tier B, dan Tier C.
+                </p>
               </div>
               <div class="acc-header-actions">
                 <span class="badge badge-info tabular-nums" id="dashTierCountBadge">0 SKU</span>
@@ -3510,7 +3526,7 @@
           <div class="card stock-moves-card" id="stockMovementsCard" style="margin-top: 1.25rem;">
             <div class="card-header">
               <div>
-                <h3><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
+                <h3 id="stockCardHeading"><span class="ui-icon ui-icon-lg" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
                       fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                       stroke-linejoin="round">
                       <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
@@ -3518,10 +3534,11 @@
                       <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
                       <path d="M8 16H3v5" />
                     </svg></span> Log Kartu Stok &amp; Audit Mutasi</h3>
-                <p class="muted">Riwayat penjualan FEFO, penerimaan pembelian/PO, pecah karung (repack), dan opname</p>
+                <p class="muted" id="stockCardSub">Riwayat penjualan FEFO, penerimaan pembelian/PO, pecah karung (repack), dan opname</p>
               </div>
               <span class="badge badge-neutral tabular-nums" id="stockMoveCountMeta">0 mutasi</span>
             </div>
+            <div class="stock-card-summary-strip" id="stockCardSummaryStrip" hidden></div>
             <div class="sc-log-toolbar" id="stockMoveFilterBar">
               <div class="search-box">
                 <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -3532,6 +3549,9 @@
                 <input type="text" id="stockMoveSearch"
                   placeholder="Cari produk, SKU, batch, referensi, atau petugas..." autocomplete="off" />
               </div>
+              <select id="stockMoveProductFilter" aria-label="Filter Item / SKU">
+                <option value="ALL">Semua Item / SKU</option>
+              </select>
               <select id="stockMoveTypeFilter" aria-label="Filter Jenis Mutasi">
                 <option value="ALL">Semua Jenis Mutasi</option>
                 <option value="SALE">Penjualan (POS)</option>
@@ -8946,13 +8966,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101c"></script>
-  <script src="js/accounting.js?v=20270101c"></script>
-  <script src="js/store.js?v=20270101c"></script>
-  <script src="js/charts.js?v=20270101c"></script>
-  <script src="js/ai.js?v=20270101c"></script>
-  <script src="js/export.js?v=20270101c"></script>
-  <script src="js/app.js?v=20270101c"></script>
+  <script src="js/planner.js?v=20270101d"></script>
+  <script src="js/accounting.js?v=20270101d"></script>
+  <script src="js/store.js?v=20270101d"></script>
+  <script src="js/charts.js?v=20270101d"></script>
+  <script src="js/ai.js?v=20270101d"></script>
+  <script src="js/export.js?v=20270101d"></script>
+  <script src="js/app.js?v=20270101d"></script>
 </body>
 
 </html>

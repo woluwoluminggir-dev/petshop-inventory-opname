@@ -910,6 +910,7 @@
     { key: 'pos_quick_sale', module: 'Kasir (POS)', label: 'Catat Barang Keluar', desc: 'Mencatat barang rusak, expired, atau pemakaian internal.', defaults: { owner: true, admin: true, cashier: true } },
     // Inventori
     { key: 'inv_view_products', module: 'Inventori', label: 'Lihat Daftar Item & Kartu Stok', desc: 'Melihat katalog item, multi-satuan, rak, dan histori stok.', defaults: { owner: true, admin: true, cashier: true } },
+    { key: 'kartu_stok.view', module: 'Inventori', label: 'Akses Menu Kartu Stok', desc: 'Melihat menu Kartu Stok dan riwayat mutasi stok per item, SKU, dan batch.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'inv_manage_items', module: 'Inventori', label: 'Kelola Item, Satuan & Batch FEFO', desc: 'Tambah, edit, hapus produk, master satuan, dan buka karung.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'inv_opname_input', module: 'Inventori', label: 'Input Stok Fisik Opname', desc: 'Menghitung & menyimpan draft stok fisik opname per satuan.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'inv_opname_approve', module: 'Inventori', label: 'Approve & Finalisasi Stok Opname', desc: 'Memfinalisasi opname dan memperbarui saldo stok sistem.', defaults: { owner: true, admin: true, cashier: false } },
@@ -1176,6 +1177,8 @@
           rolePermissions[roleKey][perm.key] = true;
         } else if (typeof srcRole[perm.key] === 'boolean') {
           rolePermissions[roleKey][perm.key] = srcRole[perm.key];
+        } else if (perm.key === 'kartu_stok.view' && typeof srcRole.inv_view_products === 'boolean') {
+          rolePermissions[roleKey][perm.key] = srcRole.inv_view_products;
         } else {
           rolePermissions[roleKey][perm.key] = defMatrix[roleKey][perm.key];
         }

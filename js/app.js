@@ -385,8 +385,12 @@
       subtitle: 'Pantau PO terbuka/parsial, konfirmasi kedatangan & edit harga sebelum masuk Daftar Pembelian.',
     },
     products: {
-      title: 'Daftar Item, Multi-Satuan & Batch FEFO',
-      subtitle: 'Kelola master item, lokasi rak, sistem HPP, 4 mode harga jual, duplikasi, kartu stok & barcode.',
+      title: 'Daftar Item',
+      subtitle: 'Kelola master item, multi-satuan, batch FEFO, lokasi rak, sistem HPP, 4 mode harga jual & barcode.',
+    },
+    stockcard: {
+      title: 'Kartu Stok',
+      subtitle: 'Riwayat mutasi masuk, keluar, penjualan FEFO, pembelian/PO, repack & opname per item, SKU, dan batch.',
     },
     purchases: {
       title: 'Daftar Pembelian (Faktur Distributor)',
@@ -1551,6 +1555,7 @@
       'shiftHistoryBody',
       'auditLogsTableBody',
       'plannerTableBody',
+      'stockCardSummaryStrip',
       'stockMovementsBody',
       'piketKpis',
       'piketTableBody',
@@ -2070,6 +2075,7 @@
     dashboard: 'POS',
     customers: 'POS',
     products: 'Inventori',
+    stockcard: 'Inventori',
     lowstock: 'Inventori',
     opname: 'Inventori',
     stocklog: 'Inventori',
@@ -2168,6 +2174,15 @@
       dashboardTierFilter = clean.slice(-1).toUpperCase();
       return 'dashboard';
     }
+    if (clean === 'kartu_stok' || clean === 'kartu-stok' || clean === 'kartustok' || clean === 'stock_card' || clean === 'stock-card') {
+      return 'stockcard';
+    }
+    if (clean === 'daftar_item' || clean === 'daftar-item' || clean === 'daftar_item_batch' || clean === 'items') {
+      return 'products';
+    }
+    if (clean === 'log_aktivitas' || clean === 'log-aktivitas' || clean === 'mutasi_stok') {
+      return 'stocklog';
+    }
     return rawTab;
   }
 
@@ -2199,7 +2214,9 @@
     });
     syncKaryawanNavUi({ autoExpandIfActive: true });
     document.querySelectorAll('.tab-panel').forEach((panel) => {
-      const isTarget = panel.id === `tab-${tab}` || (tab === 'stocklog' && panel.id === 'tab-history');
+      const isTarget =
+        panel.id === `tab-${tab}` ||
+        ((tab === 'stocklog' || tab === 'stockcard') && panel.id === 'tab-history');
       panel.classList.toggle('active', isTarget);
     });
     const meta = TAB_META[tab] || TAB_META.pos;
@@ -3034,6 +3051,7 @@
     employees: [],
     piket: ['jadwal_piket.view'],
     products: ['inv_view_products'],
+    stockcard: ['kartu_stok.view'],
     opname: ['inv_opname_input', 'inv_opname_approve'],
     lowstock: ['inv_view_products'],
     planner: ['inv_planner_po'],
@@ -3900,7 +3918,7 @@
       else if (activeTab === 'piket') renderPiketTab();
       else if (activeTab === 'receivables') renderReceivables();
       else if (activeTab === 'suppliers') renderSuppliers(enriched);
-      else if (activeTab === 'history' || activeTab === 'stocklog') renderHistory();
+      else if (activeTab === 'history' || activeTab === 'stocklog' || activeTab === 'stockcard') renderHistory();
       else if (activeTab === 'finance') renderFinance(enriched);
       else if (activeTab === 'profitloss') renderProfitLossTab();
       else if (activeTab === 'opening') renderOpeningTab();
@@ -13141,12 +13159,48 @@
 
   function renderHistory() {
     const isStockOnlyLog = activeTab === 'stocklog';
+    const isStockCardView = activeTab === 'stockcard';
     const shiftCard = document.getElementById('shiftHistoryCard');
-    if (shiftCard) shiftCard.hidden = isStockOnlyLog;
+    if (shiftCard) shiftCard.hidden = isStockOnlyLog || isStockCardView;
+    const opnameCard = document.getElementById('opnameHistoryCard');
+    if (opnameCard) opnameCard.hidden = isStockCardView;
     const histAuditCard = document.getElementById('historyAuditLogCard');
-    if (histAuditCard) histAuditCard.hidden = isStockOnlyLog;
+    if (histAuditCard) histAuditCard.hidden = isStockOnlyLog || isStockCardView;
     const stockLogQuickBar = document.getElementById('stockLogQuickBar');
     if (stockLogQuickBar) stockLogQuickBar.hidden = !isStockOnlyLog;
+    const stockMovesCard = document.getElementById('stockMovementsCard');
+    if (stockMovesCard && stockMovesCard.classList) {
+      stockMovesCard.classList.toggle('is-standalone', isStockCardView);
+    }
+    const scHeading = document.getElementById('stockCardHeading');
+    if (scHeading) {
+      scHeading.innerHTML = isStockCardView
+        ? `${uiIconHtml('clipboard-list', { size: 18 })} Kartu Stok &amp; Mutasi Per Item / Batch`
+        : `${uiIconHtml('refresh-cw', { size: 18 })} Log Kartu Stok &amp; Audit Mutasi`;
+    }
+    const scSub = document.getElementById('stockCardSub');
+    if (scSub) {
+      scSub.textContent = isStockCardView
+        ? 'Pantau mutasi masuk, keluar, penjualan FEFO, pembelian/PO, repack, dan opname per item, SKU, maupun batch'
+        : 'Riwayat penjualan FEFO, penerimaan pembelian/PO, pecah karung (repack), dan opname';
+    }
+    const prodSel = document.getElementById('stockMoveProductFilter');
+    if (prodSel) {
+      const prevVal = prodSel.value || 'ALL';
+      const sortedProds = (state.products || [])
+        .slice()
+        .sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || '')));
+      prodSel.innerHTML =
+        '<option value="ALL">Semua Item / SKU</option>' +
+        sortedProds
+          .map((p) => {
+            const skuPrefix = p.sku ? `[${p.sku}] ` : '';
+            return `<option value="${escapeHtml(p.id)}">${escapeHtml(`${skuPrefix}${p.name || '-'}`)}</option>`;
+          })
+          .join('');
+      const exists = prevVal === 'ALL' || sortedProds.some((p) => p.id === prevVal);
+      prodSel.value = exists ? prevVal : 'ALL';
+    }
 
     const shiftBody = document.getElementById('shiftHistoryBody');
     if (shiftBody) {
@@ -13428,12 +13482,14 @@
     if (!mvBody) return;
     const allMoves = (state.movements || []).slice().reverse();
     const q = (document.getElementById('stockMoveSearch')?.value || '').trim().toLowerCase();
+    const prodFilter = document.getElementById('stockMoveProductFilter')?.value || 'ALL';
     const typeFilter = document.getElementById('stockMoveTypeFilter')?.value || 'ALL';
     const dateFrom = (document.getElementById('stockMoveDateFrom')?.value || '').trim();
     const dateTo = (document.getElementById('stockMoveDateTo')?.value || '').trim();
 
     const filtered = allMoves.filter((mv) => {
       if (!mv) return false;
+      if (prodFilter !== 'ALL' && mv.productId !== prodFilter) return false;
       const t = String(mv.type || '').toUpperCase();
       if (typeFilter === 'SALE' && t !== 'SALE') return false;
       if (typeFilter === 'INBOUND' && t !== 'PURCHASE' && t !== 'PO_RECEIVE') return false;
@@ -13453,6 +13509,56 @@
       }
       return true;
     });
+
+    const summaryStrip = document.getElementById('stockCardSummaryStrip');
+    if (summaryStrip) {
+      const showSummary = activeTab === 'stockcard' || prodFilter !== 'ALL';
+      summaryStrip.hidden = !showSummary;
+      if (showSummary) {
+        let totalIn = 0;
+        let totalOut = 0;
+        filtered.forEach((mv) => {
+          if (mv.isNonMutation || mv.type === 'PO_CREATE') return;
+          const d = Number(mv.delta) || 0;
+          if (d > 0) totalIn += d;
+          else if (d < 0) totalOut += Math.abs(d);
+        });
+        const selProd = prodFilter !== 'ALL' ? (state.products || []).find((p) => p.id === prodFilter) : null;
+        const unitSuffix = selProd ? ` ${escapeHtml(String(selProd.unit || 'Pcs').toUpperCase())}` : ' unit';
+        const activeBatches = (state.productBatches || []).filter(
+          (b) => (Number(b.remainingQty) || 0) > 0 && (!selProd || b.productId === selProd.id)
+        ).length;
+        const fourthBoxHtml = selProd
+          ? `<div class="sc-sum-box">
+               <span class="sc-sum-label">Saldo Sistem (${escapeHtml(selProd.sku || 'SKU')})</span>
+               <span class="sc-sum-val">${formatQty(selProd.stock)}${unitSuffix}</span>
+               <span class="sc-sum-sub"><span>${activeBatches} batch FEFO aktif</span><button type="button" class="btn btn-xs btn-outline" data-open-sc="${escapeHtml(selProd.id)}">Detail Batch &amp; HPP</button></span>
+             </div>`
+          : `<div class="sc-sum-box">
+               <span class="sc-sum-label">Cakupan Katalog &amp; Batch</span>
+               <span class="sc-sum-val">${(state.products || []).length} SKU</span>
+               <span class="sc-sum-sub">${activeBatches} batch FEFO aktif</span>
+             </div>`;
+        summaryStrip.innerHTML = `
+          <div class="sc-sum-box">
+            <span class="sc-sum-label">Total Mutasi Tercatat</span>
+            <span class="sc-sum-val">${filtered.length}</span>
+            <span class="sc-sum-sub">Dari ${allMoves.length} total log stok</span>
+          </div>
+          <div class="sc-sum-box">
+            <span class="sc-sum-label">Total Stok Masuk</span>
+            <span class="sc-sum-val is-in">+${formatQty(totalIn)}${unitSuffix}</span>
+            <span class="sc-sum-sub">Pembelian, PO, retur &amp; repack masuk</span>
+          </div>
+          <div class="sc-sum-box">
+            <span class="sc-sum-label">Total Stok Keluar</span>
+            <span class="sc-sum-val is-out">-${formatQty(totalOut)}${unitSuffix}</span>
+            <span class="sc-sum-sub">Penjualan POS, barang keluar &amp; repack</span>
+          </div>
+          ${fourthBoxHtml}
+        `;
+      }
+    }
 
     const countEl = document.getElementById('stockMoveCountMeta');
     if (countEl) {
@@ -24908,14 +25014,21 @@
       renderOpnameHistoryList();
     });
 
-    ['stockMoveSearch', 'stockMoveTypeFilter', 'stockMoveDateFrom', 'stockMoveDateTo'].forEach((id) => {
+    ['stockMoveSearch', 'stockMoveProductFilter', 'stockMoveTypeFilter', 'stockMoveDateFrom', 'stockMoveDateTo'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener('input', renderStockMovementsLog);
       if (el.tagName === 'SELECT' || el.type === 'date') el.addEventListener('change', renderStockMovementsLog);
     });
+    document.getElementById('stockCardSummaryStrip')?.addEventListener('click', (e) => {
+      const btn = e.target?.closest ? e.target.closest('[data-open-sc]') : null;
+      if (!btn) return;
+      const pid = btn.dataset?.openSc || '';
+      if (pid) openStockCardModal(pid);
+    });
     document.getElementById('btnResetStockMoveFilters')?.addEventListener('click', () => {
       const s = document.getElementById('stockMoveSearch'); if (s) s.value = '';
+      const pf = document.getElementById('stockMoveProductFilter'); if (pf) pf.value = 'ALL';
       const tp = document.getElementById('stockMoveTypeFilter'); if (tp) tp.value = 'ALL';
       const df = document.getElementById('stockMoveDateFrom'); if (df) df.value = '';
       const dt = document.getElementById('stockMoveDateTo'); if (dt) dt.value = '';
