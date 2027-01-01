@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101b" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101c" />
 </head>
 
 <body class="is-auth-locked">
@@ -1118,7 +1118,15 @@
                 <button class="btn btn-sm btn-primary" data-goto="planner">Buat Daftar Belanja</button>
               </div>
               <div class="table-responsive dash-table-scroll">
-                <table class="data-table compact dash-compact-table">
+                <table class="data-table compact dash-compact-table dash-restock-table" id="dashRestockTable">
+                  <colgroup>
+                    <col class="col-dash-prod" />
+                    <col class="col-dash-stok" />
+                    <col class="col-dash-rop" />
+                    <col class="col-dash-cover" />
+                    <col class="col-dash-order" />
+                    <col class="col-dash-status" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Produk</th>
@@ -1149,7 +1157,13 @@
                 </div>
               </div>
               <div class="table-responsive dash-table-scroll">
-                <table class="data-table compact dash-compact-table">
+                <table class="data-table compact dash-compact-table dash-deadstock-table" id="dashDeadStockTable">
+                  <colgroup>
+                    <col class="col-dash-prod" />
+                    <col class="col-dash-stok" />
+                    <col class="col-dash-age" />
+                    <col class="col-dash-deadstatus" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Produk</th>
@@ -8932,13 +8946,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101b"></script>
-  <script src="js/accounting.js?v=20270101b"></script>
-  <script src="js/store.js?v=20270101b"></script>
-  <script src="js/charts.js?v=20270101b"></script>
-  <script src="js/ai.js?v=20270101b"></script>
-  <script src="js/export.js?v=20270101b"></script>
-  <script src="js/app.js?v=20270101b"></script>
+  <script src="js/planner.js?v=20270101c"></script>
+  <script src="js/accounting.js?v=20270101c"></script>
+  <script src="js/store.js?v=20270101c"></script>
+  <script src="js/charts.js?v=20270101c"></script>
+  <script src="js/ai.js?v=20270101c"></script>
+  <script src="js/export.js?v=20270101c"></script>
+  <script src="js/app.js?v=20270101c"></script>
 </body>
 
 </html>

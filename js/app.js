@@ -5044,15 +5044,15 @@
             .map(
               (p) => `
           <tr class="${p.metrics.status === 'CRITICAL' ? 'row-critical' : ''}">
-            <td>
-              <div class="prod-title">${escapeHtml(p.name)}</div>
-              <div class="prod-sub">${escapeHtml(p.supplier)}</div>
+            <td class="dash-prod-cell">
+              <div class="prod-title dash-prod-title" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div>
+              <div class="prod-sub dash-prod-sub" title="${escapeHtml(p.supplier || '-')}">${escapeHtml(p.supplier || '-')}</div>
             </td>
-            <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
-            <td class="num">${p.metrics.reorderPoint}</td>
-            <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
-            <td class="num"><strong>${p.metrics.recommendedOrderQty} ${escapeHtml(p.unit)}</strong></td>
-            <td>${getTierBadge(p.metrics.tierClass)} ${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
+            <td class="num dash-num-cell"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
+            <td class="num dash-num-cell">${p.metrics.reorderPoint}</td>
+            <td class="num dash-num-cell">${formatDaysCover(p.metrics.daysOfSupply)}</td>
+            <td class="num dash-num-cell"><strong>${p.metrics.recommendedOrderQty} ${escapeHtml(p.unit)}</strong></td>
+            <td class="dash-status-cell"><span class="dash-badge-row">${getTierBadge(p.metrics.tierClass)}${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</span></td>
           </tr>`
             )
             .join('');
@@ -5085,13 +5085,13 @@
             .map(
               (p) => `
               <tr>
-                <td>
-                  <div class="prod-title">${escapeHtml(p.name)}</div>
-                  <div class="prod-sub">${escapeHtml(p.category)}</div>
+                <td class="dash-prod-cell">
+                  <div class="prod-title dash-prod-title" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div>
+                  <div class="prod-sub dash-prod-sub" title="${escapeHtml(p.category || '-')}">${escapeHtml(p.category || '-')}</div>
                 </td>
-                <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
-                <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
-                <td>${getTierBadge(p.metrics.tierClass)} <span class="badge badge-overstock">${p.metrics.isDeadStock ? 'Dead Stock &gt; 60 Hr' : 'Overstock'}</span></td>
+                <td class="num dash-num-cell"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
+                <td class="num dash-num-cell">${formatDaysCover(p.metrics.daysOfSupply)}</td>
+                <td class="dash-status-cell"><span class="dash-badge-row">${getTierBadge(p.metrics.tierClass)}<span class="badge badge-overstock">${p.metrics.isDeadStock ? 'Dead Stock &gt; 60 Hr' : 'Overstock'}</span></span></td>
               </tr>`
             )
             .join('');
@@ -5138,19 +5138,19 @@
             .map(
               (p) => `
             <tr class="${p.metrics.status === 'CRITICAL' ? 'row-critical' : ''}">
-              <td>
-                <div class="prod-title">${escapeHtml(p.name)}</div>
-                <div class="prod-sub">${escapeHtml(p.sku || '-')}</div>
+              <td class="dash-prod-cell">
+                <div class="prod-title dash-prod-title" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div>
+                <div class="prod-sub dash-prod-sub" title="${escapeHtml(p.sku || '-')}">${escapeHtml(p.sku || '-')}</div>
               </td>
               <td>
-                <div>${escapeHtml(p.category || '-')}</div>
-                <div class="prod-sub">${escapeHtml(p.supplier || '-')}</div>
+                <div class="dash-prod-sub" style="margin-top:0;font-size:12.5px;color:var(--text);" title="${escapeHtml(p.category || '-')}">${escapeHtml(p.category || '-')}</div>
+                <div class="prod-sub dash-prod-sub" title="${escapeHtml(p.supplier || '-')}">${escapeHtml(p.supplier || '-')}</div>
               </td>
-              <td class="num"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
-              <td class="num tabular-nums">${formatNumber(p.metrics.avgDailySales, 1)} ${escapeHtml(p.unit)}/hr</td>
-              <td class="num tabular-nums"><strong>${formatRupiah(p.metrics.monthlyRevenue)}</strong></td>
-              <td class="num">${formatDaysCover(p.metrics.daysOfSupply)}</td>
-              <td class="col-center">${getTierBadge(p.metrics.tierClass)} ${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</td>
+              <td class="num dash-num-cell"><strong>${formatQty(p.stock)}</strong> ${escapeHtml(p.unit)}</td>
+              <td class="num dash-num-cell">${formatNumber(p.metrics.avgDailySales, 1)} ${escapeHtml(p.unit)}/hr</td>
+              <td class="num dash-num-cell"><strong>${formatRupiah(p.metrics.monthlyRevenue)}</strong></td>
+              <td class="num dash-num-cell">${formatDaysCover(p.metrics.daysOfSupply)}</td>
+              <td class="col-center dash-status-cell"><span class="dash-badge-row">${getTierBadge(p.metrics.tierClass)}${getStatusBadge(p.metrics.status, p.metrics.statusLabel)}</span></td>
             </tr>`
             )
             .join('');

@@ -11430,6 +11430,16 @@ body.is-auth-locked #appShell {
   min-width: 0;
 }
 
+#dashTablesGrid {
+  gap: 1rem;
+}
+
+@media (min-width: 1440px) {
+  #dashTablesGrid {
+    gap: 1.25rem;
+  }
+}
+
 .dashboard-grid.is-single-col {
   grid-template-columns: 1fr;
 }
@@ -11442,11 +11452,119 @@ body.is-auth-locked #appShell {
 }
 
 .dash-compact-table {
-  min-width: 540px;
+  width: 100%;
+  table-layout: fixed;
+}
+
+.dash-compact-table th,
+.dash-tier-table th {
+  white-space: nowrap;
+}
+
+.dash-restock-table {
+  min-width: 716px;
+}
+
+.dash-restock-table col.col-dash-prod {
+  width: auto;
+  min-width: 240px;
+}
+
+.dash-restock-table col.col-dash-stok {
+  width: 84px;
+}
+
+.dash-restock-table col.col-dash-rop {
+  width: 58px;
+}
+
+.dash-restock-table col.col-dash-cover {
+  width: 96px;
+}
+
+.dash-restock-table col.col-dash-order {
+  width: 92px;
+}
+
+.dash-restock-table col.col-dash-status {
+  width: 146px;
+}
+
+.dash-deadstock-table {
+  min-width: 644px;
+}
+
+.dash-deadstock-table col.col-dash-prod {
+  width: auto;
+  min-width: 240px;
+}
+
+.dash-deadstock-table col.col-dash-stok {
+  width: 84px;
+}
+
+.dash-deadstock-table col.col-dash-age {
+  width: 132px;
+}
+
+.dash-deadstock-table col.col-dash-deadstatus {
+  width: 188px;
+}
+
+.dash-prod-cell {
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.dash-prod-title {
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+}
+
+.dash-prod-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-num-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+
+.dash-status-cell {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dash-badge-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .dash-tier-table {
-  min-width: 780px;
+  width: 100%;
+  min-width: 820px;
+}
+
+.dash-tier-table .dash-prod-cell {
+  min-width: 220px;
+  max-width: 320px;
 }
 
 .badge-tier-a { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
