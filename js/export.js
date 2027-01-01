@@ -1781,6 +1781,230 @@
     return { printed: true, paperSize: 'a4' };
   }
 
+  function printPurchaseReport({
+    settings,
+    periodLabel,
+    supplierFilterLabel,
+    payStatusLabel,
+    itemFilterLabel,
+    viewMode,
+    groupLabel,
+    summary,
+    periodRows,
+    invoiceRows,
+    itemRows,
+    printedBy,
+  }) {
+    clearReceiptPrintMode();
+    const { formatRupiah, formatNumber } = PetStock.Planner;
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea || !summary) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket');
+    }
+    applyReceiptPrintPageStyle('a4');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const mode = viewMode === 'item' ? 'item' : 'period';
+    const isDetailInvoice = mode === 'period' && groupLabel === 'Detail Faktur';
+    const modeTitle =
+      mode === 'item'
+        ? 'LAPORAN PEMBELIAN — REKAP PER ITEM'
+        : isDetailInvoice
+        ? 'LAPORAN PEMBELIAN — DETAIL FAKTUR'
+        : `LAPORAN PEMBELIAN — REKAP PERIODE (${String(groupLabel || 'Harian').toUpperCase()})`;
+
+    const fmtQty = (v) => {
+      const n = Number(v) || 0;
+      return Math.abs(n - Math.round(n)) < 1e-6 ? formatNumber(n, 0) : formatNumber(n, 2);
+    };
+
+    let tableHtml = '';
+    if (mode === 'item') {
+      const rows = Array.isArray(itemRows) ? itemRows : [];
+      const bodyHtml = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <tr>
+            <td><strong>${esc(r.name)}</strong><div style="font-size:10px;color:#555;">${esc(r.sku || '-')}</div></td>
+            <td class="num">${fmtQty(r.totalBaseQty)}</td>
+            <td>${esc(r.unitDisplay || r.baseUnit || 'Pcs')}</td>
+            <td class="num">${formatRupiah(r.avgBuyPrice)}</td>
+            <td class="num">${formatRupiah(r.subtotal)}</td>
+            <td class="num">${formatNumber(r.spendSharePct, 1)}%</td>
+            <td>${esc(r.supplierSummary || '-')}</td>
+          </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="7" style="text-align:center;color:#555;">Tidak ada data pembelian item pada filter aktif.</td></tr>';
+
+      tableHtml = `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>SKU &amp; Produk</th>
+              <th class="num" style="width:72px;">Qty</th>
+              <th style="width:82px;">Satuan</th>
+              <th class="num" style="width:110px;">Rata-Rata Beli</th>
+              <th class="num" style="width:125px;">Subtotal</th>
+              <th class="num" style="width:74px;">Porsi</th>
+              <th style="width:130px;">Supplier</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml}
+            <tr>
+              <td><strong>TOTAL (${rows.length} SKU)</strong></td>
+              <td class="num"><strong>${fmtQty(summary.totalBaseQty)}</strong></td>
+              <td>-</td>
+              <td class="num">-</td>
+              <td class="num"><strong>${formatRupiah(summary.totalSpend)}</strong></td>
+              <td class="num"><strong>${summary.totalSpend > 0 ? '100,0%' : '0,0%'}</strong></td>
+              <td>-</td>
+            </tr>
+          </tbody>
+        </table>`;
+    } else if (isDetailInvoice) {
+      const rows = Array.isArray(invoiceRows) ? invoiceRows : [];
+      const bodyHtml = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <tr>
+            <td><strong>${esc(r.transactionNo)}</strong>${r.invoiceNoteNo && r.invoiceNoteNo !== '-' ? `<div style="font-size:10px;color:#555;">Nota: ${esc(r.invoiceNoteNo)}</div>` : ''}</td>
+            <td>${esc(r.purchaseDate)}</td>
+            <td>${esc(r.supplierName)}</td>
+            <td>${esc(r.statusLabel)}${r.dueDate ? `<div style="font-size:10px;color:#555;">JT: ${esc(r.dueDate)}</div>` : ''}</td>
+            <td class="num">${fmtQty(r.totalBaseQty)}</td>
+            <td class="num">${formatRupiah(r.totalSpend)}</td>
+            <td class="num">${formatRupiah(r.paidAmount)}</td>
+            <td class="num">${formatRupiah(r.remainingDebt)}</td>
+          </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="8" style="text-align:center;color:#555;">Tidak ada faktur pembelian pada filter aktif.</td></tr>';
+
+      tableHtml = `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>No. Transaksi</th>
+              <th style="width:82px;">Tanggal</th>
+              <th>Supplier</th>
+              <th style="width:110px;">Status Bayar</th>
+              <th class="num" style="width:65px;">Qty</th>
+              <th class="num" style="width:115px;">Total Faktur</th>
+              <th class="num" style="width:110px;">Terbayar</th>
+              <th class="num" style="width:110px;">Sisa Hutang</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml}
+            <tr>
+              <td colspan="4"><strong>TOTAL (${summary.invoiceCount} Faktur)</strong></td>
+              <td class="num"><strong>${fmtQty(summary.totalBaseQty)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalSpend)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalPaid)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalRemainingDebt)}</strong></td>
+            </tr>
+          </tbody>
+        </table>`;
+    } else {
+      const rows = Array.isArray(periodRows) ? periodRows : [];
+      const bodyHtml = rows.length
+        ? rows
+            .map(
+              (r) => `
+          <tr>
+            <td><strong>${esc(r.label)}</strong></td>
+            <td class="num">${formatNumber(r.invoiceCount, 0)}</td>
+            <td class="num">${fmtQty(r.totalBaseQty)}</td>
+            <td class="num">${formatRupiah(r.totalSpend)}</td>
+            <td class="num">${formatRupiah(r.totalPaid)}</td>
+            <td class="num">${formatRupiah(r.totalRemainingDebt)}</td>
+          </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" style="text-align:center;color:#555;">Tidak ada data pembelian pada periode &amp; filter ini.</td></tr>';
+
+      tableHtml = `
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>Periode</th>
+              <th class="num" style="width:85px;">Jml Faktur</th>
+              <th class="num" style="width:85px;">Qty Masuk</th>
+              <th class="num" style="width:130px;">Total Pembelian</th>
+              <th class="num" style="width:125px;">Terbayar</th>
+              <th class="num" style="width:125px;">Sisa Hutang</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml}
+            <tr>
+              <td><strong>TOTAL</strong></td>
+              <td class="num"><strong>${formatNumber(summary.invoiceCount, 0)}</strong></td>
+              <td class="num"><strong>${fmtQty(summary.totalBaseQty)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalSpend)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalPaid)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalRemainingDebt)}</strong></td>
+            </tr>
+          </tbody>
+        </table>`;
+    }
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet pnl-print-sheet sr-print-sheet">
+        <div class="print-header piket-print-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:15.5px;">${esc(modeTitle)}</h2>
+              <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
+              ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="piket-print-meta">
+            <div>Periode: <strong>${esc(periodLabel || '-')}</strong></div>
+            <div>Supplier: <strong>${esc(supplierFilterLabel || 'Semua Supplier')}</strong> • Status: <strong>${esc(payStatusLabel || 'Semua Status')}</strong></div>
+            <div>Item: <strong>${esc(itemFilterLabel || 'Semua Item')}</strong> • Dicetak: <strong>${esc(formatDateTime(new Date().toISOString()))}</strong>${printedBy ? ` (${esc(printedBy)})` : ''}</div>
+          </div>
+        </div>
+
+        <table class="print-table" style="margin-bottom:12px;">
+          <tbody>
+            <tr>
+              <td><strong>Total Pembelian</strong><br />${formatRupiah(summary.totalSpend)}</td>
+              <td><strong>Jumlah Faktur</strong><br />${formatNumber(summary.invoiceCount, 0)} faktur</td>
+              <td><strong>Total Qty Masuk</strong><br />${fmtQty(summary.totalBaseQty)} (${summary.uniqueItemCount || 0} SKU)</td>
+              <td><strong>Sisa Hutang Tempo</strong><br />${formatRupiah(summary.totalRemainingDebt)} (${summary.openTempoCount || 0} tempo aktif)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        ${tableHtml}
+
+        <div class="print-signatures" style="margin-top:24px;">
+          <div>
+            <div>Disiapkan oleh,</div>
+            <div class="sig-box">${esc(printedBy || '........................')}</div>
+          </div>
+          <div>
+            <div>Mengetahui (Owner / Pemilik),</div>
+            <div class="sig-box">${ownerName ? esc(ownerName) : '........................'}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, paperSize: 'a4' };
+  }
+
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('afterprint', clearReceiptPrintMode);
   }
@@ -1796,6 +2020,7 @@
     printPiketSchedule,
     printProfitLossReport,
     printSalesReport,
+    printPurchaseReport,
     connectThermalPrinter,
     getThermalPrinterStatus,
     ESCPOS_CODEPAGES,

@@ -930,7 +930,9 @@
     { key: 'jadwal_piket.manage', module: 'Karyawan', label: 'Kelola Master Tugas Piket', desc: 'Menambah, mengedit, mengatur urutan, mengarsipkan, atau menghapus master tugas piket.', defaults: { owner: true, admin: true, cashier: false } },
     // Akuntansi & Keuangan Granular
     { key: 'keuangan.view', module: 'Keuangan & Data', label: 'Akses Menu Keuangan (Kas, Tagihan & Retur)', desc: 'Melihat grup sub-menu Keuangan (Kas/Bank, Beban, Piutang, Hutang, Retur).', defaults: { owner: true, admin: true, cashier: true } },
-    { key: 'laporan.view', module: 'Keuangan & Data', label: 'Akses Menu Laporan & Laporan Penjualan', desc: 'Membuka menu Laporan Penjualan, filter periode & per item, ekspor CSV, dan cetak rekap.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'laporan.view', module: 'Keuangan & Data', label: 'Akses Menu Laporan (Umum / Legacy)', desc: 'Izin umum modul Laporan; menjadi fallback bila izin sub-laporan belum diatur khusus.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'laporan.penjualan.view', module: 'Keuangan & Data', label: 'Lihat Laporan Penjualan', desc: 'Membuka sub-menu Laporan Penjualan, filter periode & per item, ekspor CSV, dan cetak rekap.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'laporan.pembelian.view', module: 'Keuangan & Data', label: 'Lihat Laporan Pembelian', desc: 'Membuka sub-menu Laporan Pembelian, filter periode, supplier, status bayar & item, ekspor CSV, dan cetak.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'akuntansi.view', module: 'Akuntansi', label: 'Akses Menu Akuntansi (Pembukuan & Laporan)', desc: 'Melihat grup sub-menu Akuntansi (Saldo Awal, Jurnal & Buku Besar, Laba Rugi, Laporan Keuangan).', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'laba_rugi.view', module: 'Akuntansi', label: 'Lihat Laporan Laba Rugi', desc: 'Membuka halaman Laba Rugi, filter periode/shift, ekspor CSV, dan cetak laporan Laba Rugi.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'acc_opening_balance', module: 'Akuntansi', label: 'Persediaan Awal & Saldo Awal', desc: 'Mengisi, memposting, dan mengunci saldo awal stok, kas/bank, piutang, hutang & modal.', defaults: { owner: true, admin: true, cashier: false } },
@@ -1182,6 +1184,14 @@
           rolePermissions[roleKey][perm.key] = srcRole.inv_view_products;
         } else if (perm.key === 'laporan.view' && typeof srcRole.fin_view_reports === 'boolean') {
           rolePermissions[roleKey][perm.key] = srcRole.fin_view_reports;
+        } else if (perm.key === 'laporan.penjualan.view' || perm.key === 'laporan.pembelian.view') {
+          if (typeof srcRole['laporan.view'] === 'boolean') {
+            rolePermissions[roleKey][perm.key] = srcRole['laporan.view'];
+          } else if (typeof srcRole.fin_view_reports === 'boolean') {
+            rolePermissions[roleKey][perm.key] = srcRole.fin_view_reports;
+          } else {
+            rolePermissions[roleKey][perm.key] = defMatrix[roleKey][perm.key];
+          }
         } else {
           rolePermissions[roleKey][perm.key] = defMatrix[roleKey][perm.key];
         }

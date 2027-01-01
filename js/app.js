@@ -64,6 +64,7 @@
   let isOrderNavExpanded = false;
   let isKeuanganNavExpanded = false;
   let isAkuntansiNavExpanded = false;
+  let isLaporanNavExpanded = false;
   let financeStatementView = 'overview'; // 'overview' | 'pnl' | 'bs' | 'cf'
   let pnlPeriodMode = 'MONTH'; // 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM'
   let pnlDateFrom = '';
@@ -77,6 +78,16 @@
   let salesReportSelectedProductIds = new Set();
   let salesReportItemQuery = '';
   let isSrItemPickerOpen = false;
+  let purchaseReportPeriodMode = 'MONTH'; // 'DAY' | 'MONTH' | 'YEAR' | 'CUSTOM'
+  let purchaseReportDateFrom = '';
+  let purchaseReportDateTo = '';
+  let purchaseReportViewMode = 'period'; // 'period' | 'item'
+  let purchaseReportGroupBy = 'DAILY'; // 'DAILY' | 'MONTHLY' | 'YEARLY' | 'INVOICE'
+  let purchaseReportSupplierFilter = 'ALL';
+  let purchaseReportPayStatusFilter = 'ALL'; // 'ALL' | 'PAID' | 'TEMPO' | 'UNPAID' | 'PARTIAL'
+  let purchaseReportSelectedProductIds = new Set();
+  let purchaseReportItemQuery = '';
+  let isPrItemPickerOpen = false;
   let returnsSubView = 'sales'; // 'sales' | 'purchase'
   let ledgerSubView = 'journal'; // 'journal' | 'gl' | 'coa'
   let openingDraftInventory = null;
@@ -477,6 +488,10 @@
     reports: {
       title: 'Laporan Penjualan',
       subtitle: 'Ringkasan omzet, transaksi, qty terjual, serta rekap penjualan per periode dan per item.',
+    },
+    purchasereports: {
+      title: 'Laporan Pembelian',
+      subtitle: 'Rekap faktur pembelian distributor, total qty masuk, status bayar, sisa hutang tempo & per item.',
     },
   };
 
@@ -1088,6 +1103,10 @@
     );
   }
 
+  function isLaporanGroupTab(tab = activeTab) {
+    return tab === 'reports' || tab === 'purchasereports';
+  }
+
   function getActiveSubmenuKey() {
     if (activeTab === 'dashboard') {
       const normalized = normalizeDashboardSubView(dashboardSubView);
@@ -1102,7 +1121,7 @@
     }
     if (activeTab === 'lowstock' || activeTab === 'opname' || activeTab === 'stocklog') return activeTab;
     if (activeTab === 'planner' || activeTab === 'po') return activeTab;
-    if (isKeuanganGroupTab(activeTab) || isAkuntansiGroupTab(activeTab)) return activeTab;
+    if (isKeuanganGroupTab(activeTab) || isAkuntansiGroupTab(activeTab) || isLaporanGroupTab(activeTab)) return activeTab;
     return '';
   }
 
@@ -1330,6 +1349,7 @@
       const hasActiveOrder = isOrderGroupTab(activeTab);
       const hasActiveKeuangan = isKeuanganGroupTab(activeTab);
       const hasActiveAkuntansi = isAkuntansiGroupTab(activeTab);
+      const hasActiveLaporan = isLaporanGroupTab(activeTab);
       if (autoExpandIfActive) {
         if (hasActiveDashboard) isDashboardNavExpanded = true;
         if (hasActiveKaryawan) isKaryawanNavExpanded = true;
@@ -1337,6 +1357,7 @@
         if (hasActiveOrder) isOrderNavExpanded = true;
         if (hasActiveKeuangan) isKeuanganNavExpanded = true;
         if (hasActiveAkuntansi) isAkuntansiNavExpanded = true;
+        if (hasActiveLaporan) isLaporanNavExpanded = true;
       }
       syncAccordionGroupDom('navDashboardGroup', 'navDashboardGroupToggle', 'navDashboardSubmenu', isDashboardNavExpanded, hasActiveDashboard);
       syncAccordionGroupDom('navKaryawanGroup', 'navKaryawanGroupToggle', 'navKaryawanSubmenu', isKaryawanNavExpanded, hasActiveKaryawan);
@@ -1344,6 +1365,7 @@
       syncAccordionGroupDom('navOrderGroup', 'navOrderGroupToggle', 'navOrderSubmenu', isOrderNavExpanded, hasActiveOrder);
       syncAccordionGroupDom('navKeuanganGroup', 'navKeuanganGroupToggle', 'navKeuanganSubmenu', isKeuanganNavExpanded, hasActiveKeuangan);
       syncAccordionGroupDom('navAkuntansiGroup', 'navAkuntansiGroupToggle', 'navAkuntansiSubmenu', isAkuntansiNavExpanded, hasActiveAkuntansi);
+      syncAccordionGroupDom('navLaporanGroup', 'navLaporanGroupToggle', 'navLaporanSubmenu', isLaporanNavExpanded, hasActiveLaporan);
 
       const activeKey = getActiveSubmenuKey();
       document.querySelectorAll('.nav-subitem').forEach((btn) => {
@@ -1601,6 +1623,15 @@
       'srItemFoot',
       'srItemPickerList',
       'srSelectedItemsChips',
+      'purchaseReportKpis',
+      'prPeriodHead',
+      'prPeriodBody',
+      'prPeriodFoot',
+      'prItemHead',
+      'prItemBody',
+      'prItemFoot',
+      'prItemPickerList',
+      'prSelectedItemsChips',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -1819,6 +1850,12 @@
       salesReportSelectedProductIds = new Set();
       salesReportItemQuery = '';
       setSrItemPickerOpen(false);
+      purchaseReportSelectedProductIds = new Set();
+      purchaseReportItemQuery = '';
+      purchaseReportSupplierFilter = 'ALL';
+      purchaseReportPayStatusFilter = 'ALL';
+      setPrItemPickerOpen(false);
+      isLaporanNavExpanded = false;
       clearPrivateViewsDom();
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
       resetActiveTabToPosWithoutRender();
@@ -2119,6 +2156,7 @@
     ledger: 'Akuntansi',
     profitloss: 'Akuntansi',
     reports: 'Keuangan & Data',
+    purchasereports: 'Keuangan & Data',
     history: 'Keuangan & Audit',
     employees: 'Karyawan & RJAB',
     piket: 'Karyawan & RJAB',
@@ -2187,6 +2225,16 @@
       clean === 'sales-report'
     ) {
       return 'reports';
+    }
+    if (
+      clean === 'laporan_pembelian' ||
+      clean === 'laporan-pembelian' ||
+      clean === 'purchase_report' ||
+      clean === 'purchase-report' ||
+      clean === 'purchasereport' ||
+      clean === 'purchasereports'
+    ) {
+      return 'purchasereports';
     }
     if (clean === 'laporan_keuangan') return 'finance';
     if (clean === 'neraca') {
@@ -2569,6 +2617,7 @@
     isOrderNavExpanded = false;
     isKeuanganNavExpanded = false;
     isAkuntansiNavExpanded = false;
+    isLaporanNavExpanded = false;
     openingDraftInventory = null;
     attendanceQuickStatus = 'ALL';
     attendanceQuickShift = 'ALL';
@@ -2578,6 +2627,13 @@
     salesReportSelectedProductIds = new Set();
     salesReportItemQuery = '';
     setSrItemPickerOpen(false);
+    purchaseReportSelectedProductIds = new Set();
+    purchaseReportItemQuery = '';
+    purchaseReportSupplierFilter = 'ALL';
+    purchaseReportPayStatusFilter = 'ALL';
+    setPrItemPickerOpen(false);
+    const prSearchOnDirectLogout = document.getElementById('prItemSearchInput');
+    if (prSearchOnDirectLogout) prSearchOnDirectLogout.value = '';
     clearPrivateViewsDom();
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
@@ -3131,7 +3187,8 @@
     returns: ['acc_returns'],
     ledger: ['acc_ledger_coa'],
     profitloss: ['laba_rugi.view'],
-    reports: ['laporan.view'],
+    reports: ['laporan.penjualan.view'],
+    purchasereports: ['laporan.pembelian.view'],
     history: ['fin_history_audit'],
     stocklog: ['inv_view_products', 'inv_opname_input', 'inv_opname_approve', 'fin_history_audit'],
     suppliers: ['master_customers_suppliers'],
@@ -3385,6 +3442,12 @@
           canAccessTab('finance'));
       if (akuntansiGroupEl.classList) akuntansiGroupEl.classList.toggle('is-rjab-restricted', !canSeeAkuntansiGroup);
       akuntansiGroupEl.hidden = !canSeeAkuntansiGroup;
+    }
+    const laporanGroupEl = document.getElementById('navLaporanGroup');
+    if (laporanGroupEl) {
+      const canSeeLaporanGroup = canAccessTab('reports') || canAccessTab('purchasereports');
+      if (laporanGroupEl.classList) laporanGroupEl.classList.toggle('is-rjab-restricted', !canSeeLaporanGroup);
+      laporanGroupEl.hidden = !canSeeLaporanGroup;
     }
 
     const toggleElState = (id, allowed, lockedTitle = '') => {
@@ -3988,6 +4051,7 @@
       else if (activeTab === 'finance') renderFinance(enriched);
       else if (activeTab === 'profitloss') renderProfitLossTab();
       else if (activeTab === 'reports') renderSalesReportTab();
+      else if (activeTab === 'purchasereports') renderPurchaseReportTab();
       else if (activeTab === 'opening') renderOpeningTab();
       else if (activeTab === 'payables') renderPayablesTab();
       else if (activeTab === 'cashbank') renderCashBankTab();
@@ -14950,6 +15014,814 @@
     }
   }
 
+  // ==================== HALAMAN DEDICATED: LAPORAN PEMBELIAN ====================
+  function setPrItemPickerOpen(open) {
+    isPrItemPickerOpen = Boolean(open);
+    const pop = document.getElementById('prItemPickerPopover');
+    const btn = document.getElementById('btnPrItemPickerToggle');
+    if (pop) pop.hidden = !isPrItemPickerOpen;
+    if (btn && typeof btn.setAttribute === 'function') {
+      btn.setAttribute('aria-expanded', isPrItemPickerOpen ? 'true' : 'false');
+    }
+  }
+
+  function getPrGroupLabel(groupBy) {
+    if (groupBy === 'MONTHLY') return 'Bulanan';
+    if (groupBy === 'YEARLY') return 'Tahunan';
+    if (groupBy === 'INVOICE') return 'Detail Faktur';
+    return 'Harian';
+  }
+
+  function resolvePurchaseReportDateRange() {
+    const todayStr = Store.todayIso();
+    const monthStart = `${todayStr.slice(0, 7)}-01`;
+    const yearStart = `${todayStr.slice(0, 4)}-01-01`;
+    if (purchaseReportPeriodMode === 'DAY') {
+      return { mode: 'DAY', from: todayStr, to: todayStr, label: `Per Hari (${todayStr})` };
+    }
+    if (purchaseReportPeriodMode === 'YEAR') {
+      return { mode: 'YEAR', from: yearStart, to: todayStr, label: `Per Tahun (${yearStart} s/d ${todayStr})` };
+    }
+    if (purchaseReportPeriodMode === 'CUSTOM') {
+      let from = purchaseReportDateFrom || monthStart;
+      let to = purchaseReportDateTo || todayStr;
+      if (from && to && from > to) {
+        const tmp = from;
+        from = to;
+        to = tmp;
+      }
+      return { mode: 'CUSTOM', from, to, label: `${from} s/d ${to}` };
+    }
+    return { mode: 'MONTH', from: monthStart, to: todayStr, label: `Per Bulan (${monthStart} s/d ${todayStr})` };
+  }
+
+  function getPurchaseRecordDateIso(pur) {
+    if (!pur || typeof pur !== 'object') return '';
+    const raw = pur.purchaseDate || pur.date || pur.createdAt || pur.timestamp || '';
+    const s = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    return toLocalIsoDate(s);
+  }
+
+  function classifyPurchasePaymentState(rawPur) {
+    const pur = typeof Store.normalizePurchasePaymentFields === 'function'
+      ? Store.normalizePurchasePaymentFields(rawPur)
+      : rawPur;
+    const grandTotal = Math.max(0, Planner.roundCurrency(Number(pur?.grandTotal) || 0));
+    const isTempo = String(pur?.paymentType || '').trim().toUpperCase() === 'TEMPO';
+    const rem = isTempo ? Math.max(0, Planner.roundCurrency(Number(pur?.remainingBalance) || 0)) : 0;
+    const paid = isTempo ? Math.max(0, Planner.roundCurrency(Number(pur?.paidTotal) || 0)) : grandTotal;
+    const isPaid = !isTempo || rem <= 0.005 || String(pur?.paymentStatus || '').toUpperCase() === 'PAID';
+    const isPartial = isTempo && !isPaid && paid > 0.005;
+    const isUnpaid = isTempo && !isPaid && paid <= 0.005;
+    const statusCode = isPaid ? 'PAID' : isPartial ? 'PARTIAL' : 'UNPAID';
+    const statusLabel = !isTempo
+      ? 'Tunai / Lunas'
+      : isPaid
+      ? 'Lunas (Tempo)'
+      : isPartial
+      ? 'Tempo • Sebagian'
+      : 'Tempo • Belum Lunas';
+    return {
+      pur,
+      grandTotal,
+      paidTotal: isPaid ? grandTotal : paid,
+      remainingBalance: isPaid ? 0 : rem,
+      isTempo,
+      isPaid,
+      isPartial,
+      isUnpaid,
+      statusCode,
+      statusLabel,
+    };
+  }
+
+  function getPurchaseReportPayStatusLabel(code) {
+    if (code === 'PAID') return 'Lunas';
+    if (code === 'TEMPO') return 'Tempo (Aktif)';
+    if (code === 'UNPAID') return 'Tempo • Belum Dibayar';
+    if (code === 'PARTIAL') return 'Sebagian (DP/Cicilan)';
+    return 'Semua Status';
+  }
+
+  function populatePurchaseReportSupplierOptions() {
+    const sel = document.getElementById('prSupplierFilter');
+    if (!sel) return;
+    const prev = purchaseReportSupplierFilter || sel.value || 'ALL';
+    const supNames = new Map();
+    (state.suppliers || []).forEach((s) => {
+      const name = String(s?.name || '').trim();
+      if (name) supNames.set(name.toLowerCase(), name);
+    });
+    (state.purchases || []).forEach((p) => {
+      const name = String(p?.supplierName || '').trim();
+      if (name && !supNames.has(name.toLowerCase())) supNames.set(name.toLowerCase(), name);
+    });
+    const sorted = Array.from(supNames.values()).sort((a, b) => a.localeCompare(b));
+    sel.innerHTML = [
+      '<option value="ALL">Semua Supplier</option>',
+      ...sorted.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`),
+    ].join('');
+    sel.value = prev;
+    if (!sel.value) {
+      sel.value = 'ALL';
+      purchaseReportSupplierFilter = 'ALL';
+    }
+  }
+
+  function getPurchaseReportItemFilterLabel() {
+    const selSize = purchaseReportSelectedProductIds.size;
+    if (selSize === 0) return 'Semua Item';
+    if (selSize === 1) {
+      const onlyId = Array.from(purchaseReportSelectedProductIds)[0];
+      const prod = (state.products || []).find((p) => p && p.id === onlyId);
+      return prod ? `${prod.name}${prod.sku ? ` (${prod.sku})` : ''}` : '1 Item Dipilih';
+    }
+    return `${selSize} Item Dipilih`;
+  }
+
+  function computePurchaseReportData(range, opts = {}) {
+    const fromDate = range?.from || '';
+    const toDate = range?.to || Store.todayIso();
+    const supplierFilter = String(opts.supplierFilter || 'ALL').trim();
+    const payStatusFilter = String(opts.payStatusFilter || 'ALL').trim().toUpperCase();
+    const selectedIdsSet = opts.selectedIdsSet;
+    const hasItemFilter = Boolean(selectedIdsSet && selectedIdsSet.size > 0);
+    const activeGroup = ['DAILY', 'MONTHLY', 'YEARLY', 'INVOICE'].includes(opts.groupBy) ? opts.groupBy : 'DAILY';
+
+    const prodById = new Map();
+    const prodBySku = new Map();
+    (state.products || []).forEach((p) => {
+      if (!p) return;
+      if (p.id) prodById.set(p.id, p);
+      if (p.sku) prodBySku.set(String(p.sku).trim().toUpperCase(), p);
+    });
+
+    const periodMap = new Map();
+    const itemMap = new Map();
+    const invoiceRows = [];
+
+    let totalSpend = 0;
+    let totalPaid = 0;
+    let totalRemainingDebt = 0;
+    let totalBaseQty = 0;
+    let openTempoCount = 0;
+    let outsideCount = 0;
+    let outsideMinDate = '';
+    let outsideMaxDate = '';
+
+    const allPurchases = Array.isArray(state.purchases) ? state.purchases : [];
+
+    allPurchases.forEach((rawPur) => {
+      if (!rawPur || rawPur.status === 'VOID') return;
+      const pInfo = classifyPurchasePaymentState(rawPur);
+      const pur = pInfo.pur;
+      const dateIso = getPurchaseRecordDateIso(pur);
+      if (!dateIso) return;
+
+      const supName = String(pur.supplierName || 'Tanpa Supplier').trim() || 'Tanpa Supplier';
+      if (supplierFilter && supplierFilter !== 'ALL') {
+        if (supName.toLowerCase() !== supplierFilter.toLowerCase()) return;
+      }
+
+      if (payStatusFilter === 'PAID' && !pInfo.isPaid) return;
+      if (payStatusFilter === 'TEMPO' && (!pInfo.isTempo || pInfo.isPaid)) return;
+      if (payStatusFilter === 'UNPAID' && !pInfo.isUnpaid) return;
+      if (payStatusFilter === 'PARTIAL' && !pInfo.isPartial) return;
+
+      const items = Array.isArray(pur.items) ? pur.items : [];
+      const rawLineSubs = items.map((it) => {
+        if (it?.subtotal !== undefined && it?.subtotal !== null) return Number(it.subtotal) || 0;
+        return Planner.roundCurrency((Number(it?.buyPrice) || 0) * (Number(it?.qty) || 0));
+      });
+      const sumRawLines = rawLineSubs.reduce((s, v) => s + v, 0);
+      const invGrand = pInfo.grandTotal > 0 ? pInfo.grandTotal : sumRawLines;
+      const invScale = sumRawLines > 0 ? invGrand / sumRawLines : 1;
+
+      const matchedLines = [];
+      items.forEach((it, idx) => {
+        if (!it) return;
+        const skuUpper = String(it.sku || '').trim().toUpperCase();
+        const prod = (it.productId && prodById.get(it.productId)) || (skuUpper && prodBySku.get(skuUpper)) || null;
+        const canonicalId = prod?.id || it.productId || `sku:${skuUpper || it.name || idx}`;
+
+        if (hasItemFilter) {
+          const isSelected = selectedIdsSet.has(canonicalId) || (it.productId && selectedIdsSet.has(it.productId));
+          if (!isSelected) return;
+        }
+
+        const buyQty = Number(it.qty) || 0;
+        const uName = String(it.unitName || prod?.unit || 'Pcs').trim();
+        let conv = Number(it.conversionQty) || 0;
+        if (conv <= 0 && prod && Array.isArray(prod.units)) {
+          const matchedUnit = prod.units.find(
+            (u) => String(u?.unitName || '').trim().toLowerCase() === uName.toLowerCase()
+          );
+          if (matchedUnit) conv = Number(matchedUnit.conversionQty) || 1;
+        }
+        if (conv <= 0) conv = 1;
+        const baseQty =
+          it.baseQty !== undefined && it.baseQty !== null ? Number(it.baseQty) || 0 : Store.roundQty(buyQty * conv);
+        const lineSpend = Planner.roundCurrency(rawLineSubs[idx] * invScale);
+
+        matchedLines.push({
+          canonicalId,
+          sku: prod?.sku || it.sku || '-',
+          barcode: prod?.barcode || '',
+          name: prod?.name || it.name || 'Produk Tanpa Nama',
+          baseUnit: prod?.unit || (conv === 1 ? uName : '') || uName || 'Pcs',
+          unitName: uName,
+          buyQty,
+          baseQty,
+          lineSpend,
+        });
+      });
+
+      if (!matchedLines.length && (hasItemFilter || items.length > 0)) return;
+
+      const inDateRange = (!fromDate || dateIso >= fromDate) && (!toDate || dateIso <= toDate);
+      if (!inDateRange) {
+        outsideCount += 1;
+        if (!outsideMinDate || dateIso < outsideMinDate) outsideMinDate = dateIso;
+        if (!outsideMaxDate || dateIso > outsideMaxDate) outsideMaxDate = dateIso;
+        return;
+      }
+
+      if (!hasItemFilter && matchedLines.length > 0) {
+        const sumMatched = matchedLines.reduce((s, l) => s + l.lineSpend, 0);
+        const drift = Planner.roundCurrency(invGrand - sumMatched);
+        if (Math.abs(drift) > 0 && Math.abs(drift) <= 5) {
+          matchedLines[matchedLines.length - 1].lineSpend = Planner.roundCurrency(
+            matchedLines[matchedLines.length - 1].lineSpend + drift
+          );
+        }
+      }
+
+      const invSpend = matchedLines.length
+        ? Planner.roundCurrency(matchedLines.reduce((s, l) => s + l.lineSpend, 0))
+        : invGrand;
+      const shareRatio = hasItemFilter && invGrand > 0 ? Math.min(1, invSpend / invGrand) : 1;
+      const invPaid = Planner.roundCurrency(pInfo.paidTotal * shareRatio);
+      const invRemaining = pInfo.isPaid ? 0 : Planner.roundCurrency(Math.max(0, invSpend - invPaid));
+      const invBaseQty = Store.roundQty(matchedLines.reduce((s, l) => s + l.baseQty, 0));
+
+      totalSpend = Planner.roundCurrency(totalSpend + invSpend);
+      totalPaid = Planner.roundCurrency(totalPaid + invPaid);
+      totalRemainingDebt = Planner.roundCurrency(totalRemainingDebt + invRemaining);
+      totalBaseQty = Store.roundQty(totalBaseQty + invBaseQty);
+      if (pInfo.isTempo && invRemaining > 0.005) openTempoCount += 1;
+
+      invoiceRows.push({
+        id: pur.id || '',
+        transactionNo: pur.transactionNo || pur.id || '-',
+        invoiceNoteNo: pur.invoiceNoteNo || '-',
+        poNumber: pur.poNumber || '',
+        purchaseDate: dateIso,
+        supplierName: supName,
+        paymentType: pInfo.isTempo ? 'TEMPO' : 'CASH',
+        statusCode: pInfo.statusCode,
+        statusLabel: pInfo.statusLabel,
+        dueDate: pur.dueDate || '',
+        lineCount: matchedLines.length,
+        totalBaseQty: invBaseQty,
+        totalSpend: invSpend,
+        paidAmount: invPaid,
+        remainingDebt: invRemaining,
+      });
+
+      const periodKey =
+        activeGroup === 'YEARLY'
+          ? dateIso.slice(0, 4)
+          : activeGroup === 'MONTHLY'
+          ? dateIso.slice(0, 7)
+          : dateIso;
+      const periodLabel =
+        activeGroup === 'YEARLY'
+          ? `Tahun ${periodKey}`
+          : activeGroup === 'MONTHLY'
+          ? formatSrMonthLabel(periodKey)
+          : periodKey;
+
+      if (!periodMap.has(periodKey)) {
+        periodMap.set(periodKey, {
+          key: periodKey,
+          label: periodLabel,
+          invoiceCount: 0,
+          totalBaseQty: 0,
+          totalSpend: 0,
+          totalPaid: 0,
+          totalRemainingDebt: 0,
+        });
+      }
+      const pBucket = periodMap.get(periodKey);
+      pBucket.invoiceCount += 1;
+      pBucket.totalBaseQty = Store.roundQty(pBucket.totalBaseQty + invBaseQty);
+      pBucket.totalSpend = Planner.roundCurrency(pBucket.totalSpend + invSpend);
+      pBucket.totalPaid = Planner.roundCurrency(pBucket.totalPaid + invPaid);
+      pBucket.totalRemainingDebt = Planner.roundCurrency(pBucket.totalRemainingDebt + invRemaining);
+
+      matchedLines.forEach((line) => {
+        if (!itemMap.has(line.canonicalId)) {
+          itemMap.set(line.canonicalId, {
+            productId: line.canonicalId,
+            sku: line.sku,
+            barcode: line.barcode,
+            name: line.name,
+            baseUnit: line.baseUnit,
+            totalBaseQty: 0,
+            subtotal: 0,
+            invoiceIds: new Set(),
+            unitMap: new Map(),
+            suppliers: new Set(),
+          });
+        }
+        const row = itemMap.get(line.canonicalId);
+        row.totalBaseQty = Store.roundQty(row.totalBaseQty + line.baseQty);
+        row.subtotal = Planner.roundCurrency(row.subtotal + line.lineSpend);
+        row.invoiceIds.add(pur.id || pur.transactionNo || dateIso);
+        row.suppliers.add(supName);
+        const uKey = String(line.unitName || line.baseUnit || 'Pcs').trim();
+        row.unitMap.set(uKey, Store.roundQty((row.unitMap.get(uKey) || 0) + line.buyQty));
+      });
+    });
+
+    const invoiceCount = invoiceRows.length;
+    const avgInvoiceValue = invoiceCount > 0 ? Planner.roundCurrency(totalSpend / invoiceCount) : 0;
+
+    invoiceRows.sort((a, b) =>
+      b.purchaseDate.localeCompare(a.purchaseDate) || b.transactionNo.localeCompare(a.transactionNo)
+    );
+
+    const periodRows = Array.from(periodMap.values()).sort((a, b) => b.key.localeCompare(a.key));
+
+    const itemRows = Array.from(itemMap.values())
+      .map((r) => {
+        const unitParts = Array.from(r.unitMap.entries()).map(([uName, q]) => `${formatQty(q)} ${uName}`);
+        const isSingleSameUnit = r.unitMap.size === 1 && r.unitMap.has(r.baseUnit);
+        const supArr = Array.from(r.suppliers);
+        const supplierSummary = supArr.length <= 2 ? supArr.join(', ') : `${supArr[0]} (+${supArr.length - 1})`;
+        return {
+          productId: r.productId,
+          sku: r.sku,
+          barcode: r.barcode,
+          name: r.name,
+          baseUnit: r.baseUnit,
+          unitDisplay: r.baseUnit,
+          unitBreakdown: isSingleSameUnit ? '' : unitParts.join(' • '),
+          invoiceCount: r.invoiceIds.size,
+          totalBaseQty: r.totalBaseQty,
+          avgBuyPrice: r.totalBaseQty > 0 ? Planner.roundCurrency(r.subtotal / r.totalBaseQty) : 0,
+          subtotal: r.subtotal,
+          spendSharePct: totalSpend > 0 ? (r.subtotal / totalSpend) * 100 : 0,
+          supplierSummary,
+        };
+      })
+      .sort((a, b) => b.subtotal - a.subtotal || b.totalBaseQty - a.totalBaseQty || a.name.localeCompare(b.name));
+
+    return {
+      summary: {
+        totalSpend,
+        totalPaid,
+        totalRemainingDebt,
+        invoiceCount,
+        avgInvoiceValue,
+        openTempoCount,
+        totalBaseQty,
+        uniqueItemCount: itemRows.length,
+        outsideCount,
+        outsideMinDate,
+        outsideMaxDate,
+      },
+      periodRows,
+      invoiceRows,
+      itemRows,
+    };
+  }
+
+  function renderPurchaseReportItemPicker() {
+    const allProducts = (state.products || []).filter((p) => p && p.id);
+    const validIdSet = new Set(allProducts.map((p) => p.id));
+    purchaseReportSelectedProductIds.forEach((id) => {
+      if (!validIdSet.has(id)) purchaseReportSelectedProductIds.delete(id);
+    });
+
+    const filtered = allProducts
+      .filter((p) => matchesSalesReportProductQuery(p, purchaseReportItemQuery))
+      .sort((a, b) => {
+        const aSel = purchaseReportSelectedProductIds.has(a.id) ? 0 : 1;
+        const bSel = purchaseReportSelectedProductIds.has(b.id) ? 0 : 1;
+        if (aSel !== bSel) return aSel - bSel;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+
+    const badgeTextEl = document.getElementById('prItemFilterBadgeText');
+    const toggleBtn = document.getElementById('btnPrItemPickerToggle');
+    const selCount = purchaseReportSelectedProductIds.size;
+    if (badgeTextEl) {
+      badgeTextEl.textContent = selCount === 0 ? 'Semua Item' : `${selCount} Item Dipilih`;
+    }
+    if (toggleBtn && toggleBtn.classList) {
+      toggleBtn.classList.toggle('has-selection', selCount > 0);
+    }
+
+    const countEl = document.getElementById('prItemPickerCount');
+    if (countEl) {
+      countEl.textContent = `Menampilkan ${filtered.length} dari ${allProducts.length} produk${selCount > 0 ? ` • ${selCount} dipilih` : ' (Semua Item)'}`;
+    }
+
+    const listEl = document.getElementById('prItemPickerList');
+    if (listEl) {
+      if (!filtered.length) {
+        listEl.innerHTML =
+          '<div class="empty-state" style="padding:1rem;font-size:12.5px;">Tidak ada produk yang cocok dengan pencarian SKU / barcode / nama.</div>';
+      } else {
+        listEl.innerHTML = filtered
+          .map((p) => {
+            const checked = purchaseReportSelectedProductIds.has(p.id);
+            const unitBarcodes = (p.units || [])
+              .map((u) => u?.unitBarcode)
+              .filter(Boolean)
+              .join(', ');
+            const barcodeInfo = p.barcode || unitBarcodes;
+            return `
+              <label class="sr-item-option${checked ? ' is-selected' : ''}">
+                <input type="checkbox" class="pr-item-checkbox" data-product-id="${escapeHtml(p.id)}"${checked ? ' checked' : ''} />
+                <span class="sr-item-option-main">
+                  <span class="sr-item-option-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                  <span class="sr-item-option-meta">${escapeHtml(p.sku || '-')}${barcodeInfo ? ` • Barcode: ${escapeHtml(barcodeInfo)}` : ''}</span>
+                </span>
+                <span class="sr-item-option-unit">${escapeHtml(p.unit || 'Pcs')}</span>
+              </label>`;
+          })
+          .join('');
+      }
+    }
+
+    const chipsEl = document.getElementById('prSelectedItemsChips');
+    if (chipsEl) {
+      if (selCount === 0) {
+        chipsEl.hidden = true;
+        chipsEl.innerHTML = '';
+      } else {
+        const prodMap = new Map(allProducts.map((p) => [p.id, p]));
+        const chipHtml = Array.from(purchaseReportSelectedProductIds)
+          .map((id) => {
+            const p = prodMap.get(id);
+            if (!p) return '';
+            const label = p.sku ? `[${p.sku}] ${p.name}` : p.name;
+            return `
+              <span class="sr-chip" title="${escapeHtml(label)}">
+                <span class="sr-chip-label">${escapeHtml(label)}</span>
+                <button type="button" class="sr-chip-remove" data-pr-remove-item="${escapeHtml(id)}" aria-label="Hapus filter ${escapeHtml(p.name)}">&times;</button>
+              </span>`;
+          })
+          .join('');
+        const clearAllBtn =
+          selCount > 1
+            ? '<button type="button" class="btn btn-xs btn-outline" data-pr-clear-all="1">Reset Semua</button>'
+            : '';
+        chipsEl.innerHTML = chipHtml + clearAllBtn;
+        chipsEl.hidden = false;
+      }
+    }
+  }
+
+  function renderPurchaseReportTab() {
+    if (!canAccessTab('purchasereports')) {
+      switchTab(canAccessTab('reports') ? 'reports' : 'pos');
+      return;
+    }
+
+    populatePurchaseReportSupplierOptions();
+    const paySel = document.getElementById('prPayStatusFilter');
+    if (paySel && paySel.value !== purchaseReportPayStatusFilter) {
+      paySel.value = purchaseReportPayStatusFilter;
+    }
+
+    const range = resolvePurchaseReportDateRange();
+    purchaseReportDateFrom = range.from;
+    purchaseReportDateTo = range.to;
+
+    const fromEl = document.getElementById('prDateFrom');
+    const toEl = document.getElementById('prDateTo');
+    if (fromEl && fromEl.value !== range.from) fromEl.value = range.from;
+    if (toEl && toEl.value !== range.to) toEl.value = range.to;
+
+    const periodBar = document.getElementById('prPeriodBar');
+    if (periodBar && typeof periodBar.querySelectorAll === 'function') {
+      periodBar.querySelectorAll('.btn-pr-period').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.prPeriod === range.mode);
+      });
+    }
+
+    const viewTabs = document.getElementById('prViewTabs');
+    if (viewTabs && typeof viewTabs.querySelectorAll === 'function') {
+      viewTabs.querySelectorAll('.btn-cust-tab').forEach((btn) => {
+        const isActive = (btn.dataset?.prView || 'period') === purchaseReportViewMode;
+        btn.classList.toggle('active', isActive);
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        }
+      });
+    }
+
+    const groupBar = document.getElementById('prGroupByBar');
+    if (groupBar) {
+      groupBar.hidden = purchaseReportViewMode !== 'period';
+      if (typeof groupBar.querySelectorAll === 'function') {
+        groupBar.querySelectorAll('.btn-sr-group').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset?.prGroup === purchaseReportGroupBy);
+        });
+      }
+    }
+
+    const periodPane = document.getElementById('prPeriodPane');
+    const itemPane = document.getElementById('prItemPane');
+    if (periodPane) periodPane.hidden = purchaseReportViewMode !== 'period';
+    if (itemPane) itemPane.hidden = purchaseReportViewMode !== 'item';
+
+    renderPurchaseReportItemPicker();
+
+    const supplierLabel = purchaseReportSupplierFilter === 'ALL' ? 'Semua Supplier' : purchaseReportSupplierFilter;
+    const payStatusLabel = getPurchaseReportPayStatusLabel(purchaseReportPayStatusFilter);
+    const itemFilterLabel = getPurchaseReportItemFilterLabel();
+    const report = computePurchaseReportData(range, {
+      supplierFilter: purchaseReportSupplierFilter,
+      payStatusFilter: purchaseReportPayStatusFilter,
+      selectedIdsSet: purchaseReportSelectedProductIds,
+      groupBy: purchaseReportGroupBy,
+    });
+    const { summary, periodRows, invoiceRows, itemRows } = report;
+
+    const metaEl = document.getElementById('prActiveFilterMeta');
+    if (metaEl) {
+      metaEl.textContent = `${range.label} • ${supplierLabel} • ${payStatusLabel}`;
+    }
+
+    const kpiEl = document.getElementById('purchaseReportKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card info">
+          <div class="kpi-label">Total Pembelian</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(summary.totalSpend)}</div>
+          <div class="kpi-sub">${escapeHtml(range.label)} • ${escapeHtml(supplierLabel)}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Jumlah Faktur</div>
+          <div class="kpi-value tabular-nums">${formatNumber(summary.invoiceCount, 0)}</div>
+          <div class="kpi-sub">Rata-rata: ${formatRupiah(summary.avgInvoiceValue)} / faktur</div>
+        </div>
+        <div class="kpi-card success">
+          <div class="kpi-label">Total Qty Masuk</div>
+          <div class="kpi-value tabular-nums">${formatQty(summary.totalBaseQty)}</div>
+          <div class="kpi-sub">${formatNumber(summary.uniqueItemCount, 0)} SKU dibeli • ${escapeHtml(itemFilterLabel)}</div>
+        </div>
+        <div class="kpi-card ${summary.totalRemainingDebt > 0 ? 'warning' : 'success'}">
+          <div class="kpi-label">Sisa Hutang Tempo</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(summary.totalRemainingDebt)}</div>
+          <div class="kpi-sub">${formatNumber(summary.openTempoCount, 0)} faktur tempo aktif • Terbayar: ${formatRupiah(summary.totalPaid)}</div>
+        </div>
+      `;
+    }
+
+    const outsideHintHtml =
+      summary.outsideCount > 0 && summary.outsideMinDate && summary.outsideMaxDate
+        ? ` Terdapat <strong>${formatNumber(summary.outsideCount, 0)} faktur</strong> di luar rentang tanggal ini (${escapeHtml(summary.outsideMinDate)} s/d ${escapeHtml(summary.outsideMaxDate)}). <button type="button" class="btn btn-xs btn-outline pr-empty-hint-btn btn-pr-jump-all-dates" data-from="${escapeHtml(summary.outsideMinDate)}" data-to="${escapeHtml(summary.outsideMaxDate)}">Tampilkan Semua Faktur</button>`
+        : '';
+
+    const pHead = document.getElementById('prPeriodHead');
+    const pBody = document.getElementById('prPeriodBody');
+    const pFoot = document.getElementById('prPeriodFoot');
+    if (pHead && pBody && pFoot) {
+      if (purchaseReportGroupBy === 'INVOICE') {
+        pHead.innerHTML = `
+          <tr>
+            <th>No. Transaksi / Nota</th>
+            <th>Tanggal</th>
+            <th>Supplier</th>
+            <th>Status Bayar &amp; JT</th>
+            <th class="num">Qty Masuk</th>
+            <th class="num">Total Faktur</th>
+            <th class="num">Terbayar</th>
+            <th class="num">Sisa Hutang</th>
+          </tr>`;
+        if (!invoiceRows.length) {
+          pBody.innerHTML = `<tr><td colspan="8" class="empty-state">Tidak ada faktur pembelian pada filter aktif.${outsideHintHtml}</td></tr>`;
+          pFoot.innerHTML = '';
+        } else {
+          pBody.innerHTML = invoiceRows
+            .map((r) => {
+              const badgeCls =
+                r.statusCode === 'PAID'
+                  ? 'badge-optimal'
+                  : r.statusCode === 'PARTIAL'
+                  ? 'badge-reorder'
+                  : 'badge-critical';
+              return `
+              <tr>
+                <td class="sr-nowrap"><strong>${escapeHtml(r.transactionNo)}</strong>${r.invoiceNoteNo && r.invoiceNoteNo !== '-' ? `<div class="sr-prod-sku">Nota: ${escapeHtml(r.invoiceNoteNo)}</div>` : ''}</td>
+                <td class="sr-nowrap">${escapeHtml(r.purchaseDate)}</td>
+                <td>${escapeHtml(r.supplierName)}</td>
+                <td class="sr-nowrap"><span class="badge ${badgeCls}">${escapeHtml(r.statusLabel)}</span>${r.dueDate && r.remainingDebt > 0 ? `<div class="sr-prod-sku">JT: ${escapeHtml(r.dueDate)}</div>` : ''}</td>
+                <td class="num sr-nowrap">${formatQty(r.totalBaseQty)}</td>
+                <td class="num sr-nowrap"><strong>${formatRupiah(r.totalSpend)}</strong></td>
+                <td class="num sr-nowrap">${formatRupiah(r.paidAmount)}</td>
+                <td class="num sr-nowrap ${r.remainingDebt > 0 ? 'text-danger' : 'text-success'}">${formatRupiah(r.remainingDebt)}</td>
+              </tr>`;
+            })
+            .join('');
+          pFoot.innerHTML = `
+            <tr>
+              <td colspan="4">TOTAL (${formatNumber(summary.invoiceCount, 0)} Faktur)</td>
+              <td class="num sr-nowrap">${formatQty(summary.totalBaseQty)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalSpend)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalPaid)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalRemainingDebt)}</td>
+            </tr>`;
+        }
+      } else {
+        pHead.innerHTML = `
+          <tr>
+            <th>Periode (${escapeHtml(getPrGroupLabel(purchaseReportGroupBy))})</th>
+            <th class="num">Jml Faktur</th>
+            <th class="num">Total Qty Masuk</th>
+            <th class="num">Total Pembelian</th>
+            <th class="num">Terbayar</th>
+            <th class="num">Sisa Hutang Tempo</th>
+          </tr>`;
+        if (!periodRows.length) {
+          pBody.innerHTML = `<tr><td colspan="6" class="empty-state">Tidak ada transaksi pembelian pada periode &amp; filter ini.${outsideHintHtml}</td></tr>`;
+          pFoot.innerHTML = '';
+        } else {
+          pBody.innerHTML = periodRows
+            .map(
+              (r) => `
+              <tr>
+                <td class="sr-nowrap"><strong>${escapeHtml(r.label)}</strong></td>
+                <td class="num sr-nowrap">${formatNumber(r.invoiceCount, 0)}</td>
+                <td class="num sr-nowrap">${formatQty(r.totalBaseQty)}</td>
+                <td class="num sr-nowrap"><strong>${formatRupiah(r.totalSpend)}</strong></td>
+                <td class="num sr-nowrap">${formatRupiah(r.totalPaid)}</td>
+                <td class="num sr-nowrap ${r.totalRemainingDebt > 0 ? 'text-danger' : 'text-success'}">${formatRupiah(r.totalRemainingDebt)}</td>
+              </tr>`
+            )
+            .join('');
+          pFoot.innerHTML = `
+            <tr>
+              <td>TOTAL (${formatNumber(periodRows.length, 0)} Periode)</td>
+              <td class="num sr-nowrap">${formatNumber(summary.invoiceCount, 0)}</td>
+              <td class="num sr-nowrap">${formatQty(summary.totalBaseQty)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalSpend)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalPaid)}</td>
+              <td class="num sr-nowrap">${formatRupiah(summary.totalRemainingDebt)}</td>
+            </tr>`;
+        }
+      }
+    }
+
+    const iHead = document.getElementById('prItemHead');
+    const iBody = document.getElementById('prItemBody');
+    const iFoot = document.getElementById('prItemFoot');
+    if (iHead && iBody && iFoot) {
+      iHead.innerHTML = `
+        <tr>
+          <th>SKU &amp; Produk</th>
+          <th class="num">Qty Masuk</th>
+          <th>Satuan</th>
+          <th class="num">Rata-Rata Beli</th>
+          <th class="num">Subtotal Pembelian</th>
+          <th class="num">Porsi Belanja</th>
+          <th>Supplier</th>
+        </tr>`;
+      if (!itemRows.length) {
+        iBody.innerHTML = `<tr><td colspan="7" class="empty-state">Tidak ada pembelian item sesuai periode &amp; filter terpilih.${outsideHintHtml}</td></tr>`;
+        iFoot.innerHTML = '';
+      } else {
+        iBody.innerHTML = itemRows
+          .map((r) => {
+            const pctWidth = Math.max(0, Math.min(100, r.spendSharePct));
+            return `
+              <tr>
+                <td class="sr-prod-cell">
+                  <div class="sr-prod-name">${escapeHtml(r.name)}</div>
+                  <div class="sr-prod-sku">${escapeHtml(r.sku)}${r.barcode ? ` • ${escapeHtml(r.barcode)}` : ''} • ${formatNumber(r.invoiceCount, 0)} faktur</div>
+                </td>
+                <td class="num sr-nowrap"><strong>${formatQty(r.totalBaseQty)}</strong>${r.unitBreakdown ? `<div class="sr-prod-sku">${escapeHtml(r.unitBreakdown)}</div>` : ''}</td>
+                <td class="sr-nowrap">${escapeHtml(r.unitDisplay)}</td>
+                <td class="num sr-nowrap">${formatRupiah(r.avgBuyPrice)}</td>
+                <td class="num sr-nowrap"><strong>${formatRupiah(r.subtotal)}</strong></td>
+                <td class="num sr-nowrap">
+                  <span class="sr-contrib-wrap">
+                    <span class="sr-contrib-track" aria-hidden="true"><span class="sr-contrib-fill" style="width:${pctWidth.toFixed(1)}%"></span></span>
+                    <span>${formatNumber(r.spendSharePct, 1)}%</span>
+                  </span>
+                </td>
+                <td>${escapeHtml(r.supplierSummary || '-')}</td>
+              </tr>`;
+          })
+          .join('');
+        iFoot.innerHTML = `
+          <tr>
+            <td>TOTAL (${formatNumber(itemRows.length, 0)} SKU)</td>
+            <td class="num sr-nowrap">${formatQty(summary.totalBaseQty)}</td>
+            <td>-</td>
+            <td class="num sr-nowrap">-</td>
+            <td class="num sr-nowrap">${formatRupiah(summary.totalSpend)}</td>
+            <td class="num sr-nowrap">${summary.totalSpend > 0 ? '100,0%' : '0,0%'}</td>
+            <td>-</td>
+          </tr>`;
+      }
+    }
+  }
+
+  function exportPurchaseReportCsv() {
+    if (!canAccessTab('purchasereports')) return;
+    const range = resolvePurchaseReportDateRange();
+    const report = computePurchaseReportData(range, {
+      supplierFilter: purchaseReportSupplierFilter,
+      payStatusFilter: purchaseReportPayStatusFilter,
+      selectedIdsSet: purchaseReportSelectedProductIds,
+      groupBy: purchaseReportGroupBy,
+    });
+    const { summary, periodRows, invoiceRows, itemRows } = report;
+    if (typeof Export.exportCsv !== 'function') return;
+
+    const baseName = `laporan-pembelian-${purchaseReportViewMode}-${range.from || Store.todayIso()}-${range.to || Store.todayIso()}.csv`;
+    if (purchaseReportViewMode === 'item') {
+      const headers = ['SKU', 'Produk', 'Qty Masuk', 'Satuan', 'Rincian Satuan', 'Rata-Rata Beli', 'Subtotal Pembelian', 'Porsi Belanja (%)', 'Supplier'];
+      const rows = itemRows.map((r) => [
+        r.sku,
+        r.name,
+        r.totalBaseQty,
+        r.unitDisplay,
+        r.unitBreakdown || `${r.totalBaseQty} ${r.baseUnit}`,
+        r.avgBuyPrice,
+        r.subtotal,
+        Number(r.spendSharePct.toFixed(2)),
+        r.supplierSummary,
+      ]);
+      rows.push(['TOTAL', `${itemRows.length} SKU`, summary.totalBaseQty, '-', '-', '', summary.totalSpend, summary.totalSpend > 0 ? 100 : 0, '-']);
+      Export.exportCsv(baseName, headers, rows);
+    } else if (purchaseReportGroupBy === 'INVOICE') {
+      const headers = ['No. Transaksi', 'No. Nota', 'Tanggal', 'Supplier', 'Status Bayar', 'Jatuh Tempo', 'Qty Masuk', 'Total Faktur', 'Terbayar', 'Sisa Hutang'];
+      const rows = invoiceRows.map((r) => [
+        r.transactionNo,
+        r.invoiceNoteNo,
+        r.purchaseDate,
+        r.supplierName,
+        r.statusLabel,
+        r.dueDate || '-',
+        r.totalBaseQty,
+        r.totalSpend,
+        r.paidAmount,
+        r.remainingDebt,
+      ]);
+      rows.push(['TOTAL', `${summary.invoiceCount} Faktur`, '', '', '', '', summary.totalBaseQty, summary.totalSpend, summary.totalPaid, summary.totalRemainingDebt]);
+      Export.exportCsv(baseName, headers, rows);
+    } else {
+      const headers = ['Periode', 'Jumlah Faktur', 'Total Qty Masuk', 'Total Pembelian', 'Terbayar', 'Sisa Hutang Tempo'];
+      const rows = periodRows.map((r) => [
+        r.label,
+        r.invoiceCount,
+        r.totalBaseQty,
+        r.totalSpend,
+        r.totalPaid,
+        r.totalRemainingDebt,
+      ]);
+      rows.push(['TOTAL', summary.invoiceCount, summary.totalBaseQty, summary.totalSpend, summary.totalPaid, summary.totalRemainingDebt]);
+      Export.exportCsv(baseName, headers, rows);
+    }
+
+    showToast('Laporan Pembelian berhasil diekspor ke CSV.');
+  }
+
+  function printPurchaseReportPage() {
+    if (!canAccessTab('purchasereports')) return;
+    const range = resolvePurchaseReportDateRange();
+    const report = computePurchaseReportData(range, {
+      supplierFilter: purchaseReportSupplierFilter,
+      payStatusFilter: purchaseReportPayStatusFilter,
+      selectedIdsSet: purchaseReportSelectedProductIds,
+      groupBy: purchaseReportGroupBy,
+    });
+    if (typeof Export.printPurchaseReport === 'function') {
+      Export.printPurchaseReport({
+        settings: state.settings,
+        periodLabel: range.label,
+        supplierFilterLabel: purchaseReportSupplierFilter === 'ALL' ? 'Semua Supplier' : purchaseReportSupplierFilter,
+        payStatusLabel: getPurchaseReportPayStatusLabel(purchaseReportPayStatusFilter),
+        itemFilterLabel: getPurchaseReportItemFilterLabel(),
+        viewMode: purchaseReportViewMode,
+        groupLabel: getPrGroupLabel(purchaseReportGroupBy),
+        summary: report.summary,
+        periodRows: report.periodRows,
+        invoiceRows: report.invoiceRows,
+        itemRows: report.itemRows,
+        printedBy: getActiveUserActor().name,
+      });
+    }
+  }
+
   // ==================== HALAMAN DEDICATED: LABA RUGI (INCOME STATEMENT) ====================
   function resolvePnlDateRange() {
     const todayStr = Store.todayIso();
@@ -20856,6 +21728,12 @@
     document.getElementById('navAkuntansiGroupToggle')?.addEventListener('click', () => {
       preserveSidebarNavScroll(() => {
         isAkuntansiNavExpanded = !isAkuntansiNavExpanded;
+        syncKaryawanNavUi();
+      });
+    });
+    document.getElementById('navLaporanGroupToggle')?.addEventListener('click', () => {
+      preserveSidebarNavScroll(() => {
+        isLaporanNavExpanded = !isLaporanNavExpanded;
         syncKaryawanNavUi();
       });
     });
@@ -27200,6 +28078,7 @@
         isOrderNavExpanded = false;
         isKeuanganNavExpanded = false;
         isAkuntansiNavExpanded = false;
+        isLaporanNavExpanded = false;
         openingDraftInventory = null;
         attendanceQuickStatus = 'ALL';
         attendanceQuickShift = 'ALL';
@@ -27211,6 +28090,13 @@
         setSrItemPickerOpen(false);
         const srSearchEl = document.getElementById('srItemSearchInput');
         if (srSearchEl) srSearchEl.value = '';
+        purchaseReportSelectedProductIds = new Set();
+        purchaseReportItemQuery = '';
+        purchaseReportSupplierFilter = 'ALL';
+        purchaseReportPayStatusFilter = 'ALL';
+        setPrItemPickerOpen(false);
+        const prSearchEl = document.getElementById('prItemSearchInput');
+        if (prSearchEl) prSearchEl.value = '';
         clearPrivateViewsDom();
         closeAllOverlaysForAuthTransition();
         persist();
@@ -27643,6 +28529,113 @@
     });
     document.getElementById('btnSrExportCsv')?.addEventListener('click', exportSalesReportCsv);
     document.getElementById('btnSrPrint')?.addEventListener('click', printSalesReportPage);
+
+    // ==================== MODUL LAPORAN PEMBELIAN EVENTS ====================
+    document.getElementById('prPeriodBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-pr-period') : null;
+      if (!btn || !btn.dataset?.prPeriod) return;
+      const nextPeriod = btn.dataset.prPeriod;
+      purchaseReportPeriodMode = nextPeriod;
+      if (nextPeriod === 'YEAR') purchaseReportGroupBy = 'MONTHLY';
+      else if (nextPeriod === 'DAY' || nextPeriod === 'MONTH') purchaseReportGroupBy = 'DAILY';
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prDateFrom')?.addEventListener('change', (e) => {
+      purchaseReportDateFrom = String(e.target?.value || '');
+      purchaseReportPeriodMode = 'CUSTOM';
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prDateTo')?.addEventListener('change', (e) => {
+      purchaseReportDateTo = String(e.target?.value || '');
+      purchaseReportPeriodMode = 'CUSTOM';
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prSupplierFilter')?.addEventListener('change', (e) => {
+      purchaseReportSupplierFilter = String(e.target?.value || 'ALL');
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prPayStatusFilter')?.addEventListener('change', (e) => {
+      purchaseReportPayStatusFilter = String(e.target?.value || 'ALL');
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prViewTabs')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
+      if (!btn || !btn.dataset?.prView) return;
+      purchaseReportViewMode = btn.dataset.prView === 'item' ? 'item' : 'period';
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prGroupByBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-sr-group') : null;
+      if (!btn || !btn.dataset?.prGroup) return;
+      purchaseReportGroupBy = btn.dataset.prGroup;
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prItemSearchInput')?.addEventListener('focus', () => {
+      renderPurchaseReportItemPicker();
+      setPrItemPickerOpen(true);
+    });
+    document.getElementById('prItemSearchInput')?.addEventListener('input', (e) => {
+      purchaseReportItemQuery = String(e.target?.value || '');
+      renderPurchaseReportItemPicker();
+      setPrItemPickerOpen(true);
+    });
+    document.getElementById('btnPrItemPickerToggle')?.addEventListener('click', () => {
+      if (!isPrItemPickerOpen) renderPurchaseReportItemPicker();
+      setPrItemPickerOpen(!isPrItemPickerOpen);
+    });
+    document.getElementById('btnPrSelectAllItems')?.addEventListener('click', () => {
+      purchaseReportSelectedProductIds.clear();
+      purchaseReportItemQuery = '';
+      const searchEl = document.getElementById('prItemSearchInput');
+      if (searchEl) searchEl.value = '';
+      renderPurchaseReportTab();
+    });
+    document.getElementById('btnPrCloseItemPicker')?.addEventListener('click', () => {
+      setPrItemPickerOpen(false);
+    });
+    document.getElementById('prItemPickerList')?.addEventListener('change', (e) => {
+      const cb = typeof e.target?.closest === 'function' ? e.target.closest('.pr-item-checkbox') : null;
+      if (!cb || !cb.dataset?.productId) return;
+      const pid = cb.dataset.productId;
+      if (cb.checked) purchaseReportSelectedProductIds.add(pid);
+      else purchaseReportSelectedProductIds.delete(pid);
+      renderPurchaseReportTab();
+    });
+    document.getElementById('prSelectedItemsChips')?.addEventListener('click', (e) => {
+      const rmBtn = typeof e.target?.closest === 'function' ? e.target.closest('[data-pr-remove-item]') : null;
+      if (rmBtn && rmBtn.dataset?.prRemoveItem) {
+        purchaseReportSelectedProductIds.delete(rmBtn.dataset.prRemoveItem);
+        renderPurchaseReportTab();
+        return;
+      }
+      const clearBtn = typeof e.target?.closest === 'function' ? e.target.closest('[data-pr-clear-all]') : null;
+      if (clearBtn) {
+        purchaseReportSelectedProductIds.clear();
+        renderPurchaseReportTab();
+      }
+    });
+    document.getElementById('tab-purchasereports')?.addEventListener('click', (e) => {
+      const jumpBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-pr-jump-all-dates') : null;
+      if (!jumpBtn) return;
+      purchaseReportDateFrom = jumpBtn.dataset?.from || '';
+      purchaseReportDateTo = jumpBtn.dataset?.to || Store.todayIso();
+      purchaseReportPeriodMode = 'CUSTOM';
+      renderPurchaseReportTab();
+    });
+    document.addEventListener('click', (e) => {
+      if (!isPrItemPickerOpen) return;
+      const picker = document.getElementById('prItemPicker');
+      const target = e.target;
+      if (picker && target && typeof target.closest === 'function' && target.closest('#prItemPicker')) return;
+      setPrItemPickerOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isPrItemPickerOpen) {
+        setPrItemPickerOpen(false);
+      }
+    });
+    document.getElementById('btnPrExportCsv')?.addEventListener('click', exportPurchaseReportCsv);
+    document.getElementById('btnPrPrint')?.addEventListener('click', printPurchaseReportPage);
 
     document.getElementById('expenseCategorySelect')?.addEventListener('change', (e) => {
       const coaSel = document.getElementById('expenseCoaSelect');
