@@ -1206,6 +1206,7 @@
     const shiftLabelMap = {
       'Shift 1': 'Shift 1',
       'Shift 2': 'Shift 2',
+      'Shift Middle': 'Shift Middle',
       Fleksibel: 'Fleksibel',
     };
     const summaryParts = [];
@@ -7907,7 +7908,10 @@
     }
 
     const now = nowDate ? new Date(nowDate) : new Date();
-    const prefShift = targetCashier?.shift_default || 'Fleksibel';
+    const todayLocalIso = Store.localDateIso(now);
+    const todayRosterEntry = targetCashier ? findRosterEntry(targetCashier.id, targetCashier.nama, todayLocalIso) : null;
+    const rosterShiftToday = todayRosterEntry && todayRosterEntry.shiftCode === 'Shift Middle' ? 'Shift Middle' : '';
+    const prefShift = rosterShiftToday || targetCashier?.shift_default || 'Fleksibel';
     const resolvedShift =
       !shiftType || shiftType === 'AUTO'
         ? Store.detectShiftByTime(now, prefShift)
@@ -8964,9 +8968,20 @@
   function getShiftCellColorClass(entry, tpl) {
     if (!entry) return 'is-empty';
     if (entry.shiftCode === 'Libur' || entry.status === 'Libur' || tpl?.isOff) return 'is-off';
-    const key = tpl?.colorKey || (entry.shiftCode === 'Shift 1' ? 's1' : entry.shiftCode === 'Shift 2' ? 's2' : entry.shiftCode === 'Fleksibel' ? 'flex' : 'custom');
+    const key =
+      tpl?.colorKey ||
+      (entry.shiftCode === 'Shift 1'
+        ? 's1'
+        : entry.shiftCode === 'Shift 2'
+          ? 's2'
+          : entry.shiftCode === 'Shift Middle'
+            ? 'mid'
+            : entry.shiftCode === 'Fleksibel'
+              ? 'flex'
+              : 'custom');
     if (key === 's1') return 'is-s1';
     if (key === 's2') return 'is-s2';
+    if (key === 'mid') return 'is-mid';
     if (key === 'flex') return 'is-flex';
     if (key === 'off') return 'is-off';
     return 'is-custom';
@@ -8976,6 +8991,7 @@
     if (!tpl) return '';
     if (tpl.id === 'shift_1') return 'Shift 1';
     if (tpl.id === 'shift_2') return 'Shift 2';
+    if (tpl.id === 'shift_middle' || tpl.isMiddle) return 'Shift Middle';
     if (tpl.id === 'flexible') return 'Shift Fleksibel';
     if (tpl.id === 'shift_full' || tpl.isFull) return 'Shift Full';
     if (tpl.id === 'off' || tpl.isOff) return 'Libur / Off';
@@ -9066,7 +9082,8 @@
     const offTodayCount = todayEntries.filter((e) => e.shiftCode === 'Libur' || e.status === 'Libur').length;
     const s1Today = workingToday.filter((e) => e.shiftCode === 'Shift 1').length;
     const s2Today = workingToday.filter((e) => e.shiftCode === 'Shift 2').length;
-    const flexToday = workingToday.length - s1Today - s2Today;
+    const midToday = workingToday.filter((e) => e.shiftCode === 'Shift Middle').length;
+    const flexToday = workingToday.length - s1Today - s2Today - midToday;
 
     const todayLogs = (state.attendanceLogs || []).filter((l) => l && l.date === todayStr);
     const lateToday = todayLogs.filter((l) => l.clockInStatus === 'Terlambat').length;
@@ -9078,7 +9095,7 @@
     if (kpiGrid) {
       kpiGrid.innerHTML = `
         <div class="kpi-card"><div class="kpi-label">Terjadwal Hari Ini</div><div class="kpi-value tabular-nums">${workingToday.length} / ${cashiers.length}</div><div class="kpi-sub">Libur / Off hari ini: ${offTodayCount} staf • Total jadwal tersimpan: ${rosterList.length}</div></div>
-        <div class="kpi-card success"><div class="kpi-label">Komposisi Shift Hari Ini</div><div class="kpi-value tabular-nums">${s1Today} S1 • ${s2Today} S2 • ${flexToday} Lain</div><div class="kpi-sub">Shift 1 (07:00–15:00) • Shift 2 (14:00–22:00)</div></div>
+        <div class="kpi-card success"><div class="kpi-label">Komposisi Shift Hari Ini</div><div class="kpi-value tabular-nums">${s1Today} S1 • ${s2Today} S2${midToday > 0 ? ` • ${midToday} MID` : ''} • ${flexToday} Lain</div><div class="kpi-sub">Shift 1 (07:00–15:00) • Middle (11:00–19:00) • Shift 2 (14:00–22:00)</div></div>
         <div class="kpi-card ${lateToday > 0 ? 'warning' : ''}"><div class="kpi-label">Kehadiran &amp; Kedisiplinan</div><div class="kpi-value tabular-nums">${todayLogs.length} Hadir / ${lateToday} Telat</div><div class="kpi-sub">${activeAttCount} staf masih aktif bertugas di POS</div></div>
         <div class="kpi-card"><div class="kpi-label">Oper Shift &amp; Toleransi</div><div class="kpi-value tabular-nums" style="font-size:17px;">${escapeHtml(sched.handoverStart)}–${escapeHtml(sched.handoverEnd)} WIB</div><div class="kpi-sub">Toleransi masuk ${sched.clockInToleranceMinutes} mnt • ${handoversCount} riwayat oper</div></div>
       `;
@@ -9278,7 +9295,7 @@
         .filter((t) => t && t.active !== false)
         .map((t) => {
           const shortCode = Store.getShortShiftCode(t.code, t);
-          const colorCls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
+          const colorCls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'mid' || t.isMiddle ? 'is-mid' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
           const compactCls = shortCode.length >= 4 ? ' is-code-compact' : '';
           const hourTxt = t.isOff ? 'Libur' : `${t.start}–${t.end}`;
           return `<span class="emp-legend-item"><span class="emp-legend-chip ${colorCls}${compactCls}">${escapeHtml(shortCode)}</span> <span>${escapeHtml(t.code)} (${escapeHtml(hourTxt)})</span></span>`;
@@ -9317,8 +9334,9 @@
       });
       const pills = templates.map((t) => {
         const cnt = countMap.get(t.code) || 0;
-        const cls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
-        return `<span class="emp-cov-pill ${cls}">${escapeHtml(t.code)}: <strong class="tabular-nums">${cnt}</strong></span>`;
+        const cls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'mid' || t.isMiddle ? 'is-mid' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
+        const pillLabel = t.id === 'shift_middle' || t.isMiddle ? 'Middle' : t.code;
+        return `<span class="emp-cov-pill ${cls}">${escapeHtml(pillLabel)}: <strong class="tabular-nums">${cnt}</strong></span>`;
       });
       if (unsetCount > 0) {
         pills.push(`<span class="emp-cov-pill is-off">Belum Diatur: <strong class="tabular-nums">${unsetCount}</strong></span>`);
@@ -9372,6 +9390,7 @@
               .join(' ');
             let s1Cnt = 0;
             let s2Cnt = 0;
+            let midCnt = 0;
             let fullCnt = 0;
             let flexCnt = 0;
             let offCnt = 0;
@@ -9387,6 +9406,7 @@
                   if (entry.shiftCode === 'Libur' || entry.status === 'Libur' || tpl?.isOff) offCnt += 1;
                   else if (entry.shiftCode === 'Shift 1') s1Cnt += 1;
                   else if (entry.shiftCode === 'Shift 2') s2Cnt += 1;
+                  else if (entry.shiftCode === 'Shift Middle' || tpl?.id === 'shift_middle' || tpl?.isMiddle || shortCode === 'MID') midCnt += 1;
                   else if (entry.shiftCode === 'Shift Full' || tpl?.id === 'shift_full' || tpl?.isFull || shortCode === 'FULL') fullCnt += 1;
                   else if (entry.shiftCode === 'Fleksibel') flexCnt += 1;
                   else otherCnt += 1;
@@ -9439,6 +9459,7 @@
                   <div class="emp-m-sum-chips">
                     <span class="emp-sum-tag is-s1" title="Shift 1">S1:${s1Cnt}</span>
                     <span class="emp-sum-tag is-s2" title="Shift 2">S2:${s2Cnt}</span>
+                    <span class="emp-sum-tag is-mid" title="Shift Middle">MID:${midCnt}</span>
                     ${fullCnt > 0 ? `<span class="emp-sum-tag is-custom is-code-compact" title="Shift Full">FULL:${fullCnt}</span>` : ''}
                     ${extraWork > 0 ? `<span class="emp-sum-tag is-flex" title="Fleksibel / Pola Lain">FLX:${extraWork}</span>` : ''}
                     <span class="emp-sum-tag is-off" title="Libur / Off">OFF:${offCnt}</span>
@@ -9643,7 +9664,7 @@
     const tbody = document.getElementById('empTemplatesTableBody');
     if (!tbody) return;
     const templates = getShiftTemplatesList();
-    const coreIds = new Set(['shift_1', 'shift_2', 'flexible', 'shift_full', 'off']);
+    const coreIds = new Set(['shift_1', 'shift_2', 'shift_middle', 'flexible', 'shift_full', 'off']);
     tbody.innerHTML = templates
       .map((t) => {
         const isCore = coreIds.has(t.id);
@@ -10417,7 +10438,7 @@
       showToast('Hapus pola shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
-    const coreIds = new Set(['shift_1', 'shift_2', 'flexible', 'shift_full', 'off']);
+    const coreIds = new Set(['shift_1', 'shift_2', 'shift_middle', 'flexible', 'shift_full', 'off']);
     if (!tplId || coreIds.has(tplId)) {
       showToast('Pola shift inti toko tidak dapat dihapus.', 'warning');
       return;
@@ -11215,9 +11236,14 @@
       });
     }
     const rawShiftChoice = shiftSelEl?.value || 'AUTO';
+    const previewRosterEntry = cashier ? findRosterEntry(cashier.id, cashier.nama, Store.localDateIso(nowDate)) : null;
+    const previewPrefShift =
+      previewRosterEntry && previewRosterEntry.shiftCode === 'Shift Middle'
+        ? 'Shift Middle'
+        : cashier?.shift_default || 'Fleksibel';
     const resolvedShift =
       rawShiftChoice === 'AUTO'
-        ? Store.detectShiftByTime(nowDate, cashier?.shift_default || 'Fleksibel')
+        ? Store.detectShiftByTime(nowDate, previewPrefShift)
         : Store.normalizeShiftType(rawShiftChoice);
     const evalIn = Store.evaluateClockInTime(resolvedShift, nowDate);
 
@@ -16092,6 +16118,7 @@
     const shiftDetails = [];
     let shift1Count = 0;
     let shift2Count = 0;
+    let shiftMiddleCount = 0;
     let incompleteShiftCount = 0;
     let lateCount = 0;
     let billableLateCount = 0;
@@ -16136,10 +16163,14 @@
       const rawLogShift = String(l.shiftType || '').trim();
       const normLogShift = rawLogShift ? Store.normalizeShiftType(rawLogShift) : '';
       let slot = 'S1';
-      if (normLogShift === 'Shift 2') {
+      if (normLogShift === 'Shift Middle') {
+        slot = 'MID';
+      } else if (normLogShift === 'Shift 2') {
         slot = 'S2';
       } else if (normLogShift === 'Shift 1') {
         slot = 'S1';
+      } else if (rosterShiftCode === 'Shift Middle' || rosterShiftCode === 'MID') {
+        slot = 'MID';
       } else if (rosterShiftCode === 'Shift 2') {
         slot = 'S2';
       } else if (rosterShiftCode === 'Shift 1') {
@@ -16155,14 +16186,16 @@
       if (!seenShiftSlots.has(slotKey)) {
         seenShiftSlots.add(slotKey);
         if (slot === 'S2') shift2Count += 1;
+        else if (slot === 'MID') shiftMiddleCount += 1;
         else shift1Count += 1;
 
         const cIn = String(l.clockInLocalTime || (l.clockInAt ? Store.formatLocalHHmm(l.clockInAt) : '-')).trim() || '-';
         const cOut = String(l.clockOutLocalTime || (l.clockOutAt ? Store.formatLocalHHmm(l.clockOutAt) : (hasHandover ? 'Oper' : '-'))).trim() || '-';
+        const shiftLabel = slot === 'S2' ? 'Shift 2' : slot === 'MID' ? 'Shift Middle' : 'Shift 1';
         shiftDetails.push({
           date: d,
           slot,
-          shiftLabel: slot === 'S2' ? 'Shift 2' : 'Shift 1',
+          shiftLabel,
           rosterShift: rosterShiftCode || '-',
           clockIn: cIn,
           clockOut: cOut,
@@ -16190,11 +16223,12 @@
     });
 
     shiftDetails.sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot));
-    const totalShifts = shift1Count + shift2Count;
+    const totalShifts = shift1Count + shift2Count + shiftMiddleCount;
     return {
       attendanceDays: distinctDays.size,
       shift1Count,
       shift2Count,
+      shiftMiddleCount,
       totalShifts,
       incompleteShiftCount,
       shiftDetails,
@@ -16323,7 +16357,8 @@
     const autoLate = Boolean(rates?.autoLateDeduction);
     const shift1Pay = Planner.roundCurrency((Number(att.shift1Count) || 0) * ratePerShift);
     const shift2Pay = Planner.roundCurrency((Number(att.shift2Count) || 0) * ratePerShift);
-    const allowanceShift = Planner.roundCurrency(shift1Pay + shift2Pay);
+    const shiftMiddlePay = Planner.roundCurrency((Number(att.shiftMiddleCount) || 0) * ratePerShift);
+    const allowanceShift = Planner.roundCurrency(shift1Pay + shift2Pay + shiftMiddlePay);
     const overtimeMinutes = Math.max(0, Number(att.overtimeMinutes) || 0);
     const overtimeHours = overtimeMinutes > 0 ? overtimeMinutes / 60 : Math.max(0, Number(att.overtimeCount) || 0);
     const overtimePay = Planner.roundCurrency(overtimeHours * rateOvertimePerHour);
@@ -16341,7 +16376,7 @@
       autoLateDeduction: autoLate,
       source: String(rates?.source || '').trim(),
     };
-    return { shift1Pay, shift2Pay, allowanceShift, overtimePay, lateDeduction, rateSnapshot };
+    return { shift1Pay, shift2Pay, shiftMiddlePay, allowanceShift, overtimePay, lateDeduction, rateSnapshot };
   }
 
   function syncActiveEmployeesForPayrollPeriod(
@@ -16376,6 +16411,7 @@
             cur.attendanceDays !== att.attendanceDays ||
             cur.shift1Count !== att.shift1Count ||
             cur.shift2Count !== att.shift2Count ||
+            (cur.shiftMiddleCount || 0) !== att.shiftMiddleCount ||
             cur.incompleteShiftCount !== att.incompleteShiftCount ||
             (cur.shiftDetails || []).length !== att.shiftDetails.length ||
             cur.lateCount !== att.lateCount ||
@@ -16403,6 +16439,7 @@
               attendanceDays: att.attendanceDays,
               shift1Count: att.shift1Count,
               shift2Count: att.shift2Count,
+              shiftMiddleCount: att.shiftMiddleCount,
               totalShifts: att.totalShifts,
               incompleteShiftCount: att.incompleteShiftCount,
               shiftDetails: att.shiftDetails,
@@ -16418,6 +16455,7 @@
               patch.rateSnapshot = calc.rateSnapshot;
               patch.shift1Pay = calc.shift1Pay;
               patch.shift2Pay = calc.shift2Pay;
+              patch.shiftMiddlePay = calc.shiftMiddlePay;
               patch.allowanceShift = calc.allowanceShift;
               patch.overtimePay = calc.overtimePay;
               patch.lateDeduction = calc.lateDeduction;
@@ -16447,6 +16485,7 @@
         attendanceDays: att.attendanceDays,
         shift1Count: att.shift1Count,
         shift2Count: att.shift2Count,
+        shiftMiddleCount: att.shiftMiddleCount,
         totalShifts: att.totalShifts,
         incompleteShiftCount: att.incompleteShiftCount,
         shiftDetails: att.shiftDetails,
@@ -16459,6 +16498,7 @@
         rateSnapshot: calc.rateSnapshot,
         shift1Pay: calc.shift1Pay,
         shift2Pay: calc.shift2Pay,
+        shiftMiddlePay: calc.shiftMiddlePay,
         baseSalary: rates.baseSalary,
         allowanceShift: calc.allowanceShift,
         overtimePay: calc.overtimePay,
@@ -16519,6 +16559,7 @@
     let totalAttendDays = 0;
     let totalShift1 = 0;
     let totalShift2 = 0;
+    let totalShiftMiddle = 0;
     let totalShifts = 0;
     let totalLateCount = 0;
     let totalLateMins = 0;
@@ -16543,7 +16584,10 @@
       totalAttendDays += Number(r.attendanceDays) || 0;
       totalShift1 += Number(r.shift1Count) || 0;
       totalShift2 += Number(r.shift2Count) || 0;
-      totalShifts += Number(r.totalShifts) || ((Number(r.shift1Count) || 0) + (Number(r.shift2Count) || 0));
+      totalShiftMiddle += Number(r.shiftMiddleCount) || 0;
+      totalShifts +=
+        Number(r.totalShifts) ||
+        (Number(r.shift1Count) || 0) + (Number(r.shift2Count) || 0) + (Number(r.shiftMiddleCount) || 0);
       totalLateCount += Number(r.lateCount) || 0;
       totalLateMins += Number(r.lateMinutes) || 0;
       totalOvertimeCount += Number(r.overtimeCount) || 0;
@@ -16565,6 +16609,7 @@
       totalAttendDays,
       totalShift1,
       totalShift2,
+      totalShiftMiddle,
       totalShifts,
       totalLateCount,
       totalLateMins,
@@ -16672,7 +16717,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Total Shift Hadir (Log Absensi)</div>
           <div class="kpi-value tabular-nums">${formatNumber(summary.totalShifts, 0)} Shift</div>
-          <div class="kpi-sub">Shift 1: ${summary.totalShift1}x &bull; Shift 2: ${summary.totalShift2}x &bull; Lembur: ${summary.totalOvertimeCount}x &bull; Telat: ${summary.totalLateCount}x</div>
+          <div class="kpi-sub">Shift 1: ${summary.totalShift1}x &bull; Shift 2: ${summary.totalShift2}x${summary.totalShiftMiddle > 0 ? ` &bull; MID: ${summary.totalShiftMiddle}x` : ''} &bull; Lembur: ${summary.totalOvertimeCount}x &bull; Telat: ${summary.totalLateCount}x</div>
         </div>
         <div class="kpi-card ${summary.totalUnpaidAmount > 0 ? 'warning' : 'success'}">
           <div class="kpi-label">Sudah Diposting ke Keuangan</div>
@@ -16719,7 +16764,7 @@
         }
         actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-slip" data-id="${escapeHtml(r.id)}" title="Cetak Slip Gaji A4">Slip</button>`;
 
-        const shiftBreakdownLabel = `Shift 1: ${r.shift1Count}x • Shift 2: ${r.shift2Count}x`;
+        const shiftBreakdownLabel = `Shift 1: ${r.shift1Count}x • Shift 2: ${r.shift2Count}x${(r.shiftMiddleCount || 0) > 0 ? ` • MID: ${r.shiftMiddleCount}x` : ''}`;
         const snapShiftRate = Number(snap.ratePerShift ?? snap.rateShift1) || 0;
         const snapOtPerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
         const snapDur = Number(snap.shiftDurationHours) || 8;
@@ -16768,7 +16813,7 @@
     tfoot.innerHTML = `
       <tr>
         <td class="pay-col-emp">TOTAL (${formatNumber(filteredRecords.length, 0)} Staf)</td>
-        <td class="pay-col-shift sr-nowrap">Shift 1: ${summary.totalShift1}x • Shift 2: ${summary.totalShift2}x (${formatNumber(summary.totalShifts, 0)} shift)</td>
+        <td class="pay-col-shift sr-nowrap">Shift 1: ${summary.totalShift1}x • Shift 2: ${summary.totalShift2}x${summary.totalShiftMiddle > 0 ? ` • MID: ${summary.totalShiftMiddle}x` : ''} (${formatNumber(summary.totalShifts, 0)} shift)</td>
         <td class="num sr-nowrap pay-col-shiftpay">${formatRupiah(summary.totalAllowance)}</td>
         <td class="num sr-nowrap pay-col-ot">${formatRupiah(summary.totalOvertime)}</td>
         <td class="num sr-nowrap pay-col-extra">${formatRupiah(summary.totalBaseSalary)}</td>
@@ -17005,7 +17050,7 @@
       const snapOtPerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
       const snapDur = Number(snap.shiftDurationHours) || 8;
       const otHoursDisp = rec.overtimeMinutes > 0 ? rec.overtimeMinutes / 60 : rec.overtimeCount;
-      attSumEl.textContent = `${rec.totalShifts} shift (S1: ${rec.shift1Count}x, S2: ${rec.shift2Count}x) @ ${formatRupiah(snapShiftRate)}/shift (${snapDur} jam) • Lembur: ${formatNumber(otHoursDisp, rec.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(snapOtPerHour)}/jam • Telat: ${rec.lateCount}x (${rec.lateMinutes} mnt)`;
+      attSumEl.textContent = `${rec.totalShifts} shift (S1: ${rec.shift1Count}x, S2: ${rec.shift2Count}x${(rec.shiftMiddleCount || 0) > 0 ? `, MID: ${rec.shiftMiddleCount}x` : ''}) @ ${formatRupiah(snapShiftRate)}/shift (${snapDur} jam) • Lembur: ${formatNumber(otHoursDisp, rec.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(snapOtPerHour)}/jam • Telat: ${rec.lateCount}x (${rec.lateMinutes} mnt)`;
     }
     setVal('payEditBaseSalary', rec.baseSalary);
     setVal('payEditAllowance', rec.allowanceShift);
@@ -17041,7 +17086,7 @@
     const attSumEl = document.getElementById('payEditAttendanceSummary');
     if (attSumEl) {
       const otHoursDisp = att.overtimeMinutes > 0 ? att.overtimeMinutes / 60 : att.overtimeCount;
-      attSumEl.textContent = `${att.totalShifts} shift (S1: ${att.shift1Count}x, S2: ${att.shift2Count}x) @ ${formatRupiah(rates.ratePerShift)}/shift (${rates.shiftDurationHours} jam) • Lembur: ${formatNumber(otHoursDisp, att.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(rates.rateOvertimePerHour)}/jam • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)`;
+      attSumEl.textContent = `${att.totalShifts} shift (S1: ${att.shift1Count}x, S2: ${att.shift2Count}x${(att.shiftMiddleCount || 0) > 0 ? `, MID: ${att.shiftMiddleCount}x` : ''}) @ ${formatRupiah(rates.ratePerShift)}/shift (${rates.shiftDurationHours} jam) • Lembur: ${formatNumber(otHoursDisp, att.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(rates.rateOvertimePerHour)}/jam • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)`;
     }
 
     if (restoreAutoMode) {
@@ -17060,7 +17105,7 @@
     showToast(
       restoreAutoMode
         ? 'Nominal dikembalikan ke mode Otomatis Shift. Klik Simpan Perubahan Gaji untuk menerapkan.'
-        : `Dihitung ulang per shift: S1 (${att.shift1Count}x) + S2 (${att.shift2Count}x) + Lembur (${att.overtimeCount}x).`
+        : `Dihitung ulang per shift: S1 (${att.shift1Count}x) + S2 (${att.shift2Count}x)${(att.shiftMiddleCount || 0) > 0 ? ` + MID (${att.shiftMiddleCount}x)` : ''} + Lembur (${att.overtimeCount}x).`
     );
   }
 
@@ -17103,12 +17148,14 @@
         attendanceDays: liveAtt.attendanceDays,
         shift1Count: liveAtt.shift1Count,
         shift2Count: liveAtt.shift2Count,
+        shiftMiddleCount: liveAtt.shiftMiddleCount,
         totalShifts: liveAtt.totalShifts,
         incompleteShiftCount: liveAtt.incompleteShiftCount,
         shiftDetails: liveAtt.shiftDetails,
         rateSnapshot: isManualOverride ? (cur.rateSnapshot || liveCalc.rateSnapshot) : liveCalc.rateSnapshot,
         shift1Pay: isManualOverride ? cur.shift1Pay : liveCalc.shift1Pay,
         shift2Pay: isManualOverride ? cur.shift2Pay : liveCalc.shift2Pay,
+        shiftMiddlePay: isManualOverride ? (cur.shiftMiddlePay || 0) : liveCalc.shiftMiddlePay,
         baseSalary,
         allowanceShift,
         overtimePay,
@@ -17431,6 +17478,7 @@
       'Role',
       'Shift 1 (x)',
       'Shift 2 (x)',
+      'Shift Middle (x)',
       'Total Shift',
       'Telat (x)',
       'Telat (Mnt)',
@@ -17461,6 +17509,7 @@
         r.employeeRole,
         r.shift1Count,
         r.shift2Count,
+        r.shiftMiddleCount || 0,
         r.totalShifts,
         r.lateCount,
         r.lateMinutes,
@@ -17490,6 +17539,7 @@
       '',
       summary.totalShift1,
       summary.totalShift2,
+      summary.totalShiftMiddle || 0,
       summary.totalShifts,
       summary.totalLateCount,
       summary.totalLateMins,

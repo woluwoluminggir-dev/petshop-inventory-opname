@@ -9355,6 +9355,12 @@ tr.is-denom-warn-row td {
   border-color: #fed7aa;
 }
 
+.emp-cov-pill.is-mid {
+  background: #ecfeff;
+  color: #0e7490;
+  border-color: #a5f3fc;
+}
+
 .emp-cov-pill.is-flex {
   background: #ecfdf5;
   color: #047857;
@@ -9429,6 +9435,11 @@ tr.is-denom-warn-row td {
   border-color: #fed7aa;
 }
 
+.emp-day-cell-btn.is-mid {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+}
+
 .emp-day-cell-btn.is-flex {
   background: #ecfdf5;
   border-color: #a7f3d0;
@@ -9489,6 +9500,10 @@ tr.is-denom-warn-row td {
 
 .emp-day-cell-btn.is-s2 .emp-cell-shift {
   color: #c2410c;
+}
+
+.emp-day-cell-btn.is-mid .emp-cell-shift {
+  color: #0e7490;
 }
 
 .emp-day-cell-btn.is-flex .emp-cell-shift {
@@ -9591,6 +9606,12 @@ tr.is-denom-warn-row td {
   background: #fff7ed;
   color: #c2410c;
   border-color: #fed7aa;
+}
+
+.emp-legend-chip.is-mid {
+  background: #ecfeff;
+  color: #0e7490;
+  border-color: #a5f3fc;
 }
 
 .emp-legend-chip.is-flex {
@@ -9789,6 +9810,12 @@ tr.is-denom-warn-row td {
   color: #c2410c;
 }
 
+.emp-m-cell-btn.is-mid {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+  color: #0e7490;
+}
+
 .emp-m-cell-btn.is-flex {
   background: #ecfdf5;
   border-color: #a7f3d0;
@@ -9879,6 +9906,11 @@ tr.is-denom-warn-row td {
 .emp-sum-tag.is-s2 {
   background: #fff7ed;
   color: #c2410c;
+}
+
+.emp-sum-tag.is-mid {
+  background: #ecfeff;
+  color: #0e7490;
 }
 
 .emp-sum-tag.is-flex {

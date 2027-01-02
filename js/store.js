@@ -822,6 +822,17 @@
       startStr: '14:00',
       endStr: '22:00',
     },
+    'Shift Middle': {
+      code: 'SHIFT_MIDDLE',
+      label: 'Shift Middle',
+      timeRange: '11:00 – 19:00',
+      windowRange: '10:45 – 11:00',
+      earlyWindowMin: 10 * 60 + 45, // 645 (10:45)
+      startMin: 11 * 60, // 660 (11:00)
+      endMin: 19 * 60, // 1140 (19:00)
+      startStr: '11:00',
+      endStr: '19:00',
+    },
     Fleksibel: {
       code: 'FLEKSIBEL',
       label: 'Fleksibel',
@@ -1258,24 +1269,30 @@
     const periodKey = String(raw.periodKey || (periodMode === 'MONTH' ? periodFrom.slice(0, 7) : `${periodFrom}..${periodTo}`)).trim();
     const shift1Count = Math.max(0, Math.round(Number(raw.shift1Count) || 0));
     const shift2Count = Math.max(0, Math.round(Number(raw.shift2Count) || 0));
-    const totalShifts = Math.max(shift1Count + shift2Count, Math.round(Number(raw.totalShifts) || 0));
+    const shiftMiddleCount = Math.max(0, Math.round(Number(raw.shiftMiddleCount) || 0));
+    const totalShifts = Math.max(shift1Count + shift2Count + shiftMiddleCount, Math.round(Number(raw.totalShifts) || 0));
     const incompleteShiftCount = Math.max(0, Math.round(Number(raw.incompleteShiftCount) || 0));
     const billableLateCount = Math.max(0, Math.round(Number(raw.billableLateCount ?? raw.lateCount) || 0));
     const rawShiftDetails = Array.isArray(raw.shiftDetails) ? raw.shiftDetails : [];
     const shiftDetails = rawShiftDetails
       .filter((d) => d && typeof d === 'object' && d.date)
-      .map((d) => ({
-        date: String(d.date || '').trim().slice(0, 10),
-        slot: String(d.slot || 'S1').trim() === 'S2' ? 'S2' : 'S1',
-        shiftLabel: String(d.shiftLabel || (d.slot === 'S2' ? 'Shift 2' : 'Shift 1')).trim(),
-        rosterShift: String(d.rosterShift || '-').trim(),
-        clockIn: String(d.clockIn || '-').trim(),
-        clockOut: String(d.clockOut || '-').trim(),
-        status: String(d.status || 'Valid').trim(),
-        lateMinutes: Math.max(0, Math.round(Number(d.lateMinutes) || 0)),
-        overtimeMinutes: Math.max(0, Math.round(Number(d.overtimeMinutes) || 0)),
-        rateApplied: pos2(d.rateApplied),
-      }));
+      .map((d) => {
+        const rawSlot = String(d.slot || 'S1').trim().toUpperCase();
+        const slot = rawSlot === 'S2' ? 'S2' : rawSlot === 'MID' ? 'MID' : 'S1';
+        const defaultLbl = slot === 'S2' ? 'Shift 2' : slot === 'MID' ? 'Shift Middle' : 'Shift 1';
+        return {
+          date: String(d.date || '').trim().slice(0, 10),
+          slot,
+          shiftLabel: String(d.shiftLabel || defaultLbl).trim(),
+          rosterShift: String(d.rosterShift || '-').trim(),
+          clockIn: String(d.clockIn || '-').trim(),
+          clockOut: String(d.clockOut || '-').trim(),
+          status: String(d.status || 'Valid').trim(),
+          lateMinutes: Math.max(0, Math.round(Number(d.lateMinutes) || 0)),
+          overtimeMinutes: Math.max(0, Math.round(Number(d.overtimeMinutes) || 0)),
+          rateApplied: pos2(d.rateApplied),
+        };
+      });
     const rawSnap = raw.rateSnapshot && typeof raw.rateSnapshot === 'object' ? raw.rateSnapshot : {};
     const snapShiftDur =
       Number.isFinite(Number(rawSnap.shiftDurationHours)) && Number(rawSnap.shiftDurationHours) >= 1
@@ -1298,8 +1315,11 @@
     };
     const shift1Pay = raw.shift1Pay !== undefined ? pos2(raw.shift1Pay) : pos2(shift1Count * rateSnapshot.rateShift1);
     const shift2Pay = raw.shift2Pay !== undefined ? pos2(raw.shift2Pay) : pos2(shift2Count * rateSnapshot.rateShift2);
+    const shiftMiddlePay =
+      raw.shiftMiddlePay !== undefined ? pos2(raw.shiftMiddlePay) : pos2(shiftMiddleCount * rateSnapshot.ratePerShift);
     const baseSalary = pos2(raw.baseSalary);
-    const allowanceShift = raw.allowanceShift !== undefined ? pos2(raw.allowanceShift) : pos2(shift1Pay + shift2Pay);
+    const allowanceShift =
+      raw.allowanceShift !== undefined ? pos2(raw.allowanceShift) : pos2(shift1Pay + shift2Pay + shiftMiddlePay);
     const overtimePay = pos2(raw.overtimePay);
     const lateDeduction = pos2(raw.lateDeduction);
     const kasbonDeduction = pos2(raw.kasbonDeduction);
@@ -1330,6 +1350,7 @@
       attendanceDays: Math.max(0, Math.round(Number(raw.attendanceDays) || 0)),
       shift1Count,
       shift2Count,
+      shiftMiddleCount,
       totalShifts,
       incompleteShiftCount,
       shiftDetails,
@@ -1342,6 +1363,7 @@
       rateSnapshot,
       shift1Pay,
       shift2Pay,
+      shiftMiddlePay,
       baseSalary,
       allowanceShift,
       overtimePay,
@@ -1560,6 +1582,9 @@
     const clean = String(raw || '').trim().toLowerCase();
     if (clean === 'shift 1' || clean === 'shift_1' || clean === '1' || clean === 'pagi') return 'Shift 1';
     if (clean === 'shift 2' || clean === 'shift_2' || clean === '2' || clean === 'sore' || clean === 'siang') return 'Shift 2';
+    if (clean === 'shift middle' || clean === 'shift_middle' || clean === 'middle' || clean === 'mid' || clean === 'tengah') {
+      return 'Shift Middle';
+    }
     return 'Fleksibel';
   }
 
@@ -1576,7 +1601,7 @@
 
   function detectShiftByTime(dateInput, preferredShift = '') {
     const pref = String(preferredShift || '').trim();
-    if (pref === 'Shift 1' || pref === 'Shift 2') return pref;
+    if (pref === 'Shift 1' || pref === 'Shift 2' || pref === 'Shift Middle') return pref;
     const d = toValidDate(dateInput);
     const mins = d.getHours() * 60 + d.getMinutes();
     if (mins < SHIFT_WINDOWS['Shift 2'].earlyWindowMin) return 'Shift 1';
@@ -1954,10 +1979,27 @@
       clockInMax: '14:00',
       colorKey: 's2',
       isOff: false,
+      isMiddle: false,
       isFlexible: false,
       isFull: false,
       active: true,
       sortOrder: 2,
+    },
+    {
+      id: 'shift_middle',
+      code: 'Shift Middle',
+      name: 'Shift Middle',
+      start: '11:00',
+      end: '19:00',
+      clockInStart: '10:45',
+      clockInMax: '11:00',
+      colorKey: 'mid',
+      isOff: false,
+      isMiddle: true,
+      isFlexible: false,
+      isFull: false,
+      active: true,
+      sortOrder: 3,
     },
     {
       id: 'flexible',
@@ -1969,10 +2011,11 @@
       clockInMax: '22:00',
       colorKey: 'flex',
       isOff: false,
+      isMiddle: false,
       isFlexible: true,
       isFull: false,
       active: true,
-      sortOrder: 3,
+      sortOrder: 4,
     },
     {
       id: 'shift_full',
@@ -1984,10 +2027,11 @@
       clockInMax: '07:00',
       colorKey: 'custom',
       isOff: false,
+      isMiddle: false,
       isFlexible: false,
       isFull: true,
       active: true,
-      sortOrder: 4,
+      sortOrder: 5,
     },
     {
       id: 'off',
@@ -1999,10 +2043,11 @@
       clockInMax: '',
       colorKey: 'off',
       isOff: true,
+      isMiddle: false,
       isFlexible: false,
       isFull: false,
       active: true,
-      sortOrder: 5,
+      sortOrder: 6,
     },
   ];
 
@@ -2094,6 +2139,15 @@
     if (template?.isOff || lower === 'libur' || lower === 'off') return 'OFF';
     if (raw === 'Shift 1' || lower === 'shift 1') return 'S1';
     if (raw === 'Shift 2' || lower === 'shift 2') return 'S2';
+    if (
+      template?.id === 'shift_middle' ||
+      template?.isMiddle ||
+      lower === 'shift middle' ||
+      lower === 'middle' ||
+      lower === 'mid'
+    ) {
+      return 'MID';
+    }
     if (template?.id === 'shift_full' || template?.isFull || lower === 'shift full' || lower === 'full') return 'FULL';
     if (template?.id === 'flexible' || template?.isFlexible || lower === 'fleksibel' || lower === 'shift fleksibel') return 'FLX';
     const words = raw.replace(/^shift\s+/i, '').trim().split(/\s+/).filter(Boolean);
@@ -2110,20 +2164,34 @@
     const rawId = String(raw.id || `tpl_${rawCode.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim();
     const lowerCode = rawCode.toLowerCase();
     const isOff = Boolean(raw.isOff) || rawId === 'off' || lowerCode === 'libur' || lowerCode === 'off';
+    const isMiddle =
+      !isOff &&
+      (Boolean(raw.isMiddle) ||
+        rawId === 'shift_middle' ||
+        lowerCode === 'shift middle' ||
+        lowerCode === 'middle' ||
+        lowerCode === 'mid');
     const isFull =
-      !isOff && (Boolean(raw.isFull) || rawId === 'shift_full' || lowerCode === 'shift full' || lowerCode === 'full');
+      !isOff &&
+      !isMiddle &&
+      (Boolean(raw.isFull) || rawId === 'shift_full' || lowerCode === 'shift full' || lowerCode === 'full');
     const isFlexible =
-      !isOff && !isFull && (Boolean(raw.isFlexible) || rawId === 'flexible' || lowerCode === 'fleksibel' || lowerCode === 'shift fleksibel');
-    const validColors = ['s1', 's2', 'flex', 'custom', 'off'];
+      !isOff &&
+      !isMiddle &&
+      !isFull &&
+      (Boolean(raw.isFlexible) || rawId === 'flexible' || lowerCode === 'fleksibel' || lowerCode === 'shift fleksibel');
+    const validColors = ['s1', 's2', 'mid', 'flex', 'custom', 'off'];
     const defaultColor = isOff
       ? 'off'
       : rawCode === 'Shift 1'
         ? 's1'
         : rawCode === 'Shift 2'
           ? 's2'
-          : isFlexible
-            ? 'flex'
-            : 'custom';
+          : isMiddle
+            ? 'mid'
+            : isFlexible
+              ? 'flex'
+              : 'custom';
     const colorKey = validColors.includes(raw.colorKey) ? raw.colorKey : defaultColor;
     const normTime = (v, fallback) => {
       if (isOff) return '';
@@ -2133,10 +2201,11 @@
     let cleanName = String(raw.name || rawCode).trim();
     if (rawId === 'shift_1' && cleanName === 'Shift 1 (Pagi–Sore)') cleanName = 'Shift 1';
     if (rawId === 'shift_2' && cleanName === 'Shift 2 (Siang–Malam)') cleanName = 'Shift 2';
+    if (rawId === 'shift_middle' && !cleanName) cleanName = 'Shift Middle';
     if (rawId === 'flexible' && cleanName === 'Shift Fleksibel / Full') cleanName = 'Shift Fleksibel';
     if (rawId === 'shift_full' && !cleanName) cleanName = 'Shift Full';
-    const defaultStart = isFull ? '07:00' : '07:00';
-    const defaultEnd = isFull ? '22:00' : '15:00';
+    const defaultStart = isMiddle ? '11:00' : '07:00';
+    const defaultEnd = isMiddle ? '19:00' : isFull ? '22:00' : '15:00';
     return {
       id: rawId,
       code: rawCode,
@@ -2147,6 +2216,7 @@
       clockInMax: normTime(raw.clockInMax, normTime(raw.start, defaultStart)),
       colorKey,
       isOff,
+      isMiddle,
       isFlexible,
       isFull,
       active: raw.active !== false,
@@ -2163,17 +2233,20 @@
       if (norm) byId.set(norm.id, norm);
     });
     const hadShiftFull = byId.has('shift_full');
+    const hadShiftMiddle = byId.has('shift_middle');
     DEFAULT_SHIFT_TEMPLATES.forEach((defTpl, idx) => {
       if (!byId.has(defTpl.id)) {
         byId.set(defTpl.id, normalizeShiftTemplateRecord(defTpl, idx));
       }
     });
-    // Saat migrasi dari 4 template lama (tanpa shift_full), pastikan Libur / Off tetap berada setelah Shift Full
-    if (!hadShiftFull && byId.has('off')) {
-      const offRec = byId.get('off');
-      if ((Number(offRec.sortOrder) || 0) <= 4) {
-        offRec.sortOrder = 5;
-      }
+    // Migrasi bersih urutan 6 pola inti: Shift 1 -> Shift 2 -> Shift Middle -> Shift Fleksibel -> Shift Full -> Libur / Off
+    if (!hadShiftMiddle || !hadShiftFull) {
+      const coreOrder = { shift_1: 1, shift_2: 2, shift_middle: 3, flexible: 4, shift_full: 5, off: 6 };
+      Object.keys(coreOrder).forEach((cid) => {
+        if (byId.has(cid)) {
+          byId.get(cid).sortOrder = coreOrder[cid];
+        }
+      });
     }
     const templates = Array.from(byId.values()).sort((a, b) => (a.sortOrder || 99) - (b.sortOrder || 99));
     const graceDefault = Number.isFinite(Number(appSettings?.overtimeGraceMinutes))
@@ -2204,9 +2277,11 @@
     const shiftCode = String(raw.shiftCode || 'Shift 1').trim() || 'Shift 1';
     const lowerShift = shiftCode.toLowerCase();
     const isOff = lowerShift === 'libur' || lowerShift === 'off';
-    const isFull = !isOff && (lowerShift === 'shift full' || lowerShift === 'full' || raw.templateId === 'shift_full');
-    const defaultStart = isOff ? '' : shiftCode === 'Shift 2' ? '14:00' : '07:00';
-    const defaultEnd = isOff ? '' : shiftCode === 'Shift 2' || isFull ? '22:00' : '15:00';
+    const isMiddle =
+      !isOff && (lowerShift === 'shift middle' || lowerShift === 'middle' || lowerShift === 'mid' || raw.templateId === 'shift_middle');
+    const isFull = !isOff && !isMiddle && (lowerShift === 'shift full' || lowerShift === 'full' || raw.templateId === 'shift_full');
+    const defaultStart = isOff ? '' : isMiddle ? '11:00' : shiftCode === 'Shift 2' ? '14:00' : '07:00';
+    const defaultEnd = isOff ? '' : isMiddle ? '19:00' : shiftCode === 'Shift 2' || isFull ? '22:00' : '15:00';
     const validStatuses = ['Terjadwal', 'Tukar Shift', 'Libur', 'Selesai'];
     const rawStatus = isOff ? 'Libur' : String(raw.status || 'Terjadwal').trim();
     const status = validStatuses.includes(rawStatus) ? rawStatus : isOff ? 'Libur' : 'Terjadwal';
@@ -2219,10 +2294,20 @@
       username: sanitizeUsername(raw.username || raw.employeeName || ''),
       role,
       jabatan: String(raw.jabatan || getDefaultJabatanByRole(role)).trim(),
-      shiftCode: isOff ? 'Libur' : isFull ? 'Shift Full' : shiftCode,
+      shiftCode: isOff ? 'Libur' : isMiddle ? 'Shift Middle' : isFull ? 'Shift Full' : shiftCode,
       templateId: String(
         raw.templateId ||
-          (isOff ? 'off' : isFull ? 'shift_full' : shiftCode === 'Shift 2' ? 'shift_2' : lowerShift === 'fleksibel' ? 'flexible' : 'shift_1')
+          (isOff
+            ? 'off'
+            : isMiddle
+              ? 'shift_middle'
+              : isFull
+                ? 'shift_full'
+                : shiftCode === 'Shift 2'
+                  ? 'shift_2'
+                  : lowerShift === 'fleksibel'
+                    ? 'flexible'
+                    : 'shift_1')
       ).trim(),
       startTime: isOff ? '' : /^\d{2}:\d{2}$/.test(String(raw.startTime || '')) ? String(raw.startTime) : defaultStart,
       endTime: isOff ? '' : /^\d{2}:\d{2}$/.test(String(raw.endTime || '')) ? String(raw.endTime) : defaultEnd,

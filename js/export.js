@@ -2024,12 +2024,13 @@
     const snap = record.rateSnapshot || {};
     const s1Count = Number(record.shift1Count) || 0;
     const s2Count = Number(record.shift2Count) || 0;
-    const totShifts = Number(record.totalShifts) || (s1Count + s2Count);
+    const midCount = Number(record.shiftMiddleCount) || 0;
+    const totShifts = Number(record.totalShifts) || (s1Count + s2Count + midCount);
     const ratePerShift = Number(snap.ratePerShift ?? snap.rateShift1 ?? snap.rateShift2) || 0;
     const shiftDur = Math.max(1, Number(snap.shiftDurationHours) || 8);
     const otRatePerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
     const otHours = (Number(record.overtimeMinutes) || 0) / 60;
-    const shiftSummaryStr = `Shift 1: ${formatNumber(s1Count, 0)}x • Shift 2: ${formatNumber(s2Count, 0)}x (Total ${formatNumber(totShifts, 0)} shift)`;
+    const shiftSummaryStr = `Shift 1: ${formatNumber(s1Count, 0)}x • Shift 2: ${formatNumber(s2Count, 0)}x${midCount > 0 ? ` • Shift Middle: ${formatNumber(midCount, 0)}x` : ''} (Total ${formatNumber(totShifts, 0)} shift)`;
     const shiftDetailSub =
       ratePerShift > 0
         ? ` (${formatNumber(totShifts, 0)} shift × ${formatRupiah(ratePerShift)}/shift)`
@@ -2058,8 +2059,8 @@
           </thead>
           <tbody>
             ${shiftDetails
-              .map(
-                (sd) => `
+        .map(
+          (sd) => `
               <tr>
                 <td>${esc(sd.date)}</td>
                 <td>${esc(sd.rosterShift || '-')}</td>
@@ -2068,10 +2069,10 @@
                 <td>${esc(sd.status || 'Valid')}${sd.lateMinutes > 0 ? ` • Telat ${sd.lateMinutes}m` : ''}${sd.overtimeMinutes > 0 ? ` • Lembur ${sd.overtimeMinutes}m` : ''}</td>
                 <td class="num">${formatRupiah(sd.rateApplied)}</td>
               </tr>`
-              )
-              .join('')}
+        )
+        .join('')}
             <tr>
-              <td colspan="5"><strong>Subtotal Gaji Pokok Shift (${formatNumber(totShifts, 0)} shift: S1 ${formatNumber(s1Count, 0)}x • S2 ${formatNumber(s2Count, 0)}x)</strong></td>
+              <td colspan="5"><strong>Subtotal Gaji Pokok Shift (${formatNumber(totShifts, 0)} shift: S1 ${formatNumber(s1Count, 0)}x • S2 ${formatNumber(s2Count, 0)}x${midCount > 0 ? ` • MID ${formatNumber(midCount, 0)}x` : ''})</strong></td>
               <td class="num"><strong>${formatRupiah(record.allowanceShift)}</strong></td>
             </tr>
           </tbody>
@@ -2196,10 +2197,11 @@
           const stText = r.status === 'PAID' ? 'Dibayar' : r.status === 'APPROVED' ? 'Disetujui' : 'Draft';
           const s1 = Number(r.shift1Count) || 0;
           const s2 = Number(r.shift2Count) || 0;
+          const mid = Number(r.shiftMiddleCount) || 0;
           return `
           <tr>
             <td><strong>${esc(r.employeeName)}</strong><div style="font-size:10px;color:#555;">${esc(r.employeeRole)} • ${esc(r.slipNo)}</div></td>
-            <td>Shift 1: ${formatNumber(s1, 0)}x • Shift 2: ${formatNumber(s2, 0)}x<div style="font-size:10px;color:#555;">Telat ${formatNumber(r.lateCount, 0)}x • Lembur ${formatNumber(r.overtimeCount, 0)}x</div></td>
+            <td>Shift 1: ${formatNumber(s1, 0)}x • Shift 2: ${formatNumber(s2, 0)}x${mid > 0 ? ` • MID: ${formatNumber(mid, 0)}x` : ''}<div style="font-size:10px;color:#555;">Telat ${formatNumber(r.lateCount, 0)}x • Lembur ${formatNumber(r.overtimeCount, 0)}x</div></td>
             <td class="num">${formatRupiah(r.allowanceShift)}</td>
             <td class="num">${formatRupiah(r.overtimePay)}</td>
             <td class="num">${formatRupiah(r.baseSalary)}</td>

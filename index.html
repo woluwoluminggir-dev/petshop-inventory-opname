@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101q" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101r" />
 </head>
 
 <body class="is-auth-locked">
@@ -2468,6 +2468,7 @@
                     <option value="ALL">Semua Jabatan / Shift</option>
                     <option value="SHIFT:Shift 1">Shift: Shift 1</option>
                     <option value="SHIFT:Shift 2">Shift: Shift 2</option>
+                    <option value="SHIFT:Shift Middle">Shift: Shift Middle</option>
                     <option value="SHIFT:Fleksibel">Shift: Fleksibel</option>
                   </select>
                   <select id="cashierStatusFilter" aria-label="Filter Status Akun">
@@ -2667,6 +2668,10 @@
                     aria-pressed="false">
                     <span>Shift 2 (14:00&#8211;22:00)</span>
                   </button>
+                  <button type="button" class="att-quick-chip" data-att-shift="Shift Middle" data-chip-key="shift:Shift Middle"
+                    aria-pressed="false">
+                    <span>Shift Middle (11:00&#8211;19:00)</span>
+                  </button>
                 </div>
               </div>
 
@@ -2757,6 +2762,10 @@
                         data-dd-key="shift:Shift 2">
                         <span class="att-dd-label">Shift 2 (14:00&#8211;22:00)</span>
                       </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-shift="Shift Middle"
+                        data-dd-key="shift:Shift Middle">
+                        <span class="att-dd-label">Shift Middle (11:00&#8211;19:00)</span>
+                      </button>
                     </div>
                   </div>
                   <div class="search-box" style="min-width:200px;">
@@ -2783,6 +2792,7 @@
                     <option value="ALL">Semua Shift</option>
                     <option value="Shift 1">Shift 1 (07:00&#8211;15:00)</option>
                     <option value="Shift 2">Shift 2 (14:00&#8211;22:00)</option>
+                    <option value="Shift Middle">Shift Middle (11:00&#8211;19:00)</option>
                     <option value="Fleksibel">Fleksibel</option>
                   </select>
                   <select id="attendanceInStatusFilter" aria-label="Filter Status Masuk">
@@ -4155,6 +4165,7 @@
                   <option value="ALL">Semua Shift (Keseluruhan)</option>
                   <option value="Shift 1">Shift 1 (07:00–15:00)</option>
                   <option value="Shift 2">Shift 2 (14:00–22:00)</option>
+                  <option value="Shift Middle">Shift Middle (11:00–19:00)</option>
                 </select>
               </div>
               <div class="pnl-toolbar-actions">
@@ -7397,6 +7408,7 @@
               <select id="openShiftTypeSelect">
                 <option value="Shift 1">Shift 1 (07:00 – 15:00 • Masuk: 06:45–07:00)</option>
                 <option value="Shift 2">Shift 2 (14:00 – 22:00 • Masuk: 13:45–14:00)</option>
+                <option value="Shift Middle">Shift Middle (11:00 – 19:00 • Masuk: 10:45–11:00)</option>
                 <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
               </select>
             </div>
@@ -8558,6 +8570,7 @@
                     <option value="AUTO">Otomatis (Shift 2 saat Oper)</option>
                     <option value="Shift 1">Shift 1 (07:00 – 15:00)</option>
                     <option value="Shift 2">Shift 2 (14:00 – 22:00)</option>
+                    <option value="Shift Middle">Shift Middle (11:00 – 19:00)</option>
                     <option value="Fleksibel">Fleksibel (07:00 – 22:00)</option>
                   </select>
                 </div>
@@ -8947,6 +8960,7 @@
               <select id="shiftTplColorSelect">
                 <option value="s1">Biru / Pagi (Shift 1)</option>
                 <option value="s2">Oranye / Sore (Shift 2)</option>
+                <option value="mid">Teal / Tengah (Shift Middle)</option>
                 <option value="flex">Hijau / Fleksibel</option>
                 <option value="custom">Ungu / Pola Khusus</option>
                 <option value="off">Abu-abu / Libur</option>
@@ -9769,13 +9783,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101q"></script>
-  <script src="js/accounting.js?v=20270101q"></script>
-  <script src="js/store.js?v=20270101q"></script>
-  <script src="js/charts.js?v=20270101q"></script>
-  <script src="js/ai.js?v=20270101q"></script>
-  <script src="js/export.js?v=20270101q"></script>
-  <script src="js/app.js?v=20270101q"></script>
+  <script src="js/planner.js?v=20270101r"></script>
+  <script src="js/accounting.js?v=20270101r"></script>
+  <script src="js/store.js?v=20270101r"></script>
+  <script src="js/charts.js?v=20270101r"></script>
+  <script src="js/ai.js?v=20270101r"></script>
+  <script src="js/export.js?v=20270101r"></script>
+  <script src="js/app.js?v=20270101r"></script>
 </body>
 
 </html>
