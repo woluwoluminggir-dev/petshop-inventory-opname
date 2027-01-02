@@ -2021,6 +2021,22 @@
     const ownerName = String(settings?.defaultOfficer || '').trim();
     const statusLabel =
       record.status === 'PAID' ? 'DIBAYAR (TERPOSTING)' : record.status === 'APPROVED' ? 'DISETUJUI' : 'DRAFT';
+    const snap = record.rateSnapshot || {};
+    const s1Count = Number(record.shift1Count) || 0;
+    const s2Count = Number(record.shift2Count) || 0;
+    const totShifts = Number(record.totalShifts) || (s1Count + s2Count);
+    const s1Rate = Number(snap.rateShift1) || 0;
+    const s2Rate = Number(snap.rateShift2) || 0;
+    const otRate = Number(snap.rateOvertime) || 0;
+    const shiftSummaryStr = `Shift 1: ${formatNumber(s1Count, 0)}x • Shift 2: ${formatNumber(s2Count, 0)}x (Total ${formatNumber(totShifts, 0)} shift)`;
+    const shiftDetailSub =
+      s1Rate > 0 || s2Rate > 0
+        ? ` (S1: ${s1Count}x @ ${formatRupiah(s1Rate)} • S2: ${s2Count}x @ ${formatRupiah(s2Rate)})`
+        : '';
+    const otDetailSub =
+      otRate > 0 && Number(record.overtimeCount) > 0
+        ? ` (${formatNumber(record.overtimeCount, 0)}x @ ${formatRupiah(otRate)})`
+        : '';
 
     printArea.innerHTML = `
       <div class="piket-print-sheet pnl-print-sheet payroll-slip-sheet">
@@ -2028,7 +2044,7 @@
           <div style="display:flex;align-items:center;gap:12px;">
             <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
             <div>
-              <h2 style="margin:0 0 2px;font-size:16px;">SLIP GAJI KARYAWAN</h2>
+              <h2 style="margin:0 0 2px;font-size:16px;">SLIP GAJI KARYAWAN (PER SHIFT)</h2>
               <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
               ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
             </div>
@@ -2045,7 +2061,7 @@
             <tr>
               <td><strong>Nama Karyawan</strong><br />${esc(record.employeeName)} (${esc(record.employeeId || '-')})</td>
               <td><strong>Role / Jabatan</strong><br />${esc(record.employeeRole || '-')} • ${esc(record.employeeJabatan || '-')}</td>
-              <td><strong>Ringkasan Absensi</strong><br />Hadir ${formatNumber(record.attendanceDays, 0)} hr • Telat ${formatNumber(record.lateCount, 0)}x (${formatNumber(record.lateMinutes, 0)} mnt) • Lembur ${formatNumber(record.overtimeCount, 0)}x (${formatNumber(record.overtimeMinutes, 0)} mnt)</td>
+              <td><strong>Ringkasan Shift &amp; Absensi</strong><br />${esc(shiftSummaryStr)}<br />Telat ${formatNumber(record.lateCount, 0)}x (${formatNumber(record.lateMinutes, 0)} mnt) • Lembur ${formatNumber(record.overtimeCount, 0)}x (${formatNumber(record.overtimeMinutes, 0)} mnt)</td>
             </tr>
           </tbody>
         </table>
@@ -2061,20 +2077,20 @@
           </thead>
           <tbody>
             <tr>
-              <td>Gaji Pokok</td>
-              <td class="num">${formatRupiah(record.baseSalary)}</td>
+              <td>Gaji Shift${esc(shiftDetailSub)}</td>
+              <td class="num">${formatRupiah(record.allowanceShift)}</td>
               <td>Potongan Terlambat</td>
               <td class="num">${formatRupiah(record.lateDeduction)}</td>
             </tr>
             <tr>
-              <td>Tunjangan / Uang Shift</td>
-              <td class="num">${formatRupiah(record.allowanceShift)}</td>
+              <td>Uang Lembur / Shift Tambahan${esc(otDetailSub)}</td>
+              <td class="num">${formatRupiah(record.overtimePay)}</td>
               <td>Potongan Kasbon</td>
               <td class="num">${formatRupiah(record.kasbonDeduction)}</td>
             </tr>
             <tr>
-              <td>Uang Lembur</td>
-              <td class="num">${formatRupiah(record.overtimePay)}</td>
+              <td>Tambahan / Gaji Tetap (Opsional)</td>
+              <td class="num">${formatRupiah(record.baseSalary)}</td>
               <td>Potongan BPJS (Opsional)</td>
               <td class="num">${formatRupiah(record.bpjsDeduction)}</td>
             </tr>
@@ -2093,7 +2109,8 @@
         </table>
 
         <div style="margin-top:10px;font-size:11px;color:#333;">
-          <div><strong>Sumber Dana:</strong> ${esc(fundingAccountName || record.fundingAccountCode || '-')}${record.proofRef ? ` &bull; <strong>No. Bukti:</strong> ${esc(record.proofRef)}` : ''}</div>
+          <div><strong>Snapshot Tarif:</strong> S1 ${formatRupiah(s1Rate)}/shift &bull; S2 ${formatRupiah(s2Rate)}/shift &bull; Lembur ${formatRupiah(otRate)}/kali${snap.source ? ` (${esc(snap.source)})` : ''}</div>
+          <div style="margin-top:3px;"><strong>Sumber Dana:</strong> ${esc(fundingAccountName || record.fundingAccountCode || '-')}${record.proofRef ? ` &bull; <strong>No. Bukti:</strong> ${esc(record.proofRef)}` : ''}</div>
           ${record.note ? `<div style="margin-top:3px;"><strong>Catatan:</strong> ${esc(record.note)}</div>` : ''}
           <div style="margin-top:3px;">Dicetak: ${esc(formatDateTime(new Date().toISOString()))}${printedBy ? ` oleh ${esc(printedBy)}` : ''}</div>
         </div>
@@ -2135,13 +2152,15 @@
       ? list
           .map((r) => {
             const stText = r.status === 'PAID' ? 'Dibayar' : r.status === 'APPROVED' ? 'Disetujui' : 'Draft';
+            const s1 = Number(r.shift1Count) || 0;
+            const s2 = Number(r.shift2Count) || 0;
             return `
           <tr>
             <td><strong>${esc(r.employeeName)}</strong><div style="font-size:10px;color:#555;">${esc(r.employeeRole)} • ${esc(r.slipNo)}</div></td>
-            <td class="num">${formatNumber(r.attendanceDays, 0)} hr / ${formatNumber(r.lateCount, 0)}x / ${formatNumber(r.overtimeCount, 0)}x</td>
-            <td class="num">${formatRupiah(r.baseSalary)}</td>
+            <td>Shift 1: ${formatNumber(s1, 0)}x • Shift 2: ${formatNumber(s2, 0)}x<div style="font-size:10px;color:#555;">Telat ${formatNumber(r.lateCount, 0)}x • Lembur ${formatNumber(r.overtimeCount, 0)}x</div></td>
             <td class="num">${formatRupiah(r.allowanceShift)}</td>
             <td class="num">${formatRupiah(r.overtimePay)}</td>
+            <td class="num">${formatRupiah(r.baseSalary)}</td>
             <td class="num">${formatRupiah(r.totalDeductions)}</td>
             <td class="num"><strong>${formatRupiah(r.netPay)}</strong></td>
             <td>${esc(stText)}</td>
@@ -2156,7 +2175,7 @@
           <div style="display:flex;align-items:center;gap:12px;">
             <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
             <div>
-              <h2 style="margin:0 0 2px;font-size:15.5px;">REKAP PENGGAJIAN KARYAWAN</h2>
+              <h2 style="margin:0 0 2px;font-size:15.5px;">REKAP PENGGAJIAN KARYAWAN (PER SHIFT)</h2>
               <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
               ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
             </div>
@@ -2172,22 +2191,22 @@
           <thead>
             <tr>
               <th>Karyawan</th>
-              <th class="num" style="width:105px;">Hadir/Telat/Lmbr</th>
-              <th class="num" style="width:105px;">Gaji Pokok</th>
-              <th class="num" style="width:95px;">Tunjangan</th>
+              <th style="width:130px;">Rincian Shift</th>
+              <th class="num" style="width:100px;">Gaji Shift</th>
               <th class="num" style="width:88px;">Lembur</th>
-              <th class="num" style="width:95px;">Potongan</th>
+              <th class="num" style="width:92px;">Tambahan</th>
+              <th class="num" style="width:92px;">Potongan</th>
               <th class="num" style="width:110px;">Gaji Bersih</th>
-              <th style="width:72px;">Status</th>
+              <th style="width:68px;">Status</th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml}
             <tr>
               <td colspan="2"><strong>TOTAL (${list.length} Karyawan)</strong></td>
-              <td class="num"><strong>${formatRupiah(summary.totalBaseSalary)}</strong></td>
               <td class="num"><strong>${formatRupiah(summary.totalAllowance)}</strong></td>
               <td class="num"><strong>${formatRupiah(summary.totalOvertime)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalBaseSalary)}</strong></td>
               <td class="num"><strong>${formatRupiah(summary.totalDeductions)}</strong></td>
               <td class="num"><strong>${formatRupiah(summary.totalNetPay)}</strong></td>
               <td>-</td>

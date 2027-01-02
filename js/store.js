@@ -505,23 +505,23 @@
     const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
     const invItems = Array.isArray(raw.inventoryItems)
       ? raw.inventoryItems
-          .filter((it) => it && typeof it === 'object' && it.productId)
-          .map((it) => {
-            const qty = Math.max(0, roundQty(it.qty));
-            const unitCost = Math.max(0, round2(it.unitCost));
-            return {
-              productId: String(it.productId).trim(),
-              sku: String(it.sku || '').trim(),
-              name: String(it.name || '').trim(),
-              unit: String(it.unit || 'Pcs').trim(),
-              qty,
-              unitCost,
-              batchCode: String(it.batchCode || '').trim(),
-              expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it.expiryDate || '').trim()) ? String(it.expiryDate).trim() : '',
-              totalValue: round2(qty * unitCost),
-            };
-          })
-          .filter((it) => it.qty > 0)
+        .filter((it) => it && typeof it === 'object' && it.productId)
+        .map((it) => {
+          const qty = Math.max(0, roundQty(it.qty));
+          const unitCost = Math.max(0, round2(it.unitCost));
+          return {
+            productId: String(it.productId).trim(),
+            sku: String(it.sku || '').trim(),
+            name: String(it.name || '').trim(),
+            unit: String(it.unit || 'Pcs').trim(),
+            qty,
+            unitCost,
+            batchCode: String(it.batchCode || '').trim(),
+            expiryDate: /^\d{4}-\d{2}-\d{2}$/.test(String(it.expiryDate || '').trim()) ? String(it.expiryDate).trim() : '',
+            totalValue: round2(qty * unitCost),
+          };
+        })
+        .filter((it) => it.qty > 0)
       : [];
     const cashDrawer = Math.max(0, round2(raw.cashDrawer));
     const cashStore = Math.max(0, round2(raw.cashStore));
@@ -581,20 +581,20 @@
     const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
     const items = Array.isArray(raw.items)
       ? raw.items
-          .filter((it) => it && typeof it === 'object' && it.productId)
-          .map((it) => ({
-            productId: String(it.productId),
-            name: String(it.name || ''),
-            unitName: String(it.unitName || 'Pcs'),
-            conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
-            qty: Math.max(0, roundQty(it.qty)),
-            baseQty: Math.max(0, roundQty(it.baseQty !== undefined ? it.baseQty : (Number(it.qty) || 0) * (Number(it.conversionQty) || 1))),
-            unitPrice: Math.max(0, round2(it.unitPrice)),
-            unitCost: Math.max(0, round2(it.unitCost)),
-            subtotal: Math.max(0, round2(it.subtotal)),
-            totalCost: Math.max(0, round2(it.totalCost)),
-          }))
-          .filter((it) => it.qty > 0)
+        .filter((it) => it && typeof it === 'object' && it.productId)
+        .map((it) => ({
+          productId: String(it.productId),
+          name: String(it.name || ''),
+          unitName: String(it.unitName || 'Pcs'),
+          conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
+          qty: Math.max(0, roundQty(it.qty)),
+          baseQty: Math.max(0, roundQty(it.baseQty !== undefined ? it.baseQty : (Number(it.qty) || 0) * (Number(it.conversionQty) || 1))),
+          unitPrice: Math.max(0, round2(it.unitPrice)),
+          unitCost: Math.max(0, round2(it.unitCost)),
+          subtotal: Math.max(0, round2(it.subtotal)),
+          totalCost: Math.max(0, round2(it.totalCost)),
+        }))
+        .filter((it) => it.qty > 0)
       : [];
     const totalReturnAmount = Math.max(0, round2(raw.totalReturnAmount || items.reduce((s, it) => s + it.subtotal, 0)));
     if (totalReturnAmount <= 0) return null;
@@ -626,18 +626,18 @@
     const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
     const items = Array.isArray(raw.items)
       ? raw.items
-          .filter((it) => it && typeof it === 'object' && it.productId)
-          .map((it) => ({
-            productId: String(it.productId),
-            name: String(it.name || ''),
-            unitName: String(it.unitName || 'Pcs'),
-            conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
-            qty: Math.max(0, roundQty(it.qty)),
-            baseQty: Math.max(0, roundQty(it.baseQty !== undefined ? it.baseQty : (Number(it.qty) || 0) * (Number(it.conversionQty) || 1))),
-            unitCost: Math.max(0, round2(it.unitCost)),
-            subtotal: Math.max(0, round2(it.subtotal)),
-          }))
-          .filter((it) => it.qty > 0)
+        .filter((it) => it && typeof it === 'object' && it.productId)
+        .map((it) => ({
+          productId: String(it.productId),
+          name: String(it.name || ''),
+          unitName: String(it.unitName || 'Pcs'),
+          conversionQty: Math.max(0.001, Number(it.conversionQty) || 1),
+          qty: Math.max(0, roundQty(it.qty)),
+          baseQty: Math.max(0, roundQty(it.baseQty !== undefined ? it.baseQty : (Number(it.qty) || 0) * (Number(it.conversionQty) || 1))),
+          unitCost: Math.max(0, round2(it.unitCost)),
+          subtotal: Math.max(0, round2(it.subtotal)),
+        }))
+        .filter((it) => it.qty > 0)
       : [];
     const totalReturnAmount = Math.max(0, round2(raw.totalReturnAmount || items.reduce((s, it) => s + it.subtotal, 0)));
     if (totalReturnAmount <= 0) return null;
@@ -1087,9 +1087,16 @@
   function createDefaultPayrollSettings() {
     return {
       defaultFundingAccountCode: '1103',
-      defaultShiftAllowanceRate: 15000,
-      defaultOvertimeRatePerHour: 15000,
+      autoLateDeduction: false,
+      lateToleranceMinutes: 10,
+      defaultShiftAllowanceRate: 75000,
+      defaultOvertimeRatePerHour: 25000,
       defaultLateDeductionPerOccasion: 10000,
+      roleRates: {
+        cashier: { rateShift1: 75000, rateShift2: 75000, rateOvertime: 25000 },
+        admin: { rateShift1: 90000, rateShift2: 90000, rateOvertime: 30000 },
+        owner: { rateShift1: 0, rateShift2: 0, rateOvertime: 0 },
+      },
       employeeTemplates: {},
     };
   }
@@ -1102,11 +1109,33 @@
     const defaultFundingAccountCode = validFund.includes(String(src.defaultFundingAccountCode || '').trim())
       ? String(src.defaultFundingAccountCode).trim()
       : def.defaultFundingAccountCode;
+    const rawRoleRates = src.roleRates && typeof src.roleRates === 'object' ? src.roleRates : {};
+    const roleRates = {};
+    ['cashier', 'admin', 'owner'].forEach((rk) => {
+      const rr = rawRoleRates[rk] && typeof rawRoleRates[rk] === 'object' ? rawRoleRates[rk] : {};
+      const dr = def.roleRates[rk];
+      roleRates[rk] = {
+        rateShift1: rr.rateShift1 !== undefined ? round2(rr.rateShift1) : dr.rateShift1,
+        rateShift2: rr.rateShift2 !== undefined ? round2(rr.rateShift2) : dr.rateShift2,
+        rateOvertime: rr.rateOvertime !== undefined ? round2(rr.rateOvertime) : dr.rateOvertime,
+      };
+    });
     const rawTemplates = src.employeeTemplates && typeof src.employeeTemplates === 'object' ? src.employeeTemplates : {};
     const employeeTemplates = {};
     Object.entries(rawTemplates).forEach(([empId, tpl]) => {
       if (!empId || !tpl || typeof tpl !== 'object') return;
+      const r1 = tpl.rateShift1 !== undefined ? round2(tpl.rateShift1) : 0;
+      const r2 = tpl.rateShift2 !== undefined ? round2(tpl.rateShift2) : 0;
+      const rot = tpl.rateOvertime !== undefined ? round2(tpl.rateOvertime) : 0;
+      const hasExplicitCustom =
+        typeof tpl.useCustomRates === 'boolean'
+          ? tpl.useCustomRates
+          : r1 > 0 || r2 > 0 || rot > 0;
       employeeTemplates[String(empId).trim()] = {
+        useCustomRates: Boolean(hasExplicitCustom),
+        rateShift1: r1,
+        rateShift2: r2,
+        rateOvertime: rot,
         baseSalary: round2(tpl.baseSalary),
         shiftAllowanceRate: round2(tpl.shiftAllowanceRate ?? def.defaultShiftAllowanceRate),
         overtimeRatePerHour: round2(tpl.overtimeRatePerHour ?? def.defaultOvertimeRatePerHour),
@@ -1117,11 +1146,42 @@
     });
     return {
       defaultFundingAccountCode,
+      autoLateDeduction: typeof src.autoLateDeduction === 'boolean' ? src.autoLateDeduction : def.autoLateDeduction,
+      lateToleranceMinutes:
+        src.lateToleranceMinutes !== undefined
+          ? Math.max(0, Math.min(180, Math.round(Number(src.lateToleranceMinutes) || 0)))
+          : def.lateToleranceMinutes,
       defaultShiftAllowanceRate: src.defaultShiftAllowanceRate !== undefined ? round2(src.defaultShiftAllowanceRate) : def.defaultShiftAllowanceRate,
       defaultOvertimeRatePerHour: src.defaultOvertimeRatePerHour !== undefined ? round2(src.defaultOvertimeRatePerHour) : def.defaultOvertimeRatePerHour,
       defaultLateDeductionPerOccasion:
         src.defaultLateDeductionPerOccasion !== undefined ? round2(src.defaultLateDeductionPerOccasion) : def.defaultLateDeductionPerOccasion,
+      roleRates,
       employeeTemplates,
+    };
+  }
+
+  function resolveEmployeePayrollRates(emp, payrollSettings) {
+    const cfg = normalizePayrollSettings(payrollSettings);
+    const empId = String(emp?.id || '').trim();
+    const appRole = toAppRole(emp?.role || 'Kasir');
+    const roleLabel = fromAppRole(appRole);
+    const roleDef = cfg.roleRates[appRole] || cfg.roleRates.cashier;
+    const tpl = (empId && cfg.employeeTemplates && cfg.employeeTemplates[empId]) || null;
+    const useCustom = Boolean(tpl && tpl.useCustomRates);
+    return {
+      rateShift1: useCustom ? Number(tpl.rateShift1) || 0 : Number(roleDef.rateShift1) || 0,
+      rateShift2: useCustom ? Number(tpl.rateShift2) || 0 : Number(roleDef.rateShift2) || 0,
+      rateOvertime: useCustom ? Number(tpl.rateOvertime) || 0 : Number(roleDef.rateOvertime) || 0,
+      latePenaltyRate:
+        tpl && tpl.lateDeductionRate !== undefined && tpl.useCustomRates
+          ? Number(tpl.lateDeductionRate) || 0
+          : Number(cfg.defaultLateDeductionPerOccasion) || 0,
+      lateToleranceMinutes: Number(cfg.lateToleranceMinutes) || 0,
+      autoLateDeduction: Boolean(cfg.autoLateDeduction),
+      baseSalary: Number(tpl?.baseSalary) || 0,
+      defaultBpjs: Number(tpl?.defaultBpjs) || 0,
+      defaultNotes: String(tpl?.defaultNotes || '').trim(),
+      source: useCustom ? 'Tarif Khusus Karyawan' : `Default ${roleLabel}`,
     };
   }
 
@@ -1140,8 +1200,24 @@
       : todayIso();
     const periodMode = String(raw.periodMode || '').toUpperCase() === 'CUSTOM' ? 'CUSTOM' : 'MONTH';
     const periodKey = String(raw.periodKey || (periodMode === 'MONTH' ? periodFrom.slice(0, 7) : `${periodFrom}..${periodTo}`)).trim();
+    const shift1Count = Math.max(0, Math.round(Number(raw.shift1Count) || 0));
+    const shift2Count = Math.max(0, Math.round(Number(raw.shift2Count) || 0));
+    const totalShifts = Math.max(shift1Count + shift2Count, Math.round(Number(raw.totalShifts) || 0));
+    const billableLateCount = Math.max(0, Math.round(Number(raw.billableLateCount ?? raw.lateCount) || 0));
+    const rawSnap = raw.rateSnapshot && typeof raw.rateSnapshot === 'object' ? raw.rateSnapshot : {};
+    const rateSnapshot = {
+      rateShift1: pos2(rawSnap.rateShift1),
+      rateShift2: pos2(rawSnap.rateShift2),
+      rateOvertime: pos2(rawSnap.rateOvertime),
+      latePenaltyRate: pos2(rawSnap.latePenaltyRate),
+      lateToleranceMinutes: Math.max(0, Math.round(Number(rawSnap.lateToleranceMinutes) || 0)),
+      autoLateDeduction: Boolean(rawSnap.autoLateDeduction),
+      source: String(rawSnap.source || '').trim(),
+    };
+    const shift1Pay = raw.shift1Pay !== undefined ? pos2(raw.shift1Pay) : pos2(shift1Count * rateSnapshot.rateShift1);
+    const shift2Pay = raw.shift2Pay !== undefined ? pos2(raw.shift2Pay) : pos2(shift2Count * rateSnapshot.rateShift2);
     const baseSalary = pos2(raw.baseSalary);
-    const allowanceShift = pos2(raw.allowanceShift);
+    const allowanceShift = raw.allowanceShift !== undefined ? pos2(raw.allowanceShift) : pos2(shift1Pay + shift2Pay);
     const overtimePay = pos2(raw.overtimePay);
     const lateDeduction = pos2(raw.lateDeduction);
     const kasbonDeduction = pos2(raw.kasbonDeduction);
@@ -1170,11 +1246,18 @@
       employeeRole: normalizeCashierRole(raw.employeeRole),
       employeeJabatan: String(raw.employeeJabatan || '').trim(),
       attendanceDays: Math.max(0, Math.round(Number(raw.attendanceDays) || 0)),
+      shift1Count,
+      shift2Count,
+      totalShifts,
       lateCount: Math.max(0, Math.round(Number(raw.lateCount) || 0)),
+      billableLateCount,
       lateMinutes: Math.max(0, Math.round(Number(raw.lateMinutes) || 0)),
       overtimeCount: Math.max(0, Math.round(Number(raw.overtimeCount) || 0)),
       overtimeMinutes: Math.max(0, Math.round(Number(raw.overtimeMinutes) || 0)),
       earlyLeaveCount: Math.max(0, Math.round(Number(raw.earlyLeaveCount) || 0)),
+      rateSnapshot,
+      shift1Pay,
+      shift2Pay,
       baseSalary,
       allowanceShift,
       overtimePay,
@@ -1185,6 +1268,7 @@
       totalEarnings,
       totalDeductions,
       netPay,
+      manualOverride: Boolean(raw.manualOverride),
       status,
       fundingAccountCode,
       paidDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.paidDate || '').trim()) ? String(raw.paidDate).trim() : '',
@@ -1213,9 +1297,9 @@
       if (!parsed || typeof parsed !== 'object') return null;
       const tasks = Array.isArray(parsed.tasks)
         ? parsed.tasks
-            .map((t, idx) => normalizePiketTaskRecord(t, idx))
-            .filter(Boolean)
-            .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((t, idx) => normalizePiketTaskRecord(t, idx))
+          .filter(Boolean)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
         : null;
       const checklists =
         parsed.checklists && typeof parsed.checklists === 'object'
@@ -1235,9 +1319,9 @@
     const ls = getLocalStorageSafe();
     const normTasks = Array.isArray(tasks)
       ? tasks
-          .map((t, idx) => normalizePiketTaskRecord(t, idx))
-          .filter(Boolean)
-          .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((t, idx) => normalizePiketTaskRecord(t, idx))
+        .filter(Boolean)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
       : createDefaultPiketTasks();
     const normChecklists = normalizePiketChecklists(checklists);
     const payload = {
@@ -3125,9 +3209,9 @@
     const storedPiket = loadPiketStore();
     const piketTasks = Array.isArray(parsed.piketTasks)
       ? parsed.piketTasks
-          .map((t, idx) => normalizePiketTaskRecord(t, idx))
-          .filter(Boolean)
-          .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((t, idx) => normalizePiketTaskRecord(t, idx))
+        .filter(Boolean)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
       : storedPiket && Array.isArray(storedPiket.tasks)
         ? storedPiket.tasks
         : createDefaultPiketTasks();
@@ -3746,8 +3830,8 @@
 
     const rawIdleSrc =
       src.securityIdleTimeoutMinutes !== undefined &&
-      src.securityIdleTimeoutMinutes !== null &&
-      src.securityIdleTimeoutMinutes !== ''
+        src.securityIdleTimeoutMinutes !== null &&
+        src.securityIdleTimeoutMinutes !== ''
         ? src.securityIdleTimeoutMinutes
         : base.securityIdleTimeoutMinutes;
     const parsedIdle = Math.round(Number(rawIdleSrc));
@@ -4588,6 +4672,7 @@
     normalizeExpenseRecord,
     createDefaultPayrollSettings,
     normalizePayrollSettings,
+    resolveEmployeePayrollRates,
     normalizePayrollRecord,
     createDefaultOpeningBalance,
     normalizeOpeningBalance,

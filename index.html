@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101k" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101l" />
 </head>
 
 <body class="is-auth-locked">
@@ -3249,8 +3249,23 @@
                 </select>
               </div>
               <div class="sr-toolbar-actions">
+                <button type="button" class="btn btn-outline" id="btnPayrollRateSettings"
+                  title="Atur tarif gaji per shift (Shift 1, Shift 2, Lembur) default per role &amp; khusus karyawan"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <line x1="21" x2="14" y1="4" y2="4" />
+                      <line x1="10" x2="3" y1="4" y2="4" />
+                      <line x1="21" x2="12" y1="12" y2="12" />
+                      <line x1="8" x2="3" y1="12" y2="12" />
+                      <line x1="21" x2="16" y1="20" y2="20" />
+                      <line x1="12" x2="3" y1="20" y2="20" />
+                      <line x1="14" x2="14" y1="2" y2="6" />
+                      <line x1="8" x2="8" y1="10" y2="14" />
+                      <line x1="16" x2="16" y1="18" y2="22" />
+                    </svg></span> Atur Tarif Shift</button>
                 <button type="button" class="btn btn-outline" id="btnPayrollSyncActive"
-                  title="Tarik daftar karyawan aktif &amp; sinkronkan ringkasan hadir, terlambat, dan lembur dari Log Absensi"><span
+                  title="Tarik daftar karyawan aktif &amp; hitung ulang shift hadir, telat, dan lembur dari Log Absensi"><span
                     class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
                       fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                       stroke-linejoin="round">
@@ -3275,6 +3290,20 @@
                       <rect width="12" height="8" x="6" y="14" />
                     </svg></span> Cetak Rekap</button>
               </div>
+            </div>
+
+            <div class="payroll-shift-rule-bar">
+              <label class="payroll-late-toggle-label" for="payAutoLateToggle">
+                <input type="checkbox" id="payAutoLateToggle" />
+                <span>Hitung potongan telat otomatis</span>
+              </label>
+              <label class="payroll-tolerance-field" for="payLateToleranceInput">
+                <span>Toleransi telat:</span>
+                <input type="number" min="0" max="180" step="1" id="payLateToleranceInput" class="tabular-nums"
+                  value="10" aria-label="Batas toleransi keterlambatan dalam menit" />
+                <span>menit</span>
+              </label>
+              <span class="payroll-rate-pill tabular-nums" id="payActiveRateSummaryBadge">Tarif Per Shift Aktif</span>
             </div>
           </div>
 
@@ -3304,10 +3333,10 @@
                 <thead>
                   <tr>
                     <th>Karyawan &amp; Jabatan</th>
-                    <th>Absensi (Hadir / Telat / Lembur)</th>
-                    <th class="num">Gaji Pokok</th>
-                    <th class="num">Tunjangan / Shift</th>
+                    <th>Rincian Shift &amp; Absensi</th>
+                    <th class="num">Gaji Shift (S1 + S2)</th>
                     <th class="num">Lembur</th>
+                    <th class="num">Tambahan / Tetap</th>
                     <th class="num">Potongan</th>
                     <th class="num">Gaji Bersih</th>
                     <th>Status</th>
@@ -9417,24 +9446,23 @@
         <input type="hidden" id="payEditRecordId" />
         <div class="modal-body">
           <div class="payroll-att-summary-box" id="payEditAttendanceBox">
-            <div class="payroll-att-summary-text" id="payEditAttendanceSummary">Ringkasan absensi periode terpilih</div>
-            <button type="button" class="btn btn-xs btn-outline" id="btnPayAutoCalcAttendance">Hitung dari
-              Absensi</button>
+            <div class="payroll-att-summary-text" id="payEditAttendanceSummary">Ringkasan shift &amp; absensi periode terpilih</div>
+            <button type="button" class="btn btn-xs btn-outline" id="btnPayAutoCalcAttendance">Hitung Ulang Per Shift</button>
           </div>
 
           <div class="form-row-3" style="margin-top:0.85rem;">
             <div class="form-group">
-              <label for="payEditBaseSalary">Gaji Pokok (Rp) *</label>
-              <input type="number" min="0" step="1000" id="payEditBaseSalary" class="tabular-nums" required
+              <label for="payEditAllowance">Gaji Shift (S1 + S2) (Rp) *</label>
+              <input type="number" min="0" step="1000" id="payEditAllowance" class="tabular-nums" required
                 placeholder="0" />
             </div>
             <div class="form-group">
-              <label for="payEditAllowance">Tunjangan / Uang Shift (Rp)</label>
-              <input type="number" min="0" step="1000" id="payEditAllowance" class="tabular-nums" placeholder="0" />
+              <label for="payEditOvertime">Uang Lembur / Shift Tambahan (Rp)</label>
+              <input type="number" min="0" step="1000" id="payEditOvertime" class="tabular-nums" placeholder="0" />
             </div>
             <div class="form-group">
-              <label for="payEditOvertime">Uang Lembur (Rp)</label>
-              <input type="number" min="0" step="1000" id="payEditOvertime" class="tabular-nums" placeholder="0" />
+              <label for="payEditBaseSalary">Tambahan / Gaji Tetap (Opsional)</label>
+              <input type="number" min="0" step="1000" id="payEditBaseSalary" class="tabular-nums" placeholder="0" />
             </div>
           </div>
 
@@ -9478,7 +9506,7 @@
 
           <label class="printer-check-card" for="payEditSaveTemplate" style="margin-top:0.65rem;">
             <input type="checkbox" id="payEditSaveTemplate" checked />
-            <span>Simpan Gaji Pokok &amp; BPJS sebagai template default karyawan ini untuk periode berikutnya</span>
+            <span>Simpan Tambahan Tetap &amp; BPJS sebagai template default karyawan ini</span>
           </label>
 
           <div class="payroll-net-preview-bar tabular-nums" id="payEditNetPreview">
@@ -9562,6 +9590,103 @@
     </div>
   </div>
 
+  <!-- Modal: Pengaturan Tarif Gaji Per Shift & Aturan Telat -->
+  <div class="modal-backdrop" id="payrollRateSettingsModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="payrollRateModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="payrollRateModalTitle">Pengaturan Tarif Gaji Per Shift</h3>
+          <p class="modal-sub">Atur tarif default per role (Kasir / Admin / Owner), tarif khusus per karyawan, dan aturan potongan telat. Perubahan tarif tidak mengubah histori periode yang sudah Disetujui/Dibayar.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="payrollRateSettingsModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="payrollRateSettingsForm" novalidate>
+        <div class="modal-body">
+          <h4 class="payroll-rate-section-title">1. Tarif Default Per Role</h4>
+          <div class="table-responsive sr-table-scroll">
+            <table class="data-table compact payroll-rate-table">
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th class="num">Tarif Shift 1 (Rp/shift)</th>
+                  <th class="num">Tarif Shift 2 (Rp/shift)</th>
+                  <th class="num">Tarif Lembur / Shift Tambahan (Rp)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Kasir</strong></td>
+                  <td><input type="number" min="0" step="1000" id="payRateCashierS1" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="number" min="0" step="1000" id="payRateCashierS2" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="number" min="0" step="1000" id="payRateCashierOt" class="tabular-nums payroll-rate-input" /></td>
+                </tr>
+                <tr>
+                  <td><strong>Admin</strong></td>
+                  <td><input type="number" min="0" step="1000" id="payRateAdminS1" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="number" min="0" step="1000" id="payRateAdminS2" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="number" min="0" step="1000" id="payRateAdminOt" class="tabular-nums payroll-rate-input" /></td>
+                </tr>
+                <tr>
+                  <td><strong>Owner</strong></td>
+                  <td><input type="number" min="0" step="1000" id="payRateOwnerS1" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="number" min="0" step="1000" id="payRateOwnerS2" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="number" min="0" step="1000" id="payRateOwnerOt" class="tabular-nums payroll-rate-input" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="payroll-rate-section-title" style="margin-top:0.95rem;">2. Aturan Potongan Telat &amp; Sumber Dana Default</h4>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="payRateLatePenalty">Potongan per Kali Telat (Rp)</label>
+              <input type="number" min="0" step="1000" id="payRateLatePenalty" class="tabular-nums" />
+            </div>
+            <div class="form-group">
+              <label for="payRateLateTolerance">Toleransi Telat (Menit)</label>
+              <input type="number" min="0" max="180" step="1" id="payRateLateTolerance" class="tabular-nums" />
+            </div>
+            <div class="form-group">
+              <label for="payRateDefaultFunding">Akun Sumber Dana Default</label>
+              <select id="payRateDefaultFunding">
+                <option value="1103">1103 — Rekening Bank Toko</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1101">1101 — Kas Laci POS</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+          </div>
+          <label class="printer-check-card" for="payRateAutoLateCheck" style="margin-top:0.55rem;">
+            <input type="checkbox" id="payRateAutoLateCheck" />
+            <span>Aktifkan perhitungan potongan telat otomatis saat tarik absensi (hanya keterlambatan melebihi menit toleransi)</span>
+          </label>
+
+          <h4 class="payroll-rate-section-title" style="margin-top:0.95rem;">3. Tarif Khusus Per Karyawan (Opsional — Override Default Role)</h4>
+          <div class="table-responsive sr-table-scroll">
+            <table class="data-table compact payroll-rate-table">
+              <thead>
+                <tr>
+                  <th>Karyawan</th>
+                  <th class="col-center" style="width:78px;">Khusus</th>
+                  <th class="num">Tarif Shift 1</th>
+                  <th class="num">Tarif Shift 2</th>
+                  <th class="num">Tarif Lembur</th>
+                  <th class="num">BPJS Default</th>
+                </tr>
+              </thead>
+              <tbody id="payRateEmpRowsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="payrollRateSettingsModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSavePayrollRates">Simpan Tarif &amp; Perbarui Draft</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Global Reusable Confirm Dialog (Unsaved Changes & Save Guard) -->
   <div class="modal-backdrop confirm-guard-backdrop" id="editConfirmModal" data-confirm-ready="1" hidden>
     <div class="modal confirm-guard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="editConfirmTitle"
@@ -9593,13 +9718,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101k"></script>
-  <script src="js/accounting.js?v=20270101k"></script>
-  <script src="js/store.js?v=20270101k"></script>
-  <script src="js/charts.js?v=20270101k"></script>
-  <script src="js/ai.js?v=20270101k"></script>
-  <script src="js/export.js?v=20270101k"></script>
-  <script src="js/app.js?v=20270101k"></script>
+  <script src="js/planner.js?v=20270101l"></script>
+  <script src="js/accounting.js?v=20270101l"></script>
+  <script src="js/store.js?v=20270101l"></script>
+  <script src="js/charts.js?v=20270101l"></script>
+  <script src="js/ai.js?v=20270101l"></script>
+  <script src="js/export.js?v=20270101l"></script>
+  <script src="js/app.js?v=20270101l"></script>
 </body>
 
 </html>

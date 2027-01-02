@@ -12653,6 +12653,94 @@ body.is-auth-locked #appShell {
   color: #c2410c;
 }
 
+.payroll-att-pill.is-shift {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.payroll-shift-rule-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  padding-top: 0.65rem;
+  border-top: 1px solid #f1f5f9;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.payroll-late-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.payroll-late-toggle-label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #ea580c;
+}
+
+.payroll-tolerance-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.payroll-tolerance-field input[type="number"] {
+  width: 68px;
+  height: 32px;
+  padding: 0 0.45rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  text-align: right;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.payroll-rate-pill {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+}
+
+.payroll-rate-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.payroll-rate-table {
+  min-width: 600px;
+}
+
+.payroll-rate-input {
+  width: 100%;
+  min-width: 105px;
+  height: 34px;
+  padding: 0 0.55rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  text-align: right;
+  font-size: 12.5px;
+}
+
+.payroll-rate-input:disabled {
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
 .payroll-att-summary-box {
   display: flex;
   align-items: center;
