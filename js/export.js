@@ -2025,17 +2025,20 @@
     const s1Count = Number(record.shift1Count) || 0;
     const s2Count = Number(record.shift2Count) || 0;
     const totShifts = Number(record.totalShifts) || (s1Count + s2Count);
-    const s1Rate = Number(snap.rateShift1) || 0;
-    const s2Rate = Number(snap.rateShift2) || 0;
-    const otRate = Number(snap.rateOvertime) || 0;
+    const ratePerShift = Number(snap.ratePerShift ?? snap.rateShift1 ?? snap.rateShift2) || 0;
+    const shiftDur = Math.max(1, Number(snap.shiftDurationHours) || 8);
+    const otRatePerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
+    const otHours = (Number(record.overtimeMinutes) || 0) / 60;
     const shiftSummaryStr = `Shift 1: ${formatNumber(s1Count, 0)}x • Shift 2: ${formatNumber(s2Count, 0)}x (Total ${formatNumber(totShifts, 0)} shift)`;
     const shiftDetailSub =
-      s1Rate > 0 || s2Rate > 0
-        ? ` (S1: ${s1Count}x @ ${formatRupiah(s1Rate)} • S2: ${s2Count}x @ ${formatRupiah(s2Rate)})`
+      ratePerShift > 0
+        ? ` (${formatNumber(totShifts, 0)} shift × ${formatRupiah(ratePerShift)}/shift)`
         : '';
     const otDetailSub =
-      otRate > 0 && Number(record.overtimeCount) > 0
-        ? ` (${formatNumber(record.overtimeCount, 0)}x @ ${formatRupiah(otRate)})`
+      otRatePerHour > 0 && (otHours > 0 || Number(record.overtimeCount) > 0)
+        ? otHours > 0
+          ? ` (${formatNumber(otHours, 1)} jam × ${formatRupiah(otRatePerHour)}/jam)`
+          : ` (${formatNumber(record.overtimeCount, 0)}x @ ${formatRupiah(otRatePerHour)}/jam)`
         : '';
 
     const shiftDetails = Array.isArray(record.shiftDetails) ? record.shiftDetails : [];
@@ -2116,19 +2119,19 @@
           </thead>
           <tbody>
             <tr>
-              <td>Gaji Pokok Shift${esc(shiftDetailSub)}</td>
+              <td>Gaji Pokok${esc(shiftDetailSub)}</td>
               <td class="num">${formatRupiah(record.allowanceShift)}</td>
               <td>Potongan Terlambat</td>
               <td class="num">${formatRupiah(record.lateDeduction)}</td>
             </tr>
             <tr>
-              <td>Uang Lembur / Shift Tambahan${esc(otDetailSub)}</td>
+              <td>Uang Lembur${esc(otDetailSub)}</td>
               <td class="num">${formatRupiah(record.overtimePay)}</td>
               <td>Potongan Kasbon</td>
               <td class="num">${formatRupiah(record.kasbonDeduction)}</td>
             </tr>
             <tr>
-              <td>Tambahan / Gaji Tetap (Opsional)</td>
+              <td>Tambahan / Tunjangan (Opsional)</td>
               <td class="num">${formatRupiah(record.baseSalary)}</td>
               <td>Potongan BPJS (Opsional)</td>
               <td class="num">${formatRupiah(record.bpjsDeduction)}</td>
@@ -2148,7 +2151,7 @@
         </table>
 
         <div style="margin-top:10px;font-size:11px;color:#333;">
-          <div><strong>Snapshot Tarif:</strong> S1 ${formatRupiah(s1Rate)}/shift &bull; S2 ${formatRupiah(s2Rate)}/shift &bull; Lembur ${formatRupiah(otRate)}/kali${snap.source ? ` (${esc(snap.source)})` : ''}</div>
+          <div><strong>Snapshot Tarif:</strong> ${formatRupiah(ratePerShift)}/shift (${formatNumber(shiftDur, shiftDur % 1 === 0 ? 0 : 1)} jam) &bull; Lembur ${formatRupiah(otRatePerHour)}/jam${snap.customOvertimeRate ? ' (Override)' : ' (Otomatis)'}${snap.source ? ` &bull; ${esc(snap.source)}` : ''}</div>
           <div style="margin-top:3px;"><strong>Sumber Dana:</strong> ${esc(fundingAccountName || record.fundingAccountCode || '-')}${record.proofRef ? ` &bull; <strong>No. Bukti:</strong> ${esc(record.proofRef)}` : ''}</div>
           ${record.note ? `<div style="margin-top:3px;"><strong>Catatan:</strong> ${esc(record.note)}</div>` : ''}
           <div style="margin-top:3px;">Dicetak: ${esc(formatDateTime(new Date().toISOString()))}${printedBy ? ` oleh ${esc(printedBy)}` : ''}</div>
@@ -2231,7 +2234,7 @@
             <tr>
               <th>Karyawan</th>
               <th style="width:130px;">Rincian Shift</th>
-              <th class="num" style="width:100px;">Gaji Shift</th>
+              <th class="num" style="width:100px;">Gaji Pokok</th>
               <th class="num" style="width:88px;">Lembur</th>
               <th class="num" style="width:92px;">Tambahan</th>
               <th class="num" style="width:92px;">Potongan</th>

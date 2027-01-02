@@ -1087,15 +1087,16 @@
   function createDefaultPayrollSettings() {
     return {
       defaultFundingAccountCode: '1103',
+      shiftDurationHours: 8,
       autoLateDeduction: false,
       lateToleranceMinutes: 10,
       defaultShiftAllowanceRate: 75000,
-      defaultOvertimeRatePerHour: 25000,
+      defaultOvertimeRatePerHour: 9375,
       defaultLateDeductionPerOccasion: 10000,
       roleRates: {
-        cashier: { rateShift1: 75000, rateShift2: 75000, rateOvertime: 25000 },
-        admin: { rateShift1: 90000, rateShift2: 90000, rateOvertime: 30000 },
-        owner: { rateShift1: 0, rateShift2: 0, rateOvertime: 0 },
+        cashier: { ratePerShift: 75000, rateShift1: 75000, rateShift2: 75000, customOvertimeRate: false, rateOvertimePerHour: 9375, rateOvertime: 9375 },
+        admin: { ratePerShift: 90000, rateShift1: 90000, rateShift2: 90000, customOvertimeRate: false, rateOvertimePerHour: 11250, rateOvertime: 11250 },
+        owner: { ratePerShift: 0, rateShift1: 0, rateShift2: 0, customOvertimeRate: false, rateOvertimePerHour: 0, rateOvertime: 0 },
       },
       employeeTemplates: {},
     };
@@ -1109,36 +1110,78 @@
     const defaultFundingAccountCode = validFund.includes(String(src.defaultFundingAccountCode || '').trim())
       ? String(src.defaultFundingAccountCode).trim()
       : def.defaultFundingAccountCode;
+    const rawDur = Number(src.shiftDurationHours);
+    const shiftDurationHours =
+      Number.isFinite(rawDur) && rawDur >= 1 && rawDur <= 24 ? Math.round(rawDur * 100) / 100 : def.shiftDurationHours;
+
     const rawRoleRates = src.roleRates && typeof src.roleRates === 'object' ? src.roleRates : {};
     const roleRates = {};
     ['cashier', 'admin', 'owner'].forEach((rk) => {
       const rr = rawRoleRates[rk] && typeof rawRoleRates[rk] === 'object' ? rawRoleRates[rk] : {};
       const dr = def.roleRates[rk];
+      const ratePerShift =
+        rr.ratePerShift !== undefined
+          ? round2(rr.ratePerShift)
+          : rr.rateShift1 !== undefined
+            ? round2(rr.rateShift1)
+            : rr.rateShift2 !== undefined
+              ? round2(rr.rateShift2)
+              : dr.ratePerShift;
+      const autoOt = round2(ratePerShift / shiftDurationHours);
+      const customOvertimeRate = Boolean(rr.customOvertimeRate);
+      const manualOt =
+        rr.rateOvertimePerHour !== undefined
+          ? round2(rr.rateOvertimePerHour)
+          : rr.rateOvertime !== undefined
+            ? round2(rr.rateOvertime)
+            : autoOt;
+      const effOt = customOvertimeRate ? manualOt : autoOt;
       roleRates[rk] = {
-        rateShift1: rr.rateShift1 !== undefined ? round2(rr.rateShift1) : dr.rateShift1,
-        rateShift2: rr.rateShift2 !== undefined ? round2(rr.rateShift2) : dr.rateShift2,
-        rateOvertime: rr.rateOvertime !== undefined ? round2(rr.rateOvertime) : dr.rateOvertime,
+        ratePerShift,
+        rateShift1: ratePerShift,
+        rateShift2: ratePerShift,
+        customOvertimeRate,
+        rateOvertimePerHour: effOt,
+        rateOvertime: effOt,
       };
     });
+
     const rawTemplates = src.employeeTemplates && typeof src.employeeTemplates === 'object' ? src.employeeTemplates : {};
     const employeeTemplates = {};
     Object.entries(rawTemplates).forEach(([empId, tpl]) => {
       if (!empId || !tpl || typeof tpl !== 'object') return;
-      const r1 = tpl.rateShift1 !== undefined ? round2(tpl.rateShift1) : 0;
-      const r2 = tpl.rateShift2 !== undefined ? round2(tpl.rateShift2) : 0;
-      const rot = tpl.rateOvertime !== undefined ? round2(tpl.rateOvertime) : 0;
+      const rShift =
+        tpl.ratePerShift !== undefined
+          ? round2(tpl.ratePerShift)
+          : tpl.rateShift1 !== undefined
+            ? round2(tpl.rateShift1)
+            : tpl.rateShift2 !== undefined
+              ? round2(tpl.rateShift2)
+              : 0;
+      const customOvertimeRate = Boolean(tpl.customOvertimeRate);
+      const autoOt = round2(rShift / shiftDurationHours);
+      const manualOt =
+        tpl.rateOvertimePerHour !== undefined
+          ? round2(tpl.rateOvertimePerHour)
+          : tpl.rateOvertime !== undefined
+            ? round2(tpl.rateOvertime)
+            : autoOt;
+      const effOt = customOvertimeRate ? manualOt : autoOt;
       const hasExplicitCustom =
         typeof tpl.useCustomRates === 'boolean'
           ? tpl.useCustomRates
-          : r1 > 0 || r2 > 0 || rot > 0;
+          : rShift > 0 || customOvertimeRate;
       employeeTemplates[String(empId).trim()] = {
         useCustomRates: Boolean(hasExplicitCustom),
-        rateShift1: r1,
-        rateShift2: r2,
-        rateOvertime: rot,
+        ratePerShift: rShift,
+        rateShift1: rShift,
+        rateShift2: rShift,
+        customOvertimeRate,
+        rateOvertimePerHour: effOt,
+        rateOvertime: effOt,
         baseSalary: round2(tpl.baseSalary),
         shiftAllowanceRate: round2(tpl.shiftAllowanceRate ?? def.defaultShiftAllowanceRate),
-        overtimeRatePerHour: round2(tpl.overtimeRatePerHour ?? def.defaultOvertimeRatePerHour),
+        overtimeRatePerHour: effOt,
         lateDeductionRate: round2(tpl.lateDeductionRate ?? def.defaultLateDeductionPerOccasion),
         defaultBpjs: round2(tpl.defaultBpjs),
         defaultNotes: String(tpl.defaultNotes || '').trim().slice(0, 180),
@@ -1146,6 +1189,7 @@
     });
     return {
       defaultFundingAccountCode,
+      shiftDurationHours,
       autoLateDeduction: typeof src.autoLateDeduction === 'boolean' ? src.autoLateDeduction : def.autoLateDeduction,
       lateToleranceMinutes:
         src.lateToleranceMinutes !== undefined
@@ -1162,24 +1206,36 @@
 
   function resolveEmployeePayrollRates(emp, payrollSettings) {
     const cfg = normalizePayrollSettings(payrollSettings);
+    const round2 = (v) => Math.max(0, Math.round((Number(v) || 0) * 100) / 100);
     const empId = String(emp?.id || '').trim();
     const appRole = toAppRole(emp?.role || 'Kasir');
     const roleLabel = fromAppRole(appRole);
     const roleDef = cfg.roleRates[appRole] || cfg.roleRates.cashier;
     const tpl = (empId && cfg.employeeTemplates && cfg.employeeTemplates[empId]) || null;
     const useCustom = Boolean(tpl && tpl.useCustomRates);
+    const shiftDurationHours = Math.max(1, Number(cfg.shiftDurationHours) || 8);
+    const ratePerShift = useCustom ? round2(tpl.ratePerShift) : round2(roleDef.ratePerShift);
+    const customOvertimeRate = useCustom ? Boolean(tpl.customOvertimeRate) : Boolean(roleDef.customOvertimeRate);
+    const autoOtPerHour = round2(ratePerShift / shiftDurationHours);
+    const rateOvertimePerHour = customOvertimeRate
+      ? round2(useCustom ? tpl.rateOvertimePerHour : roleDef.rateOvertimePerHour)
+      : autoOtPerHour;
     return {
-      rateShift1: useCustom ? Number(tpl.rateShift1) || 0 : Number(roleDef.rateShift1) || 0,
-      rateShift2: useCustom ? Number(tpl.rateShift2) || 0 : Number(roleDef.rateShift2) || 0,
-      rateOvertime: useCustom ? Number(tpl.rateOvertime) || 0 : Number(roleDef.rateOvertime) || 0,
+      shiftDurationHours,
+      ratePerShift,
+      rateShift1: ratePerShift,
+      rateShift2: ratePerShift,
+      customOvertimeRate,
+      rateOvertimePerHour,
+      rateOvertime: rateOvertimePerHour,
       latePenaltyRate:
         tpl && tpl.lateDeductionRate !== undefined && tpl.useCustomRates
-          ? Number(tpl.lateDeductionRate) || 0
-          : Number(cfg.defaultLateDeductionPerOccasion) || 0,
+          ? round2(tpl.lateDeductionRate)
+          : round2(cfg.defaultLateDeductionPerOccasion),
       lateToleranceMinutes: Number(cfg.lateToleranceMinutes) || 0,
       autoLateDeduction: Boolean(cfg.autoLateDeduction),
-      baseSalary: Number(tpl?.baseSalary) || 0,
-      defaultBpjs: Number(tpl?.defaultBpjs) || 0,
+      baseSalary: round2(tpl?.baseSalary),
+      defaultBpjs: round2(tpl?.defaultBpjs),
       defaultNotes: String(tpl?.defaultNotes || '').trim(),
       source: useCustom ? 'Tarif Khusus Karyawan' : `Default ${roleLabel}`,
     };
@@ -1221,10 +1277,20 @@
         rateApplied: pos2(d.rateApplied),
       }));
     const rawSnap = raw.rateSnapshot && typeof raw.rateSnapshot === 'object' ? raw.rateSnapshot : {};
+    const snapShiftDur =
+      Number.isFinite(Number(rawSnap.shiftDurationHours)) && Number(rawSnap.shiftDurationHours) >= 1
+        ? Math.round(Number(rawSnap.shiftDurationHours) * 100) / 100
+        : 8;
+    const snapRatePerShift = pos2(rawSnap.ratePerShift ?? rawSnap.rateShift1 ?? rawSnap.rateShift2);
+    const snapOtPerHour = pos2(rawSnap.rateOvertimePerHour ?? rawSnap.rateOvertime ?? (snapRatePerShift / snapShiftDur));
     const rateSnapshot = {
-      rateShift1: pos2(rawSnap.rateShift1),
-      rateShift2: pos2(rawSnap.rateShift2),
-      rateOvertime: pos2(rawSnap.rateOvertime),
+      shiftDurationHours: snapShiftDur,
+      ratePerShift: snapRatePerShift,
+      rateShift1: pos2(rawSnap.rateShift1 ?? snapRatePerShift),
+      rateShift2: pos2(rawSnap.rateShift2 ?? snapRatePerShift),
+      customOvertimeRate: Boolean(rawSnap.customOvertimeRate),
+      rateOvertimePerHour: snapOtPerHour,
+      rateOvertime: snapOtPerHour,
       latePenaltyRate: pos2(rawSnap.latePenaltyRate),
       lateToleranceMinutes: Math.max(0, Math.round(Number(rawSnap.lateToleranceMinutes) || 0)),
       autoLateDeduction: Boolean(rawSnap.autoLateDeduction),

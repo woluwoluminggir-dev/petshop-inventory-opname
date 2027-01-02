@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101m" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101n" />
 </head>
 
 <body class="is-auth-locked">
@@ -3345,7 +3345,7 @@
                   <tr>
                     <th class="pay-col-emp">Karyawan &amp; Jabatan</th>
                     <th class="pay-col-shift">Rincian Shift &amp; Absensi</th>
-                    <th class="num pay-col-shiftpay">Gaji Shift (S1 + S2)</th>
+                    <th class="num pay-col-shiftpay">Gaji Pokok</th>
                     <th class="num pay-col-ot">Lembur</th>
                     <th class="num pay-col-extra">Tambahan</th>
                     <th class="num pay-col-ded">Potongan</th>
@@ -8255,19 +8255,23 @@
               <input type="checkbox" id="cashierCustomRateToggle" />
               <span>Atur tarif gaji per shift khusus untuk akun ini (override default Role)</span>
             </label>
-            <div id="cashierCustomRateBox" class="form-row-3 cashier-rate-box" hidden>
-              <div class="form-group">
-                <label for="cashierRateS1Input">Tarif Shift 1 (Rp)</label>
-                <input type="number" min="0" step="1000" id="cashierRateS1Input" class="tabular-nums" placeholder="0" />
+            <div id="cashierCustomRateBox" class="cashier-rate-box" hidden>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="cashierRateShiftInput">Tarif / Shift (Rp)</label>
+                  <input type="text" inputmode="decimal" id="cashierRateShiftInput"
+                    class="rupiah-input rupiah-live payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" />
+                </div>
+                <div class="form-group">
+                  <label for="cashierRateOtInput">Tarif Lembur / Jam (Rp)</label>
+                  <input type="text" inputmode="decimal" id="cashierRateOtInput"
+                    class="rupiah-input rupiah-live payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" disabled />
+                </div>
               </div>
-              <div class="form-group">
-                <label for="cashierRateS2Input">Tarif Shift 2 (Rp)</label>
-                <input type="number" min="0" step="1000" id="cashierRateS2Input" class="tabular-nums" placeholder="0" />
-              </div>
-              <div class="form-group">
-                <label for="cashierRateOtInput">Tarif Lembur (Rp)</label>
-                <input type="number" min="0" step="1000" id="cashierRateOtInput" class="tabular-nums" placeholder="0" />
-              </div>
+              <label class="payroll-ot-override-inline" for="cashierRateOtCustomToggle">
+                <input type="checkbox" id="cashierRateOtCustomToggle" />
+                <span id="cashierRateOtHint">Override tarif lembur manual (default otomatis = Tarif Shift &divide; 8 jam)</span>
+              </label>
             </div>
           </div>
           <div class="rjab-custom-perm-wrap">
@@ -9489,16 +9493,16 @@
 
           <div class="form-row-3" style="margin-top:0.85rem;">
             <div class="form-group">
-              <label for="payEditAllowance">Gaji Shift (S1 + S2) (Rp) *</label>
+              <label for="payEditAllowance">Gaji Pokok (Per Shift) (Rp) *</label>
               <input type="number" min="0" step="1000" id="payEditAllowance" class="tabular-nums" required
                 placeholder="0" />
             </div>
             <div class="form-group">
-              <label for="payEditOvertime">Uang Lembur / Shift Tambahan (Rp)</label>
+              <label for="payEditOvertime">Uang Lembur (Rp)</label>
               <input type="number" min="0" step="1000" id="payEditOvertime" class="tabular-nums" placeholder="0" />
             </div>
             <div class="form-group">
-              <label for="payEditBaseSalary">Tambahan / Gaji Tetap (Opsional)</label>
+              <label for="payEditBaseSalary">Tambahan / Tunjangan (Opsional)</label>
               <input type="number" min="0" step="1000" id="payEditBaseSalary" class="tabular-nums" placeholder="0" />
             </div>
           </div>
@@ -9632,42 +9636,51 @@
     <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="payrollRateModalTitle">
       <div class="modal-header">
         <div>
-          <h3 id="payrollRateModalTitle">Pengaturan Tarif Gaji Per Shift</h3>
-          <p class="modal-sub">Atur tarif default per role (Kasir / Admin / Owner), tarif khusus per karyawan, dan aturan potongan telat. Perubahan tarif tidak mengubah histori periode yang sudah Disetujui/Dibayar.</p>
+          <h3 id="payrollRateModalTitle">Atur Tarif Shift</h3>
+          <p class="modal-sub">1 tarif per shift per role/karyawan dengan hitung otomatis Tarif Lembur per jam (Tarif Shift &divide; Durasi Jam). Histori slip Disetujui/Dibayar tetap aman.</p>
         </div>
         <button type="button" class="modal-close" data-close="payrollRateSettingsModal" aria-label="Tutup">&times;</button>
       </div>
       <form id="payrollRateSettingsForm" novalidate>
         <div class="modal-body">
-          <h4 class="payroll-rate-section-title">1. Tarif Default Per Role</h4>
+          <div class="payroll-duration-bar">
+            <label class="payroll-duration-field" for="payRateShiftDuration">
+              <span>Durasi 1 Shift Standar:</span>
+              <input type="number" min="1" max="24" step="0.5" id="payRateShiftDuration" class="tabular-nums" value="8" />
+              <span>jam</span>
+            </label>
+            <span class="payroll-duration-hint">Rumus lembur otomatis: <strong>Tarif Lembur/Jam = Tarif Shift &divide; Durasi Jam</strong> (centang Override jika ingin isi manual).</span>
+          </div>
+
+          <h4 class="payroll-rate-section-title" style="margin-top:0.85rem;">1. Tarif Default Per Role</h4>
           <div class="table-responsive sr-table-scroll">
             <table class="data-table compact payroll-rate-table">
               <thead>
                 <tr>
                   <th>Role</th>
-                  <th class="num">Tarif Shift 1 (Rp/shift)</th>
-                  <th class="num">Tarif Shift 2 (Rp/shift)</th>
-                  <th class="num">Tarif Lembur / Shift Tambahan (Rp)</th>
+                  <th class="num">Tarif / Shift (Rp)</th>
+                  <th class="col-center" style="width:92px;">Override</th>
+                  <th class="num">Tarif Lembur / Jam (Rp)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td><strong>Kasir</strong></td>
-                  <td><input type="number" min="0" step="1000" id="payRateCashierS1" class="tabular-nums payroll-rate-input" /></td>
-                  <td><input type="number" min="0" step="1000" id="payRateCashierS2" class="tabular-nums payroll-rate-input" /></td>
-                  <td><input type="number" min="0" step="1000" id="payRateCashierOt" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="text" inputmode="decimal" id="payRateCashierShift" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" /></td>
+                  <td class="col-center"><input type="checkbox" id="payRateCashierOtCustom" aria-label="Override tarif lembur Kasir" /></td>
+                  <td><input type="text" inputmode="decimal" id="payRateCashierOt" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" disabled /></td>
                 </tr>
                 <tr>
                   <td><strong>Admin</strong></td>
-                  <td><input type="number" min="0" step="1000" id="payRateAdminS1" class="tabular-nums payroll-rate-input" /></td>
-                  <td><input type="number" min="0" step="1000" id="payRateAdminS2" class="tabular-nums payroll-rate-input" /></td>
-                  <td><input type="number" min="0" step="1000" id="payRateAdminOt" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="text" inputmode="decimal" id="payRateAdminShift" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" /></td>
+                  <td class="col-center"><input type="checkbox" id="payRateAdminOtCustom" aria-label="Override tarif lembur Admin" /></td>
+                  <td><input type="text" inputmode="decimal" id="payRateAdminOt" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" disabled /></td>
                 </tr>
                 <tr>
                   <td><strong>Owner</strong></td>
-                  <td><input type="number" min="0" step="1000" id="payRateOwnerS1" class="tabular-nums payroll-rate-input" /></td>
-                  <td><input type="number" min="0" step="1000" id="payRateOwnerS2" class="tabular-nums payroll-rate-input" /></td>
-                  <td><input type="number" min="0" step="1000" id="payRateOwnerOt" class="tabular-nums payroll-rate-input" /></td>
+                  <td><input type="text" inputmode="decimal" id="payRateOwnerShift" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" /></td>
+                  <td class="col-center"><input type="checkbox" id="payRateOwnerOtCustom" aria-label="Override tarif lembur Owner" /></td>
+                  <td><input type="text" inputmode="decimal" id="payRateOwnerOt" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" disabled /></td>
                 </tr>
               </tbody>
             </table>
@@ -9677,7 +9690,7 @@
           <div class="form-row-3">
             <div class="form-group">
               <label for="payRateLatePenalty">Potongan per Kali Telat (Rp)</label>
-              <input type="number" min="0" step="1000" id="payRateLatePenalty" class="tabular-nums" />
+              <input type="text" inputmode="decimal" id="payRateLatePenalty" class="rupiah-input rupiah-live payroll-rupiah-field tabular-nums" placeholder="Rp 0,00" />
             </div>
             <div class="form-group">
               <label for="payRateLateTolerance">Toleransi Telat (Menit)</label>
@@ -9705,10 +9718,10 @@
               <thead>
                 <tr>
                   <th>Karyawan</th>
-                  <th class="col-center" style="width:78px;">Khusus</th>
-                  <th class="num">Tarif Shift 1</th>
-                  <th class="num">Tarif Shift 2</th>
-                  <th class="num">Tarif Lembur</th>
+                  <th class="col-center" style="width:70px;">Khusus</th>
+                  <th class="num">Tarif / Shift (Rp)</th>
+                  <th class="col-center" style="width:74px;">Override</th>
+                  <th class="num">Lembur / Jam (Rp)</th>
                   <th class="num">BPJS Default</th>
                 </tr>
               </thead>
@@ -9755,13 +9768,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101m"></script>
-  <script src="js/accounting.js?v=20270101m"></script>
-  <script src="js/store.js?v=20270101m"></script>
-  <script src="js/charts.js?v=20270101m"></script>
-  <script src="js/ai.js?v=20270101m"></script>
-  <script src="js/export.js?v=20270101m"></script>
-  <script src="js/app.js?v=20270101m"></script>
+  <script src="js/planner.js?v=20270101n"></script>
+  <script src="js/accounting.js?v=20270101n"></script>
+  <script src="js/store.js?v=20270101n"></script>
+  <script src="js/charts.js?v=20270101n"></script>
+  <script src="js/ai.js?v=20270101n"></script>
+  <script src="js/export.js?v=20270101n"></script>
+  <script src="js/app.js?v=20270101n"></script>
 </body>
 
 </html>

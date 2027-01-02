@@ -11066,15 +11066,21 @@
       const resolvedRates = Store.resolveEmployeePayrollRates(c, payCfg);
       const rateToggleEl = document.getElementById('cashierCustomRateToggle');
       const rateBoxEl = document.getElementById('cashierCustomRateBox');
-      const rS1El = document.getElementById('cashierRateS1Input');
-      const rS2El = document.getElementById('cashierRateS2Input');
+      const rShiftEl = document.getElementById('cashierRateShiftInput');
+      const rOtCustomEl = document.getElementById('cashierRateOtCustomToggle');
       const rOtEl = document.getElementById('cashierRateOtInput');
       const hasCustomRate = Boolean(tpl.useCustomRates);
+      const initShiftRate = hasCustomRate ? (tpl.ratePerShift ?? tpl.rateShift1 ?? 0) : resolvedRates.ratePerShift;
+      const initCustomOt = hasCustomRate ? Boolean(tpl.customOvertimeRate) : false;
+      const initOtRate = hasCustomRate
+        ? (tpl.rateOvertimePerHour ?? tpl.rateOvertime ?? 0)
+        : resolvedRates.rateOvertimePerHour;
       if (rateToggleEl) rateToggleEl.checked = hasCustomRate;
       if (rateBoxEl) rateBoxEl.hidden = !hasCustomRate;
-      if (rS1El) rS1El.value = String(hasCustomRate ? tpl.rateShift1 : resolvedRates.rateShift1);
-      if (rS2El) rS2El.value = String(hasCustomRate ? tpl.rateShift2 : resolvedRates.rateShift2);
-      if (rOtEl) rOtEl.value = String(hasCustomRate ? tpl.rateOvertime : resolvedRates.rateOvertime);
+      if (rShiftEl) rShiftEl.value = formatRupiahInput(initShiftRate);
+      if (rOtCustomEl) rOtCustomEl.checked = initCustomOt;
+      if (rOtEl) rOtEl.value = formatRupiahInput(initOtRate);
+      syncCashierModalAutoOvertime();
     } else {
       const nextNum = (state.cashiers || []).length + 1;
       const suggestedId = `KSR-${String(nextNum).padStart(2, '0')}`;
@@ -11089,17 +11095,18 @@
       if (pinEl) pinEl.value = '1234';
       renderCashierCustomPermBox('Kasir', false, {});
       const payCfg = Store.normalizePayrollSettings(state.payrollSettings);
-      const defK = payCfg.roleRates?.cashier || { rateShift1: 75000, rateShift2: 75000, rateOvertime: 25000 };
+      const defK = payCfg.roleRates?.cashier || { ratePerShift: 75000, rateOvertimePerHour: 9375, customOvertimeRate: false };
       const rateToggleEl = document.getElementById('cashierCustomRateToggle');
       const rateBoxEl = document.getElementById('cashierCustomRateBox');
-      const rS1El = document.getElementById('cashierRateS1Input');
-      const rS2El = document.getElementById('cashierRateS2Input');
+      const rShiftEl = document.getElementById('cashierRateShiftInput');
+      const rOtCustomEl = document.getElementById('cashierRateOtCustomToggle');
       const rOtEl = document.getElementById('cashierRateOtInput');
       if (rateToggleEl) rateToggleEl.checked = false;
       if (rateBoxEl) rateBoxEl.hidden = true;
-      if (rS1El) rS1El.value = String(defK.rateShift1 || 0);
-      if (rS2El) rS2El.value = String(defK.rateShift2 || 0);
-      if (rOtEl) rOtEl.value = String(defK.rateOvertime || 0);
+      if (rShiftEl) rShiftEl.value = formatRupiahInput(defK.ratePerShift ?? defK.rateShift1 ?? 0);
+      if (rOtCustomEl) rOtCustomEl.checked = false;
+      if (rOtEl) rOtEl.value = formatRupiahInput(defK.rateOvertimePerHour ?? defK.rateOvertime ?? 0);
+      syncCashierModalAutoOvertime();
     }
     openModal('cashierModal');
     if (nameEl) focusNoScroll(nameEl);
@@ -16017,8 +16024,7 @@
     let overtimeMinutes = 0;
     let earlyLeaveCount = 0;
 
-    const r1 = Math.max(0, Number(rates?.rateShift1) || 0);
-    const r2 = Math.max(0, Number(rates?.rateShift2) || 0);
+    const rPerShift = Math.max(0, Number(rates?.ratePerShift ?? rates?.rateShift1) || 0);
 
     logs.forEach((l) => {
       if (!l) return;
@@ -16087,7 +16093,7 @@
           status: hasClockOut ? 'Valid' : hasHandover ? 'Oper Shift' : 'Hadir',
           lateMinutes: lm,
           overtimeMinutes: om,
-          rateApplied: slot === 'S2' ? r2 : r1,
+          rateApplied: rPerShift,
         });
       }
 
@@ -16143,21 +16149,117 @@
     );
   }
 
+  function formatPayrollRupiahInputLive(el) {
+    if (!el || el.disabled) return;
+    const raw = String(el.value || '');
+    if (raw.trim() === '') return;
+    const caretBefore = typeof el.selectionStart === 'number' ? el.selectionStart : raw.length;
+    const { formatted, caret } = formatLiveRupiahTyping(raw, caretBefore);
+    if (formatted !== raw) {
+      el.value = formatted;
+      if (typeof el.setSelectionRange === 'function') {
+        try {
+          el.setSelectionRange(caret, caret);
+        } catch (_) {}
+      }
+    }
+  }
+
+  function finalizePayrollRupiahInput(el) {
+    if (!el || el.disabled) return;
+    const raw = String(el.value || '').trim();
+    const parsed = raw === '' ? 0 : Math.max(0, Planner.roundCurrency(parseRupiah(raw)));
+    el.value = formatRupiahInput(parsed);
+  }
+
+  function syncCashierModalAutoOvertime() {
+    const payCfg = Store.normalizePayrollSettings(state.payrollSettings);
+    const dur = Math.max(1, Number(payCfg.shiftDurationHours) || 8);
+    const shiftEl = document.getElementById('cashierRateShiftInput');
+    const otCustomEl = document.getElementById('cashierRateOtCustomToggle');
+    const otEl = document.getElementById('cashierRateOtInput');
+    const hintEl = document.getElementById('cashierRateOtHint');
+    if (hintEl) {
+      hintEl.textContent = `Override tarif lembur manual (default otomatis = Tarif Shift ÷ ${dur} jam)`;
+    }
+    if (!otEl) return;
+    const isOverride = Boolean(otCustomEl?.checked);
+    otEl.disabled = !isOverride;
+    if (!isOverride) {
+      const shiftRate = Math.max(0, Planner.roundCurrency(parseRupiah(shiftEl?.value)));
+      otEl.value = formatRupiahInput(Planner.roundCurrency(shiftRate / dur));
+    }
+  }
+
+  function syncPayrollRateModalAutoOvertime() {
+    const durEl = document.getElementById('payRateShiftDuration');
+    const durRaw = Number(durEl?.value);
+    const dur = Number.isFinite(durRaw) && durRaw >= 1 ? Math.min(24, Math.round(durRaw * 100) / 100) : 8;
+    const roleDefs = [
+      { shiftId: 'payRateCashierShift', customId: 'payRateCashierOtCustom', otId: 'payRateCashierOt' },
+      { shiftId: 'payRateAdminShift', customId: 'payRateAdminOtCustom', otId: 'payRateAdminOt' },
+      { shiftId: 'payRateOwnerShift', customId: 'payRateOwnerOtCustom', otId: 'payRateOwnerOt' },
+    ];
+    roleDefs.forEach(({ shiftId, customId, otId }) => {
+      const shiftEl = document.getElementById(shiftId);
+      const customEl = document.getElementById(customId);
+      const otEl = document.getElementById(otId);
+      if (!otEl) return;
+      const isOverride = Boolean(customEl?.checked);
+      otEl.disabled = !isOverride;
+      if (!isOverride) {
+        const shiftRate = Math.max(0, Planner.roundCurrency(parseRupiah(shiftEl?.value)));
+        otEl.value = formatRupiahInput(Planner.roundCurrency(shiftRate / dur));
+      }
+    });
+
+    const empBody = document.getElementById('payRateEmpRowsBody');
+    const rows =
+      empBody && typeof empBody.querySelectorAll === 'function' ? empBody.querySelectorAll('tr[data-emp-id]') : [];
+    rows.forEach((tr) => {
+      const customEl = tr.querySelector('.pay-emp-custom-check');
+      const shiftEl = tr.querySelector('.pay-emp-shift');
+      const otCustomEl = tr.querySelector('.pay-emp-ot-custom');
+      const otEl = tr.querySelector('.pay-emp-ot');
+      const empCustomOn = Boolean(customEl?.checked);
+      if (shiftEl) shiftEl.disabled = !empCustomOn;
+      if (otCustomEl) otCustomEl.disabled = !empCustomOn;
+      const otOverrideOn = empCustomOn && Boolean(otCustomEl?.checked);
+      if (otEl) {
+        otEl.disabled = !otOverrideOn;
+        if (!otOverrideOn) {
+          const empShiftRate = Math.max(0, Planner.roundCurrency(parseRupiah(shiftEl?.value)));
+          otEl.value = formatRupiahInput(Planner.roundCurrency(empShiftRate / dur));
+        }
+      }
+    });
+  }
+
   function computePerShiftPayrollComponents(att, rates) {
-    const r1 = Math.max(0, Number(rates?.rateShift1) || 0);
-    const r2 = Math.max(0, Number(rates?.rateShift2) || 0);
-    const rOt = Math.max(0, Number(rates?.rateOvertime) || 0);
+    const ratePerShift = Math.max(0, Number(rates?.ratePerShift ?? rates?.rateShift1) || 0);
+    const shiftDurationHours = Math.max(1, Number(rates?.shiftDurationHours) || 8);
+    const customOvertimeRate = Boolean(rates?.customOvertimeRate);
+    const autoOtPerHour = Planner.roundCurrency(ratePerShift / shiftDurationHours);
+    const rateOvertimePerHour = customOvertimeRate
+      ? Math.max(0, Number(rates?.rateOvertimePerHour ?? rates?.rateOvertime) || 0)
+      : autoOtPerHour;
     const rLate = Math.max(0, Number(rates?.latePenaltyRate) || 0);
     const autoLate = Boolean(rates?.autoLateDeduction);
-    const shift1Pay = Planner.roundCurrency((Number(att.shift1Count) || 0) * r1);
-    const shift2Pay = Planner.roundCurrency((Number(att.shift2Count) || 0) * r2);
+    const shift1Pay = Planner.roundCurrency((Number(att.shift1Count) || 0) * ratePerShift);
+    const shift2Pay = Planner.roundCurrency((Number(att.shift2Count) || 0) * ratePerShift);
     const allowanceShift = Planner.roundCurrency(shift1Pay + shift2Pay);
-    const overtimePay = Planner.roundCurrency((Number(att.overtimeCount) || 0) * rOt);
+    const overtimeMinutes = Math.max(0, Number(att.overtimeMinutes) || 0);
+    const overtimeHours = overtimeMinutes > 0 ? overtimeMinutes / 60 : Math.max(0, Number(att.overtimeCount) || 0);
+    const overtimePay = Planner.roundCurrency(overtimeHours * rateOvertimePerHour);
     const lateDeduction = autoLate ? Planner.roundCurrency((Number(att.billableLateCount) || 0) * rLate) : 0;
     const rateSnapshot = {
-      rateShift1: r1,
-      rateShift2: r2,
-      rateOvertime: rOt,
+      shiftDurationHours,
+      ratePerShift,
+      rateShift1: ratePerShift,
+      rateShift2: ratePerShift,
+      customOvertimeRate,
+      rateOvertimePerHour,
+      rateOvertime: rateOvertimePerHour,
       latePenaltyRate: rLate,
       lateToleranceMinutes: Math.max(0, Math.round(Number(rates?.lateToleranceMinutes) || 0)),
       autoLateDeduction: autoLate,
@@ -16208,9 +16310,12 @@
             cur.earlyLeaveCount !== att.earlyLeaveCount ||
             cur.employeeName !== emp.nama;
           const rateChanged =
-            Number(curSnap.rateShift1 || 0) !== Number(calc.rateSnapshot.rateShift1 || 0) ||
-            Number(curSnap.rateShift2 || 0) !== Number(calc.rateSnapshot.rateShift2 || 0) ||
-            Number(curSnap.rateOvertime || 0) !== Number(calc.rateSnapshot.rateOvertime || 0) ||
+            Number(curSnap.ratePerShift ?? curSnap.rateShift1 ?? 0) !== Number(calc.rateSnapshot.ratePerShift || 0) ||
+            Number(curSnap.shiftDurationHours || 8) !== Number(calc.rateSnapshot.shiftDurationHours || 8) ||
+            Boolean(curSnap.customOvertimeRate) !== Boolean(calc.rateSnapshot.customOvertimeRate) ||
+            Number(curSnap.rateOvertimePerHour ?? curSnap.rateOvertime ?? 0) !==
+              Number(calc.rateSnapshot.rateOvertimePerHour || 0) ||
+            Number(curSnap.latePenaltyRate || 0) !== Number(calc.rateSnapshot.latePenaltyRate || 0) ||
             Boolean(curSnap.autoLateDeduction) !== Boolean(calc.rateSnapshot.autoLateDeduction) ||
             Number(curSnap.lateToleranceMinutes || 0) !== Number(calc.rateSnapshot.lateToleranceMinutes || 0);
           const shouldRecalcMoney = (recalcDrafts || attChanged || rateChanged) && (forceOverrideManual || !cur.manualOverride);
@@ -16448,9 +16553,10 @@
     }
     const ratePill = document.getElementById('payActiveRateSummaryBadge');
     if (ratePill) {
+      const dur = cfg.shiftDurationHours || 8;
       const kRate = cfg.roleRates?.cashier || {};
       const aRate = cfg.roleRates?.admin || {};
-      ratePill.textContent = `Tarif Kasir: S1 ${formatRupiah(kRate.rateShift1 || 0)} / S2 ${formatRupiah(kRate.rateShift2 || 0)} • Admin: S1 ${formatRupiah(aRate.rateShift1 || 0)}`;
+      ratePill.textContent = `Tarif Shift (${dur} jam): Kasir ${formatRupiah(kRate.ratePerShift ?? kRate.rateShift1 ?? 0)} • Admin ${formatRupiah(aRate.ratePerShift ?? aRate.rateShift1 ?? 0)}`;
     }
 
     const accessBadge = document.getElementById('payrollAccessBadge');
@@ -16480,7 +16586,7 @@
         <div class="kpi-card info">
           <div class="kpi-label">Total Gaji Bersih (${escapeHtml(range.label)})</div>
           <div class="kpi-value tabular-nums">${formatRupiah(summary.totalNetPay)}</div>
-          <div class="kpi-sub">Gaji Shift ${formatRupiah(summary.totalAllowance)} + Lembur ${formatRupiah(summary.totalOvertime)}${summary.totalBaseSalary > 0 ? ` + Tambahan ${formatRupiah(summary.totalBaseSalary)}` : ''} &minus; Pot. ${formatRupiah(summary.totalDeductions)}</div>
+          <div class="kpi-sub">Gaji Pokok ${formatRupiah(summary.totalAllowance)} + Lembur ${formatRupiah(summary.totalOvertime)}${summary.totalBaseSalary > 0 ? ` + Tambahan ${formatRupiah(summary.totalBaseSalary)}` : ''} &minus; Pot. ${formatRupiah(summary.totalDeductions)}</div>
         </div>
         <div class="kpi-card ${summary.paidCount === summary.totalCount && summary.totalCount > 0 ? 'success' : 'warning'}">
           <div class="kpi-label">Progres Pembayaran</div>
@@ -16538,17 +16644,21 @@
         actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-slip" data-id="${escapeHtml(r.id)}" title="Cetak Slip Gaji A4">Slip</button>`;
 
         const shiftBreakdownLabel = `Shift 1: ${r.shift1Count}x • Shift 2: ${r.shift2Count}x`;
+        const snapShiftRate = Number(snap.ratePerShift ?? snap.rateShift1) || 0;
+        const snapOtPerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
+        const snapDur = Number(snap.shiftDurationHours) || 8;
         const shiftRateFull =
-          snap.rateShift1 > 0 || snap.rateShift2 > 0
-            ? `S1 @ ${formatRupiah(snap.rateShift1)} • S2 @ ${formatRupiah(snap.rateShift2)} (${snap.source || 'Tarif Shift'})`
+          snapShiftRate > 0
+            ? `${r.totalShifts} shift × ${formatRupiah(snapShiftRate)}/shift (${snapDur} jam • ${snap.source || 'Tarif Shift'})`
             : 'Tarif shift Rp 0 (atur di Atur Tarif Shift / Edit Akun)';
         const shiftRateCompact =
-          snap.rateShift1 > 0 || snap.rateShift2 > 0
-            ? `S1 ${formatCompactRateK(snap.rateShift1)} • S2 ${formatCompactRateK(snap.rateShift2)}`
+          snapShiftRate > 0
+            ? `${r.totalShifts}x @ ${formatCompactRateK(snapShiftRate)}`
             : 'Tarif Rp 0';
+        const otHoursDisp = r.overtimeMinutes > 0 ? r.overtimeMinutes / 60 : r.overtimeCount;
         const otHint =
-          r.overtimeCount > 0 && snap.rateOvertime > 0
-            ? `${r.overtimeCount}x @ ${formatCompactRateK(snap.rateOvertime)}`
+          otHoursDisp > 0 && snapOtPerHour > 0
+            ? `${formatNumber(otHoursDisp, r.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatCompactRateK(snapOtPerHour)}`
             : r.overtimeCount > 0
             ? `${r.overtimeCount}x (${r.overtimeMinutes}m)`
             : '';
@@ -16599,24 +16709,41 @@
     }
     state.payrollSettings = Store.normalizePayrollSettings(state.payrollSettings);
     const cfg = state.payrollSettings;
+    const dur = Math.max(1, Number(cfg.shiftDurationHours) || 8);
     const setVal = (id, v) => {
       const el = document.getElementById(id);
       if (el) el.value = String(v ?? '');
     };
-    setVal('payRateCashierS1', cfg.roleRates?.cashier?.rateShift1 ?? 75000);
-    setVal('payRateCashierS2', cfg.roleRates?.cashier?.rateShift2 ?? 75000);
-    setVal('payRateCashierOt', cfg.roleRates?.cashier?.rateOvertime ?? 25000);
-    setVal('payRateAdminS1', cfg.roleRates?.admin?.rateShift1 ?? 90000);
-    setVal('payRateAdminS2', cfg.roleRates?.admin?.rateShift2 ?? 90000);
-    setVal('payRateAdminOt', cfg.roleRates?.admin?.rateOvertime ?? 30000);
-    setVal('payRateOwnerS1', cfg.roleRates?.owner?.rateShift1 ?? 0);
-    setVal('payRateOwnerS2', cfg.roleRates?.owner?.rateShift2 ?? 0);
-    setVal('payRateOwnerOt', cfg.roleRates?.owner?.rateOvertime ?? 0);
-    setVal('payRateLatePenalty', cfg.defaultLateDeductionPerOccasion ?? 10000);
+    const setRupiah = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = formatRupiahInput(Math.max(0, Number(v) || 0));
+    };
+    const setCheck = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(v);
+    };
+
+    const kCfg = cfg.roleRates?.cashier || {};
+    const aCfg = cfg.roleRates?.admin || {};
+    const oCfg = cfg.roleRates?.owner || {};
+
+    setVal('payRateShiftDuration', dur);
+    setRupiah('payRateCashierShift', kCfg.ratePerShift ?? kCfg.rateShift1 ?? 75000);
+    setCheck('payRateCashierOtCustom', Boolean(kCfg.customOvertimeRate));
+    setRupiah('payRateCashierOt', kCfg.rateOvertimePerHour ?? kCfg.rateOvertime ?? Planner.roundCurrency(75000 / dur));
+
+    setRupiah('payRateAdminShift', aCfg.ratePerShift ?? aCfg.rateShift1 ?? 90000);
+    setCheck('payRateAdminOtCustom', Boolean(aCfg.customOvertimeRate));
+    setRupiah('payRateAdminOt', aCfg.rateOvertimePerHour ?? aCfg.rateOvertime ?? Planner.roundCurrency(90000 / dur));
+
+    setRupiah('payRateOwnerShift', oCfg.ratePerShift ?? oCfg.rateShift1 ?? 0);
+    setCheck('payRateOwnerOtCustom', Boolean(oCfg.customOvertimeRate));
+    setRupiah('payRateOwnerOt', oCfg.rateOvertimePerHour ?? oCfg.rateOvertime ?? 0);
+
+    setRupiah('payRateLatePenalty', cfg.defaultLateDeductionPerOccasion ?? 10000);
     setVal('payRateLateTolerance', cfg.lateToleranceMinutes ?? 10);
     setVal('payRateDefaultFunding', cfg.defaultFundingAccountCode || '1103');
-    const autoCheck = document.getElementById('payRateAutoLateCheck');
-    if (autoCheck) autoCheck.checked = Boolean(cfg.autoLateDeduction);
+    setCheck('payRateAutoLateCheck', Boolean(cfg.autoLateDeduction));
 
     const empBody = document.getElementById('payRateEmpRowsBody');
     if (empBody) {
@@ -16629,22 +16756,25 @@
           const tpl = (cfg.employeeTemplates && cfg.employeeTemplates[emp.id]) || {};
           const resolved = Store.resolveEmployeePayrollRates(emp, cfg);
           const customOn = Boolean(tpl.useCustomRates);
-          const s1Val = customOn ? tpl.rateShift1 : resolved.rateShift1;
-          const s2Val = customOn ? tpl.rateShift2 : resolved.rateShift2;
-          const otVal = customOn ? tpl.rateOvertime : resolved.rateOvertime;
+          const shiftVal = customOn ? (tpl.ratePerShift ?? tpl.rateShift1 ?? 0) : resolved.ratePerShift;
+          const otCustomOn = customOn && Boolean(tpl.customOvertimeRate);
+          const otVal = customOn
+            ? (otCustomOn ? (tpl.rateOvertimePerHour ?? tpl.rateOvertime ?? 0) : Planner.roundCurrency(shiftVal / dur))
+            : resolved.rateOvertimePerHour;
           const bpjsVal = Number(tpl.defaultBpjs) || 0;
           return `
             <tr data-emp-id="${escapeHtml(emp.id)}">
               <td><strong>${escapeHtml(emp.nama)}</strong><div class="sr-prod-sku">${escapeHtml(emp.role)} • ${escapeHtml(emp.id)}</div></td>
               <td class="col-center"><input type="checkbox" class="pay-emp-custom-check" data-emp-id="${escapeHtml(emp.id)}"${customOn ? ' checked' : ''} aria-label="Tarif khusus ${escapeHtml(emp.nama)}" /></td>
-              <td><input type="number" min="0" step="1000" class="tabular-nums payroll-rate-input pay-emp-s1" data-emp-id="${escapeHtml(emp.id)}" value="${s1Val}"${customOn ? '' : ' disabled'} /></td>
-              <td><input type="number" min="0" step="1000" class="tabular-nums payroll-rate-input pay-emp-s2" data-emp-id="${escapeHtml(emp.id)}" value="${s2Val}"${customOn ? '' : ' disabled'} /></td>
-              <td><input type="number" min="0" step="1000" class="tabular-nums payroll-rate-input pay-emp-ot" data-emp-id="${escapeHtml(emp.id)}" value="${otVal}"${customOn ? '' : ' disabled'} /></td>
-              <td><input type="number" min="0" step="1000" class="tabular-nums payroll-rate-input pay-emp-bpjs" data-emp-id="${escapeHtml(emp.id)}" value="${bpjsVal}" /></td>
+              <td><input type="text" inputmode="decimal" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums pay-emp-shift" data-emp-id="${escapeHtml(emp.id)}" value="${escapeHtml(formatRupiahInput(shiftVal))}" placeholder="Rp 0,00"${customOn ? '' : ' disabled'} /></td>
+              <td class="col-center"><input type="checkbox" class="pay-emp-ot-custom" data-emp-id="${escapeHtml(emp.id)}"${otCustomOn ? ' checked' : ''}${customOn ? '' : ' disabled'} aria-label="Override lembur ${escapeHtml(emp.nama)}" /></td>
+              <td><input type="text" inputmode="decimal" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums pay-emp-ot" data-emp-id="${escapeHtml(emp.id)}" value="${escapeHtml(formatRupiahInput(otVal))}" placeholder="Rp 0,00"${otCustomOn ? '' : ' disabled'} /></td>
+              <td><input type="text" inputmode="decimal" class="rupiah-input rupiah-live payroll-rate-input payroll-rupiah-field tabular-nums pay-emp-bpjs" data-emp-id="${escapeHtml(emp.id)}" value="${escapeHtml(formatRupiahInput(bpjsVal))}" placeholder="Rp 0,00" /></td>
             </tr>`;
         })
         .join('');
     }
+    syncPayrollRateModalAutoOvertime();
     openModal('payrollRateSettingsModal');
   }
 
@@ -16654,7 +16784,9 @@
       showToast('Anda tidak memiliki izin Proses Penggajian (penggajian.process).', 'warning');
       return;
     }
-    const numVal = (id) => Math.max(0, Planner.roundCurrency(Number(document.getElementById(id)?.value) || 0));
+    const rupiahVal = (id) => Math.max(0, Planner.roundCurrency(parseRupiah(document.getElementById(id)?.value)));
+    const durRaw = Number(document.getElementById('payRateShiftDuration')?.value);
+    const shiftDurationHours = Number.isFinite(durRaw) && durRaw >= 1 ? Math.min(24, Math.round(durRaw * 100) / 100) : 8;
     const prevCfg = Store.normalizePayrollSettings(state.payrollSettings);
     const nextTemplates = Object.assign({}, prevCfg.employeeTemplates || {});
 
@@ -16664,42 +16796,57 @@
       const empId = tr.dataset?.empId;
       if (!empId) return;
       const customEl = tr.querySelector('.pay-emp-custom-check');
-      const s1El = tr.querySelector('.pay-emp-s1');
-      const s2El = tr.querySelector('.pay-emp-s2');
+      const shiftEl = tr.querySelector('.pay-emp-shift');
+      const otCustomEl = tr.querySelector('.pay-emp-ot-custom');
       const otEl = tr.querySelector('.pay-emp-ot');
       const bpjsEl = tr.querySelector('.pay-emp-bpjs');
       const prev = nextTemplates[empId] || {};
       const useCustomRates = Boolean(customEl?.checked);
+      const ratePerShift = useCustomRates ? Math.max(0, Planner.roundCurrency(parseRupiah(shiftEl?.value))) : 0;
+      const customOvertimeRate = useCustomRates && Boolean(otCustomEl?.checked);
+      const rateOvertimePerHour = useCustomRates
+        ? customOvertimeRate
+          ? Math.max(0, Planner.roundCurrency(parseRupiah(otEl?.value)))
+          : Planner.roundCurrency(ratePerShift / shiftDurationHours)
+        : 0;
       nextTemplates[empId] = Object.assign({}, prev, {
         useCustomRates,
-        rateShift1: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(s1El?.value) || 0)) : 0,
-        rateShift2: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(s2El?.value) || 0)) : 0,
-        rateOvertime: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(otEl?.value) || 0)) : 0,
-        defaultBpjs: Math.max(0, Planner.roundCurrency(Number(bpjsEl?.value) || 0)),
+        ratePerShift,
+        rateShift1: ratePerShift,
+        rateShift2: ratePerShift,
+        customOvertimeRate,
+        rateOvertimePerHour,
+        rateOvertime: rateOvertimePerHour,
+        defaultBpjs: Math.max(0, Planner.roundCurrency(parseRupiah(bpjsEl?.value))),
       });
     });
 
+    const buildRoleRate = (shiftId, customId, otId) => {
+      const ratePerShift = rupiahVal(shiftId);
+      const customOvertimeRate = Boolean(document.getElementById(customId)?.checked);
+      const rateOvertimePerHour = customOvertimeRate
+        ? rupiahVal(otId)
+        : Planner.roundCurrency(ratePerShift / shiftDurationHours);
+      return {
+        ratePerShift,
+        rateShift1: ratePerShift,
+        rateShift2: ratePerShift,
+        customOvertimeRate,
+        rateOvertimePerHour,
+        rateOvertime: rateOvertimePerHour,
+      };
+    };
+
     state.payrollSettings = Store.normalizePayrollSettings({
+      shiftDurationHours,
       defaultFundingAccountCode: String(document.getElementById('payRateDefaultFunding')?.value || '1103').trim(),
       autoLateDeduction: Boolean(document.getElementById('payRateAutoLateCheck')?.checked),
       lateToleranceMinutes: Math.max(0, Math.min(180, Math.round(Number(document.getElementById('payRateLateTolerance')?.value) || 0))),
-      defaultLateDeductionPerOccasion: numVal('payRateLatePenalty'),
+      defaultLateDeductionPerOccasion: rupiahVal('payRateLatePenalty'),
       roleRates: {
-        cashier: {
-          rateShift1: numVal('payRateCashierS1'),
-          rateShift2: numVal('payRateCashierS2'),
-          rateOvertime: numVal('payRateCashierOt'),
-        },
-        admin: {
-          rateShift1: numVal('payRateAdminS1'),
-          rateShift2: numVal('payRateAdminS2'),
-          rateOvertime: numVal('payRateAdminOt'),
-        },
-        owner: {
-          rateShift1: numVal('payRateOwnerS1'),
-          rateShift2: numVal('payRateOwnerS2'),
-          rateOvertime: numVal('payRateOwnerOt'),
-        },
+        cashier: buildRoleRate('payRateCashierShift', 'payRateCashierOtCustom', 'payRateCashierOt'),
+        admin: buildRoleRate('payRateAdminShift', 'payRateAdminOtCustom', 'payRateAdminOt'),
+        owner: buildRoleRate('payRateOwnerShift', 'payRateOwnerOtCustom', 'payRateOwnerOt'),
       },
       employeeTemplates: nextTemplates,
     });
@@ -16712,11 +16859,12 @@
       silent: true,
     });
 
+    const kSaved = state.payrollSettings.roleRates.cashier;
     recordAuditLog({
       module: 'PENGGAJIAN',
       action: 'PAYROLL_RATES_UPDATE',
       refNo: range.periodKey,
-      summary: `Tarif gaji per shift diperbarui (Kasir S1: ${formatRupiah(state.payrollSettings.roleRates.cashier.rateShift1)}, S2: ${formatRupiah(state.payrollSettings.roleRates.cashier.rateShift2)}, Pot. Telat Otomatis: ${state.payrollSettings.autoLateDeduction ? 'ON' : 'OFF'}).`,
+      summary: `Tarif shift diperbarui (Durasi ${shiftDurationHours} jam • Kasir ${formatRupiah(kSaved.ratePerShift)}/shift, Lembur ${formatRupiah(kSaved.rateOvertimePerHour)}/jam • Pot. Telat Otomatis: ${state.payrollSettings.autoLateDeduction ? 'ON' : 'OFF'}).`,
     });
 
     persist();
@@ -16777,7 +16925,11 @@
     const attSumEl = document.getElementById('payEditAttendanceSummary');
     if (attSumEl) {
       const snap = rec.rateSnapshot || {};
-      attSumEl.textContent = `Shift 1: ${rec.shift1Count}x (@ ${formatRupiah(snap.rateShift1 || 0)}) • Shift 2: ${rec.shift2Count}x (@ ${formatRupiah(snap.rateShift2 || 0)}) • Lembur: ${rec.overtimeCount}x (@ ${formatRupiah(snap.rateOvertime || 0)}) • Telat: ${rec.lateCount}x (${rec.lateMinutes} mnt)`;
+      const snapShiftRate = Number(snap.ratePerShift ?? snap.rateShift1) || 0;
+      const snapOtPerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
+      const snapDur = Number(snap.shiftDurationHours) || 8;
+      const otHoursDisp = rec.overtimeMinutes > 0 ? rec.overtimeMinutes / 60 : rec.overtimeCount;
+      attSumEl.textContent = `${rec.totalShifts} shift (S1: ${rec.shift1Count}x, S2: ${rec.shift2Count}x) @ ${formatRupiah(snapShiftRate)}/shift (${snapDur} jam) • Lembur: ${formatNumber(otHoursDisp, rec.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(snapOtPerHour)}/jam • Telat: ${rec.lateCount}x (${rec.lateMinutes} mnt)`;
     }
     setVal('payEditBaseSalary', rec.baseSalary);
     setVal('payEditAllowance', rec.allowanceShift);
@@ -16812,7 +16964,8 @@
 
     const attSumEl = document.getElementById('payEditAttendanceSummary');
     if (attSumEl) {
-      attSumEl.textContent = `Shift 1: ${att.shift1Count}x (@ ${formatRupiah(rates.rateShift1)}) • Shift 2: ${att.shift2Count}x (@ ${formatRupiah(rates.rateShift2)}) • Lembur: ${att.overtimeCount}x (@ ${formatRupiah(rates.rateOvertime)}) • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)`;
+      const otHoursDisp = att.overtimeMinutes > 0 ? att.overtimeMinutes / 60 : att.overtimeCount;
+      attSumEl.textContent = `${att.totalShifts} shift (S1: ${att.shift1Count}x, S2: ${att.shift2Count}x) @ ${formatRupiah(rates.ratePerShift)}/shift (${rates.shiftDurationHours} jam) • Lembur: ${formatNumber(otHoursDisp, att.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(rates.rateOvertimePerHour)}/jam • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)`;
     }
 
     if (restoreAutoMode) {
@@ -17205,11 +17358,11 @@
       'Total Shift',
       'Telat (x)',
       'Telat (Mnt)',
-      'Lembur (x)',
-      'Tarif S1',
-      'Tarif S2',
-      'Tarif Lembur',
-      'Gaji Shift',
+      'Lembur (Mnt)',
+      'Tarif / Shift',
+      'Durasi Shift (Jam)',
+      'Tarif Lembur / Jam',
+      'Gaji Pokok',
       'Uang Lembur',
       'Tambahan/Tetap',
       'Pot. Telat',
@@ -17235,10 +17388,10 @@
         r.totalShifts,
         r.lateCount,
         r.lateMinutes,
-        r.overtimeCount,
-        snap.rateShift1 || 0,
-        snap.rateShift2 || 0,
-        snap.rateOvertime || 0,
+        r.overtimeMinutes,
+        snap.ratePerShift ?? snap.rateShift1 ?? 0,
+        snap.shiftDurationHours || 8,
+        snap.rateOvertimePerHour ?? snap.rateOvertime ?? 0,
         r.allowanceShift,
         r.overtimePay,
         r.baseSalary,
@@ -17264,7 +17417,7 @@
       summary.totalShifts,
       summary.totalLateCount,
       summary.totalLateMins,
-      summary.totalOvertimeCount,
+      summary.totalOvertimeMins,
       '',
       '',
       '',
@@ -29309,11 +29462,25 @@
           delete state.payrollSettings.employeeTemplates[origId];
         }
         const useCustomRates = Boolean(customRateToggleEl.checked);
+        const shiftDur = Math.max(1, Number(state.payrollSettings.shiftDurationHours) || 8);
+        const ratePerShift = useCustomRates
+          ? Math.max(0, Planner.roundCurrency(parseRupiah(document.getElementById('cashierRateShiftInput')?.value)))
+          : 0;
+        const customOvertimeRate =
+          useCustomRates && Boolean(document.getElementById('cashierRateOtCustomToggle')?.checked);
+        const rateOvertimePerHour = useCustomRates
+          ? customOvertimeRate
+            ? Math.max(0, Planner.roundCurrency(parseRupiah(document.getElementById('cashierRateOtInput')?.value)))
+            : Planner.roundCurrency(ratePerShift / shiftDur)
+          : 0;
         state.payrollSettings.employeeTemplates[newId] = Object.assign({}, prevTpl, {
           useCustomRates,
-          rateShift1: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(document.getElementById('cashierRateS1Input')?.value) || 0)) : 0,
-          rateShift2: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(document.getElementById('cashierRateS2Input')?.value) || 0)) : 0,
-          rateOvertime: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(document.getElementById('cashierRateOtInput')?.value) || 0)) : 0,
+          ratePerShift,
+          rateShift1: ratePerShift,
+          rateShift2: ratePerShift,
+          customOvertimeRate,
+          rateOvertimePerHour,
+          rateOvertime: rateOvertimePerHour,
         });
         syncActiveEmployeesForPayrollPeriod(resolvePayrollPeriodRange(), {
           createMissing: false,
@@ -29331,6 +29498,24 @@
     document.getElementById('cashierCustomRateToggle')?.addEventListener('change', (e) => {
       const box = document.getElementById('cashierCustomRateBox');
       if (box) box.hidden = !Boolean(e.target?.checked);
+      syncCashierModalAutoOvertime();
+    });
+    document.getElementById('cashierRateShiftInput')?.addEventListener('input', (e) => {
+      formatPayrollRupiahInputLive(e.target);
+      syncCashierModalAutoOvertime();
+    });
+    document.getElementById('cashierRateShiftInput')?.addEventListener('blur', (e) => {
+      finalizePayrollRupiahInput(e.target);
+      syncCashierModalAutoOvertime();
+    });
+    document.getElementById('cashierRateOtCustomToggle')?.addEventListener('change', () => {
+      syncCashierModalAutoOvertime();
+    });
+    document.getElementById('cashierRateOtInput')?.addEventListener('input', (e) => {
+      formatPayrollRupiahInputLive(e.target);
+    });
+    document.getElementById('cashierRateOtInput')?.addEventListener('blur', (e) => {
+      finalizePayrollRupiahInput(e.target);
     });
 
     document.getElementById('cashiersTableBody')?.addEventListener('click', (e) => {
@@ -30250,16 +30435,74 @@
       });
       renderPayrollTab();
     });
-    document.getElementById('payRateEmpRowsBody')?.addEventListener('change', (e) => {
-      const cb = typeof e.target?.closest === 'function' ? e.target.closest('.pay-emp-custom-check') : null;
-      if (!cb) return;
-      const tr = cb.closest('tr');
-      if (!tr) return;
-      const enabled = Boolean(cb.checked);
-      ['.pay-emp-s1', '.pay-emp-s2', '.pay-emp-ot'].forEach((sel) => {
-        const inp = tr.querySelector(sel);
-        if (inp) inp.disabled = !enabled;
+    document.getElementById('payRateShiftDuration')?.addEventListener('input', syncPayrollRateModalAutoOvertime);
+    document.getElementById('payRateShiftDuration')?.addEventListener('change', syncPayrollRateModalAutoOvertime);
+    [
+      'payRateCashierShift',
+      'payRateAdminShift',
+      'payRateOwnerShift',
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        formatPayrollRupiahInputLive(e.target);
+        syncPayrollRateModalAutoOvertime();
       });
+      el.addEventListener('blur', (e) => {
+        finalizePayrollRupiahInput(e.target);
+        syncPayrollRateModalAutoOvertime();
+      });
+    });
+    [
+      'payRateCashierOt',
+      'payRateAdminOt',
+      'payRateOwnerOt',
+      'payRateLatePenalty',
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        formatPayrollRupiahInputLive(e.target);
+      });
+      el.addEventListener('blur', (e) => {
+        finalizePayrollRupiahInput(e.target);
+      });
+    });
+    [
+      'payRateCashierOtCustom',
+      'payRateAdminOtCustom',
+      'payRateOwnerOtCustom',
+    ].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', syncPayrollRateModalAutoOvertime);
+    });
+    document.getElementById('payRateEmpRowsBody')?.addEventListener('change', (e) => {
+      const t = e.target;
+      if (!t || typeof t.closest !== 'function') return;
+      if (t.closest('.pay-emp-custom-check') || t.closest('.pay-emp-ot-custom')) {
+        syncPayrollRateModalAutoOvertime();
+      }
+    });
+    document.getElementById('payRateEmpRowsBody')?.addEventListener('input', (e) => {
+      const t = e.target;
+      if (!t || typeof t.closest !== 'function') return;
+      const inp = t.closest('.payroll-rupiah-field');
+      if (inp) {
+        formatPayrollRupiahInputLive(inp);
+        if (inp.classList && inp.classList.contains('pay-emp-shift')) {
+          syncPayrollRateModalAutoOvertime();
+        }
+      }
+    });
+    document.getElementById('payRateEmpRowsBody')?.addEventListener('focusout', (e) => {
+      const t = e.target;
+      if (!t || typeof t.closest !== 'function') return;
+      const inp = t.closest('.payroll-rupiah-field');
+      if (inp) {
+        finalizePayrollRupiahInput(inp);
+        if (inp.classList && inp.classList.contains('pay-emp-shift')) {
+          syncPayrollRateModalAutoOvertime();
+        }
+      }
     });
     document.getElementById('payrollRateSettingsForm')?.addEventListener('submit', handlePayrollRateSettingsSubmit);
     document.getElementById('btnPayrollExportCsv')?.addEventListener('click', exportPayrollCsv);
