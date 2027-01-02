@@ -9826,9 +9826,20 @@ tr.is-denom-warn-row td {
   color: #047857;
 }
 
+.emp-sum-tag.is-custom {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
 .emp-sum-tag.is-off {
   background: #f1f5f9;
   color: #475569;
+}
+
+#rosterEntryModal input[type="time"]:disabled {
+  background: #f8fafc;
+  color: #64748b;
+  cursor: not-allowed;
 }
 
 .emp-detail-drawer {

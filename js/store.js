@@ -1932,41 +1932,62 @@
     {
       id: 'shift_1',
       code: 'Shift 1',
-      name: 'Shift 1 (Pagi–Sore)',
+      name: 'Shift 1',
       start: '07:00',
       end: '15:00',
       clockInStart: '06:45',
       clockInMax: '07:00',
       colorKey: 's1',
       isOff: false,
+      isFlexible: false,
+      isFull: false,
       active: true,
       sortOrder: 1,
     },
     {
       id: 'shift_2',
       code: 'Shift 2',
-      name: 'Shift 2 (Siang–Malam)',
+      name: 'Shift 2',
       start: '14:00',
       end: '22:00',
       clockInStart: '13:45',
       clockInMax: '14:00',
       colorKey: 's2',
       isOff: false,
+      isFlexible: false,
+      isFull: false,
       active: true,
       sortOrder: 2,
     },
     {
       id: 'flexible',
       code: 'Fleksibel',
-      name: 'Shift Fleksibel / Full',
+      name: 'Shift Fleksibel',
       start: '07:00',
-      end: '22:00',
+      end: '15:00',
       clockInStart: '06:45',
       clockInMax: '22:00',
       colorKey: 'flex',
       isOff: false,
+      isFlexible: true,
+      isFull: false,
       active: true,
       sortOrder: 3,
+    },
+    {
+      id: 'shift_full',
+      code: 'Shift Full',
+      name: 'Shift Full',
+      start: '07:00',
+      end: '22:00',
+      clockInStart: '06:45',
+      clockInMax: '07:00',
+      colorKey: 'custom',
+      isOff: false,
+      isFlexible: false,
+      isFull: true,
+      active: true,
+      sortOrder: 4,
     },
     {
       id: 'off',
@@ -1978,8 +1999,10 @@
       clockInMax: '',
       colorKey: 'off',
       isOff: true,
+      isFlexible: false,
+      isFull: false,
       active: true,
-      sortOrder: 4,
+      sortOrder: 5,
     },
   ];
 
@@ -2071,7 +2094,8 @@
     if (template?.isOff || lower === 'libur' || lower === 'off') return 'OFF';
     if (raw === 'Shift 1' || lower === 'shift 1') return 'S1';
     if (raw === 'Shift 2' || lower === 'shift 2') return 'S2';
-    if (raw === 'Fleksibel' || lower === 'fleksibel') return 'FLX';
+    if (template?.id === 'shift_full' || template?.isFull || lower === 'shift full' || lower === 'full') return 'FULL';
+    if (template?.id === 'flexible' || template?.isFlexible || lower === 'fleksibel' || lower === 'shift fleksibel') return 'FLX';
     const words = raw.replace(/^shift\s+/i, '').trim().split(/\s+/).filter(Boolean);
     if (words.length >= 2) {
       return (words[0][0] + words[1][0]).toUpperCase();
@@ -2083,7 +2107,13 @@
     if (!raw || typeof raw !== 'object') return null;
     const rawCode = String(raw.code || raw.name || `Pola ${idx + 1}`).trim();
     if (!rawCode) return null;
-    const isOff = Boolean(raw.isOff) || rawCode.toLowerCase() === 'libur' || rawCode.toLowerCase() === 'off';
+    const rawId = String(raw.id || `tpl_${rawCode.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim();
+    const lowerCode = rawCode.toLowerCase();
+    const isOff = Boolean(raw.isOff) || rawId === 'off' || lowerCode === 'libur' || lowerCode === 'off';
+    const isFull =
+      !isOff && (Boolean(raw.isFull) || rawId === 'shift_full' || lowerCode === 'shift full' || lowerCode === 'full');
+    const isFlexible =
+      !isOff && !isFull && (Boolean(raw.isFlexible) || rawId === 'flexible' || lowerCode === 'fleksibel' || lowerCode === 'shift fleksibel');
     const validColors = ['s1', 's2', 'flex', 'custom', 'off'];
     const defaultColor = isOff
       ? 'off'
@@ -2091,7 +2121,7 @@
         ? 's1'
         : rawCode === 'Shift 2'
           ? 's2'
-          : rawCode === 'Fleksibel'
+          : isFlexible
             ? 'flex'
             : 'custom';
     const colorKey = validColors.includes(raw.colorKey) ? raw.colorKey : defaultColor;
@@ -2100,16 +2130,25 @@
       const s = String(v || '').trim();
       return /^\d{2}:\d{2}$/.test(s) ? s : fallback;
     };
+    let cleanName = String(raw.name || rawCode).trim();
+    if (rawId === 'shift_1' && cleanName === 'Shift 1 (Pagi–Sore)') cleanName = 'Shift 1';
+    if (rawId === 'shift_2' && cleanName === 'Shift 2 (Siang–Malam)') cleanName = 'Shift 2';
+    if (rawId === 'flexible' && cleanName === 'Shift Fleksibel / Full') cleanName = 'Shift Fleksibel';
+    if (rawId === 'shift_full' && !cleanName) cleanName = 'Shift Full';
+    const defaultStart = isFull ? '07:00' : '07:00';
+    const defaultEnd = isFull ? '22:00' : '15:00';
     return {
-      id: String(raw.id || `tpl_${rawCode.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim(),
+      id: rawId,
       code: rawCode,
-      name: String(raw.name || rawCode).trim(),
-      start: normTime(raw.start, '07:00'),
-      end: normTime(raw.end, '15:00'),
-      clockInStart: normTime(raw.clockInStart, normTime(raw.start, '07:00')),
-      clockInMax: normTime(raw.clockInMax, normTime(raw.start, '07:00')),
+      name: cleanName,
+      start: normTime(raw.start, defaultStart),
+      end: normTime(raw.end, defaultEnd),
+      clockInStart: normTime(raw.clockInStart, normTime(raw.start, defaultStart)),
+      clockInMax: normTime(raw.clockInMax, normTime(raw.start, defaultStart)),
       colorKey,
       isOff,
+      isFlexible,
+      isFull,
       active: raw.active !== false,
       sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : idx + 1,
     };
@@ -2123,11 +2162,19 @@
       const norm = normalizeShiftTemplateRecord(tpl, idx);
       if (norm) byId.set(norm.id, norm);
     });
+    const hadShiftFull = byId.has('shift_full');
     DEFAULT_SHIFT_TEMPLATES.forEach((defTpl, idx) => {
       if (!byId.has(defTpl.id)) {
         byId.set(defTpl.id, normalizeShiftTemplateRecord(defTpl, idx));
       }
     });
+    // Saat migrasi dari 4 template lama (tanpa shift_full), pastikan Libur / Off tetap berada setelah Shift Full
+    if (!hadShiftFull && byId.has('off')) {
+      const offRec = byId.get('off');
+      if ((Number(offRec.sortOrder) || 0) <= 4) {
+        offRec.sortOrder = 5;
+      }
+    }
     const templates = Array.from(byId.values()).sort((a, b) => (a.sortOrder || 99) - (b.sortOrder || 99));
     const graceDefault = Number.isFinite(Number(appSettings?.overtimeGraceMinutes))
       ? Math.max(0, Math.round(Number(appSettings.overtimeGraceMinutes)))
@@ -2155,9 +2202,11 @@
     const date = String(raw.date || '').trim().slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
     const shiftCode = String(raw.shiftCode || 'Shift 1').trim() || 'Shift 1';
-    const isOff = shiftCode.toLowerCase() === 'libur' || shiftCode.toLowerCase() === 'off';
+    const lowerShift = shiftCode.toLowerCase();
+    const isOff = lowerShift === 'libur' || lowerShift === 'off';
+    const isFull = !isOff && (lowerShift === 'shift full' || lowerShift === 'full' || raw.templateId === 'shift_full');
     const defaultStart = isOff ? '' : shiftCode === 'Shift 2' ? '14:00' : '07:00';
-    const defaultEnd = isOff ? '' : shiftCode === 'Shift 2' ? '22:00' : shiftCode === 'Fleksibel' ? '22:00' : '15:00';
+    const defaultEnd = isOff ? '' : shiftCode === 'Shift 2' || isFull ? '22:00' : '15:00';
     const validStatuses = ['Terjadwal', 'Tukar Shift', 'Libur', 'Selesai'];
     const rawStatus = isOff ? 'Libur' : String(raw.status || 'Terjadwal').trim();
     const status = validStatuses.includes(rawStatus) ? rawStatus : isOff ? 'Libur' : 'Terjadwal';
@@ -2170,8 +2219,11 @@
       username: sanitizeUsername(raw.username || raw.employeeName || ''),
       role,
       jabatan: String(raw.jabatan || getDefaultJabatanByRole(role)).trim(),
-      shiftCode: isOff ? 'Libur' : shiftCode,
-      templateId: String(raw.templateId || (isOff ? 'off' : shiftCode === 'Shift 2' ? 'shift_2' : shiftCode === 'Fleksibel' ? 'flexible' : 'shift_1')).trim(),
+      shiftCode: isOff ? 'Libur' : isFull ? 'Shift Full' : shiftCode,
+      templateId: String(
+        raw.templateId ||
+          (isOff ? 'off' : isFull ? 'shift_full' : shiftCode === 'Shift 2' ? 'shift_2' : lowerShift === 'fleksibel' ? 'flexible' : 'shift_1')
+      ).trim(),
       startTime: isOff ? '' : /^\d{2}:\d{2}$/.test(String(raw.startTime || '')) ? String(raw.startTime) : defaultStart,
       endTime: isOff ? '' : /^\d{2}:\d{2}$/.test(String(raw.endTime || '')) ? String(raw.endTime) : defaultEnd,
       taskFocus: String(raw.taskFocus || (isOff ? 'Hari Libur Mingguan' : role === 'Owner' ? 'Supervisi & Keuangan' : role === 'Admin' ? 'Stok, PO & Kontrol Harga' : 'Kasir POS & Pelayanan')).trim(),

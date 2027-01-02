@@ -8972,6 +8972,17 @@
     return 'is-custom';
   }
 
+  function formatRosterTemplateOptionLabel(tpl) {
+    if (!tpl) return '';
+    if (tpl.id === 'shift_1') return 'Shift 1';
+    if (tpl.id === 'shift_2') return 'Shift 2';
+    if (tpl.id === 'flexible') return 'Shift Fleksibel';
+    if (tpl.id === 'shift_full' || tpl.isFull) return 'Shift Full';
+    if (tpl.id === 'off' || tpl.isOff) return 'Libur / Off';
+    const cleaned = String(tpl.name || tpl.code || '').replace(/\s*\([^)]*\)/g, '').trim();
+    return cleaned || String(tpl.code || '').trim();
+  }
+
   function populateEmployeeShiftFilterSelect() {
     const sel = document.getElementById('empRosterShiftFilter');
     if (!sel) return;
@@ -8979,7 +8990,7 @@
     const templates = getShiftTemplatesList();
     sel.innerHTML = [
       '<option value="ALL">Semua Shift</option>',
-      ...templates.map((t) => `<option value="${escapeHtml(t.code)}">${escapeHtml(t.name)}</option>`),
+      ...templates.map((t) => `<option value="${escapeHtml(t.code)}">${escapeHtml(formatRosterTemplateOptionLabel(t))}</option>`),
     ].join('');
     const valid = templates.some((t) => t.code === prev) || prev === 'ALL';
     sel.value = valid ? prev : 'ALL';
@@ -9627,7 +9638,7 @@
     const tbody = document.getElementById('empTemplatesTableBody');
     if (!tbody) return;
     const templates = getShiftTemplatesList();
-    const coreIds = new Set(['shift_1', 'shift_2', 'flexible', 'off']);
+    const coreIds = new Set(['shift_1', 'shift_2', 'flexible', 'shift_full', 'off']);
     tbody.innerHTML = templates
       .map((t) => {
         const isCore = coreIds.has(t.id);
@@ -9727,16 +9738,36 @@
     const startEl = document.getElementById('rosterStartTimeInput');
     const endEl = document.getElementById('rosterEndTimeInput');
     const statusEl = document.getElementById('rosterStatusSelect');
+    const hintEl = document.getElementById('rosterTimeModeHint');
+    const lowerCode = String(tpl.code || '').trim().toLowerCase();
+    const isOff = Boolean(tpl.isOff) || tpl.id === 'off' || lowerCode === 'libur' || lowerCode === 'off';
+    const isFull = !isOff && (Boolean(tpl.isFull) || tpl.id === 'shift_full' || lowerCode === 'shift full' || lowerCode === 'full');
+    const isFlexible = !isOff && !isFull && (Boolean(tpl.isFlexible) || tpl.id === 'flexible' || lowerCode === 'fleksibel');
+    const lockTimeInputs = isOff || isFull;
+
     if (startEl) {
-      startEl.value = tpl.isOff ? '' : tpl.start || '07:00';
-      startEl.disabled = Boolean(tpl.isOff);
+      startEl.value = isOff ? '' : isFull ? tpl.start || '07:00' : tpl.start || '07:00';
+      startEl.disabled = lockTimeInputs;
+      startEl.readOnly = lockTimeInputs;
     }
     if (endEl) {
-      endEl.value = tpl.isOff ? '' : tpl.end || '15:00';
-      endEl.disabled = Boolean(tpl.isOff);
+      endEl.value = isOff ? '' : isFull ? tpl.end || '22:00' : tpl.end || '15:00';
+      endEl.disabled = lockTimeInputs;
+      endEl.readOnly = lockTimeInputs;
     }
     if (statusEl) {
-      statusEl.value = tpl.isOff ? 'Libur' : 'Terjadwal';
+      statusEl.value = isOff ? 'Libur' : 'Terjadwal';
+    }
+    if (hintEl) {
+      if (isOff) {
+        hintEl.textContent = 'Hari libur / off — jam kerja dikosongkan otomatis.';
+      } else if (isFull) {
+        hintEl.textContent = `Shift Full otomatis memakai jam penuh toko (${startEl?.value || '07:00'}–${endEl?.value || '22:00'} WIB). Pilih Shift Fleksibel untuk mengatur jam bebas.`;
+      } else if (isFlexible) {
+        hintEl.textContent = 'Shift Fleksibel aktif: atur Jam Mulai & Jam Selesai secara bebas sesuai kebutuhan.';
+      } else {
+        hintEl.textContent = `Jam standar ${formatRosterTemplateOptionLabel(tpl)}: ${startEl?.value || '07:00'}–${endEl?.value || '15:00'} WIB.`;
+      }
     }
   }
 
@@ -9757,12 +9788,12 @@
     const tplSel = document.getElementById('rosterTemplateSelect');
     if (empSel) {
       empSel.innerHTML = cashiers
-        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)} (${escapeHtml(c.role)} • ${escapeHtml(c.shift_default)})</option>`)
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)}</option>`)
         .join('');
     }
     if (tplSel) {
       tplSel.innerHTML = templates
-        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}${t.isOff ? '' : ` (${escapeHtml(t.start)}–${escapeHtml(t.end)})`}</option>`)
+        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(formatRosterTemplateOptionLabel(t))}</option>`)
         .join('');
     }
 
@@ -9790,13 +9821,14 @@
       const matchedTpl = templates.find((t) => t.id === existing.templateId || t.code === existing.shiftCode) || templates[0];
       if (tplSel && matchedTpl) tplSel.value = matchedTpl.id;
       applyRosterTemplateFields(matchedTpl?.id);
-      if (startEl && !matchedTpl?.isOff) startEl.value = existing.startTime || matchedTpl?.start || '07:00';
-      if (endEl && !matchedTpl?.isOff) endEl.value = existing.endTime || matchedTpl?.end || '15:00';
+      const isMatchedFull = Boolean(matchedTpl?.isFull) || matchedTpl?.id === 'shift_full';
+      if (startEl && !matchedTpl?.isOff && !isMatchedFull) startEl.value = existing.startTime || matchedTpl?.start || '07:00';
+      if (endEl && !matchedTpl?.isOff && !isMatchedFull) endEl.value = existing.endTime || matchedTpl?.end || '15:00';
       if (statusEl) statusEl.value = existing.status || 'Terjadwal';
       if (taskEl) taskEl.value = existing.taskFocus || '';
       if (noteEl) noteEl.value = existing.note || '';
       if (delBtn) delBtn.hidden = false;
-      if (titleEl) titleEl.innerHTML = `${uiIconHtml('calendar', { size: 18 })} Edit Jadwal Shift Karyawan`;
+      if (titleEl) titleEl.innerHTML = `${uiIconHtml('calendar', { size: 18 })} Edit Jadwal Karyawan`;
     } else {
       const chosenEmp = cashiers.find((c) => c.id === cashierId) || cashiers[0];
       const defTpl = templates.find((t) => t.code === chosenEmp.shift_default) || templates[0];
@@ -9808,7 +9840,7 @@
       if (taskEl) taskEl.value = chosenEmp.role === 'Owner' ? 'Supervisi & Laporan' : chosenEmp.role === 'Admin' ? 'Stok & Pembelian' : 'Kasir POS & Pelayanan';
       if (noteEl) noteEl.value = '';
       if (delBtn) delBtn.hidden = true;
-      if (titleEl) titleEl.innerHTML = `${uiIconHtml('calendar', { size: 18 })} Tambah Jadwal Shift Karyawan`;
+      if (titleEl) titleEl.innerHTML = `${uiIconHtml('calendar', { size: 18 })} Tambah Jadwal Karyawan`;
     }
     openModal('rosterEntryModal');
   }
@@ -9834,6 +9866,14 @@
       return;
     }
     const tpl = getShiftTemplatesList().find((t) => t.id === tplId) || getShiftTemplatesList()[0];
+    const isOff = Boolean(tpl?.isOff) || tpl?.id === 'off';
+    const isFull = !isOff && (Boolean(tpl?.isFull) || tpl?.id === 'shift_full' || String(tpl?.code || '').toLowerCase() === 'shift full');
+    const finalStart = isOff ? '' : isFull ? tpl?.start || '07:00' : startVal || tpl?.start || '07:00';
+    const finalEnd = isOff ? '' : isFull ? tpl?.end || '22:00' : endVal || tpl?.end || '15:00';
+    if (!isOff && finalStart && finalEnd && finalStart >= finalEnd) {
+      showToast('Jam Selesai harus lebih besar dari Jam Mulai.', 'warning');
+      return;
+    }
     const actor = getActiveUserActor();
     if (!Array.isArray(state.employeeRoster)) state.employeeRoster = [];
 
@@ -9850,11 +9890,11 @@
       jabatan: cashier.jabatan,
       shiftCode: tpl?.code || 'Shift 1',
       templateId: tpl?.id || 'shift_1',
-      startTime: tpl?.isOff ? '' : startVal || tpl?.start || '07:00',
-      endTime: tpl?.isOff ? '' : endVal || tpl?.end || '15:00',
-      taskFocus: taskVal || (tpl?.isOff ? 'Hari Libur Mingguan' : 'Kasir POS & Pelayanan'),
+      startTime: finalStart,
+      endTime: finalEnd,
+      taskFocus: taskVal || (isOff ? 'Hari Libur Mingguan' : 'Kasir POS & Pelayanan'),
       note: noteVal,
-      status: tpl?.isOff ? 'Libur' : statusVal,
+      status: isOff ? 'Libur' : statusVal,
       updatedAt: new Date().toISOString(),
       updatedBy: actor.name,
     });
@@ -10372,7 +10412,7 @@
       showToast('Hapus pola shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
-    const coreIds = new Set(['shift_1', 'shift_2', 'flexible', 'off']);
+    const coreIds = new Set(['shift_1', 'shift_2', 'flexible', 'shift_full', 'off']);
     if (!tplId || coreIds.has(tplId)) {
       showToast('Pola shift inti toko tidak dapat dihapus.', 'warning');
       return;
@@ -20950,9 +20990,9 @@
     },
     rosterEntryModal: {
       formId: 'rosterEntryForm',
-      label: 'Jadwal Shift',
+      label: 'Jadwal Karyawan',
       isEditMode: () => true,
-      getIdentity: () => getTrimmedText('rosterEntryModalTitle', 'Jadwal Shift Karyawan'),
+      getIdentity: () => getTrimmedText('rosterEntryModalTitle', 'Tambah Jadwal Karyawan'),
     },
     rosterSwapModal: {
       formId: 'rosterSwapForm',
