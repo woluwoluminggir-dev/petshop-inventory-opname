@@ -64,9 +64,11 @@
       document.body.classList.remove(
         'is-printing-receipt',
         'is-printing-piket',
+        'is-printing-roster',
         'print-paper-58mm',
         'print-paper-80mm',
-        'print-paper-a4'
+        'print-paper-a4',
+        'print-paper-a4-landscape'
       );
     }
     const styleEl = typeof document.getElementById === 'function'
@@ -89,6 +91,8 @@
       styleEl.textContent = '@media print { @page { size: 58mm auto; margin: 0mm; } }';
     } else if (paperSize === '80mm') {
       styleEl.textContent = '@media print { @page { size: 80mm auto; margin: 2mm; } }';
+    } else if (paperSize === 'a4-landscape') {
+      styleEl.textContent = '@media print { @page { size: A4 landscape; margin: 8mm; } }';
     } else {
       styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 10mm; } }';
     }
@@ -2279,6 +2283,216 @@
     global.addEventListener('afterprint', clearReceiptPrintMode);
   }
 
+  function printEmployeeRoster({
+    settings,
+    mode = 'monthly',
+    periodLabel = '',
+    filterSummary = 'Semua Shift • Semua Role • Semua Status',
+    legendItems = [],
+    coverageItems = [],
+    days = [],
+    rows = [],
+    printedBy = '',
+  }) {
+    clearReceiptPrintMode();
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket', 'is-printing-roster', 'print-paper-a4-landscape');
+    }
+    applyReceiptPrintPageStyle('a4-landscape');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const modeTitle =
+      mode === 'monthly'
+        ? 'Kalender Bulanan'
+        : mode === 'weekly'
+          ? 'Kalender Mingguan'
+          : 'Jadwal Harian';
+
+    const legendHtml = (legendItems || [])
+      .map(
+        (item) => `
+          <span class="rp-legend-item">
+            <span class="rp-chip ${esc(item.colorCls || 'is-off')}${String(item.shortCode || '').length >= 4 ? ' is-compact' : ''}">${esc(item.shortCode)}</span>
+            <span>${esc(item.label)}${item.hours ? ` (${esc(item.hours)})` : ''}</span>
+          </span>`
+      )
+      .join('');
+
+    const coverageHtml = (coverageItems || [])
+      .map((c) => `<span class="rp-cov-pill ${esc(c.colorCls || 'is-off')}">${esc(c.label)}: <strong>${esc(c.count)}</strong></span>`)
+      .join('');
+
+    let tableHtml = '';
+    if (mode === 'monthly') {
+      const thDays = (days || [])
+        .map(
+          (d) =>
+            `<th class="rp-day-th${d.isWeekend ? ' is-wknd' : ''}${d.isToday ? ' is-today' : ''}"><div>${esc(d.dayNum)}</div><div class="rp-day-sub">${esc(d.dayShort)}</div></th>`
+        )
+        .join('');
+      const bodyRows = (rows || []).length
+        ? rows
+            .map((r) => {
+              const cellsHtml = (r.cells || [])
+                .map(
+                  (c) =>
+                    `<td class="rp-day-td${c.isWeekend ? ' is-wknd' : ''}${c.isToday ? ' is-today' : ''}"><span class="rp-cell-badge ${esc(c.colorCls || 'is-empty')}${String(c.shortCode || '').length >= 4 ? ' is-compact' : ''}">${esc(c.shortCode || '-')}</span></td>`
+                )
+                .join('');
+              const sum = r.summary || {};
+              const sumParts = [
+                `<span class="rp-sum-chip is-s1">S1:${sum.s1 || 0}</span>`,
+                `<span class="rp-sum-chip is-s2">S2:${sum.s2 || 0}</span>`,
+                `<span class="rp-sum-chip is-mid">MID:${sum.mid || 0}</span>`,
+                sum.full > 0 ? `<span class="rp-sum-chip is-custom is-compact">FULL:${sum.full}</span>` : '',
+                sum.flx > 0 ? `<span class="rp-sum-chip is-flex">FLX:${sum.flx}</span>` : '',
+                `<span class="rp-sum-chip is-off">OFF:${sum.off || 0}</span>`,
+              ]
+                .filter(Boolean)
+                .join(' ');
+              const trCls = [r.isOwner ? 'rp-row-owner' : '', r.isFirstOwner ? 'rp-row-owner-first' : '']
+                .filter(Boolean)
+                .join(' ');
+              return `
+                <tr${trCls ? ` class="${trCls}"` : ''}>
+                  <td class="rp-staff-td"><strong>${esc(r.name)}</strong><div class="rp-staff-sub">${esc(r.role)}${r.jabatan ? ` • ${esc(r.jabatan)}` : ''}</div></td>
+                  ${cellsHtml}
+                  <td class="rp-sum-td">${sumParts}</td>
+                </tr>`;
+            })
+            .join('')
+        : `<tr><td colspan="${(days || []).length + 2}" style="text-align:center;color:#555;">Tidak ada data karyawan sesuai filter aktif.</td></tr>`;
+
+      tableHtml = `
+        <table class="print-table roster-print-table is-monthly">
+          <thead>
+            <tr>
+              <th class="rp-staff-th">Karyawan &amp; Role</th>
+              ${thDays}
+              <th class="rp-sum-th">Rekap Bulan</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+        </table>`;
+    } else if (mode === 'weekly') {
+      const thDays = (days || [])
+        .map(
+          (d) =>
+            `<th class="rp-wk-th${d.isToday ? ' is-today' : ''}">${esc(d.dayShort)}<div class="rp-day-sub">${esc(d.ddMm)}</div></th>`
+        )
+        .join('');
+      const bodyRows = (rows || []).length
+        ? rows
+            .map((r) => {
+              const cellsHtml = (r.cells || [])
+                .map(
+                  (c) =>
+                    `<td class="rp-wk-td${c.isToday ? ' is-today' : ''}"><div class="rp-wk-box ${esc(c.colorCls || 'is-empty')}"><strong>${esc(c.shiftLabel || '-')}</strong>${c.hours ? `<div class="rp-wk-time">${esc(c.hours)}</div>` : ''}${c.note ? `<div class="rp-wk-note">${esc(c.note)}</div>` : ''}</div></td>`
+                )
+                .join('');
+              const trCls = [r.isOwner ? 'rp-row-owner' : '', r.isFirstOwner ? 'rp-row-owner-first' : '']
+                .filter(Boolean)
+                .join(' ');
+              return `
+                <tr${trCls ? ` class="${trCls}"` : ''}>
+                  <td class="rp-staff-td"><strong>${esc(r.name)}</strong><div class="rp-staff-sub">${esc(r.role)}${r.jabatan ? ` • ${esc(r.jabatan)}` : ''}</div></td>
+                  ${cellsHtml}
+                  <td class="rp-sum-td"><strong>${r.workDays || 0} kerja</strong><div class="rp-staff-sub">${r.offDays || 0} libur</div></td>
+                </tr>`;
+            })
+            .join('')
+        : '<tr><td colspan="9" style="text-align:center;color:#555;">Tidak ada data karyawan sesuai filter aktif.</td></tr>';
+
+      tableHtml = `
+        <table class="print-table roster-print-table is-weekly">
+          <thead>
+            <tr>
+              <th class="rp-staff-th">Karyawan &amp; Role</th>
+              ${thDays}
+              <th class="rp-sum-th">Ringkasan</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+        </table>`;
+    } else {
+      const bodyRows = (rows || []).length
+        ? rows
+            .map((r) => {
+              const trCls = [r.isOwner ? 'rp-row-owner' : '', r.isFirstOwner ? 'rp-row-owner-first' : '']
+                .filter(Boolean)
+                .join(' ');
+              return `
+                <tr${trCls ? ` class="${trCls}"` : ''}>
+                  <td class="rp-staff-td"><strong>${esc(r.name)}</strong><div class="rp-staff-sub">${esc(r.role)}${r.jabatan ? ` • ${esc(r.jabatan)}` : ''}</div></td>
+                  <td><span class="rp-chip ${esc(r.colorCls || 'is-off')}">${esc(r.shiftLabel || 'Belum Diatur')}</span></td>
+                  <td style="white-space:nowrap;">${esc(r.hours || '-')}</td>
+                  <td>${esc(r.taskFocus || '-')}${r.note ? `<div class="rp-staff-sub">${esc(r.note)}</div>` : ''}</td>
+                  <td>${esc(r.attendanceText || '-')}</td>
+                  <td>${esc(r.statusText || '-')}</td>
+                </tr>`;
+            })
+            .join('')
+        : '<tr><td colspan="6" style="text-align:center;color:#555;">Tidak ada data karyawan sesuai filter aktif.</td></tr>';
+
+      tableHtml = `
+        <table class="print-table roster-print-table is-daily">
+          <thead>
+            <tr>
+              <th style="width:20%;">Karyawan &amp; Role</th>
+              <th style="width:14%;">Shift</th>
+              <th style="width:14%;">Jam Kerja</th>
+              <th style="width:22%;">Penugasan / Area</th>
+              <th style="width:18%;">Kehadiran Aktual</th>
+              <th style="width:12%;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+        </table>`;
+    }
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet roster-print-sheet">
+        <div class="print-header piket-print-header roster-print-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:40px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:14.5px;letter-spacing:0.01em;">JADWAL SHIFT KARYAWAN — ${esc(storeName)}</h2>
+              <div style="font-size:10.5px;color:#334155;">Mode: <strong>${esc(modeTitle)}</strong> • Periode: <strong>${esc(periodLabel || '-')}</strong>${storeAddress ? ` • ${esc(storeAddress)}` : ''}</div>
+            </div>
+          </div>
+          <div class="piket-print-meta" style="text-align:right;font-size:9.5px;line-height:1.45;">
+            <div>Filter Aktif: <strong>${esc(filterSummary || 'Semua')}</strong></div>
+            <div>Dicetak: <strong>${esc(formatDateTime(new Date().toISOString()))}</strong>${printedBy ? ` (${esc(printedBy)})` : ''}</div>
+          </div>
+        </div>
+
+        <div class="rp-legend-bar">
+          <strong>Kode Shift:</strong>
+          ${legendHtml}
+        </div>
+        ${coverageHtml ? `<div class="rp-cov-bar"><strong>Ringkasan:</strong> ${coverageHtml}</div>` : ''}
+
+        ${tableHtml}
+
+        <div class="roster-print-footer">
+          <div>Catatan: Simpan sebagai PDF melalui dialog Print browser ("Save as PDF" / "Simpan sebagai PDF").</div>
+          <div class="roster-print-sigs">
+            <span>Disusun Oleh: <strong>${esc(printedBy || 'Admin / Owner')}</strong></span>
+            <span>Mengetahui: <strong>${esc(ownerName || 'Owner Toko')}</strong></span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, mode, rowsCount: (rows || []).length };
+  }
+
   PetStock.Export = {
     exportCsv,
     exportJson,
@@ -2288,6 +2502,7 @@
     printShiftSummary,
     printBarcodeLabels,
     printPiketSchedule,
+    printEmployeeRoster,
     printProfitLossReport,
     printSalesReport,
     printPurchaseReport,
