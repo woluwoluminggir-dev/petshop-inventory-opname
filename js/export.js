@@ -1037,25 +1037,25 @@
         ${(Number(tx.taxFee) || 0) > 0 ? `<div class="receipt-total-row"><span>Pajak / Biaya</span><span>${formatRupiah(tx.taxFee)}</span></div>` : ''}
         <div class="receipt-total-row grand"><strong>TOTAL</strong><strong>${formatRupiah(tx.grandTotal)}</strong></div>
         ${(() => {
-          const isTempo = Boolean(tx.isCredit) || String(tx.paymentMethod || '').toUpperCase() === 'TEMPO';
-          if (!isTempo) {
-            return `
+        const isTempo = Boolean(tx.isCredit) || String(tx.paymentMethod || '').toUpperCase() === 'TEMPO';
+        if (!isTempo) {
+          return `
               <div class="receipt-total-row"><span>Tunai / Bayar</span><span>${formatRupiah(tx.paidAmount)}</span></div>
               <div class="receipt-total-row"><span>Kembalian</span><span>${formatRupiah(tx.changeAmount)}</span></div>
             `;
-          }
-          const paidNow = tx.paidTotal !== undefined ? Number(tx.paidTotal) || 0 : Number(tx.paidAmount) || 0;
-          const remBal = tx.remainingBalance !== undefined
-            ? Number(tx.remainingBalance) || 0
-            : Math.max(0, (Number(tx.grandTotal) || 0) - paidNow);
-          const stTxt = remBal <= 0.005 ? 'LUNAS' : paidNow > 0 ? 'DP / SEBAGIAN' : 'BELUM LUNAS';
-          return `
+        }
+        const paidNow = tx.paidTotal !== undefined ? Number(tx.paidTotal) || 0 : Number(tx.paidAmount) || 0;
+        const remBal = tx.remainingBalance !== undefined
+          ? Number(tx.remainingBalance) || 0
+          : Math.max(0, (Number(tx.grandTotal) || 0) - paidNow);
+        const stTxt = remBal <= 0.005 ? 'LUNAS' : paidNow > 0 ? 'DP / SEBAGIAN' : 'BELUM LUNAS';
+        return `
             <div class="receipt-total-row"><span>Status Tempo</span><strong>${esc(stTxt)}</strong></div>
             ${tx.dueDate ? `<div class="receipt-total-row"><span>Jatuh Tempo</span><span>${esc(tx.dueDate)}</span></div>` : ''}
             <div class="receipt-total-row"><span>DP / Sudah Dibayar</span><span>${formatRupiah(paidNow)}</span></div>
             <div class="receipt-total-row"><span>Sisa Piutang</span><strong>${formatRupiah(remBal)}</strong></div>
           `;
-        })()}
+      })()}
         ${tx.note ? `<div style="margin-top:3px;font-size:9.5px;">Catatan: ${esc(tx.note)}</div>` : ''}
         <div class="receipt-divider"></div>
         <div class="receipt-center">
@@ -1265,52 +1265,52 @@
           <div class="receipt-total-row"><span>Uang Tunai Fisik</span><strong>${shift.closingCashActual !== null && shift.closingCashActual !== undefined ? formatRupiah(shift.closingCashActual) : '-'}</strong></div>
           <div class="receipt-total-row grand"><span>SELISIH KAS</span><strong>${esc(varianceStr)}</strong></div>
           ${(() => {
-            if (!revLabel || shift.status !== 'closed') return '';
-            const roleSuffix = shift.reviewerRole ? ` (${shift.reviewerRole === 'owner' ? 'Owner' : 'Admin'})` : '';
-            return `
+        if (!revLabel || shift.status !== 'closed') return '';
+        const roleSuffix = shift.reviewerRole ? ` (${shift.reviewerRole === 'owner' ? 'Owner' : 'Admin'})` : '';
+        return `
               <div class="receipt-meta-row" style="font-size:9.5px;"><span>Status Review</span><strong>${esc(revLabel)}</strong></div>
               ${shift.reviewedBy ? `<div class="receipt-meta-row" style="font-size:9.5px;"><span>Peninjau</span><span>${esc(shift.reviewedBy)}${esc(roleSuffix)}</span></div>` : ''}
               ${shift.reviewNote ? `<div style="font-size:9.5px;margin-top:2px;">Cat. Review: ${esc(shift.reviewNote)}</div>` : ''}
             `;
-          })()}
+      })()}
           ${shift.migrationWarning ? `<div style="font-size:9px;margin-top:3px;">Catatan Data: ${esc(shift.migrationWarning)}</div>` : ''}
           ${(() => {
-            const hasClosing = Boolean(shift.closingDenominationAmounts || shift.closingDenominationBreakdown || shift.closingCashBreakdown);
-            const amts = hasClosing ? shift.closingDenominationAmounts : shift.openingDenominationAmounts;
-            const bd = hasClosing
-              ? (shift.closingDenominationBreakdown || shift.closingCashBreakdown)
-              : shift.openingDenominationBreakdown;
-            const sectionHeading = hasClosing ? 'Rincian Pecahan Fisik:' : 'Rincian Pecahan Modal Awal (Oper Shift):';
-            let rows = [];
-            if (bd && typeof bd === 'object') {
-              rows = Object.keys(bd)
-                .map((k) => {
-                  const d = Number(k) || 0;
-                  const c = Math.max(0, Math.floor(Number(bd[k]) || 0));
-                  const a = amts && amts[k] !== undefined ? Number(amts[k]) || 0 : c * d;
-                  return { d, c, a };
-                })
-                .filter((x) => x.d > 0 && (x.c > 0 || x.a > 0))
-                .sort((a, b) => b.d - a.d);
-            } else if (amts && typeof amts === 'object') {
-              rows = Object.keys(amts)
-                .map((k) => {
-                  const d = Number(k) || 0;
-                  const a = Number(amts[k]) || 0;
-                  return { d, c: d > 0 ? Math.floor(a / d) : 0, a };
-                })
-                .filter((x) => x.d > 0 && x.a > 0)
-                .sort((a, b) => b.d - a.d);
-            }
-            if (!rows.length) return '';
-            const valMeta = hasClosing ? shift.closingDenominationValidation : shift.openingDenominationValidation;
-            return `
+        const hasClosing = Boolean(shift.closingDenominationAmounts || shift.closingDenominationBreakdown || shift.closingCashBreakdown);
+        const amts = hasClosing ? shift.closingDenominationAmounts : shift.openingDenominationAmounts;
+        const bd = hasClosing
+          ? (shift.closingDenominationBreakdown || shift.closingCashBreakdown)
+          : shift.openingDenominationBreakdown;
+        const sectionHeading = hasClosing ? 'Rincian Pecahan Fisik:' : 'Rincian Pecahan Modal Awal (Oper Shift):';
+        let rows = [];
+        if (bd && typeof bd === 'object') {
+          rows = Object.keys(bd)
+            .map((k) => {
+              const d = Number(k) || 0;
+              const c = Math.max(0, Math.floor(Number(bd[k]) || 0));
+              const a = amts && amts[k] !== undefined ? Number(amts[k]) || 0 : c * d;
+              return { d, c, a };
+            })
+            .filter((x) => x.d > 0 && (x.c > 0 || x.a > 0))
+            .sort((a, b) => b.d - a.d);
+        } else if (amts && typeof amts === 'object') {
+          rows = Object.keys(amts)
+            .map((k) => {
+              const d = Number(k) || 0;
+              const a = Number(amts[k]) || 0;
+              return { d, c: d > 0 ? Math.floor(a / d) : 0, a };
+            })
+            .filter((x) => x.d > 0 && x.a > 0)
+            .sort((a, b) => b.d - a.d);
+        }
+        if (!rows.length) return '';
+        const valMeta = hasClosing ? shift.closingDenominationValidation : shift.openingDenominationValidation;
+        return `
               <div class="receipt-divider"></div>
               <div style="font-size:9.5px;font-weight:700;margin-bottom:2px;">${sectionHeading}</div>
               ${rows.map((x) => `<div class="receipt-meta-row"><span>${x.c} x ${formatRupiah(x.d, { decimals: 2 })}${x.a % x.d !== 0 ? ' *' : ''}</span><span>${formatRupiah(x.a, { decimals: 2 })}</span></div>`).join('')}
               ${valMeta && valMeta.hasNonMultiple ? `<div style="font-size:9px;margin-top:2px;">* Pecahan non-kelipatan dikonfirmasi${valMeta.note ? ': ' + esc(valMeta.note) : ''}</div>` : ''}
             `;
-          })()}
+      })()}
           ${shift.closeNote ? `<div style="margin-top:4px;font-size:9.5px;">Catatan: ${esc(shift.closeNote)}</div>` : ''}
           <div class="receipt-divider"></div>
           <div class="receipt-center receipt-footer-text">Dicetak: ${esc(fmtDateTime(new Date().toISOString()))}</div>
@@ -1384,12 +1384,12 @@
 
     const tableRows = list.length
       ? list
-          .map((r, idx) => {
-            const shiftTxt = r.shift === 'Semua' ? 'Semua / Harian' : String(r.shift || 'Semua');
-            const logTxt = r.checked
-              ? `<strong>${esc(r.checkedLocalTime || '-')}</strong>${r.checkedByName ? ` &bull; ${esc(r.checkedByName)}` : ''}`
-              : '<span class="piket-print-blank-line">____ : ____ / ................</span>';
-            return `
+        .map((r, idx) => {
+          const shiftTxt = r.shift === 'Semua' ? 'Semua / Harian' : String(r.shift || 'Semua');
+          const logTxt = r.checked
+            ? `<strong>${esc(r.checkedLocalTime || '-')}</strong>${r.checkedByName ? ` &bull; ${esc(r.checkedByName)}` : ''}`
+            : '<span class="piket-print-blank-line">____ : ____ / ................</span>';
+          return `
         <tr>
           <td class="piket-print-num">${idx + 1}</td>
           <td class="piket-print-check-cell">${r.checked ? checkedBoxSvg : emptyBoxHtml}</td>
@@ -1402,8 +1402,8 @@
           <td class="piket-print-log">${logTxt}</td>
           <td class="piket-print-paraf"></td>
         </tr>`;
-          })
-          .join('')
+        })
+        .join('')
       : '<tr><td colspan="7" style="text-align:center;padding:14px;">Belum ada tugas piket pada filter terpilih.</td></tr>';
 
     printArea.innerHTML = `
@@ -1486,15 +1486,15 @@
 
     const expRowsHtml = (data.expenseBreakdown || []).length
       ? data.expenseBreakdown
-          .map(
-            (r) => `
+        .map(
+          (r) => `
         <tr>
           <td>${esc(r.code || '61xx')}</td>
           <td>${esc(r.label)}</td>
           <td class="num">${formatRupiah(r.amount)}</td>
         </tr>`
-          )
-          .join('')
+        )
+        .join('')
       : '<tr><td>-</td><td>Tidak ada beban operasional pada periode ini</td><td class="num">Rp 0,00</td></tr>';
 
     printArea.innerHTML = `
@@ -1593,8 +1593,8 @@
       mode === 'item'
         ? 'LAPORAN PENJUALAN — REKAP PER ITEM'
         : isDetailTx
-        ? 'LAPORAN PENJUALAN — DETAIL TRANSAKSI'
-        : `LAPORAN PENJUALAN — REKAP PERIODE (${String(groupLabel || 'Harian').toUpperCase()})`;
+          ? 'LAPORAN PENJUALAN — DETAIL TRANSAKSI'
+          : `LAPORAN PENJUALAN — REKAP PERIODE (${String(groupLabel || 'Harian').toUpperCase()})`;
 
     const fmtQty = (v) => {
       const n = Number(v) || 0;
@@ -1606,8 +1606,8 @@
       const rows = Array.isArray(itemRows) ? itemRows : [];
       const bodyHtml = rows.length
         ? rows
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <tr>
             <td><strong>${esc(r.name)}</strong><div style="font-size:10px;color:#555;">${esc(r.sku || '-')}</div></td>
             <td class="num">${fmtQty(r.totalBaseQty)}</td>
@@ -1617,8 +1617,8 @@
             <td class="num">${formatNumber(r.revenueSharePct, 1)}%</td>
             ${showMargin ? `<td class="num">${formatRupiah(r.estHpp)}</td><td class="num">${formatRupiah(r.grossProfit)}</td>` : ''}
           </tr>`
-            )
-            .join('')
+          )
+          .join('')
         : `<tr><td colspan="${showMargin ? 8 : 6}" style="text-align:center;color:#555;">Tidak ada data penjualan item pada filter aktif.</td></tr>`;
 
       tableHtml = `
@@ -1651,8 +1651,8 @@
       const rows = Array.isArray(txRows) ? txRows : [];
       const bodyHtml = rows.length
         ? rows
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <tr>
             <td><strong>${esc(r.invoiceNo)}</strong></td>
             <td>${esc(r.dateTimeLabel)}</td>
@@ -1662,8 +1662,8 @@
             <td class="num">${formatRupiah(r.revenue)}</td>
             ${showMargin ? `<td class="num">${formatRupiah(r.estHpp)}</td><td class="num">${formatRupiah(r.grossProfit)}</td>` : ''}
           </tr>`
-            )
-            .join('')
+          )
+          .join('')
         : `<tr><td colspan="${showMargin ? 8 : 6}" style="text-align:center;color:#555;">Tidak ada transaksi penjualan pada filter aktif.</td></tr>`;
 
       tableHtml = `
@@ -1693,8 +1693,8 @@
       const rows = Array.isArray(periodRows) ? periodRows : [];
       const bodyHtml = rows.length
         ? rows
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <tr>
             <td><strong>${esc(r.label)}</strong></td>
             <td class="num">${formatNumber(r.txCount, 0)}</td>
@@ -1703,8 +1703,8 @@
             <td class="num">${formatRupiah(r.revenue)}</td>
             ${showMargin ? `<td class="num">${formatRupiah(r.estHpp)}</td><td class="num">${formatRupiah(r.grossProfit)}</td><td class="num">${formatNumber(r.marginPct, 1)}%</td>` : ''}
           </tr>`
-            )
-            .join('')
+          )
+          .join('')
         : `<tr><td colspan="${showMargin ? 8 : 5}" style="text-align:center;color:#555;">Tidak ada data penjualan pada periode &amp; filter item ini.</td></tr>`;
 
       tableHtml = `
@@ -1814,8 +1814,8 @@
       mode === 'item'
         ? 'LAPORAN PEMBELIAN — REKAP PER ITEM'
         : isDetailInvoice
-        ? 'LAPORAN PEMBELIAN — DETAIL FAKTUR'
-        : `LAPORAN PEMBELIAN — REKAP PERIODE (${String(groupLabel || 'Harian').toUpperCase()})`;
+          ? 'LAPORAN PEMBELIAN — DETAIL FAKTUR'
+          : `LAPORAN PEMBELIAN — REKAP PERIODE (${String(groupLabel || 'Harian').toUpperCase()})`;
 
     const fmtQty = (v) => {
       const n = Number(v) || 0;
@@ -1827,8 +1827,8 @@
       const rows = Array.isArray(itemRows) ? itemRows : [];
       const bodyHtml = rows.length
         ? rows
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <tr>
             <td><strong>${esc(r.name)}</strong><div style="font-size:10px;color:#555;">${esc(r.sku || '-')}</div></td>
             <td class="num">${fmtQty(r.totalBaseQty)}</td>
@@ -1838,8 +1838,8 @@
             <td class="num">${formatNumber(r.spendSharePct, 1)}%</td>
             <td>${esc(r.supplierSummary || '-')}</td>
           </tr>`
-            )
-            .join('')
+          )
+          .join('')
         : '<tr><td colspan="7" style="text-align:center;color:#555;">Tidak ada data pembelian item pada filter aktif.</td></tr>';
 
       tableHtml = `
@@ -1872,8 +1872,8 @@
       const rows = Array.isArray(invoiceRows) ? invoiceRows : [];
       const bodyHtml = rows.length
         ? rows
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <tr>
             <td><strong>${esc(r.transactionNo)}</strong>${r.invoiceNoteNo && r.invoiceNoteNo !== '-' ? `<div style="font-size:10px;color:#555;">Nota: ${esc(r.invoiceNoteNo)}</div>` : ''}</td>
             <td>${esc(r.purchaseDate)}</td>
@@ -1884,8 +1884,8 @@
             <td class="num">${formatRupiah(r.paidAmount)}</td>
             <td class="num">${formatRupiah(r.remainingDebt)}</td>
           </tr>`
-            )
-            .join('')
+          )
+          .join('')
         : '<tr><td colspan="8" style="text-align:center;color:#555;">Tidak ada faktur pembelian pada filter aktif.</td></tr>';
 
       tableHtml = `
@@ -1917,8 +1917,8 @@
       const rows = Array.isArray(periodRows) ? periodRows : [];
       const bodyHtml = rows.length
         ? rows
-            .map(
-              (r) => `
+          .map(
+            (r) => `
           <tr>
             <td><strong>${esc(r.label)}</strong></td>
             <td class="num">${formatNumber(r.invoiceCount, 0)}</td>
@@ -1927,8 +1927,8 @@
             <td class="num">${formatRupiah(r.totalPaid)}</td>
             <td class="num">${formatRupiah(r.totalRemainingDebt)}</td>
           </tr>`
-            )
-            .join('')
+          )
+          .join('')
         : '<tr><td colspan="6" style="text-align:center;color:#555;">Tidak ada data pembelian pada periode &amp; filter ini.</td></tr>';
 
       tableHtml = `
@@ -2038,6 +2038,43 @@
         ? ` (${formatNumber(record.overtimeCount, 0)}x @ ${formatRupiah(otRate)})`
         : '';
 
+    const shiftDetails = Array.isArray(record.shiftDetails) ? record.shiftDetails : [];
+    const shiftDetailsTableHtml = shiftDetails.length
+      ? `
+        <div style="margin:12px 0 6px;font-size:11.5px;font-weight:700;">Rincian Shift Valid (Absensi &amp; Roster Jadwal Shift)</div>
+        <table class="print-table" style="margin-bottom:12px;">
+          <thead>
+            <tr>
+              <th style="width:86px;">Tanggal</th>
+              <th style="width:92px;">Roster</th>
+              <th style="width:84px;">Shift Valid</th>
+              <th style="width:110px;">Jam Masuk–Keluar</th>
+              <th>Status / Catatan</th>
+              <th class="num" style="width:115px;">Tarif Shift</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${shiftDetails
+              .map(
+                (sd) => `
+              <tr>
+                <td>${esc(sd.date)}</td>
+                <td>${esc(sd.rosterShift || '-')}</td>
+                <td><strong>${esc(sd.shiftLabel)}</strong></td>
+                <td>${esc(sd.clockIn || '-')} – ${esc(sd.clockOut || '-')}</td>
+                <td>${esc(sd.status || 'Valid')}${sd.lateMinutes > 0 ? ` • Telat ${sd.lateMinutes}m` : ''}${sd.overtimeMinutes > 0 ? ` • Lembur ${sd.overtimeMinutes}m` : ''}</td>
+                <td class="num">${formatRupiah(sd.rateApplied)}</td>
+              </tr>`
+              )
+              .join('')}
+            <tr>
+              <td colspan="5"><strong>Subtotal Gaji Pokok Shift (${formatNumber(totShifts, 0)} shift: S1 ${formatNumber(s1Count, 0)}x • S2 ${formatNumber(s2Count, 0)}x)</strong></td>
+              <td class="num"><strong>${formatRupiah(record.allowanceShift)}</strong></td>
+            </tr>
+          </tbody>
+        </table>`
+      : '';
+
     printArea.innerHTML = `
       <div class="piket-print-sheet pnl-print-sheet payroll-slip-sheet">
         <div class="print-header piket-print-header">
@@ -2066,6 +2103,8 @@
           </tbody>
         </table>
 
+        ${shiftDetailsTableHtml}
+
         <table class="print-table">
           <thead>
             <tr>
@@ -2077,7 +2116,7 @@
           </thead>
           <tbody>
             <tr>
-              <td>Gaji Shift${esc(shiftDetailSub)}</td>
+              <td>Gaji Pokok Shift${esc(shiftDetailSub)}</td>
               <td class="num">${formatRupiah(record.allowanceShift)}</td>
               <td>Potongan Terlambat</td>
               <td class="num">${formatRupiah(record.lateDeduction)}</td>
@@ -2150,11 +2189,11 @@
 
     const rowsHtml = list.length
       ? list
-          .map((r) => {
-            const stText = r.status === 'PAID' ? 'Dibayar' : r.status === 'APPROVED' ? 'Disetujui' : 'Draft';
-            const s1 = Number(r.shift1Count) || 0;
-            const s2 = Number(r.shift2Count) || 0;
-            return `
+        .map((r) => {
+          const stText = r.status === 'PAID' ? 'Dibayar' : r.status === 'APPROVED' ? 'Disetujui' : 'Draft';
+          const s1 = Number(r.shift1Count) || 0;
+          const s2 = Number(r.shift2Count) || 0;
+          return `
           <tr>
             <td><strong>${esc(r.employeeName)}</strong><div style="font-size:10px;color:#555;">${esc(r.employeeRole)} • ${esc(r.slipNo)}</div></td>
             <td>Shift 1: ${formatNumber(s1, 0)}x • Shift 2: ${formatNumber(s2, 0)}x<div style="font-size:10px;color:#555;">Telat ${formatNumber(r.lateCount, 0)}x • Lembur ${formatNumber(r.overtimeCount, 0)}x</div></td>
@@ -2165,8 +2204,8 @@
             <td class="num"><strong>${formatRupiah(r.netPay)}</strong></td>
             <td>${esc(stText)}</td>
           </tr>`;
-          })
-          .join('')
+        })
+        .join('')
       : '<tr><td colspan="8" style="text-align:center;color:#555;">Belum ada data penggajian pada periode terpilih.</td></tr>';
 
     printArea.innerHTML = `

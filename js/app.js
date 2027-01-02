@@ -11061,6 +11061,20 @@
       if (statusEl) statusEl.value = c.status || 'Aktif';
       if (pinEl) pinEl.value = c.pin_or_password || '1234';
       renderCashierCustomPermBox(c.role || 'Kasir', Boolean(c.useCustomPermissions), c.customPermissions || {});
+      const payCfg = Store.normalizePayrollSettings(state.payrollSettings);
+      const tpl = (payCfg.employeeTemplates && payCfg.employeeTemplates[c.id]) || {};
+      const resolvedRates = Store.resolveEmployeePayrollRates(c, payCfg);
+      const rateToggleEl = document.getElementById('cashierCustomRateToggle');
+      const rateBoxEl = document.getElementById('cashierCustomRateBox');
+      const rS1El = document.getElementById('cashierRateS1Input');
+      const rS2El = document.getElementById('cashierRateS2Input');
+      const rOtEl = document.getElementById('cashierRateOtInput');
+      const hasCustomRate = Boolean(tpl.useCustomRates);
+      if (rateToggleEl) rateToggleEl.checked = hasCustomRate;
+      if (rateBoxEl) rateBoxEl.hidden = !hasCustomRate;
+      if (rS1El) rS1El.value = String(hasCustomRate ? tpl.rateShift1 : resolvedRates.rateShift1);
+      if (rS2El) rS2El.value = String(hasCustomRate ? tpl.rateShift2 : resolvedRates.rateShift2);
+      if (rOtEl) rOtEl.value = String(hasCustomRate ? tpl.rateOvertime : resolvedRates.rateOvertime);
     } else {
       const nextNum = (state.cashiers || []).length + 1;
       const suggestedId = `KSR-${String(nextNum).padStart(2, '0')}`;
@@ -11074,6 +11088,18 @@
       if (statusEl) statusEl.value = 'Aktif';
       if (pinEl) pinEl.value = '1234';
       renderCashierCustomPermBox('Kasir', false, {});
+      const payCfg = Store.normalizePayrollSettings(state.payrollSettings);
+      const defK = payCfg.roleRates?.cashier || { rateShift1: 75000, rateShift2: 75000, rateOvertime: 25000 };
+      const rateToggleEl = document.getElementById('cashierCustomRateToggle');
+      const rateBoxEl = document.getElementById('cashierCustomRateBox');
+      const rS1El = document.getElementById('cashierRateS1Input');
+      const rS2El = document.getElementById('cashierRateS2Input');
+      const rOtEl = document.getElementById('cashierRateOtInput');
+      if (rateToggleEl) rateToggleEl.checked = false;
+      if (rateBoxEl) rateBoxEl.hidden = true;
+      if (rS1El) rS1El.value = String(defK.rateShift1 || 0);
+      if (rS2El) rS2El.value = String(defK.rateShift2 || 0);
+      if (rOtEl) rOtEl.value = String(defK.rateOvertime || 0);
     }
     openModal('cashierModal');
     if (nameEl) focusNoScroll(nameEl);
@@ -15933,22 +15959,66 @@
     return map[key] || `${key} — Kas/Bank`;
   }
 
-  function aggregateEmployeeAttendanceForPeriod(emp, fromDate, toDate, lateToleranceMinutes = 0) {
+  function formatCompactRateK(amount) {
+    const n = Math.max(0, Math.round(Number(amount) || 0));
+    if (n === 0) return '0';
+    if (n >= 1000 && n % 1000 === 0) return `${formatNumber(n / 1000, 0)}rb`;
+    return formatNumber(n, 0);
+  }
+
+  function aggregateEmployeeAttendanceForPeriod(emp, fromDate, toDate, lateToleranceMinutes = 0, rates = null) {
     const logs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
+    const rosterList = Array.isArray(state.employeeRoster) ? state.employeeRoster : [];
+    const handovers = Array.isArray(state.shiftHandovers) ? state.shiftHandovers : [];
     const empId = String(emp?.id || '').trim();
     const empNameLower = String(emp?.nama || emp?.name || '').trim().toLowerCase();
     const tol = Math.max(0, Math.round(Number(lateToleranceMinutes) || 0));
+
+    // Peta Roster Jadwal Shift per tanggal untuk karyawan ini
+    const rosterByDate = new Map();
+    rosterList.forEach((ro) => {
+      if (!ro || !ro.date) return;
+      if (fromDate && ro.date < fromDate) return;
+      if (toDate && ro.date > toDate) return;
+      const rId = String(ro.cashierId || '').trim();
+      const rName = String(ro.employeeName || '').trim().toLowerCase();
+      const match =
+        (empId && rId && empId === rId) ||
+        (!rId && empNameLower && rName === empNameLower) ||
+        (empNameLower && rName === empNameLower && !empId);
+      if (match) rosterByDate.set(ro.date, ro);
+    });
+
+    // Peta Oper Shift valid per tanggal untuk karyawan ini (outgoing atau incoming)
+    const handoverDates = new Set();
+    handovers.forEach((h) => {
+      if (!h || !h.date) return;
+      if (fromDate && h.date < fromDate) return;
+      if (toDate && h.date > toDate) return;
+      const outMatch =
+        (empId && h.outgoingCashierId === empId) ||
+        (empNameLower && String(h.outgoingCashierName || '').trim().toLowerCase() === empNameLower);
+      const inMatch =
+        (empId && h.incomingCashierId === empId) ||
+        (empNameLower && String(h.incomingCashierName || '').trim().toLowerCase() === empNameLower);
+      if (outMatch || inMatch) handoverDates.add(h.date);
+    });
+
     const distinctDays = new Set();
     const seenShiftSlots = new Set();
+    const shiftDetails = [];
     let shift1Count = 0;
     let shift2Count = 0;
-    let logCount = 0;
+    let incompleteShiftCount = 0;
     let lateCount = 0;
     let billableLateCount = 0;
     let lateMinutes = 0;
     let overtimeCount = 0;
     let overtimeMinutes = 0;
     let earlyLeaveCount = 0;
+
+    const r1 = Math.max(0, Number(rates?.rateShift1) || 0);
+    const r2 = Math.max(0, Number(rates?.rateShift2) || 0);
 
     logs.forEach((l) => {
       if (!l) return;
@@ -15964,28 +16034,63 @@
         (empNameLower && lName === empNameLower && !empId);
       if (!isMatch) return;
 
-      logCount += 1;
+      const hasClockIn = Boolean(l.clockInAt || l.clockInLocalTime);
+      const hasClockOut = Boolean(l.clockOutAt || l.clockOutLocalTime);
+      const hasHandover = handoverDates.has(d);
+      const logSt = String(l.status || '').trim().toLowerCase();
+      const isExplicitValid = logSt === 'completed' || logSt === 'hadir' || logSt === 'present';
+      const isValidShift = hasClockIn && (hasClockOut || hasHandover || isExplicitValid);
+
+      if (!isValidShift) {
+        if (hasClockIn) incompleteShiftCount += 1;
+        return;
+      }
+
       distinctDays.add(d);
 
-      // Klasifikasi slot Shift 1 vs Shift 2 (dedup per tanggal + slot agar dobel login di shift sama tidak dihitung ganda)
-      const normSt = Store.normalizeShiftType(l.shiftType || '');
+      // Cocokkan slot shift dengan Log Absensi & referensi Roster Jadwal Shift tanggal tsb
+      const rosterRec = rosterByDate.get(d) || null;
+      const rosterShiftCode = rosterRec ? String(rosterRec.shiftCode || '').trim() : '';
+      const rawLogShift = String(l.shiftType || '').trim();
+      const normLogShift = rawLogShift ? Store.normalizeShiftType(rawLogShift) : '';
       let slot = 'S1';
-      if (normSt === 'Shift 2') {
+      if (normLogShift === 'Shift 2') {
         slot = 'S2';
-      } else if (normSt === 'Shift 1') {
+      } else if (normLogShift === 'Shift 1') {
+        slot = 'S1';
+      } else if (rosterShiftCode === 'Shift 2') {
+        slot = 'S2';
+      } else if (rosterShiftCode === 'Shift 1') {
         slot = 'S1';
       } else {
         const hh = Number(String(l.clockInLocalTime || '').slice(0, 2));
         slot = Number.isFinite(hh) && hh >= 13 ? 'S2' : 'S1';
       }
+
+      const lm = Math.max(0, Math.round(Number(l.lateMinutes) || 0));
+      const om = Math.max(0, Math.round(Number(l.overtimeMinutes) || 0));
       const slotKey = `${d}::${slot}`;
       if (!seenShiftSlots.has(slotKey)) {
         seenShiftSlots.add(slotKey);
         if (slot === 'S2') shift2Count += 1;
         else shift1Count += 1;
+
+        const cIn = String(l.clockInLocalTime || (l.clockInAt ? Store.formatLocalHHmm(l.clockInAt) : '-')).trim() || '-';
+        const cOut = String(l.clockOutLocalTime || (l.clockOutAt ? Store.formatLocalHHmm(l.clockOutAt) : (hasHandover ? 'Oper' : '-'))).trim() || '-';
+        shiftDetails.push({
+          date: d,
+          slot,
+          shiftLabel: slot === 'S2' ? 'Shift 2' : 'Shift 1',
+          rosterShift: rosterShiftCode || '-',
+          clockIn: cIn,
+          clockOut: cOut,
+          status: hasClockOut ? 'Valid' : hasHandover ? 'Oper Shift' : 'Hadir',
+          lateMinutes: lm,
+          overtimeMinutes: om,
+          rateApplied: slot === 'S2' ? r2 : r1,
+        });
       }
 
-      const lm = Math.max(0, Math.round(Number(l.lateMinutes) || 0));
       if (l.clockInStatus === 'Terlambat' || lm > 0) {
         lateCount += 1;
         lateMinutes += lm;
@@ -15993,7 +16098,6 @@
           billableLateCount += 1;
         }
       }
-      const om = Math.max(0, Math.round(Number(l.overtimeMinutes) || 0));
       if (l.clockOutStatus === 'Lembur' || om > 0) {
         overtimeCount += 1;
         overtimeMinutes += om;
@@ -16003,12 +16107,15 @@
       }
     });
 
+    shiftDetails.sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot));
     const totalShifts = shift1Count + shift2Count;
     return {
-      attendanceDays: distinctDays.size > 0 ? distinctDays.size : logCount,
+      attendanceDays: distinctDays.size,
       shift1Count,
       shift2Count,
       totalShifts,
+      incompleteShiftCount,
+      shiftDetails,
       lateCount,
       billableLateCount,
       lateMinutes,
@@ -16078,7 +16185,7 @@
 
     activeCashiers.forEach((emp) => {
       const rates = Store.resolveEmployeePayrollRates(emp, state.payrollSettings);
-      const att = aggregateEmployeeAttendanceForPeriod(emp, range.from, range.to, rates.lateToleranceMinutes);
+      const att = aggregateEmployeeAttendanceForPeriod(emp, range.from, range.to, rates.lateToleranceMinutes, rates);
       const calc = computePerShiftPayrollComponents(att, rates);
       const existingIdx = state.payrollRecords.findIndex(
         (r) => r && r.periodKey === range.periodKey && String(r.employeeId || '').trim() === String(emp.id || '').trim()
@@ -16086,10 +16193,13 @@
       if (existingIdx !== -1) {
         const cur = state.payrollRecords[existingIdx];
         if (cur.status === 'DRAFT') {
+          const curSnap = cur.rateSnapshot || {};
           const attChanged =
             cur.attendanceDays !== att.attendanceDays ||
             cur.shift1Count !== att.shift1Count ||
             cur.shift2Count !== att.shift2Count ||
+            cur.incompleteShiftCount !== att.incompleteShiftCount ||
+            (cur.shiftDetails || []).length !== att.shiftDetails.length ||
             cur.lateCount !== att.lateCount ||
             cur.billableLateCount !== att.billableLateCount ||
             cur.lateMinutes !== att.lateMinutes ||
@@ -16097,7 +16207,13 @@
             cur.overtimeMinutes !== att.overtimeMinutes ||
             cur.earlyLeaveCount !== att.earlyLeaveCount ||
             cur.employeeName !== emp.nama;
-          const shouldRecalcMoney = (recalcDrafts || attChanged) && (forceOverrideManual || !cur.manualOverride);
+          const rateChanged =
+            Number(curSnap.rateShift1 || 0) !== Number(calc.rateSnapshot.rateShift1 || 0) ||
+            Number(curSnap.rateShift2 || 0) !== Number(calc.rateSnapshot.rateShift2 || 0) ||
+            Number(curSnap.rateOvertime || 0) !== Number(calc.rateSnapshot.rateOvertime || 0) ||
+            Boolean(curSnap.autoLateDeduction) !== Boolean(calc.rateSnapshot.autoLateDeduction) ||
+            Number(curSnap.lateToleranceMinutes || 0) !== Number(calc.rateSnapshot.lateToleranceMinutes || 0);
+          const shouldRecalcMoney = (recalcDrafts || attChanged || rateChanged) && (forceOverrideManual || !cur.manualOverride);
           if (attChanged || shouldRecalcMoney) {
             const patch = {
               employeeName: emp.nama,
@@ -16107,6 +16223,8 @@
               shift1Count: att.shift1Count,
               shift2Count: att.shift2Count,
               totalShifts: att.totalShifts,
+              incompleteShiftCount: att.incompleteShiftCount,
+              shiftDetails: att.shiftDetails,
               lateCount: att.lateCount,
               billableLateCount: att.billableLateCount,
               lateMinutes: att.lateMinutes,
@@ -16149,6 +16267,8 @@
         shift1Count: att.shift1Count,
         shift2Count: att.shift2Count,
         totalShifts: att.totalShifts,
+        incompleteShiftCount: att.incompleteShiftCount,
+        shiftDetails: att.shiftDetails,
         lateCount: att.lateCount,
         billableLateCount: att.billableLateCount,
         lateMinutes: att.lateMinutes,
@@ -16396,16 +16516,16 @@
         const snap = r.rateSnapshot || {};
         const statusBadge =
           r.status === 'PAID'
-            ? `<span class="badge badge-optimal">Dibayar</span><div class="sr-prod-sku">${escapeHtml(r.paidDate || '-')} • ${escapeHtml(r.fundingAccountCode)}</div>`
+            ? `<span class="badge badge-optimal">Dibayar</span><div class="payroll-sub-compact" title="Dibayar ${escapeHtml(r.paidDate || '-')} via akun ${escapeHtml(r.fundingAccountCode)}">${escapeHtml(r.paidDate || '-')} • ${escapeHtml(r.fundingAccountCode)}</div>`
             : r.status === 'APPROVED'
-            ? '<span class="badge badge-info">Disetujui</span><div class="sr-prod-sku">Siap dibayar</div>'
-            : `<span class="badge badge-reorder">Draft</span><div class="sr-prod-sku">${r.manualOverride ? 'Edit manual' : 'Otomatis shift'}</div>`;
+            ? '<span class="badge badge-info">Disetujui</span><div class="payroll-sub-compact">Siap bayar</div>'
+            : `<span class="badge badge-reorder">Draft</span><div class="payroll-sub-compact">${r.manualOverride ? 'Manual' : 'Otomatis'}</div>`;
 
         const dedParts = [];
-        if (r.lateDeduction > 0) dedParts.push(`Telat ${formatRupiah(r.lateDeduction)}`);
-        if (r.kasbonDeduction > 0) dedParts.push(`Kasbon ${formatRupiah(r.kasbonDeduction)}`);
-        if (r.bpjsDeduction > 0) dedParts.push(`BPJS ${formatRupiah(r.bpjsDeduction)}`);
-        if (r.otherDeduction > 0) dedParts.push(`Lain ${formatRupiah(r.otherDeduction)}`);
+        if (r.lateDeduction > 0) dedParts.push(`Telat ${formatCompactRateK(r.lateDeduction)}`);
+        if (r.kasbonDeduction > 0) dedParts.push(`Kasbon ${formatCompactRateK(r.kasbonDeduction)}`);
+        if (r.bpjsDeduction > 0) dedParts.push(`BPJS ${formatCompactRateK(r.bpjsDeduction)}`);
+        if (r.otherDeduction > 0) dedParts.push(`Lain ${formatCompactRateK(r.otherDeduction)}`);
 
         let actionBtns = '';
         if (canProcess && r.status === 'DRAFT') {
@@ -16418,51 +16538,57 @@
         actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-slip" data-id="${escapeHtml(r.id)}" title="Cetak Slip Gaji A4">Slip</button>`;
 
         const shiftBreakdownLabel = `Shift 1: ${r.shift1Count}x • Shift 2: ${r.shift2Count}x`;
-        const shiftRateHint =
+        const shiftRateFull =
           snap.rateShift1 > 0 || snap.rateShift2 > 0
-            ? `S1 @ ${formatRupiah(snap.rateShift1)} • S2 @ ${formatRupiah(snap.rateShift2)}`
-            : 'Tarif shift Rp 0';
+            ? `S1 @ ${formatRupiah(snap.rateShift1)} • S2 @ ${formatRupiah(snap.rateShift2)} (${snap.source || 'Tarif Shift'})`
+            : 'Tarif shift Rp 0 (atur di Atur Tarif Shift / Edit Akun)';
+        const shiftRateCompact =
+          snap.rateShift1 > 0 || snap.rateShift2 > 0
+            ? `S1 ${formatCompactRateK(snap.rateShift1)} • S2 ${formatCompactRateK(snap.rateShift2)}`
+            : 'Tarif Rp 0';
         const otHint =
           r.overtimeCount > 0 && snap.rateOvertime > 0
-            ? `${r.overtimeCount}x @ ${formatRupiah(snap.rateOvertime)}`
+            ? `${r.overtimeCount}x @ ${formatCompactRateK(snap.rateOvertime)}`
             : r.overtimeCount > 0
             ? `${r.overtimeCount}x (${r.overtimeMinutes}m)`
             : '';
 
         return `
           <tr data-payroll-id="${escapeHtml(r.id)}">
-            <td class="sr-prod-cell">
+            <td class="pay-col-emp">
               <div class="sr-prod-name">${escapeHtml(r.employeeName)}</div>
-              <div class="sr-prod-sku">${escapeHtml(r.employeeRole)}${r.employeeJabatan ? ` • ${escapeHtml(r.employeeJabatan)}` : ''} • ${escapeHtml(r.slipNo)}</div>
+              <div class="payroll-sub-compact" title="${escapeHtml(r.employeeRole)}${r.employeeJabatan ? ` • ${escapeHtml(r.employeeJabatan)}` : ''} • ${escapeHtml(r.slipNo)}">${escapeHtml(r.employeeRole)}${r.employeeJabatan ? ` • ${escapeHtml(r.employeeJabatan)}` : ''}</div>
             </td>
-            <td>
+            <td class="pay-col-shift">
               <div class="payroll-att-pills">
                 <span class="payroll-att-pill is-shift">${escapeHtml(shiftBreakdownLabel)}</span>
-                <span class="payroll-att-pill">Total ${r.totalShifts} shift</span>
+                <span class="payroll-att-pill">${r.totalShifts} shift</span>
+                ${r.incompleteShiftCount > 0 ? `<span class="payroll-att-pill" title="Belum jam keluar / oper shift">${r.incompleteShiftCount} aktif</span>` : ''}
                 ${r.lateCount > 0 ? `<span class="payroll-att-pill is-late">Telat ${r.lateCount}x (${r.lateMinutes}m)</span>` : ''}
-                ${r.overtimeCount > 0 ? `<span class="payroll-att-pill is-overtime">Lembur ${r.overtimeCount}x (${r.overtimeMinutes}m)</span>` : ''}
+                ${r.overtimeCount > 0 ? `<span class="payroll-att-pill is-overtime">Lembur ${r.overtimeCount}x</span>` : ''}
               </div>
             </td>
-            <td class="num sr-nowrap" title="${escapeHtml(shiftRateHint)}"><strong>${formatRupiah(r.allowanceShift)}</strong><div class="sr-prod-sku">${escapeHtml(shiftRateHint)}</div></td>
-            <td class="num sr-nowrap">${formatRupiah(r.overtimePay)}${otHint ? `<div class="sr-prod-sku">${escapeHtml(otHint)}</div>` : ''}</td>
-            <td class="num sr-nowrap">${formatRupiah(r.baseSalary)}</td>
-            <td class="num sr-nowrap" title="${escapeHtml(dedParts.join(' | ') || 'Tidak ada potongan')}">${formatRupiah(r.totalDeductions)}${dedParts.length ? `<div class="sr-prod-sku">${escapeHtml(dedParts.slice(0, 2).join(' • '))}</div>` : ''}</td>
-            <td class="num sr-nowrap"><strong>${formatRupiah(r.netPay)}</strong></td>
-            <td class="sr-nowrap">${statusBadge}</td>
-            <td class="col-center"><div class="payroll-actions-cell">${actionBtns}</div></td>
+            <td class="num sr-nowrap pay-col-shiftpay" title="${escapeHtml(shiftRateFull)}"><strong>${formatRupiah(r.allowanceShift)}</strong><div class="payroll-sub-compact">${escapeHtml(shiftRateCompact)}</div></td>
+            <td class="num sr-nowrap pay-col-ot">${formatRupiah(r.overtimePay)}${otHint ? `<div class="payroll-sub-compact">${escapeHtml(otHint)}</div>` : ''}</td>
+            <td class="num sr-nowrap pay-col-extra">${formatRupiah(r.baseSalary)}</td>
+            <td class="num sr-nowrap pay-col-ded" title="${escapeHtml(dedParts.join(' | ') || 'Tidak ada potongan')}">${formatRupiah(r.totalDeductions)}${dedParts.length ? `<div class="payroll-sub-compact">${escapeHtml(dedParts.slice(0, 2).join(' • '))}</div>` : ''}</td>
+            <td class="num sr-nowrap pay-col-net"><strong>${formatRupiah(r.netPay)}</strong></td>
+            <td class="sr-nowrap pay-col-status">${statusBadge}</td>
+            <td class="pay-col-actions"><div class="payroll-actions-cell">${actionBtns}</div></td>
           </tr>`;
       })
       .join('');
 
     tfoot.innerHTML = `
       <tr>
-        <td colspan="2">TOTAL (${formatNumber(filteredRecords.length, 0)} Karyawan • ${formatNumber(summary.totalShifts, 0)} Shift)</td>
-        <td class="num sr-nowrap">${formatRupiah(summary.totalAllowance)}</td>
-        <td class="num sr-nowrap">${formatRupiah(summary.totalOvertime)}</td>
-        <td class="num sr-nowrap">${formatRupiah(summary.totalBaseSalary)}</td>
-        <td class="num sr-nowrap">${formatRupiah(summary.totalDeductions)}</td>
-        <td class="num sr-nowrap">${formatRupiah(summary.totalNetPay)}</td>
-        <td colspan="2" class="sr-nowrap">${summary.paidCount}/${summary.totalCount} Dibayar</td>
+        <td class="pay-col-emp">TOTAL (${formatNumber(filteredRecords.length, 0)} Staf)</td>
+        <td class="pay-col-shift sr-nowrap">Shift 1: ${summary.totalShift1}x • Shift 2: ${summary.totalShift2}x (${formatNumber(summary.totalShifts, 0)} shift)</td>
+        <td class="num sr-nowrap pay-col-shiftpay">${formatRupiah(summary.totalAllowance)}</td>
+        <td class="num sr-nowrap pay-col-ot">${formatRupiah(summary.totalOvertime)}</td>
+        <td class="num sr-nowrap pay-col-extra">${formatRupiah(summary.totalBaseSalary)}</td>
+        <td class="num sr-nowrap pay-col-ded">${formatRupiah(summary.totalDeductions)}</td>
+        <td class="num sr-nowrap pay-col-net">${formatRupiah(summary.totalNetPay)}</td>
+        <td colspan="2" class="sr-nowrap pay-col-actions">${summary.paidCount}/${summary.totalCount} Dibayar (${formatRupiah(summary.totalPaidAmount)})</td>
       </tr>`;
   }
 
@@ -16636,6 +16762,14 @@
       if (el) el.value = String(val ?? '');
     };
     setVal('payEditRecordId', rec.id);
+    setVal('payEditManualOverride', rec.manualOverride ? '1' : '0');
+    const modeBadgeEl = document.getElementById('payEditModeBadge');
+    if (modeBadgeEl) {
+      modeBadgeEl.textContent = rec.manualOverride ? 'Edit Manual' : 'Otomatis Shift';
+      modeBadgeEl.className = rec.manualOverride ? 'badge badge-reorder' : 'badge badge-info';
+    }
+    const followAutoBtn = document.getElementById('btnPayFollowAutoShift');
+    if (followAutoBtn) followAutoBtn.hidden = !rec.manualOverride;
     const titleEl = document.getElementById('payrollEditModalTitle');
     if (titleEl) titleEl.textContent = `Atur Gaji — ${rec.employeeName}`;
     const subEl = document.getElementById('payrollEditModalSub');
@@ -16660,13 +16794,13 @@
     openModal('payrollEditModal');
   }
 
-  function autoCalcPayrollEditFromAttendance() {
+  function autoCalcPayrollEditFromAttendance({ restoreAutoMode = false } = {}) {
     const recId = String(document.getElementById('payEditRecordId')?.value || '').trim();
     const rec = (state.payrollRecords || []).find((r) => r && r.id === recId);
     if (!rec) return;
     const emp = (state.cashiers || []).find((c) => c && c.id === rec.employeeId) || { id: rec.employeeId, role: rec.employeeRole };
     const rates = Store.resolveEmployeePayrollRates(emp, state.payrollSettings);
-    const att = aggregateEmployeeAttendanceForPeriod(emp, rec.periodFrom, rec.periodTo, rates.lateToleranceMinutes);
+    const att = aggregateEmployeeAttendanceForPeriod(emp, rec.periodFrom, rec.periodTo, rates.lateToleranceMinutes, rates);
     const calc = computePerShiftPayrollComponents(att, rates);
 
     const allowEl = document.getElementById('payEditAllowance');
@@ -16675,9 +16809,29 @@
     if (allowEl) allowEl.value = String(calc.allowanceShift);
     if (otEl) otEl.value = String(calc.overtimePay);
     if (lateEl) lateEl.value = String(calc.lateDeduction);
+
+    const attSumEl = document.getElementById('payEditAttendanceSummary');
+    if (attSumEl) {
+      attSumEl.textContent = `Shift 1: ${att.shift1Count}x (@ ${formatRupiah(rates.rateShift1)}) • Shift 2: ${att.shift2Count}x (@ ${formatRupiah(rates.rateShift2)}) • Lembur: ${att.overtimeCount}x (@ ${formatRupiah(rates.rateOvertime)}) • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)`;
+    }
+
+    if (restoreAutoMode) {
+      const ovEl = document.getElementById('payEditManualOverride');
+      if (ovEl) ovEl.value = '0';
+      const modeBadgeEl = document.getElementById('payEditModeBadge');
+      if (modeBadgeEl) {
+        modeBadgeEl.textContent = 'Otomatis Shift';
+        modeBadgeEl.className = 'badge badge-info';
+      }
+      const followAutoBtn = document.getElementById('btnPayFollowAutoShift');
+      if (followAutoBtn) followAutoBtn.hidden = true;
+    }
+
     updatePayrollEditPreview();
     showToast(
-      `Dihitung ulang per shift: S1 (${att.shift1Count}x) + S2 (${att.shift2Count}x) + Lembur (${att.overtimeCount}x).`
+      restoreAutoMode
+        ? 'Nominal dikembalikan ke mode Otomatis Shift. Klik Simpan Perubahan Gaji untuk menerapkan.'
+        : `Dihitung ulang per shift: S1 (${att.shift1Count}x) + S2 (${att.shift2Count}x) + Lembur (${att.overtimeCount}x).`
     );
   }
 
@@ -16709,8 +16863,23 @@
     const saveTemplate = Boolean(document.getElementById('payEditSaveTemplate')?.checked);
     const actor = getActiveUserActor();
 
+    const isManualOverride = String(document.getElementById('payEditManualOverride')?.value || '1') !== '0';
+    const emp = (state.cashiers || []).find((c) => c && c.id === cur.employeeId) || { id: cur.employeeId, role: cur.employeeRole };
+    const liveRates = Store.resolveEmployeePayrollRates(emp, state.payrollSettings);
+    const liveAtt = aggregateEmployeeAttendanceForPeriod(emp, cur.periodFrom, cur.periodTo, liveRates.lateToleranceMinutes, liveRates);
+    const liveCalc = computePerShiftPayrollComponents(liveAtt, liveRates);
+
     const updated = Store.normalizePayrollRecord(
       Object.assign({}, cur, {
+        attendanceDays: liveAtt.attendanceDays,
+        shift1Count: liveAtt.shift1Count,
+        shift2Count: liveAtt.shift2Count,
+        totalShifts: liveAtt.totalShifts,
+        incompleteShiftCount: liveAtt.incompleteShiftCount,
+        shiftDetails: liveAtt.shiftDetails,
+        rateSnapshot: isManualOverride ? (cur.rateSnapshot || liveCalc.rateSnapshot) : liveCalc.rateSnapshot,
+        shift1Pay: isManualOverride ? cur.shift1Pay : liveCalc.shift1Pay,
+        shift2Pay: isManualOverride ? cur.shift2Pay : liveCalc.shift2Pay,
         baseSalary,
         allowanceShift,
         overtimePay,
@@ -16720,7 +16889,7 @@
         otherDeduction,
         fundingAccountCode,
         note,
-        manualOverride: true,
+        manualOverride: isManualOverride,
         updatedAt: new Date().toISOString(),
         updatedBy: actor.name,
       })
@@ -29128,10 +29297,40 @@
         });
         showToast(`Akun "${nama}" (${role} • @${username}) ditambahkan.`);
       }
+      // Sinkronkan tarif khusus per shift akun bila diatur di modal Edit Akun
+      const customRateToggleEl = document.getElementById('cashierCustomRateToggle');
+      if (customRateToggleEl) {
+        state.payrollSettings = Store.normalizePayrollSettings(state.payrollSettings);
+        const prevTpl =
+          (origId && state.payrollSettings.employeeTemplates[origId]) ||
+          state.payrollSettings.employeeTemplates[newId] ||
+          {};
+        if (origId && origId !== newId && state.payrollSettings.employeeTemplates[origId]) {
+          delete state.payrollSettings.employeeTemplates[origId];
+        }
+        const useCustomRates = Boolean(customRateToggleEl.checked);
+        state.payrollSettings.employeeTemplates[newId] = Object.assign({}, prevTpl, {
+          useCustomRates,
+          rateShift1: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(document.getElementById('cashierRateS1Input')?.value) || 0)) : 0,
+          rateShift2: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(document.getElementById('cashierRateS2Input')?.value) || 0)) : 0,
+          rateOvertime: useCustomRates ? Math.max(0, Planner.roundCurrency(Number(document.getElementById('cashierRateOtInput')?.value) || 0)) : 0,
+        });
+        syncActiveEmployeesForPayrollPeriod(resolvePayrollPeriodRange(), {
+          createMissing: false,
+          recalcDrafts: true,
+          forceOverrideManual: false,
+          silent: true,
+        });
+      }
       persist();
       closeModal('cashierModal');
       renderGlobalBadges(getEnrichedProducts());
       renderActiveTab();
+    });
+
+    document.getElementById('cashierCustomRateToggle')?.addEventListener('change', (e) => {
+      const box = document.getElementById('cashierCustomRateBox');
+      if (box) box.hidden = !Boolean(e.target?.checked);
     });
 
     document.getElementById('cashiersTableBody')?.addEventListener('click', (e) => {
@@ -30112,9 +30311,25 @@
       'payEditBpjs',
       'payEditOtherDeduction',
     ].forEach((id) => {
-      document.getElementById(id)?.addEventListener('input', updatePayrollEditPreview);
+      document.getElementById(id)?.addEventListener('input', () => {
+        const ovEl = document.getElementById('payEditManualOverride');
+        if (ovEl) ovEl.value = '1';
+        const modeBadgeEl = document.getElementById('payEditModeBadge');
+        if (modeBadgeEl) {
+          modeBadgeEl.textContent = 'Edit Manual';
+          modeBadgeEl.className = 'badge badge-reorder';
+        }
+        const followAutoBtn = document.getElementById('btnPayFollowAutoShift');
+        if (followAutoBtn) followAutoBtn.hidden = false;
+        updatePayrollEditPreview();
+      });
     });
-    document.getElementById('btnPayAutoCalcAttendance')?.addEventListener('click', autoCalcPayrollEditFromAttendance);
+    document.getElementById('btnPayFollowAutoShift')?.addEventListener('click', () => {
+      autoCalcPayrollEditFromAttendance({ restoreAutoMode: true });
+    });
+    document.getElementById('btnPayAutoCalcAttendance')?.addEventListener('click', () => {
+      autoCalcPayrollEditFromAttendance({ restoreAutoMode: false });
+    });
     document.getElementById('payrollEditForm')?.addEventListener('submit', handlePayrollEditSubmit);
     document.getElementById('payConfirmFundingAccount')?.addEventListener('change', updatePayrollPayBalanceHint);
     document.getElementById('payrollPayForm')?.addEventListener('submit', handlePayrollPaySubmit);

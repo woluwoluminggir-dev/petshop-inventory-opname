@@ -1203,7 +1203,23 @@
     const shift1Count = Math.max(0, Math.round(Number(raw.shift1Count) || 0));
     const shift2Count = Math.max(0, Math.round(Number(raw.shift2Count) || 0));
     const totalShifts = Math.max(shift1Count + shift2Count, Math.round(Number(raw.totalShifts) || 0));
+    const incompleteShiftCount = Math.max(0, Math.round(Number(raw.incompleteShiftCount) || 0));
     const billableLateCount = Math.max(0, Math.round(Number(raw.billableLateCount ?? raw.lateCount) || 0));
+    const rawShiftDetails = Array.isArray(raw.shiftDetails) ? raw.shiftDetails : [];
+    const shiftDetails = rawShiftDetails
+      .filter((d) => d && typeof d === 'object' && d.date)
+      .map((d) => ({
+        date: String(d.date || '').trim().slice(0, 10),
+        slot: String(d.slot || 'S1').trim() === 'S2' ? 'S2' : 'S1',
+        shiftLabel: String(d.shiftLabel || (d.slot === 'S2' ? 'Shift 2' : 'Shift 1')).trim(),
+        rosterShift: String(d.rosterShift || '-').trim(),
+        clockIn: String(d.clockIn || '-').trim(),
+        clockOut: String(d.clockOut || '-').trim(),
+        status: String(d.status || 'Valid').trim(),
+        lateMinutes: Math.max(0, Math.round(Number(d.lateMinutes) || 0)),
+        overtimeMinutes: Math.max(0, Math.round(Number(d.overtimeMinutes) || 0)),
+        rateApplied: pos2(d.rateApplied),
+      }));
     const rawSnap = raw.rateSnapshot && typeof raw.rateSnapshot === 'object' ? raw.rateSnapshot : {};
     const rateSnapshot = {
       rateShift1: pos2(rawSnap.rateShift1),
@@ -1249,6 +1265,8 @@
       shift1Count,
       shift2Count,
       totalShifts,
+      incompleteShiftCount,
+      shiftDetails,
       lateCount: Math.max(0, Math.round(Number(raw.lateCount) || 0)),
       billableLateCount,
       lateMinutes: Math.max(0, Math.round(Number(raw.lateMinutes) || 0)),

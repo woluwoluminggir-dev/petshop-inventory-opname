@@ -12603,16 +12603,110 @@ body.is-auth-locked #appShell {
   height: 38px;
 }
 
+.payroll-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 .payroll-table {
-  min-width: 980px;
+  width: 100%;
+  min-width: 1220px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.payroll-table th {
+  white-space: nowrap;
+  padding: 0.6rem 0.7rem;
+}
+
+.payroll-table td {
+  padding: 0.55rem 0.7rem;
+  vertical-align: middle;
+}
+
+.payroll-table th.pay-col-emp,
+.payroll-table td.pay-col-emp {
+  min-width: 195px;
+}
+
+.payroll-table th.pay-col-shift,
+.payroll-table td.pay-col-shift {
+  min-width: 215px;
+}
+
+.payroll-table th.pay-col-shiftpay,
+.payroll-table td.pay-col-shiftpay {
+  min-width: 155px;
+}
+
+.payroll-table th.pay-col-ot,
+.payroll-table td.pay-col-ot {
+  min-width: 115px;
+}
+
+.payroll-table th.pay-col-extra,
+.payroll-table td.pay-col-extra {
+  min-width: 120px;
+}
+
+.payroll-table th.pay-col-ded,
+.payroll-table td.pay-col-ded {
+  min-width: 120px;
+}
+
+.payroll-table th.pay-col-net,
+.payroll-table td.pay-col-net {
+  min-width: 130px;
+}
+
+.payroll-table th.pay-col-status,
+.payroll-table td.pay-col-status {
+  min-width: 115px;
+}
+
+.payroll-table th.pay-col-actions,
+.payroll-table td.pay-col-actions {
+  min-width: 185px;
+  text-align: right;
+}
+
+.payroll-sub-compact {
+  font-size: 11px;
+  line-height: 1.25;
+  color: #64748b;
+  margin-top: 0.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 185px;
+  font-variant-numeric: tabular-nums;
 }
 
 .payroll-actions-cell {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 0.35rem;
   white-space: nowrap;
+  width: 100%;
+}
+
+.payroll-att-box-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.cashier-rate-box {
+  margin-top: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
 }
 
 .payroll-actions-cell .btn {

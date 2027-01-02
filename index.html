@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101l" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101m" />
 </head>
 
 <body class="is-auth-locked">
@@ -3328,19 +3328,30 @@
               <span class="badge badge-info sr-meta-badge" id="payrollAccessBadge">Akses Penggajian</span>
             </div>
 
-            <div class="table-responsive sr-table-scroll">
+            <div class="table-responsive sr-table-scroll payroll-table-wrap">
               <table class="data-table compact sr-table payroll-table" id="payrollTable">
+                <colgroup>
+                  <col style="min-width:195px;" />
+                  <col style="min-width:215px;" />
+                  <col style="min-width:155px;" />
+                  <col style="min-width:115px;" />
+                  <col style="min-width:120px;" />
+                  <col style="min-width:120px;" />
+                  <col style="min-width:130px;" />
+                  <col style="min-width:115px;" />
+                  <col style="min-width:185px;" />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th>Karyawan &amp; Jabatan</th>
-                    <th>Rincian Shift &amp; Absensi</th>
-                    <th class="num">Gaji Shift (S1 + S2)</th>
-                    <th class="num">Lembur</th>
-                    <th class="num">Tambahan / Tetap</th>
-                    <th class="num">Potongan</th>
-                    <th class="num">Gaji Bersih</th>
-                    <th>Status</th>
-                    <th class="col-center">Aksi</th>
+                    <th class="pay-col-emp">Karyawan &amp; Jabatan</th>
+                    <th class="pay-col-shift">Rincian Shift &amp; Absensi</th>
+                    <th class="num pay-col-shiftpay">Gaji Shift (S1 + S2)</th>
+                    <th class="num pay-col-ot">Lembur</th>
+                    <th class="num pay-col-extra">Tambahan</th>
+                    <th class="num pay-col-ded">Potongan</th>
+                    <th class="num pay-col-net">Gaji Bersih</th>
+                    <th class="pay-col-status">Status</th>
+                    <th class="num pay-col-actions">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="payrollTableBody"></tbody>
@@ -8239,6 +8250,26 @@
           </div>
           <small class="hint" style="display:block;margin-top:-0.2rem;margin-bottom:0.5rem;">PIN digunakan saat Login
             (Absen Masuk), Switch Akun, atau Otorisasi Supervisor. Jadwal shift dikelola di menu Jadwal Shift.</small>
+          <div class="cashier-rate-wrap" style="margin-bottom:0.65rem;">
+            <label class="printer-check-card" for="cashierCustomRateToggle">
+              <input type="checkbox" id="cashierCustomRateToggle" />
+              <span>Atur tarif gaji per shift khusus untuk akun ini (override default Role)</span>
+            </label>
+            <div id="cashierCustomRateBox" class="form-row-3 cashier-rate-box" hidden>
+              <div class="form-group">
+                <label for="cashierRateS1Input">Tarif Shift 1 (Rp)</label>
+                <input type="number" min="0" step="1000" id="cashierRateS1Input" class="tabular-nums" placeholder="0" />
+              </div>
+              <div class="form-group">
+                <label for="cashierRateS2Input">Tarif Shift 2 (Rp)</label>
+                <input type="number" min="0" step="1000" id="cashierRateS2Input" class="tabular-nums" placeholder="0" />
+              </div>
+              <div class="form-group">
+                <label for="cashierRateOtInput">Tarif Lembur (Rp)</label>
+                <input type="number" min="0" step="1000" id="cashierRateOtInput" class="tabular-nums" placeholder="0" />
+              </div>
+            </div>
+          </div>
           <div class="rjab-custom-perm-wrap">
             <label class="printer-check-card" for="cashierCustomPermToggle">
               <input type="checkbox" id="cashierCustomPermToggle" />
@@ -9444,10 +9475,16 @@
       </div>
       <form id="payrollEditForm" novalidate>
         <input type="hidden" id="payEditRecordId" />
+        <input type="hidden" id="payEditManualOverride" value="1" />
         <div class="modal-body">
           <div class="payroll-att-summary-box" id="payEditAttendanceBox">
             <div class="payroll-att-summary-text" id="payEditAttendanceSummary">Ringkasan shift &amp; absensi periode terpilih</div>
-            <button type="button" class="btn btn-xs btn-outline" id="btnPayAutoCalcAttendance">Hitung Ulang Per Shift</button>
+            <div class="payroll-att-box-actions">
+              <span class="badge badge-info" id="payEditModeBadge">Otomatis Shift</span>
+              <button type="button" class="btn btn-xs btn-outline" id="btnPayFollowAutoShift"
+                title="Kembalikan perhitungan baris ini agar selalu mengikuti tarif &amp; absensi shift otomatis">Ikuti Otomatis Shift</button>
+              <button type="button" class="btn btn-xs btn-outline" id="btnPayAutoCalcAttendance">Hitung Ulang Per Shift</button>
+            </div>
           </div>
 
           <div class="form-row-3" style="margin-top:0.85rem;">
@@ -9718,13 +9755,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101l"></script>
-  <script src="js/accounting.js?v=20270101l"></script>
-  <script src="js/store.js?v=20270101l"></script>
-  <script src="js/charts.js?v=20270101l"></script>
-  <script src="js/ai.js?v=20270101l"></script>
-  <script src="js/export.js?v=20270101l"></script>
-  <script src="js/app.js?v=20270101l"></script>
+  <script src="js/planner.js?v=20270101m"></script>
+  <script src="js/accounting.js?v=20270101m"></script>
+  <script src="js/store.js?v=20270101m"></script>
+  <script src="js/charts.js?v=20270101m"></script>
+  <script src="js/ai.js?v=20270101m"></script>
+  <script src="js/export.js?v=20270101m"></script>
+  <script src="js/app.js?v=20270101m"></script>
 </body>
 
 </html>
