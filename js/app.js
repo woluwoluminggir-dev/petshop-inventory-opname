@@ -641,11 +641,14 @@
       nextState.activeCashierSessions = validLocalSessions;
       nextState.activeCashierSession = validPrimary;
       if (validPrimary) {
+        const sessionAppRole = Store.toAppRole(validPrimary.role);
         nextState.settings.cashierName = prevAuthSettings.cashierName || validPrimary.cashierName;
         nextState.settings.activeCashierId = prevAuthSettings.activeCashierId || validPrimary.cashierId || '';
         nextState.settings.activeUsername = prevAuthSettings.activeUsername || validPrimary.username || '';
         nextState.settings.activeJabatan = prevAuthSettings.activeJabatan || validPrimary.jabatan || 'Kasir';
-        nextState.settings.activeRole = prevAuthSettings.activeRole || Store.toAppRole(validPrimary.role);
+        nextState.settings.activeRole = explicitRolePreviewMode
+          ? prevAuthSettings.activeRole || sessionAppRole
+          : sessionAppRole || prevAuthSettings.activeRole || 'cashier';
       } else {
         nextState.settings.activeCashierId = '';
         nextState.settings.activeUsername = '';
@@ -1994,6 +1997,9 @@
         if (typeof Store.clearPosAutoHoldDraft === 'function') Store.clearPosAutoHoldDraft();
       }
       if (isUserAuthenticated()) {
+        if (state.activeCashierSession && !explicitRolePreviewMode) {
+          syncPrimaryActiveSession(state.activeCashierSession);
+        }
         securityGuard.lastActivityAt = nowMs;
         startSecuritySessionWatchers();
       }
@@ -2675,6 +2681,7 @@
     if (!sessions.length) {
       state.activeCashierSession = null;
       if (clearAuthSettings) {
+        explicitRolePreviewMode = false;
         state.settings.activeCashierId = '';
         state.settings.activeUsername = '';
         state.settings.activeJabatan = 'Belum Login';
@@ -2694,6 +2701,7 @@
     }
     state.activeCashierSession = primary;
     if (primary) {
+      explicitRolePreviewMode = false;
       state.settings.cashierName = primary.cashierName;
       state.settings.activeCashierId = primary.cashierId || '';
       state.settings.activeUsername = primary.username || Store.sanitizeUsername(primary.cashierName);
@@ -3223,6 +3231,8 @@
     settings: ['sys_settings_rjab'],
   };
 
+  let explicitRolePreviewMode = false;
+
   function getActiveUserRole() {
     const r = String(state.settings?.activeRole || 'cashier').trim().toLowerCase();
     return ['cashier', 'admin', 'owner'].includes(r) ? r : 'cashier';
@@ -3231,6 +3241,47 @@
   function isAdminOrOwnerRole() {
     const role = getActiveUserRole();
     return role === 'admin' || role === 'owner';
+  }
+
+  function canEditRosterSchedule() {
+    if (isAdminOrOwnerRole()) return true;
+    const perms = getEffectivePermissions();
+    if (
+      perms['sys_settings_rjab'] ||
+      perms['jadwal_piket.manage'] ||
+      perms['penggajian.process']
+    ) {
+      return true;
+    }
+    if (!explicitRolePreviewMode) {
+      const sess =
+        state.activeCashierSession ||
+        (typeof getActiveCashierSessions === 'function' ? getActiveCashierSessions()[0] : null);
+      if (sess) {
+        const sr = Store.toAppRole(sess.role);
+        if (sr === 'owner' || sr === 'admin') {
+          if (state.settings && state.settings.activeRole !== sr) {
+            state.settings.activeRole = sr;
+          }
+          return true;
+        }
+        const matched = findCashierByIdOrName({
+          cashierId: sess.cashierId,
+          cashierName: sess.cashierName,
+          username: sess.username,
+        });
+        if (matched) {
+          const mr = Store.toAppRole(matched.role);
+          if (mr === 'owner' || mr === 'admin') {
+            if (state.settings && state.settings.activeRole !== mr) {
+              state.settings.activeRole = mr;
+            }
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   function getActiveUserActor() {
@@ -9140,7 +9191,7 @@
       attBadge.hidden = activeAttCount === 0;
     }
 
-    const canEdit = isAdminOrOwnerRole();
+    const canEdit = canEditRosterSchedule();
     const roleNotice = document.getElementById('empEditRoleNotice');
     if (roleNotice) roleNotice.hidden = canEdit;
     ['btnAddRosterEntry', 'btnSwapRosterShift', 'btnCopyPrevWeekRoster', 'btnSaveScheduleSettings', 'btnGenerateDefaultWeekRoster', 'btnAddShiftTemplate'].forEach((id) => {
@@ -9207,7 +9258,7 @@
     const sched = getEmployeeScheduleSettings();
     const attInfo = getLiveAttendanceForEmployeeDate(cashier, dateIso);
     const log = attInfo.log;
-    const canEdit = isAdminOrOwnerRole();
+    const canEdit = canEditRosterSchedule();
     const parts = dateIso.split('-').map(Number);
     const dt = new Date(parts[0], parts[1] - 1, parts[2]);
     const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -9301,7 +9352,7 @@
     const tplByCode = new Map(templates.map((t) => [t.code, t]));
     const tplById = new Map(templates.map((t) => [t.id, t]));
     const filteredCashiers = getFilteredEmployeeCashiers();
-    const canEdit = isAdminOrOwnerRole();
+    const canEdit = canEditRosterSchedule();
     const todayStr = Store.todayIso();
 
     const rangeEl = document.getElementById('empWeekRangeLabel');
@@ -9466,7 +9517,10 @@
                   canEdit ? 'Klik 2x untuk edit' : '',
                 ].filter(Boolean);
                 return `
-                  <td class="${tdCls}">
+                  <td class="${tdCls}"
+                    data-cashier-id="${escapeHtml(c.id)}"
+                    data-date="${escapeHtml(d.date)}"
+                    data-entry-id="${escapeHtml(entry?.id || '')}">
                     <button type="button" class="${btnCls}"
                       data-cashier-id="${escapeHtml(c.id)}"
                       data-date="${escapeHtml(d.date)}"
@@ -9572,7 +9626,10 @@
                   : `Tambah jadwal ${c.nama} pada ${d.date}${canEdit ? ' • Klik 2x untuk atur' : ''}`;
                 const weekCompactCls = entry && (entry.shiftCode === 'Shift Full' || tpl?.id === 'shift_full' || tpl?.isFull) ? ' is-code-compact' : '';
                 return `
-                  <td class="${d.isToday ? 'is-today-col' : ''}">
+                  <td class="emp-wk-day-td ${d.isToday ? 'is-today-col' : ''}"
+                    data-cashier-id="${escapeHtml(c.id)}"
+                    data-date="${escapeHtml(d.date)}"
+                    data-entry-id="${escapeHtml(entry?.id || '')}">
                     <button type="button" class="emp-day-cell-btn ${colorCls}${weekCompactCls}${isWeekSelected ? ' is-selected' : ''} btn-roster-cell"
                       data-cashier-id="${escapeHtml(c.id)}"
                       data-date="${escapeHtml(d.date)}"
@@ -9718,7 +9775,7 @@
 
   function renderEmployeeScheduleSettings() {
     const sched = getEmployeeScheduleSettings();
-    const canEdit = isAdminOrOwnerRole();
+    const canEdit = canEditRosterSchedule();
     const tolIn = document.getElementById('schedClockInTolInput');
     const graceOut = document.getElementById('schedOvertimeGraceInput');
     const handStart = document.getElementById('schedHandoverStartInput');
@@ -9986,7 +10043,7 @@
   }
 
   function openRosterEntryModal({ entryId = '', cashierId = '', date = '' } = {}) {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Perubahan jadwal shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10069,7 +10126,7 @@
   }
 
   function saveRosterEntryFromForm() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Perubahan jadwal shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10148,7 +10205,7 @@
   }
 
   function deleteRosterEntryById(entryId) {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Hapus jadwal hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10193,7 +10250,7 @@
   }
 
   function openRosterSwapModal() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Tukar shift karyawan hanya dapat diproses oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10226,7 +10283,7 @@
   }
 
   function saveRosterSwapFromForm() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Tukar shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10326,7 +10383,7 @@
   }
 
   function copyPreviousWeekRoster() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Salin jadwal hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10423,7 +10480,7 @@
   }
 
   function generateDefaultWeekRoster() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Generate roster otomatis hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10699,7 +10756,7 @@
   }
 
   function saveEmployeeScheduleSettingsFromForm() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Pengaturan penjadwalan hanya dapat diubah oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10783,7 +10840,7 @@
   }
 
   function openShiftTemplateModal(tplId = null) {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Kelola pola shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10827,7 +10884,7 @@
   }
 
   function saveShiftTemplateFromForm() {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Simpan pola shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -10881,7 +10938,7 @@
   }
 
   function deleteShiftTemplateById(tplId) {
-    if (!isAdminOrOwnerRole()) {
+    if (!canEditRosterSchedule()) {
       showToast('Hapus pola shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
@@ -25104,6 +25161,7 @@
         ? String(e.target.value).toLowerCase()
         : 'cashier';
       const applyRoleSwitch = (authorizer = null) => {
+        explicitRolePreviewMode = true;
         state.settings.activeRole = nextRole;
         state.settings.activeJabatan = Store.getDefaultJabatanByRole(Store.fromAppRole(nextRole), state.activeCashierSession?.shiftType || 'Fleksibel');
         const pop = document.getElementById('topbarProfilePopover');
@@ -30522,9 +30580,52 @@
       return nextSel;
     };
 
-    const openRosterEditOrNotify = (sel) => {
+    const syncRosterSelectionDom = () => {
+      const sel = selectedRosterCell && !selectedRosterCell.closed ? selectedRosterCell : null;
+      const isMatch = (el) =>
+        Boolean(
+          sel &&
+            el &&
+            el.dataset &&
+            String(el.dataset.cashierId || '') === String(sel.cashierId || '') &&
+            String(el.dataset.date || '') === String(sel.date || '')
+        );
+      const mBody = document.getElementById('empMonthlyRosterBody');
+      if (mBody && typeof mBody.querySelectorAll === 'function') {
+        mBody.querySelectorAll('.btn-monthly-cell').forEach((el) => {
+          if (el.classList) el.classList.toggle('is-selected', isMatch(el));
+        });
+      }
+      const wBody = document.getElementById('empWeeklyRosterBody');
+      if (wBody && typeof wBody.querySelectorAll === 'function') {
+        wBody.querySelectorAll('.btn-roster-cell').forEach((el) => {
+          if (el.classList) el.classList.toggle('is-selected', isMatch(el));
+        });
+      }
+      const dBody = document.getElementById('empDailyRosterBody');
+      if (dBody && typeof dBody.querySelectorAll === 'function') {
+        dBody.querySelectorAll('.emp-daily-row').forEach((el) => {
+          if (el.classList) el.classList.toggle('is-selected', isMatch(el));
+        });
+      }
+      renderEmployeeCellDetailCard();
+    };
+
+    let lastRosterDblActionAt = 0;
+    let lastRosterDblActionKey = '';
+    const openRosterEditOrNotify = (sel, { fromDoubleClick = false } = {}) => {
       if (!sel) return;
-      if (isAdminOrOwnerRole()) {
+      const actor = getActiveUserActor();
+      const key = `${actor?.id || ''}:${getActiveUserRole()}:${sel.cashierId || ''}::${sel.date || ''}::${sel.entryId || ''}`;
+      const nowMs = Date.now();
+      if (fromDoubleClick && nowMs - lastRosterDblActionAt < 350 && lastRosterDblActionKey === key) {
+        return;
+      }
+      if (fromDoubleClick) {
+        lastRosterDblActionAt = nowMs;
+        lastRosterDblActionKey = key;
+      }
+      if (canEditRosterSchedule()) {
         openRosterEntryModal({
           entryId: sel.entryId,
           cashierId: sel.cashierId,
@@ -30535,44 +30636,68 @@
       }
     };
 
+    const resolveMonthlyCellTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return null;
+      return target.closest('.btn-monthly-cell') || target.closest('.emp-m-day-td[data-date]');
+    };
+    const resolveWeeklyCellTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return null;
+      return target.closest('.btn-roster-cell') || target.closest('.emp-wk-day-td[data-date]');
+    };
+
     document.getElementById('empMonthlyRosterBody')?.addEventListener('click', (e) => {
-      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-monthly-cell') : null;
-      if (!btn) return;
-      selectRosterCellFromTarget(btn);
-      renderEmployeeRosterView();
+      const cell = resolveMonthlyCellTarget(e.target);
+      if (!cell) return;
+      const sel = selectRosterCellFromTarget(cell);
+      syncRosterSelectionDom();
+      if (Number(e.detail) >= 2) {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        openRosterEditOrNotify(sel, { fromDoubleClick: true });
+      }
     });
     document.getElementById('empMonthlyRosterBody')?.addEventListener('dblclick', (e) => {
-      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-monthly-cell') : null;
-      if (!btn) return;
-      const sel = selectRosterCellFromTarget(btn);
-      renderEmployeeRosterView();
-      openRosterEditOrNotify(sel);
+      const cell = resolveMonthlyCellTarget(e.target);
+      if (!cell) return;
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      const sel = selectRosterCellFromTarget(cell);
+      syncRosterSelectionDom();
+      openRosterEditOrNotify(sel, { fromDoubleClick: true });
     });
     document.getElementById('empWeeklyRosterBody')?.addEventListener('click', (e) => {
-      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-roster-cell') : null;
-      if (!btn) return;
-      selectRosterCellFromTarget(btn);
-      renderEmployeeRosterView();
+      const cell = resolveWeeklyCellTarget(e.target);
+      if (!cell) return;
+      const sel = selectRosterCellFromTarget(cell);
+      syncRosterSelectionDom();
+      if (Number(e.detail) >= 2) {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        openRosterEditOrNotify(sel, { fromDoubleClick: true });
+      }
     });
     document.getElementById('empWeeklyRosterBody')?.addEventListener('dblclick', (e) => {
-      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-roster-cell') : null;
-      if (!btn) return;
-      const sel = selectRosterCellFromTarget(btn);
-      renderEmployeeRosterView();
-      openRosterEditOrNotify(sel);
+      const cell = resolveWeeklyCellTarget(e.target);
+      if (!cell) return;
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      const sel = selectRosterCellFromTarget(cell);
+      syncRosterSelectionDom();
+      openRosterEditOrNotify(sel, { fromDoubleClick: true });
     });
     document.getElementById('empDailyRosterBody')?.addEventListener('click', (e) => {
       const editBtn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-roster-cell') : null;
       if (editBtn) {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
         const sel = selectRosterCellFromTarget(editBtn);
-        renderEmployeeRosterView();
-        openRosterEditOrNotify(sel);
+        syncRosterSelectionDom();
+        openRosterEditOrNotify(sel, { fromDoubleClick: false });
         return;
       }
       const row = typeof e.target?.closest === 'function' ? e.target.closest('.emp-daily-row') : null;
       if (!row) return;
-      selectRosterCellFromTarget(row);
-      renderEmployeeRosterView();
+      const sel = selectRosterCellFromTarget(row);
+      syncRosterSelectionDom();
+      if (Number(e.detail) >= 2) {
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+        openRosterEditOrNotify(sel, { fromDoubleClick: true });
+      }
     });
     document.getElementById('empDailyRosterBody')?.addEventListener('dblclick', (e) => {
       const targetEl =
@@ -30580,9 +30705,10 @@
           ? e.target.closest('.btn-roster-cell') || e.target.closest('.emp-daily-row')
           : null;
       if (!targetEl) return;
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
       const sel = selectRosterCellFromTarget(targetEl);
-      renderEmployeeRosterView();
-      openRosterEditOrNotify(sel);
+      syncRosterSelectionDom();
+      openRosterEditOrNotify(sel, { fromDoubleClick: true });
     });
     document.getElementById('empCellDetailCard')?.addEventListener('click', (e) => {
       const target = e.target;
@@ -30643,7 +30769,7 @@
       saveEmployeeScheduleSettingsFromForm();
     });
     document.getElementById('btnCancelScheduleSettings')?.addEventListener('click', () => {
-      if (!isAdminOrOwnerRole()) return;
+      if (!canEditRosterSchedule()) return;
       if (isInlineTabDirty('employees')) {
         confirmDiscardUnsavedChanges({
           identity: 'Pengaturan Penjadwalan',

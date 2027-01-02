@@ -9417,7 +9417,14 @@ tr.is-denom-warn-row td {
   background: #ffffff;
   text-align: left;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.emp-wk-day-td {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .emp-day-cell-btn:hover {
@@ -9432,6 +9439,8 @@ tr.is-denom-warn-row td {
 
 .emp-daily-table tbody tr.emp-daily-row {
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .emp-daily-table tbody tr.emp-daily-row.is-selected td {
@@ -9743,6 +9752,9 @@ tr.is-denom-warn-row td {
   width: 42px;
   padding: 0.24rem 0.18rem !important;
   text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
 }
 
 .emp-m-day-th.is-weekend-col,
@@ -9782,6 +9794,8 @@ tr.is-denom-warn-row td {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
