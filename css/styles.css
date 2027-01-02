@@ -28,6 +28,12 @@
   --radius-xl: 12px;
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-lg: 0 16px 38px rgba(15, 23, 42, 0.14);
+  /* macOS Precision Motion Tokens (GPU-only: transform & opacity) */
+  --ease-macos: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-menu: 200ms;
+  --dur-view: 180ms;
+  --dur-modal: 210ms;
+  --dur-modal-out: 185ms;
 }
 
 * {
@@ -84,14 +90,30 @@ body {
   pointer-events: none;
 }
 
-.sidebar-backdrop[hidden] {
+.sidebar-backdrop[hidden]:not(.is-closing) {
   display: none !important;
   pointer-events: none !important;
 }
 
 @media (min-width: 821px) {
-  .app-shell.sidebar-collapsed .sidebar {
+  .app-shell.sidebar-collapsed .sidebar:not(.is-desktop-closing) {
     display: none;
+  }
+
+  .sidebar.is-desktop-entering {
+    animation: macosSidebarDesktopIn 210ms var(--ease-macos);
+    will-change: transform, opacity;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar.is-desktop-closing {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 35;
+    pointer-events: none;
+    box-shadow: var(--shadow-lg);
+    animation: macosSidebarDesktopOut 195ms var(--ease-macos) forwards;
+    will-change: transform, opacity;
   }
 
   .app-shell.sidebar-collapsed .content-area {
@@ -389,7 +411,8 @@ body {
   height: 16px;
   color: #94a3b8;
   flex-shrink: 0;
-  transition: transform 0.18s ease, color 0.15s ease;
+  will-change: transform;
+  transition: transform var(--dur-menu) var(--ease-macos), color 150ms ease;
 }
 
 .nav-accordion-trigger:hover .nav-chevron {
@@ -409,10 +432,21 @@ body {
   border-left: 1.5px solid #e2e8f0;
   flex-shrink: 0;
   overflow-anchor: none;
+  transform-origin: top center;
 }
 
-.nav-submenu[hidden] {
+.nav-submenu:not([hidden]) {
+  animation: macosSubmenuIn var(--dur-menu) var(--ease-macos);
+}
+
+.nav-submenu[hidden]:not(.is-closing) {
   display: none !important;
+}
+
+.nav-submenu.is-closing {
+  display: flex !important;
+  pointer-events: none;
+  animation: macosSubmenuOut 190ms var(--ease-macos) forwards;
 }
 
 .nav-accordion.has-active-child .nav-submenu {
@@ -989,8 +1023,20 @@ summary:hover>.ui-icon {
   text-align: left;
 }
 
-.topbar-profile-popover[hidden] {
+.topbar-profile-popover[hidden]:not(.is-closing) {
   display: none !important;
+}
+
+.topbar-profile-popover:not([hidden]) {
+  transform-origin: top right;
+  animation: macosPopoverIn 180ms var(--ease-macos);
+}
+
+.topbar-profile-popover.is-closing {
+  display: flex !important;
+  pointer-events: none;
+  transform-origin: top right;
+  animation: macosPopoverOut 160ms var(--ease-macos) forwards;
 }
 
 .popover-profile-head {
@@ -1265,6 +1311,11 @@ summary:hover>.ui-icon {
 
 .tab-panel.active {
   display: block;
+  animation: macosViewEnter var(--dur-view) var(--ease-macos);
+}
+
+.is-view-entering {
+  animation: macosViewEnter 175ms var(--ease-macos);
 }
 
 /* ==================== BUTTONS & INPUTS ==================== */
@@ -2707,9 +2758,9 @@ body.modal-open {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.46);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2725,9 +2776,35 @@ body.modal-open {
   }
 }
 
-.modal-backdrop[hidden] {
+.modal-backdrop[hidden]:not(.is-closing) {
   display: none !important;
   pointer-events: none !important;
+}
+
+.modal-backdrop:not(.auth-split-backdrop):not([hidden]) {
+  animation: macosBackdropIn 200ms var(--ease-macos);
+}
+
+.modal-backdrop:not(.auth-split-backdrop):not([hidden]) > .modal,
+.modal-backdrop:not(.auth-split-backdrop):not([hidden]) > .confirm-guard-dialog {
+  animation: macosModalIn var(--dur-modal) var(--ease-macos);
+  will-change: transform, opacity;
+}
+
+.modal-backdrop:not(.auth-split-backdrop).is-closing {
+  display: flex !important;
+  pointer-events: none !important;
+  animation: macosBackdropOut var(--dur-modal-out) var(--ease-macos) forwards;
+}
+
+.modal-backdrop:not(.auth-split-backdrop).is-closing > .modal,
+.modal-backdrop:not(.auth-split-backdrop).is-closing > .confirm-guard-dialog {
+  animation: macosModalOut var(--dur-modal-out) var(--ease-macos) forwards;
+  will-change: transform, opacity;
+}
+
+.modal-backdrop.auth-split-backdrop:not([hidden]) {
+  animation: macosBackdropIn 200ms var(--ease-macos);
 }
 
 .modal {
@@ -3896,6 +3973,7 @@ body.modal-open {
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
+    left: 0;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -3904,19 +3982,23 @@ body.modal-open {
     min-height: 0;
     overflow: hidden;
     overscroll-behavior: contain;
-    left: -280px;
     z-index: 40;
-    transition: left 0.2s ease, visibility 0.2s ease;
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.96;
+    will-change: transform, opacity;
+    transition: transform 220ms var(--ease-macos), opacity 200ms var(--ease-macos), visibility 0s linear 220ms;
     visibility: hidden;
     pointer-events: none;
   }
 
   .app-shell.sidebar-mobile-open .sidebar,
   .sidebar.open {
-    left: 0;
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
     visibility: visible;
     pointer-events: auto;
     box-shadow: var(--shadow-lg);
+    transition: transform 220ms var(--ease-macos), opacity 200ms var(--ease-macos), visibility 0s linear 0s;
   }
 
   .sidebar-backdrop:not([hidden]) {
@@ -3924,8 +4006,23 @@ body.modal-open {
     pointer-events: auto;
     position: fixed;
     inset: 0;
-    background: rgba(42, 20, 14, 0.38);
+    background: rgba(15, 23, 42, 0.38);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
     z-index: 35;
+    animation: macosBackdropIn 200ms var(--ease-macos);
+  }
+
+  .sidebar-backdrop.is-closing {
+    display: block !important;
+    pointer-events: none !important;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.38);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    z-index: 35;
+    animation: macosBackdropOut 190ms var(--ease-macos) forwards;
   }
 
   .mobile-menu-btn {
@@ -11047,7 +11144,8 @@ body.is-auth-locked #appShell {
   align-items: center;
   justify-content: center;
   color: #94a3b8;
-  transition: transform 0.16s ease, color 0.15s ease;
+  will-change: transform;
+  transition: transform var(--dur-menu) var(--ease-macos), color 150ms ease;
 }
 
 .attendance-dropdown-trigger.is-open .attendance-dropdown-chevron {
@@ -11073,10 +11171,21 @@ body.is-auth-locked #appShell {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transform-origin: top left;
 }
 
-.attendance-dropdown-popover[hidden] {
+.attendance-dropdown-popover:not([hidden]) {
+  animation: macosPopoverIn 180ms var(--ease-macos);
+}
+
+.attendance-dropdown-popover[hidden]:not(.is-closing) {
   display: none !important;
+}
+
+.attendance-dropdown-popover.is-closing {
+  display: flex !important;
+  pointer-events: none;
+  animation: macosPopoverOut 160ms var(--ease-macos) forwards;
 }
 
 .att-dd-section {
@@ -12592,8 +12701,9 @@ body.is-auth-locked #appShell {
 /* ==================== GLOBAL CONFIRM DIALOG (EDIT & UNSAVED GUARD) ==================== */
 .confirm-guard-backdrop {
   z-index: 320 !important;
-  background: rgba(15, 23, 42, 0.54);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
 
 .confirm-guard-dialog {
@@ -13609,5 +13719,172 @@ body.is-auth-locked #appShell {
   .sr-picker-toggle {
     width: 100%;
     justify-content: space-between;
+  }
+}
+
+/* ==================== macOS PRECISION MOTION KEYFRAMES & ACCESSIBILITY ==================== */
+@keyframes macosViewEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes macosSubmenuIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes macosSubmenuOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scaleY(0.96);
+  }
+}
+
+@keyframes macosSidebarDesktopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes macosSidebarDesktopOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes macosBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes macosBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes macosModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes macosModalOut {
+  from {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, 4px, 0);
+  }
+}
+
+@keyframes macosPopoverIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes macosPopoverOut {
+  from {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, -4px, 0);
+  }
+}
+
+@media print {
+  .modal-backdrop.is-closing,
+  .sidebar-backdrop.is-closing,
+  .nav-submenu.is-closing,
+  .attendance-dropdown-popover.is-closing,
+  .topbar-profile-popover.is-closing {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel.active,
+  .is-view-entering,
+  .nav-submenu,
+  .nav-submenu:not([hidden]),
+  .nav-submenu.is-closing,
+  .sidebar,
+  .sidebar.is-desktop-entering,
+  .sidebar.is-desktop-closing,
+  .sidebar-backdrop,
+  .sidebar-backdrop.is-closing,
+  .modal-backdrop,
+  .modal-backdrop > .modal,
+  .modal-backdrop > .confirm-guard-dialog,
+  .modal-backdrop.is-closing,
+  .modal-backdrop.is-closing > .modal,
+  .modal-backdrop.is-closing > .confirm-guard-dialog,
+  .attendance-dropdown-popover,
+  .attendance-dropdown-popover.is-closing,
+  .topbar-profile-popover,
+  .topbar-profile-popover.is-closing,
+  .nav-chevron,
+  .attendance-dropdown-chevron {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .modal-backdrop[hidden].is-closing,
+  .nav-submenu[hidden].is-closing,
+  .sidebar-backdrop[hidden].is-closing,
+  .attendance-dropdown-popover[hidden].is-closing,
+  .topbar-profile-popover[hidden].is-closing,
+  .app-shell.sidebar-collapsed .sidebar.is-desktop-closing {
+    display: none !important;
   }
 }

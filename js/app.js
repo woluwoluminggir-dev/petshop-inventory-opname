@@ -142,6 +142,64 @@
     return typeof window !== 'undefined' && Number(window.innerWidth) > 0 && Number(window.innerWidth) <= 820;
   }
 
+  // ==================== macOS PRECISION MOTION HELPERS (GPU-ONLY) ====================
+  const macosCloseTimers = new WeakMap();
+  const macosSidebarTimers = new WeakMap();
+
+  function prefersReducedMotion() {
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      }
+    } catch (_) {
+      // ignore matchMedia error
+    }
+    return false;
+  }
+
+  function supportsMacosExitMotion() {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function' &&
+      typeof window.requestAnimationFrame === 'function' &&
+      !prefersReducedMotion()
+    );
+  }
+
+  function cancelElementExitMotion(el) {
+    if (!el) return;
+    const prevTimer = macosCloseTimers.get(el);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      macosCloseTimers.delete(el);
+    }
+    if (el.classList) {
+      el.classList.remove('is-closing');
+    }
+  }
+
+  function hideElementWithMacosExit(el, durationMs = 190, { instant = false } = {}) {
+    if (!el) return;
+    const wasVisible = el.hidden === false;
+    cancelElementExitMotion(el);
+    el.hidden = true;
+    if (instant || !wasVisible || !supportsMacosExitMotion() || !el.classList) return;
+    el.classList.add('is-closing');
+    const tid = setTimeout(() => {
+      macosCloseTimers.delete(el);
+      if (el.classList) el.classList.remove('is-closing');
+    }, durationMs);
+    macosCloseTimers.set(el, tid);
+  }
+
+  function triggerMacosViewEnter(el) {
+    if (!el || !el.classList || !supportsMacosExitMotion()) return;
+    el.classList.remove('is-view-entering');
+    window.requestAnimationFrame(() => {
+      if (el && el.classList) el.classList.add('is-view-entering');
+    });
+  }
+
   function applySidebarState() {
     const appShell = document.getElementById('appShell');
     const sidebar = document.getElementById('sidebar');
@@ -150,14 +208,34 @@
     if (!appShell || !sidebar) return;
 
     const narrow = isNarrowViewport();
+    const prevCollapsedDesktop = Boolean(appShell.classList && appShell.classList.contains('sidebar-collapsed'));
     const collapsedDesktop = !narrow && isSidebarCollapsed;
     const openMobile = narrow && isMobileSidebarOpen;
     const isVisible = narrow ? openMobile : !collapsedDesktop;
+
+    const prevSbTimer = macosSidebarTimers.get(sidebar);
+    if (prevSbTimer) {
+      clearTimeout(prevSbTimer);
+      macosSidebarTimers.delete(sidebar);
+    }
+    if (sidebar.classList) {
+      sidebar.classList.remove('is-desktop-entering', 'is-desktop-closing');
+    }
 
     appShell.classList.toggle('sidebar-collapsed', collapsedDesktop);
     appShell.classList.toggle('sidebar-mobile-open', openMobile);
     sidebar.classList.toggle('open', openMobile);
     sidebar.setAttribute('aria-hidden', isVisible ? 'false' : 'true');
+
+    if (!narrow && prevCollapsedDesktop !== collapsedDesktop && supportsMacosExitMotion() && sidebar.classList) {
+      const animCls = collapsedDesktop ? 'is-desktop-closing' : 'is-desktop-entering';
+      sidebar.classList.add(animCls);
+      const tid = setTimeout(() => {
+        macosSidebarTimers.delete(sidebar);
+        if (sidebar.classList) sidebar.classList.remove(animCls);
+      }, collapsedDesktop ? 200 : 220);
+      macosSidebarTimers.set(sidebar, tid);
+    }
 
     if (toggleBtn) {
       toggleBtn.setAttribute('aria-expanded', isVisible ? 'true' : 'false');
@@ -165,7 +243,12 @@
       toggleBtn.classList.toggle('is-active', !isVisible);
     }
     if (backdrop) {
-      backdrop.hidden = !openMobile;
+      if (openMobile) {
+        cancelElementExitMotion(backdrop);
+        backdrop.hidden = false;
+      } else {
+        hideElementWithMacosExit(backdrop, 195);
+      }
       backdrop.setAttribute('aria-hidden', openMobile ? 'false' : 'true');
     }
     if (typeof syncBodyModalLock === 'function') {
@@ -1222,12 +1305,19 @@
     return { statusPreset, shiftPreset };
   }
 
-  function setAttendanceDropdownOpen(open) {
+  function setAttendanceDropdownOpen(open, { instant = false } = {}) {
     const nextOpen = Boolean(open);
     isAttendanceDropdownOpen = nextOpen;
     const pop = document.getElementById('attendanceFilterPopover');
     const btn = document.getElementById('btnAttendanceFilterDropdown');
-    if (pop) pop.hidden = !nextOpen;
+    if (pop) {
+      if (nextOpen) {
+        cancelElementExitMotion(pop);
+        pop.hidden = false;
+      } else {
+        hideElementWithMacosExit(pop, 165, { instant });
+      }
+    }
     if (btn) {
       if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
       if (btn.classList) btn.classList.toggle('is-open', nextOpen);
@@ -1406,7 +1496,12 @@
       }
     }
     if (submenuEl) {
-      submenuEl.hidden = !isExpanded;
+      if (isExpanded) {
+        cancelElementExitMotion(submenuEl);
+        submenuEl.hidden = false;
+      } else {
+        hideElementWithMacosExit(submenuEl, 195);
+      }
     }
   }
 
@@ -2409,6 +2504,7 @@
         return;
       }
     }
+    const prevActiveTab = activeTab;
     const reqSeq = ++tabSwitchSeq;
     activeTab = tab;
     clearModuleErrorBoundary();
@@ -2424,7 +2520,11 @@
       const isTarget =
         panel.id === `tab-${tab}` ||
         ((tab === 'stocklog' || tab === 'stockcard') && panel.id === 'tab-history');
+      const wasActive = Boolean(panel.classList && panel.classList.contains('active'));
       panel.classList.toggle('active', isTarget);
+      if (isTarget && wasActive && prevActiveTab !== tab) {
+        triggerMacosViewEnter(panel);
+      }
     });
     const meta = TAB_META[tab] || TAB_META.pos;
     const titleEl = document.getElementById('pageTitle');
@@ -2559,20 +2659,20 @@
   function closeAllOverlaysForAuthTransition({ exceptModalId = '' } = {}) {
     pendingSupervisorAuth = null;
     plannerPopupOpen = false;
-    closeEditConfirmDialog();
+    closeEditConfirmDialog({ instant: true });
     Object.keys(editDirtySnapshots).forEach((k) => { delete editDirtySnapshots[k]; });
     Object.keys(inlineTabDirtySnapshots).forEach((k) => { delete inlineTabDirtySnapshots[k]; });
     inFlightSaveLocks.clear();
     if (typeof document.querySelectorAll === 'function') {
       document.querySelectorAll('.modal-backdrop').forEach((m) => {
         if (m && m.id && m.id !== exceptModalId) {
-          m.hidden = true;
+          hideElementWithMacosExit(m, 0, { instant: true });
         }
       });
     }
     const pop = document.getElementById('topbarProfilePopover');
-    if (pop) pop.hidden = true;
-    setAttendanceDropdownOpen(false);
+    if (pop) hideElementWithMacosExit(pop, 0, { instant: true });
+    setAttendanceDropdownOpen(false, { instant: true });
     const statusPill = document.getElementById('onlineStatusPill');
     if (statusPill && typeof statusPill.setAttribute === 'function') {
       statusPill.setAttribute('aria-expanded', 'false');
@@ -22294,9 +22394,9 @@
     return current !== inlineTabDirtySnapshots[tabId];
   }
 
-  function closeEditConfirmDialog() {
+  function closeEditConfirmDialog({ instant = false } = {}) {
     const modal = document.getElementById('editConfirmModal');
-    if (modal) modal.hidden = true;
+    if (modal) hideElementWithMacosExit(modal, 185, { instant });
     const okBtn = document.getElementById('btnEditConfirmOk');
     if (okBtn) okBtn.disabled = false;
     activeEditConfirmState = null;
@@ -22366,6 +22466,7 @@
     }
 
     activeEditConfirmState = { variant, onConfirm, onCancel, busy: false };
+    cancelElementExitMotion(modal);
     modal.hidden = false;
     syncBodyModalLock();
     focusNoScroll(isDiscard ? cancelBtn : okBtn);
@@ -22500,6 +22601,7 @@
   function openModal(id) {
     const backdrop = document.getElementById(id);
     if (!backdrop) return;
+    cancelElementExitMotion(backdrop);
     backdrop.hidden = false;
     const bodyEl = backdrop.querySelector('.prod-modal-content') || backdrop.querySelector('.modal-body');
     if (bodyEl) bodyEl.scrollTop = 0;
@@ -22509,9 +22611,9 @@
     syncBodyModalLock();
   }
 
-  function closeModal(id) {
+  function closeModal(id, { instant = false } = {}) {
     if (id === 'editConfirmModal') {
-      closeEditConfirmDialog();
+      closeEditConfirmDialog({ instant });
       return;
     }
     if (id === 'cashierLoginModal' && !isUserAuthenticated()) {
@@ -22529,7 +22631,7 @@
     if (cfg?.formId) inFlightSaveLocks.delete(cfg.formId);
     const backdrop = document.getElementById(id);
     if (backdrop) {
-      backdrop.hidden = true;
+      hideElementWithMacosExit(backdrop, 190, { instant: Boolean(instant || id === 'cashierLoginModal') });
     }
     syncBodyModalLock();
   }
@@ -30095,7 +30197,14 @@
     const setProfilePopoverOpen = (open) => {
       const pop = document.getElementById('topbarProfilePopover');
       const btn = document.getElementById('onlineStatusPill');
-      if (pop) pop.hidden = !open;
+      if (pop) {
+        if (open) {
+          cancelElementExitMotion(pop);
+          pop.hidden = false;
+        } else {
+          hideElementWithMacosExit(pop, 165);
+        }
+      }
       if (btn && typeof btn.setAttribute === 'function') {
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
