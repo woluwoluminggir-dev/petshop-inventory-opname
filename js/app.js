@@ -137,14 +137,30 @@
 
   function isNarrowViewport() {
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      return window.matchMedia('(max-width: 820px)').matches;
+      return window.matchMedia('(max-width: 1024px)').matches;
     }
-    return typeof window !== 'undefined' && Number(window.innerWidth) > 0 && Number(window.innerWidth) <= 820;
+    return typeof window !== 'undefined' && Number(window.innerWidth) > 0 && Number(window.innerWidth) <= 1024;
   }
 
   // ==================== macOS PRECISION MOTION HELPERS (GPU-ONLY) ====================
   const macosCloseTimers = new WeakMap();
   const macosSidebarTimers = new WeakMap();
+  const sidebarDrawerState = { isMounted: false, isVisible: false, rafId1: 0, rafId2: 0, unmountTimer: 0 };
+
+  function cancelSidebarDrawerFramesAndTimer() {
+    if (sidebarDrawerState.rafId1 && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(sidebarDrawerState.rafId1);
+    }
+    if (sidebarDrawerState.rafId2 && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(sidebarDrawerState.rafId2);
+    }
+    if (sidebarDrawerState.unmountTimer) {
+      clearTimeout(sidebarDrawerState.unmountTimer);
+    }
+    sidebarDrawerState.rafId1 = 0;
+    sidebarDrawerState.rafId2 = 0;
+    sidebarDrawerState.unmountTimer = 0;
+  }
 
   function prefersReducedMotion() {
     try {
@@ -227,29 +243,89 @@
     sidebar.classList.toggle('open', openMobile);
     sidebar.setAttribute('aria-hidden', isVisible ? 'false' : 'true');
 
-    if (!narrow && prevCollapsedDesktop !== collapsedDesktop && supportsMacosExitMotion() && sidebar.classList) {
-      const animCls = collapsedDesktop ? 'is-desktop-closing' : 'is-desktop-entering';
-      sidebar.classList.add(animCls);
-      const tid = setTimeout(() => {
-        macosSidebarTimers.delete(sidebar);
-        if (sidebar.classList) sidebar.classList.remove(animCls);
-      }, collapsedDesktop ? 200 : 220);
-      macosSidebarTimers.set(sidebar, tid);
+    if (narrow) {
+      cancelSidebarDrawerFramesAndTimer();
+      const useMotion = supportsMacosExitMotion();
+      if (openMobile) {
+        const wasMounted = sidebarDrawerState.isMounted;
+        sidebarDrawerState.isMounted = true;
+        if (sidebar.classList) sidebar.classList.add('is-drawer-mounted');
+        if (backdrop) {
+          backdrop.hidden = false;
+          if (backdrop.classList) backdrop.classList.add('is-drawer-mounted');
+        }
+        if (useMotion && !wasMounted) {
+          // 2-phase mount -> visible agar browser melukis frame awal (-100% & opacity 0) sebelum transisi 220ms
+          sidebarDrawerState.isVisible = false;
+          if (sidebar.classList) sidebar.classList.remove('is-drawer-visible');
+          if (backdrop && backdrop.classList) backdrop.classList.remove('is-drawer-visible');
+          sidebarDrawerState.rafId1 = window.requestAnimationFrame(() => {
+            sidebarDrawerState.rafId1 = 0;
+            sidebarDrawerState.rafId2 = window.requestAnimationFrame(() => {
+              sidebarDrawerState.rafId2 = 0;
+              if (!isMobileSidebarOpen) return;
+              sidebarDrawerState.isVisible = true;
+              if (sidebar.classList) sidebar.classList.add('is-drawer-visible');
+              if (backdrop && backdrop.classList) backdrop.classList.add('is-drawer-visible');
+            });
+          });
+        } else {
+          sidebarDrawerState.isVisible = true;
+          if (sidebar.classList) sidebar.classList.add('is-drawer-visible');
+          if (backdrop && backdrop.classList) backdrop.classList.add('is-drawer-visible');
+        }
+      } else {
+        const wasMountedOrVisible = sidebarDrawerState.isMounted || sidebarDrawerState.isVisible;
+        sidebarDrawerState.isVisible = false;
+        if (sidebar.classList) sidebar.classList.remove('is-drawer-visible');
+        if (backdrop) {
+          backdrop.hidden = true;
+          if (backdrop.classList) backdrop.classList.remove('is-drawer-visible');
+        }
+        if (useMotion && wasMountedOrVisible) {
+          // Pertahankan DOM ter-mount selama 185ms agar slide-out (-100%) & backdrop fade selesai mulus sebelum unmount
+          sidebarDrawerState.isMounted = true;
+          if (sidebar.classList) sidebar.classList.add('is-drawer-mounted');
+          if (backdrop && backdrop.classList) backdrop.classList.add('is-drawer-mounted');
+          sidebarDrawerState.unmountTimer = setTimeout(() => {
+            sidebarDrawerState.unmountTimer = 0;
+            if (isMobileSidebarOpen) return;
+            sidebarDrawerState.isMounted = false;
+            if (sidebar.classList) sidebar.classList.remove('is-drawer-mounted', 'is-drawer-visible');
+            if (backdrop && backdrop.classList) backdrop.classList.remove('is-drawer-mounted', 'is-drawer-visible');
+          }, 185);
+        } else {
+          sidebarDrawerState.isMounted = false;
+          if (sidebar.classList) sidebar.classList.remove('is-drawer-mounted', 'is-drawer-visible');
+          if (backdrop && backdrop.classList) backdrop.classList.remove('is-drawer-mounted', 'is-drawer-visible');
+        }
+      }
+      if (backdrop) backdrop.setAttribute('aria-hidden', openMobile ? 'false' : 'true');
+    } else {
+      cancelSidebarDrawerFramesAndTimer();
+      sidebarDrawerState.isMounted = false;
+      sidebarDrawerState.isVisible = false;
+      if (sidebar.classList) sidebar.classList.remove('is-drawer-mounted', 'is-drawer-visible');
+      if (backdrop) {
+        backdrop.hidden = true;
+        if (backdrop.classList) backdrop.classList.remove('is-drawer-mounted', 'is-drawer-visible');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
+      if (prevCollapsedDesktop !== collapsedDesktop && supportsMacosExitMotion() && sidebar.classList) {
+        const animCls = collapsedDesktop ? 'is-desktop-closing' : 'is-desktop-entering';
+        sidebar.classList.add(animCls);
+        const tid = setTimeout(() => {
+          macosSidebarTimers.delete(sidebar);
+          if (sidebar.classList) sidebar.classList.remove(animCls);
+        }, collapsedDesktop ? 185 : 225);
+        macosSidebarTimers.set(sidebar, tid);
+      }
     }
 
     if (toggleBtn) {
       toggleBtn.setAttribute('aria-expanded', isVisible ? 'true' : 'false');
       toggleBtn.setAttribute('aria-label', isVisible ? 'Sembunyikan Sidebar Menu' : 'Tampilkan Sidebar Menu');
       toggleBtn.classList.toggle('is-active', !isVisible);
-    }
-    if (backdrop) {
-      if (openMobile) {
-        cancelElementExitMotion(backdrop);
-        backdrop.hidden = false;
-      } else {
-        hideElementWithMacosExit(backdrop, 195);
-      }
-      backdrop.setAttribute('aria-hidden', openMobile ? 'false' : 'true');
     }
     if (typeof syncBodyModalLock === 'function') {
       syncBodyModalLock();
@@ -1496,12 +1572,7 @@
       }
     }
     if (submenuEl) {
-      if (isExpanded) {
-        cancelElementExitMotion(submenuEl);
-        submenuEl.hidden = false;
-      } else {
-        hideElementWithMacosExit(submenuEl, 195);
-      }
+      submenuEl.hidden = !isExpanded;
     }
   }
 
@@ -30303,10 +30374,20 @@
     document.getElementById('cashierSubTabs')?.addEventListener('click', (e) => {
       const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
       if (!btn || !btn.dataset?.cashierView) return;
+      const prevView = cashierSubView;
       setAttendanceDropdownOpen(false);
       cashierSubView = btn.dataset.cashierView;
       renderCashiersTab();
       syncKaryawanNavUi({ autoExpandIfActive: true });
+      if (prevView !== cashierSubView) {
+        const paneIdMap = {
+          master: 'cashierMasterPane',
+          rjab: 'cashierRjabPane',
+          attendance: 'cashierAttendancePane',
+          handovers: 'cashierHandoversPane',
+        };
+        triggerMacosViewEnter(document.getElementById(paneIdMap[cashierSubView] || ''));
+      }
     });
     document.getElementById('btnAddCashier')?.addEventListener('click', () => openCashierModal(null));
     document.getElementById('btnCashierPanelLogin')?.addEventListener('click', () => openCashierLoginModal());
@@ -31088,6 +31169,12 @@
       const proceed = () => {
         employeeSubView = nextView;
         renderEmployeesTab();
+        const paneIdMap = {
+          roster: 'empRosterPane',
+          schedule: 'empSchedulePane',
+          handover: 'empHandoverPane',
+        };
+        triggerMacosViewEnter(document.getElementById(paneIdMap[nextView] || ''));
       };
       if (employeeSubView === 'schedule' && isInlineTabDirty('employees')) {
         confirmDiscardUnsavedChanges({

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101w" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101x" />
 </head>
 
 <body class="is-auth-locked">
@@ -60,6 +60,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navDashboardSubmenu" role="region" aria-label="Submenu Dashboard" hidden>
             <button type="button" class="nav-subitem" data-tab="dashboard" data-dash-view="restock"
               data-subkey="dashboard:restock" title="Prioritas Belanja — Kritis &amp; Perlu Restok">
@@ -84,6 +85,7 @@
               <span class="nav-sublabel">Dead Stock</span>
               <span class="nav-badge" id="navDashDeadStockBadge" hidden>0</span>
             </button>
+          </div>
           </div>
         </div>
         <div class="nav-accordion" id="navKaryawanGroup">
@@ -112,6 +114,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navKaryawanSubmenu" role="region" aria-label="Submenu Karyawan" hidden>
             <button type="button" class="nav-subitem" data-tab="employees" data-emp-view="roster"
               data-subkey="employees" title="Roster bulanan/mingguan &amp; jadwal shift staf">
@@ -185,6 +188,7 @@
                 hidden>0</span>
             </button>
           </div>
+          </div>
         </div>
 
         <div class="nav-group-label">INVENTORI</div>
@@ -225,6 +229,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navStokSubmenu" role="region" aria-label="Submenu Stok" hidden>
             <button type="button" class="nav-subitem" data-tab="lowstock" data-subkey="lowstock"
               title="Pantau item habis, menipis &amp; mendekati ROP">
@@ -260,6 +265,7 @@
               <span class="nav-sublabel">Log Aktivitas</span>
             </button>
           </div>
+          </div>
         </div>
 
         <div class="nav-accordion" id="navOrderGroup">
@@ -285,6 +291,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navOrderSubmenu" role="region" aria-label="Submenu Order" hidden>
             <button type="button" class="nav-subitem" data-tab="planner" data-subkey="planner"
               title="Hitung ROP, banding harga agen &amp; draft PO">
@@ -311,6 +318,7 @@
               <span class="nav-badge" id="navPendingPoBadge" hidden>0</span>
               <span class="nav-badge danger" id="navShortageBadge" title="Item PO tidak datang / kurang" hidden>0</span>
             </button>
+          </div>
           </div>
         </div>
 
@@ -349,6 +357,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navKeuanganSubmenu" role="region" aria-label="Submenu Keuangan" hidden>
             <button type="button" class="nav-subitem" data-tab="cashbank" data-subkey="cashbank"
               title="Saldo kas laci, bank, QRIS, e-wallet &amp; mutasi antar akun">
@@ -402,6 +411,7 @@
               <span class="nav-sublabel">Retur Jual &amp; Beli</span>
             </button>
           </div>
+          </div>
         </div>
 
         <div class="nav-accordion" id="navAkuntansiGroup">
@@ -427,6 +437,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navAkuntansiSubmenu" role="region" aria-label="Submenu Akuntansi" hidden>
             <button type="button" class="nav-subitem" data-tab="opening" data-subkey="opening"
               title="Persediaan awal per SKU/batch, kas/bank awal, piutang, hutang &amp; modal awal">
@@ -471,6 +482,7 @@
               <span class="nav-sublabel">Laporan Keuangan</span>
             </button>
           </div>
+          </div>
         </div>
         <div class="nav-accordion" id="navLaporanGroup">
           <button type="button" class="nav-item nav-accordion-trigger" id="navLaporanGroupToggle"
@@ -495,6 +507,7 @@
             </span>
           </button>
 
+          <div class="nav-submenu-collapse">
           <div class="nav-submenu" id="navLaporanSubmenu" role="region" aria-label="Submenu Laporan" hidden>
             <button type="button" class="nav-subitem" data-tab="reports" data-subkey="reports"
               title="Laporan penjualan per hari, bulan, tahun &amp; per item">
@@ -517,6 +530,7 @@
                 </svg></span>
               <span class="nav-sublabel">Laporan Pembelian</span>
             </button>
+          </div>
           </div>
         </div>
         <button class="nav-item" data-tab="history" title="Log shift, opname &amp; kartu stok">
@@ -9884,13 +9898,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101w"></script>
-  <script src="js/accounting.js?v=20270101w"></script>
-  <script src="js/store.js?v=20270101w"></script>
-  <script src="js/charts.js?v=20270101w"></script>
-  <script src="js/ai.js?v=20270101w"></script>
-  <script src="js/export.js?v=20270101w"></script>
-  <script src="js/app.js?v=20270101w"></script>
+  <script src="js/planner.js?v=20270101x"></script>
+  <script src="js/accounting.js?v=20270101x"></script>
+  <script src="js/store.js?v=20270101x"></script>
+  <script src="js/charts.js?v=20270101x"></script>
+  <script src="js/ai.js?v=20270101x"></script>
+  <script src="js/export.js?v=20270101x"></script>
+  <script src="js/app.js?v=20270101x"></script>
 </body>
 
 </html>

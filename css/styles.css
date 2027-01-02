@@ -29,11 +29,15 @@
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-lg: 0 16px 38px rgba(15, 23, 42, 0.14);
   /* macOS Precision Motion Tokens (GPU-only: transform & opacity) */
-  --ease-macos: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-macos: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-drawer-open: 220ms;
+  --dur-drawer-close: 180ms;
+  --dur-menu-open: 220ms;
+  --dur-menu-close: 180ms;
   --dur-menu: 200ms;
   --dur-view: 180ms;
-  --dur-modal: 210ms;
-  --dur-modal-out: 185ms;
+  --dur-modal: 220ms;
+  --dur-modal-out: 180ms;
 }
 
 * {
@@ -90,18 +94,18 @@ body {
   pointer-events: none;
 }
 
-.sidebar-backdrop[hidden]:not(.is-closing) {
+.sidebar-backdrop[hidden]:not(.is-drawer-mounted) {
   display: none !important;
   pointer-events: none !important;
 }
 
-@media (min-width: 821px) {
+@media (min-width: 1025px) {
   .app-shell.sidebar-collapsed .sidebar:not(.is-desktop-closing) {
     display: none;
   }
 
   .sidebar.is-desktop-entering {
-    animation: macosSidebarDesktopIn 210ms var(--ease-macos);
+    animation: macosSidebarDesktopIn var(--dur-drawer-open) var(--ease-macos);
     will-change: transform, opacity;
   }
 
@@ -109,10 +113,11 @@ body {
     display: flex;
     position: fixed;
     inset: 0 auto 0 0;
-    z-index: 35;
+    left: 0;
+    z-index: 50;
     pointer-events: none;
-    box-shadow: var(--shadow-lg);
-    animation: macosSidebarDesktopOut 195ms var(--ease-macos) forwards;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+    animation: macosSidebarDesktopOut var(--dur-drawer-close) var(--ease-macos) forwards;
     will-change: transform, opacity;
   }
 
@@ -412,7 +417,7 @@ body {
   color: #94a3b8;
   flex-shrink: 0;
   will-change: transform;
-  transition: transform var(--dur-menu) var(--ease-macos), color 150ms ease;
+  transition: transform var(--dur-menu-close) var(--ease-macos), color 150ms ease;
 }
 
 .nav-accordion-trigger:hover .nav-chevron {
@@ -421,32 +426,58 @@ body {
 
 .nav-accordion.is-expanded .nav-chevron {
   transform: rotate(180deg);
+  transition: transform var(--dur-menu-open) var(--ease-macos), color 150ms ease;
+}
+
+.nav-submenu-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  margin: 0 0 0 1.08rem;
+  flex-shrink: 0;
+  overflow-anchor: none;
+  transition:
+    grid-template-rows var(--dur-menu-close) var(--ease-macos),
+    opacity var(--dur-menu-close) var(--ease-macos),
+    visibility 0s linear var(--dur-menu-close);
+}
+
+.nav-accordion.is-expanded > .nav-submenu-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--dur-menu-open) var(--ease-macos),
+    opacity var(--dur-menu-open) var(--ease-macos),
+    visibility 0s linear 0s;
 }
 
 .nav-submenu {
   display: flex;
   flex-direction: column;
   gap: 0.14rem;
-  margin: 0.2rem 0 0.28rem 1.08rem;
-  padding: 0.08rem 0 0.08rem 0.6rem;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 0 0 0.6rem;
   border-left: 1.5px solid #e2e8f0;
   flex-shrink: 0;
   overflow-anchor: none;
-  transform-origin: top center;
 }
 
-.nav-submenu:not([hidden]) {
-  animation: macosSubmenuIn var(--dur-menu) var(--ease-macos);
+.nav-submenu-collapse > .nav-submenu[hidden] {
+  display: flex;
 }
 
-.nav-submenu[hidden]:not(.is-closing) {
-  display: none !important;
+.nav-submenu > .nav-subitem:first-child {
+  margin-top: 0.2rem;
 }
 
-.nav-submenu.is-closing {
-  display: flex !important;
-  pointer-events: none;
-  animation: macosSubmenuOut 190ms var(--ease-macos) forwards;
+.nav-submenu > .nav-subitem:last-child {
+  margin-bottom: 0.26rem;
 }
 
 .nav-accordion.has-active-child .nav-submenu {
@@ -576,15 +607,27 @@ body {
   flex-shrink: 0;
 }
 
+#navKaryawanGroup > .nav-submenu-collapse {
+  margin-left: 1.2rem;
+}
+
 #navKaryawanSubmenu {
   display: flex;
   flex-direction: column;
   gap: 0.18rem;
-  margin: 0.25rem 0 0.35rem 1.2rem;
-  padding: 0.12rem 0 0.12rem 0.68rem;
+  margin: 0;
+  padding: 0 0 0 0.68rem;
   border-left: 1.5px solid #e2e8f0;
   flex-shrink: 0;
   overflow-anchor: none;
+}
+
+#navKaryawanSubmenu > .nav-subitem:first-child {
+  margin-top: 0.25rem;
+}
+
+#navKaryawanSubmenu > .nav-subitem:last-child {
+  margin-bottom: 0.35rem;
 }
 
 #navKaryawanGroup.has-active-child #navKaryawanSubmenu {
@@ -2758,9 +2801,9 @@ body.modal-open {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.46);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3970,61 +4013,6 @@ body.modal-open {
     overflow: visible;
   }
 
-  .sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    left: 0;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-    overscroll-behavior: contain;
-    z-index: 40;
-    transform: translate3d(-100%, 0, 0);
-    opacity: 0.96;
-    will-change: transform, opacity;
-    transition: transform 220ms var(--ease-macos), opacity 200ms var(--ease-macos), visibility 0s linear 220ms;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .app-shell.sidebar-mobile-open .sidebar,
-  .sidebar.open {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    box-shadow: var(--shadow-lg);
-    transition: transform 220ms var(--ease-macos), opacity 200ms var(--ease-macos), visibility 0s linear 0s;
-  }
-
-  .sidebar-backdrop:not([hidden]) {
-    display: block;
-    pointer-events: auto;
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.38);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    z-index: 35;
-    animation: macosBackdropIn 200ms var(--ease-macos);
-  }
-
-  .sidebar-backdrop.is-closing {
-    display: block !important;
-    pointer-events: none !important;
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.38);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    z-index: 35;
-    animation: macosBackdropOut 190ms var(--ease-macos) forwards;
-  }
-
   .mobile-menu-btn {
     display: inline-grid;
   }
@@ -4037,6 +4025,82 @@ body.modal-open {
 
   .span-2 {
     grid-column: span 1;
+  }
+}
+
+/* ==================== OVERLAY DRAWER SIDEBAR (NARROW & MEDIUM SCREENS <= 1024px) ==================== */
+@media (max-width: 1024px) {
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    z-index: 50;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .sidebar.is-drawer-mounted {
+    visibility: visible;
+    pointer-events: none;
+    transition:
+      transform var(--dur-drawer-close) var(--ease-macos),
+      opacity var(--dur-drawer-close) var(--ease-macos);
+  }
+
+  .sidebar.is-drawer-mounted.is-drawer-visible,
+  .app-shell.sidebar-mobile-open .sidebar:not(.is-drawer-mounted),
+  .sidebar.open:not(.is-drawer-mounted) {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      transform var(--dur-drawer-open) var(--ease-macos),
+      opacity var(--dur-drawer-open) var(--ease-macos);
+  }
+
+  .sidebar-backdrop.is-drawer-mounted {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 48;
+    background: rgba(15, 23, 42, 0.35);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity var(--dur-drawer-close) var(--ease-macos);
+  }
+
+  .sidebar-backdrop.is-drawer-mounted.is-drawer-visible,
+  .sidebar-backdrop:not([hidden]):not(.is-drawer-mounted) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 48;
+    background: rgba(15, 23, 42, 0.35);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--dur-drawer-open) var(--ease-macos);
+  }
+
+  .mobile-menu-btn {
+    display: inline-grid;
   }
 }
 
@@ -10273,7 +10337,7 @@ tr.is-denom-warn-row td {
 }
 
 /* ==================== VIEWPORT RATIO STABILITY (13" LAPTOP vs 24" MONITOR) ==================== */
-@media (max-width: 1440px) and (min-width: 821px) {
+@media (max-width: 1440px) and (min-width: 1025px) {
   .sidebar {
     width: 244px;
     padding: 0.82rem 0.68rem 0.9rem;
@@ -12701,9 +12765,9 @@ body.is-auth-locked #appShell {
 /* ==================== GLOBAL CONFIRM DIALOG (EDIT & UNSAVED GUARD) ==================== */
 .confirm-guard-backdrop {
   z-index: 320 !important;
-  background: rgba(15, 23, 42, 0.52);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .confirm-guard-dialog {
@@ -13759,11 +13823,11 @@ body.is-auth-locked #appShell {
 @keyframes macosSidebarDesktopIn {
   from {
     opacity: 0;
-    transform: translate3d(-16px, 0, 0);
+    transform: translate3d(-100%, 0, 0);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -13842,8 +13906,7 @@ body.is-auth-locked #appShell {
 
 @media print {
   .modal-backdrop.is-closing,
-  .sidebar-backdrop.is-closing,
-  .nav-submenu.is-closing,
+  .sidebar-backdrop.is-drawer-mounted,
   .attendance-dropdown-popover.is-closing,
   .topbar-profile-popover.is-closing {
     display: none !important;
@@ -13853,14 +13916,14 @@ body.is-auth-locked #appShell {
 @media (prefers-reduced-motion: reduce) {
   .tab-panel.active,
   .is-view-entering,
-  .nav-submenu,
-  .nav-submenu:not([hidden]),
-  .nav-submenu.is-closing,
+  .nav-submenu-collapse,
+  .nav-accordion.is-expanded > .nav-submenu-collapse,
   .sidebar,
+  .sidebar.is-drawer-mounted,
   .sidebar.is-desktop-entering,
   .sidebar.is-desktop-closing,
   .sidebar-backdrop,
-  .sidebar-backdrop.is-closing,
+  .sidebar-backdrop.is-drawer-mounted,
   .modal-backdrop,
   .modal-backdrop > .modal,
   .modal-backdrop > .confirm-guard-dialog,
@@ -13880,8 +13943,7 @@ body.is-auth-locked #appShell {
   }
 
   .modal-backdrop[hidden].is-closing,
-  .nav-submenu[hidden].is-closing,
-  .sidebar-backdrop[hidden].is-closing,
+  .sidebar-backdrop[hidden].is-drawer-mounted,
   .attendance-dropdown-popover[hidden].is-closing,
   .topbar-profile-popover[hidden].is-closing,
   .app-shell.sidebar-collapsed .sidebar.is-desktop-closing {
