@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101u" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101v" />
 </head>
 
 <body class="is-auth-locked">
@@ -2649,8 +2649,18 @@
                   </button>
                   <button type="button" class="att-quick-chip" data-att-status="OVERTIME"
                     data-chip-key="status:OVERTIME" aria-pressed="false">
-                    <span>Lembur</span>
+                    <span>Lembur Sah</span>
                     <span class="att-chip-count tabular-nums" id="attChipOvertimeCount">0</span>
+                  </button>
+                  <button type="button" class="att-quick-chip" data-att-status="ANOMALY"
+                    data-chip-key="status:ANOMALY" aria-pressed="false">
+                    <span>Anomali</span>
+                    <span class="att-chip-count tabular-nums is-danger" id="attChipAnomalyCount">0</span>
+                  </button>
+                  <button type="button" class="att-quick-chip" data-att-status="NEEDS_REVIEW"
+                    data-chip-key="status:NEEDS_REVIEW" aria-pressed="false">
+                    <span>Perlu Review</span>
+                    <span class="att-chip-count tabular-nums is-review" id="attChipReviewCount">0</span>
                   </button>
                 </div>
                 <div class="attendance-chip-group" id="attendanceShiftChips" role="group"
@@ -2675,8 +2685,8 @@
                 </div>
               </div>
 
-              <div class="toolbar attendance-toolbar" style="flex-wrap:wrap;gap:0.55rem;">
-                <div class="toolbar-left" style="flex-wrap:wrap;gap:0.45rem;">
+              <div class="toolbar attendance-toolbar">
+                <div class="attendance-toolbar-top">
                   <div class="attendance-dropdown-wrap" id="attendanceFilterDropdownWrap">
                     <button type="button" class="btn btn-sm btn-outline attendance-dropdown-trigger"
                       id="btnAttendanceFilterDropdown" aria-haspopup="true" aria-expanded="false"
@@ -2744,8 +2754,18 @@
                       </button>
                       <button type="button" class="att-dd-item" role="menuitem" data-att-status="OVERTIME"
                         data-dd-key="status:OVERTIME">
-                        <span class="att-dd-label">Lembur</span>
+                        <span class="att-dd-label">Lembur Sah</span>
                         <span class="att-dd-count tabular-nums" id="attPopOvertimeCount">0</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="ANOMALY"
+                        data-dd-key="status:ANOMALY">
+                        <span class="att-dd-label">Anomali</span>
+                        <span class="att-dd-count tabular-nums is-danger" id="attPopAnomalyCount">0</span>
+                      </button>
+                      <button type="button" class="att-dd-item" role="menuitem" data-att-status="NEEDS_REVIEW"
+                        data-dd-key="status:NEEDS_REVIEW">
+                        <span class="att-dd-label">Perlu Review</span>
+                        <span class="att-dd-count tabular-nums is-warn" id="attPopReviewCount">0</span>
                       </button>
 
                       <div class="att-dd-divider"></div>
@@ -2768,7 +2788,7 @@
                       </button>
                     </div>
                   </div>
-                  <div class="search-box" style="min-width:200px;">
+                  <div class="search-box">
                     <span class="search-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"
                         fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
                         stroke-linejoin="round">
@@ -2778,6 +2798,15 @@
                     <input type="text" id="attendanceSearch" placeholder="Cari nama kasir, ID, atau catatan..."
                       autocomplete="off" />
                   </div>
+                  <button type="button" class="btn btn-sm btn-outline" id="btnExportAttendanceCsv"><span class="ui-icon"
+                      aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" x2="12" y1="15" y2="3" />
+                      </svg></span> Export Absensi CSV</button>
+                </div>
+                <div class="attendance-filter-grid">
                   <select id="attendanceDateQuick" aria-label="Filter Rentang Log Absensi">
                     <option value="ALL">Semua Tanggal</option>
                     <option value="TODAY">Hari Ini</option>
@@ -2800,24 +2829,16 @@
                     <option value="Tepat Waktu">Tepat Waktu</option>
                     <option value="Terlambat">Terlambat</option>
                     <option value="Masuk Awal">Masuk Awal</option>
+                    <option value="Anomali">Anomali / Di Luar Toleransi</option>
                   </select>
                   <select id="attendanceOutStatusFilter" aria-label="Filter Status Keluar">
                     <option value="ALL">Semua Status Keluar</option>
                     <option value="ACTIVE">Masih Bertugas</option>
                     <option value="Normal">Normal</option>
                     <option value="Pulang Awal">Pulang Awal</option>
-                    <option value="Lembur">Lembur</option>
+                    <option value="Lembur">Lembur Sah</option>
+                    <option value="Perlu Review Lembur">Perlu Review Lembur</option>
                   </select>
-                </div>
-                <div class="toolbar-right">
-                  <button type="button" class="btn btn-sm btn-outline" id="btnExportAttendanceCsv"><span class="ui-icon"
-                      aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="7 10 12 15 17 10" />
-                        <line x1="12" x2="12" y1="15" y2="3" />
-                      </svg></span> Export Absensi
-                    CSV</button>
                 </div>
               </div>
               <div class="table-responsive attendance-table-wrap">
@@ -9863,13 +9884,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101u"></script>
-  <script src="js/accounting.js?v=20270101u"></script>
-  <script src="js/store.js?v=20270101u"></script>
-  <script src="js/charts.js?v=20270101u"></script>
-  <script src="js/ai.js?v=20270101u"></script>
-  <script src="js/export.js?v=20270101u"></script>
-  <script src="js/app.js?v=20270101u"></script>
+  <script src="js/planner.js?v=20270101v"></script>
+  <script src="js/accounting.js?v=20270101v"></script>
+  <script src="js/store.js?v=20270101v"></script>
+  <script src="js/charts.js?v=20270101v"></script>
+  <script src="js/ai.js?v=20270101v"></script>
+  <script src="js/export.js?v=20270101v"></script>
+  <script src="js/app.js?v=20270101v"></script>
 </body>
 
 </html>

@@ -93,6 +93,7 @@
   let payrollDateFrom = '';
   let payrollDateTo = '';
   let payrollStatusFilter = 'ALL'; // 'ALL' | 'DRAFT' | 'APPROVED' | 'PAID'
+  const expandedPayrollReviewIds = new Set();
   let returnsSubView = 'sales'; // 'sales' | 'purchase'
   let ledgerSubView = 'journal'; // 'journal' | 'gl' | 'coa'
   let openingDraftInventory = null;
@@ -1138,6 +1139,68 @@
     return '';
   }
 
+  function computeAttendanceMetrics(logsInput = null) {
+    const logs = Array.isArray(logsInput) ? logsInput : (Array.isArray(state?.attendanceLogs) ? state.attendanceLogs : []);
+    const todayLocal = Store.localDateIso(new Date());
+    let total = 0;
+    let todayCount = 0;
+    let active = 0;
+    let onTime = 0;
+    let late = 0;
+    let earlyLeave = 0;
+    let validOvertime = 0;
+    let validOvertimeMinutes = 0;
+    let anomaly = 0;
+    let anomalyPending = 0;
+    let needsReview = 0;
+    let needsReviewRawMinutes = 0;
+
+    logs.forEach((raw) => {
+      if (!raw) return;
+      total += 1;
+      if (raw.date === todayLocal) todayCount += 1;
+      if (!raw.clockOutAt) active += 1;
+      const isAnom = Boolean(raw.isClockInAnomaly || raw.clockInStatus === 'Anomali');
+      if (isAnom) {
+        anomaly += 1;
+        if (!raw.anomalyApproved) anomalyPending += 1;
+      } else if (raw.clockInStatus === 'Terlambat') {
+        late += 1;
+      } else if (raw.clockInStatus === 'Tepat Waktu') {
+        onTime += 1;
+      }
+      if (raw.clockOutAt) {
+        const isPendingRev = Boolean(raw.needsOvertimeReview && raw.overtimeReviewStatus === 'PENDING');
+        if (isPendingRev) {
+          needsReview += 1;
+          needsReviewRawMinutes += Math.max(0, Math.round(Number(raw.rawOvertimeMinutes) || 0));
+        } else if (raw.clockOutStatus === 'Pulang Awal') {
+          earlyLeave += 1;
+        } else if (raw.clockOutStatus === 'Lembur' && (Number(raw.overtimeMinutes) || 0) > 0) {
+          if (!isAnom || raw.anomalyApproved) {
+            validOvertime += 1;
+            validOvertimeMinutes += Math.max(0, Math.round(Number(raw.overtimeMinutes) || 0));
+          }
+        }
+      }
+    });
+
+    return {
+      total,
+      todayCount,
+      active,
+      onTime,
+      late,
+      earlyLeave,
+      validOvertime,
+      validOvertimeMinutes,
+      anomaly,
+      anomalyPending,
+      needsReview,
+      needsReviewRawMinutes,
+    };
+  }
+
   function getCurrentAttendanceDropdownState() {
     const inEl = document.getElementById('attendanceInStatusFilter');
     const outEl = document.getElementById('attendanceOutStatusFilter');
@@ -1149,8 +1212,10 @@
       if (inVal === 'ALL' && outVal === 'ALL') statusPreset = 'ALL';
       else if (inVal === 'ALL' && outVal === 'ACTIVE') statusPreset = 'ACTIVE';
       else if (inVal === 'Terlambat' && outVal === 'ALL') statusPreset = 'LATE';
+      else if (inVal === 'Anomali' && outVal === 'ALL') statusPreset = 'ANOMALY';
       else if (inVal === 'ALL' && outVal === 'Pulang Awal') statusPreset = 'EARLY_LEAVE';
       else if (inVal === 'ALL' && outVal === 'Lembur') statusPreset = 'OVERTIME';
+      else if (inVal === 'ALL' && outVal === 'Perlu Review Lembur') statusPreset = 'NEEDS_REVIEW';
       else statusPreset = 'CUSTOM';
     }
     const shiftPreset = shiftEl && shiftEl.value ? shiftEl.value : (attendanceQuickShift || 'ALL');
@@ -1170,12 +1235,7 @@
   }
 
   function syncAttendanceDropdownUi() {
-    const logs = Array.isArray(state?.attendanceLogs) ? state.attendanceLogs : [];
-    const totalCount = logs.length;
-    const activeCount = logs.filter((l) => l && !l.clockOutAt).length;
-    const lateCount = logs.filter((l) => l && l.clockInStatus === 'Terlambat').length;
-    const earlyCount = logs.filter((l) => l && l.clockOutStatus === 'Pulang Awal').length;
-    const overtimeCount = logs.filter((l) => l && l.clockOutStatus === 'Lembur').length;
+    const m = computeAttendanceMetrics();
 
     const setBadge = (id, count, hideWhenZero = true) => {
       const el = document.getElementById(id);
@@ -1183,16 +1243,20 @@
       el.textContent = String(count);
       if (hideWhenZero) el.hidden = count === 0;
     };
-    setBadge('attChipTotalCount', totalCount, false);
-    setBadge('attChipActiveCount', activeCount, false);
-    setBadge('attChipLateCount', lateCount, false);
-    setBadge('attChipEarlyCount', earlyCount, false);
-    setBadge('attChipOvertimeCount', overtimeCount, false);
-    setBadge('attPopTotalCount', totalCount, false);
-    setBadge('attPopActiveCount', activeCount, false);
-    setBadge('attPopLateCount', lateCount, false);
-    setBadge('attPopEarlyCount', earlyCount, false);
-    setBadge('attPopOvertimeCount', overtimeCount, false);
+    setBadge('attChipTotalCount', m.total, false);
+    setBadge('attChipActiveCount', m.active, false);
+    setBadge('attChipLateCount', m.late, false);
+    setBadge('attChipEarlyCount', m.earlyLeave, false);
+    setBadge('attChipOvertimeCount', m.validOvertime, false);
+    setBadge('attChipAnomalyCount', m.anomaly, false);
+    setBadge('attChipReviewCount', m.needsReview, false);
+    setBadge('attPopTotalCount', m.total, false);
+    setBadge('attPopActiveCount', m.active, false);
+    setBadge('attPopLateCount', m.late, false);
+    setBadge('attPopEarlyCount', m.earlyLeave, false);
+    setBadge('attPopOvertimeCount', m.validOvertime, false);
+    setBadge('attPopAnomalyCount', m.anomaly, false);
+    setBadge('attPopReviewCount', m.needsReview, false);
 
     const { statusPreset, shiftPreset } = getCurrentAttendanceDropdownState();
     attendanceQuickStatus = statusPreset;
@@ -1203,7 +1267,9 @@
       ACTIVE: 'Masih Bertugas',
       LATE: 'Terlambat',
       EARLY_LEAVE: 'Pulang Awal',
-      OVERTIME: 'Lembur',
+      OVERTIME: 'Lembur Sah',
+      ANOMALY: 'Anomali',
+      NEEDS_REVIEW: 'Perlu Review',
       CUSTOM: 'Filter Kustom',
     };
     const shiftLabelMap = {
@@ -1287,12 +1353,18 @@
         } else if (statusPreset === 'LATE') {
           if (inEl) inEl.value = 'Terlambat';
           if (outEl) outEl.value = 'ALL';
+        } else if (statusPreset === 'ANOMALY') {
+          if (inEl) inEl.value = 'Anomali';
+          if (outEl) outEl.value = 'ALL';
         } else if (statusPreset === 'EARLY_LEAVE') {
           if (inEl) inEl.value = 'ALL';
           if (outEl) outEl.value = 'Pulang Awal';
         } else if (statusPreset === 'OVERTIME') {
           if (inEl) inEl.value = 'ALL';
           if (outEl) outEl.value = 'Lembur';
+        } else if (statusPreset === 'NEEDS_REVIEW') {
+          if (inEl) inEl.value = 'ALL';
+          if (outEl) outEl.value = 'Perlu Review Lembur';
         } else {
           if (inEl) inEl.value = 'ALL';
           if (outEl) outEl.value = 'ALL';
@@ -1874,6 +1946,7 @@
       setPrItemPickerOpen(false);
       isLaporanNavExpanded = false;
       payrollStatusFilter = 'ALL';
+      expandedPayrollReviewIds.clear();
       clearPrivateViewsDom();
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
       resetActiveTabToPosWithoutRender();
@@ -2666,6 +2739,7 @@
     const prSearchOnDirectLogout = document.getElementById('prItemSearchInput');
     if (prSearchOnDirectLogout) prSearchOnDirectLogout.value = '';
     payrollStatusFilter = 'ALL';
+    expandedPayrollReviewIds.clear();
     clearPrivateViewsDom();
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
@@ -7899,6 +7973,13 @@
 
   function getClockInStatusBadgeHtml(log) {
     if (!log) return '<span class="muted">-</span>';
+    if (log.isClockInAnomaly || log.clockInStatus === 'Anomali') {
+      const tip = log.clockInAnomalyReason || 'Jam masuk di luar toleransi operasional (06:30–22:30)';
+      if (log.anomalyApproved) {
+        return `<span class="badge badge-optimal" title="${escapeHtml(tip)} • Disetujui Owner${log.anomalyApprovedBy ? ` (${log.anomalyApprovedBy})` : ''}">${uiIconHtml('check-circle-2', { size: 12 })} Anomali (Disetujui)</span>`;
+      }
+      return `<span class="badge badge-critical" title="${escapeHtml(tip)} • Tidak dihitung ke Penggajian kecuali disetujui Owner">${uiIconHtml('alert-triangle', { size: 12 })} Anomali / Di Luar Toleransi</span>`;
+    }
     const st = log.clockInStatus || 'Tepat Waktu';
     if (st === 'Terlambat') {
       const m = Number(log.lateMinutes) || 0;
@@ -7914,6 +7995,18 @@
   function getClockOutStatusBadgeHtml(log) {
     if (!log || !log.clockOutAt) {
       return `<span class="badge badge-info">${uiIconHtml('circle-dot', { size: 12 })} Masih Bertugas</span>`;
+    }
+    if (log.needsOvertimeReview) {
+      const rawM = Math.max(0, Math.round(Number(log.rawOvertimeMinutes) || 0));
+      const revTip = log.overtimeReviewReason || 'Melewati batas tutup toko / durasi kerja panjang';
+      if (log.overtimeReviewStatus === 'APPROVED') {
+        const m = Math.max(0, Math.round(Number(log.overtimeMinutes) || 0));
+        return `<span class="badge badge-info" title="${escapeHtml(revTip)} • Disetujui ${escapeHtml(log.overtimeReviewedBy || 'Owner')}">${uiIconHtml('clock', { size: 12 })} Lembur Sah${m > 0 ? ` (+${m} mnt)` : ''}</span>`;
+      }
+      if (log.overtimeReviewStatus === 'REJECTED') {
+        return `<span class="badge badge-neutral" title="${escapeHtml(revTip)} • Lembur ditolak (${escapeHtml(log.overtimeReviewedBy || 'Owner')})">${uiIconHtml('x-circle', { size: 12 })} Lembur Ditolak</span>`;
+      }
+      return `<span class="badge badge-reorder" title="${escapeHtml(revTip)} • Ditahan di Penggajian hingga direview Owner">${uiIconHtml('alert-triangle', { size: 12 })} Perlu Review Lembur${rawM > 0 ? ` (+${rawM} mnt)` : ''}</span>`;
     }
     const st = log.clockOutStatus || 'Normal';
     if (st === 'Pulang Awal') {
@@ -8025,7 +8118,11 @@
     if (!attLog) {
       const combinedNoteParts = [];
       if (note && String(note).trim()) combinedNoteParts.push(String(note).trim());
-      if (evalIn.isTooEarly) combinedNoteParts.push(`Masuk awal (-${evalIn.earlyMinutes} mnt sebelum ${evalIn.windowRange})`);
+      if (evalIn.isClockInAnomaly) {
+        combinedNoteParts.push(`Anomali: ${evalIn.anomalyReason || 'Di luar toleransi jam operasional (06:30–22:30)'}`);
+      } else if (evalIn.isTooEarly) {
+        combinedNoteParts.push(`Masuk awal (-${evalIn.earlyMinutes} mnt sebelum ${evalIn.windowRange})`);
+      }
       if (isHandoverSwitch && prevSess) {
         combinedNoteParts.push(`Oper shift dari ${prevSess.cashierName}`);
       }
@@ -8041,6 +8138,9 @@
         clockInAt: now.toISOString(),
         clockInLocalTime: evalIn.localTime,
         clockInStatus: evalIn.status,
+        isClockInAnomaly: Boolean(evalIn.isClockInAnomaly),
+        clockInAnomalyReason: evalIn.anomalyReason || '',
+        anomalyApproved: false,
         lateMinutes: evalIn.lateMinutes,
         earlyMinutes: evalIn.earlyMinutes,
         clockOutAt: null,
@@ -8048,6 +8148,12 @@
         clockOutStatus: '',
         earlyLeaveMinutes: 0,
         overtimeMinutes: 0,
+        rawOvertimeMinutes: 0,
+        workDurationMinutes: 0,
+        needsOvertimeReview: false,
+        overtimeReviewStatus: 'NONE',
+        overtimeReviewReason: '',
+        overtimeFormulaVersion: 2,
         earlyLeaveReason: '',
         shiftId: String(shiftId || ''),
         note: combinedNoteParts.join(' • '),
@@ -8185,8 +8291,11 @@
       targetLog?.shiftType || shiftType || sess?.shiftType || Store.detectShiftByTime(now)
     );
     const evalOut = Store.evaluateClockOutTime(resolvedShiftType, now, {
-      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? 15,
+      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? state.scheduleSettings?.overtimeGraceMinutes ?? 15,
       clockInDate: targetLog?.date || Store.localDateIso(now),
+      clockInAt: targetLog?.clockInAt || sess?.clockInAt || '',
+      clockInLocalTime: targetLog?.clockInLocalTime || sess?.clockInLocalTime || '',
+      scheduledEnd: targetLog?.scheduledEnd || '',
     });
 
     const cleanReason = String(earlyLeaveReason || '').trim();
@@ -8203,6 +8312,9 @@
       const noteParts = [];
       if (targetLog.note) noteParts.push(targetLog.note);
       if (cleanReason) noteParts.push(`Alasan pulang awal: ${cleanReason}`);
+      if (evalOut.needsOvertimeReview && evalOut.overtimeReviewReason) {
+        noteParts.push(`Perlu Review Lembur: ${evalOut.overtimeReviewReason}`);
+      }
       if (note && String(note).trim()) noteParts.push(String(note).trim());
 
       targetLog.clockOutAt = now.toISOString();
@@ -8210,6 +8322,12 @@
       targetLog.clockOutStatus = evalOut.status;
       targetLog.earlyLeaveMinutes = evalOut.earlyLeaveMinutes;
       targetLog.overtimeMinutes = evalOut.overtimeMinutes;
+      targetLog.rawOvertimeMinutes = evalOut.rawOvertimeMinutes;
+      targetLog.workDurationMinutes = evalOut.workDurationMinutes;
+      targetLog.needsOvertimeReview = Boolean(evalOut.needsOvertimeReview);
+      targetLog.overtimeReviewStatus = evalOut.overtimeReviewStatus || 'NONE';
+      targetLog.overtimeReviewReason = evalOut.overtimeReviewReason || '';
+      targetLog.overtimeFormulaVersion = 2;
       targetLog.earlyLeaveReason = cleanReason;
       targetLog.status = 'completed';
       if (shiftId && !targetLog.shiftId) targetLog.shiftId = String(shiftId);
@@ -8219,6 +8337,9 @@
       const fallbackName = String(matchedCashier?.nama || cashierName || sess?.cashierName || 'Kasir').trim();
       const noteParts = [];
       if (cleanReason) noteParts.push(`Alasan pulang awal: ${cleanReason}`);
+      if (evalOut.needsOvertimeReview && evalOut.overtimeReviewReason) {
+        noteParts.push(`Perlu Review Lembur: ${evalOut.overtimeReviewReason}`);
+      }
       if (note && String(note).trim()) noteParts.push(String(note).trim());
       targetLog = Store.normalizeAttendanceRecord({
         id: Store.uid('att'),
@@ -8239,6 +8360,12 @@
         clockOutStatus: evalOut.status,
         earlyLeaveMinutes: evalOut.earlyLeaveMinutes,
         overtimeMinutes: evalOut.overtimeMinutes,
+        rawOvertimeMinutes: evalOut.rawOvertimeMinutes,
+        workDurationMinutes: evalOut.workDurationMinutes,
+        needsOvertimeReview: Boolean(evalOut.needsOvertimeReview),
+        overtimeReviewStatus: evalOut.overtimeReviewStatus || 'NONE',
+        overtimeReviewReason: evalOut.overtimeReviewReason || '',
+        overtimeFormulaVersion: 2,
         earlyLeaveReason: cleanReason,
         shiftId: String(shiftId || ''),
         note: noteParts.join(' • '),
@@ -8356,15 +8483,122 @@
     };
   }
 
+  function isOwnerAccountForAttendanceApproval() {
+    if (getActiveUserRole() === 'owner') return true;
+    if (hasPermission('sys_settings_rjab')) return true;
+    if (!explicitRolePreviewMode && state.activeCashierSession) {
+      return Store.toAppRole(state.activeCashierSession.role) === 'owner';
+    }
+    return false;
+  }
+
+  function toggleAttendanceAnomalyApproval(attendanceLogId, approve) {
+    if (!isOwnerAccountForAttendanceApproval()) {
+      showToast('Persetujuan manual shift Anomali hanya dapat dilakukan oleh Owner.', 'warning');
+      return false;
+    }
+    const idx = (state.attendanceLogs || []).findIndex((l) => l && l.id === attendanceLogId);
+    if (idx === -1) return false;
+    const log = state.attendanceLogs[idx];
+    if (!log.isClockInAnomaly && log.clockInStatus !== 'Anomali') return false;
+    const actor = getActiveUserActor();
+    const nextApproved = Boolean(approve);
+    log.isClockInAnomaly = true;
+    log.anomalyApproved = nextApproved;
+    log.anomalyApprovedBy = nextApproved ? actor.name : '';
+    log.anomalyApprovedAt = nextApproved ? new Date().toISOString() : null;
+    state.attendanceLogs[idx] = Store.normalizeAttendanceRecord(log);
+
+    recordAuditLog({
+      module: 'ABSENSI',
+      action: nextApproved ? 'ANOMALY_APPROVE' : 'ANOMALY_REVOKE',
+      refNo: log.id,
+      summary: nextApproved
+        ? `Owner menyetujui shift Anomali ${log.cashierName} (${log.date} ${log.clockInLocalTime}) untuk dihitung di Penggajian.`
+        : `Persetujuan shift Anomali ${log.cashierName} (${log.date} ${log.clockInLocalTime}) dibatalkan (tidak dihitung ke Penggajian).`,
+    });
+    if (typeof syncActiveEmployeesForPayrollPeriod === 'function') {
+      syncActiveEmployeesForPayrollPeriod(resolvePayrollPeriodRange(), { createMissing: false, recalcDrafts: true, silent: true });
+    }
+    persist();
+    renderActiveTab();
+    showToast(
+      nextApproved
+        ? `Shift Anomali ${log.cashierName} (${log.date}) disetujui Owner & disinkronkan ke Penggajian.`
+        : `Persetujuan shift Anomali ${log.cashierName} (${log.date}) dicabut dari Penggajian.`
+    );
+    return true;
+  }
+
+  function reviewAttendanceOvertime(attendanceLogId, decision, customMinutes = null) {
+    if (!isOwnerAccountForAttendanceApproval() && !hasPermission('penggajian.process')) {
+      showToast('Review lembur hanya dapat dilakukan oleh Owner / pengelola Penggajian.', 'warning');
+      return false;
+    }
+    const idx = (state.attendanceLogs || []).findIndex((l) => l && l.id === attendanceLogId);
+    if (idx === -1) return false;
+    const log = state.attendanceLogs[idx];
+    if (!log.needsOvertimeReview) return false;
+    const actor = getActiveUserActor();
+    const normDec = String(decision || 'PENDING').trim().toUpperCase();
+    const rawM = Math.max(0, Math.round(Number(log.rawOvertimeMinutes) || 0));
+
+    if (normDec === 'APPROVED') {
+      const mins =
+        customMinutes !== null && customMinutes !== undefined && customMinutes !== '' && Number.isFinite(Number(customMinutes))
+          ? Math.max(0, Math.round(Number(customMinutes)))
+          : rawM;
+      log.overtimeReviewStatus = 'APPROVED';
+      log.overtimeApprovedMinutes = mins;
+      log.overtimeMinutes = mins;
+      log.clockOutStatus = mins > 0 ? 'Lembur' : 'Normal';
+    } else if (normDec === 'REJECTED') {
+      log.overtimeReviewStatus = 'REJECTED';
+      log.overtimeApprovedMinutes = 0;
+      log.overtimeMinutes = 0;
+      log.clockOutStatus = 'Normal';
+    } else {
+      log.overtimeReviewStatus = 'PENDING';
+      log.overtimeApprovedMinutes = null;
+      log.overtimeMinutes = 0;
+      log.clockOutStatus = 'Perlu Review Lembur';
+    }
+    log.overtimeReviewedBy = normDec === 'PENDING' ? '' : actor.name;
+    log.overtimeReviewedAt = normDec === 'PENDING' ? null : new Date().toISOString();
+    state.attendanceLogs[idx] = Store.normalizeAttendanceRecord(log);
+
+    recordAuditLog({
+      module: 'ABSENSI',
+      action: `OVERTIME_REVIEW_${normDec}`,
+      refNo: log.id,
+      summary:
+        normDec === 'APPROVED'
+          ? `Review lembur ${log.cashierName} (${log.date}) disetujui: ${log.overtimeMinutes} mnt (mentah ${rawM} mnt).`
+          : normDec === 'REJECTED'
+            ? `Review lembur ${log.cashierName} (${log.date}) ditolak (0 mnt di Penggajian).`
+            : `Review lembur ${log.cashierName} (${log.date}) dikembalikan ke status Perlu Review (ditahan 0 mnt).`,
+    });
+    if (typeof syncActiveEmployeesForPayrollPeriod === 'function') {
+      syncActiveEmployeesForPayrollPeriod(resolvePayrollPeriodRange(), { createMissing: false, recalcDrafts: true, silent: true });
+    }
+    persist();
+    renderActiveTab();
+    showToast(
+      normDec === 'APPROVED'
+        ? `Lembur ${log.cashierName} disetujui (${log.overtimeMinutes} mnt) & disinkronkan ke Penggajian.`
+        : normDec === 'REJECTED'
+          ? `Lembur ${log.cashierName} ditolak (0 mnt di Penggajian).`
+          : `Status lembur ${log.cashierName} dikembalikan ke Perlu Review.`
+    );
+    return true;
+  }
+
   function renderCashiersTab() {
     const cashiers = state.cashiers || [];
     const logs = state.attendanceLogs || [];
-    const todayLocal = Store.localDateIso(new Date());
-    const todayLogs = logs.filter((l) => l && l.date === todayLocal);
+    const attMetrics = computeAttendanceMetrics(logs);
     const activeCashiersCount = cashiers.filter((c) => c && c.status === 'Aktif').length;
-    const onTimeToday = todayLogs.filter((l) => l.clockInStatus === 'Tepat Waktu').length;
-    const lateToday = todayLogs.filter((l) => l.clockInStatus === 'Terlambat').length;
-    const activeAttCount = logs.filter((l) => l && !l.clockOutAt).length;
+    const activeAttCount = attMetrics.active;
     const sessions = getActiveCashierSessions();
     const sess = state.activeCashierSession || sessions[sessions.length - 1] || null;
     const outgoing = getOutgoingOpenShifts();
@@ -8383,12 +8617,21 @@
 
     const kpiEl = document.getElementById('cashierKpis');
     if (kpiEl) {
-      kpiEl.innerHTML = `
-        <div class="kpi-card"><div class="kpi-label">Total Kasir Aktif</div><div class="kpi-value tabular-nums">${activeCashiersCount} / ${cashiers.length}</div><div class="kpi-sub">Owner, Admin &amp; Kasir terdaftar</div></div>
-        <div class="kpi-card success"><div class="kpi-label">Absen Masuk Hari Ini</div><div class="kpi-value tabular-nums">${todayLogs.length}</div><div class="kpi-sub">${activeAttCount} masih bertugas saat ini</div></div>
-        <div class="kpi-card ${lateToday > 0 ? 'warning' : ''}"><div class="kpi-label">Kedisiplinan Hari Ini</div><div class="kpi-value tabular-nums">${onTimeToday} Tepat / ${lateToday} Telat</div><div class="kpi-sub">Shift 1 (06:45–07:00) • Shift 2 (13:45–14:00)</div></div>
-        <div class="kpi-card"><div class="kpi-label">Kasir Login Saat Ini</div><div class="kpi-value" style="font-size:16px;">${activeLoginValue}</div><div class="kpi-sub">${activeLoginSub}</div></div>
-      `;
+      if (cashierSubView === 'attendance') {
+        kpiEl.innerHTML = `
+          <div class="kpi-card"><div class="kpi-label">Total Log Absensi</div><div class="kpi-value tabular-nums">${attMetrics.total}</div><div class="kpi-sub">Hari ini: ${attMetrics.todayCount} • ${attMetrics.active} masih bertugas</div></div>
+          <div class="kpi-card ${attMetrics.late > 0 ? 'warning' : 'success'}"><div class="kpi-label">Tepat Waktu &amp; Terlambat</div><div class="kpi-value tabular-nums">${attMetrics.onTime} Tepat / ${attMetrics.late} Telat</div><div class="kpi-sub">Operasional 07:00–22:00 (toleransi 06:30–22:30)</div></div>
+          <div class="kpi-card info"><div class="kpi-label">Lembur Sah &amp; Pulang Awal</div><div class="kpi-value tabular-nums">${attMetrics.validOvertime} Lembur / ${attMetrics.earlyLeave} Pulang Awal</div><div class="kpi-sub">Total lembur sah: ${attMetrics.validOvertimeMinutes} mnt</div></div>
+          <div class="kpi-card ${attMetrics.anomalyPending > 0 || attMetrics.needsReview > 0 ? 'warning' : ''}"><div class="kpi-label">Anomali &amp; Perlu Review</div><div class="kpi-value tabular-nums">${attMetrics.anomaly} Anomali / ${attMetrics.needsReview} Review</div><div class="kpi-sub">${attMetrics.anomalyPending} anomali belum disetujui • ${attMetrics.needsReview} lembur ditahan</div></div>
+        `;
+      } else {
+        kpiEl.innerHTML = `
+          <div class="kpi-card"><div class="kpi-label">Total Kasir Aktif</div><div class="kpi-value tabular-nums">${activeCashiersCount} / ${cashiers.length}</div><div class="kpi-sub">Owner, Admin &amp; Kasir terdaftar</div></div>
+          <div class="kpi-card success"><div class="kpi-label">Log Absensi Tercatat</div><div class="kpi-value tabular-nums">${attMetrics.total}</div><div class="kpi-sub">Hari ini: ${attMetrics.todayCount} • ${activeAttCount} masih bertugas</div></div>
+          <div class="kpi-card ${attMetrics.late > 0 || attMetrics.anomalyPending > 0 || attMetrics.needsReview > 0 ? 'warning' : ''}"><div class="kpi-label">Kedisiplinan &amp; Validasi</div><div class="kpi-value tabular-nums">${attMetrics.onTime} Tepat / ${attMetrics.late} Telat</div><div class="kpi-sub">${attMetrics.anomaly} Anomali • ${attMetrics.needsReview} Perlu Review Lembur</div></div>
+          <div class="kpi-card"><div class="kpi-label">Kasir Login Saat Ini</div><div class="kpi-value" style="font-size:16px;">${activeLoginValue}</div><div class="kpi-sub">${activeLoginSub}</div></div>
+        `;
+      }
     }
 
     const subTabsEl = document.getElementById('cashierSubTabs');
@@ -8830,15 +9073,28 @@
         if (!matchId && !matchName) return false;
       }
       if (shiftFilter !== 'ALL' && l.shiftType !== shiftFilter) return false;
-      if (inStatusFilter !== 'ALL' && l.clockInStatus !== inStatusFilter) return false;
+      const isAnom = Boolean(l.isClockInAnomaly || l.clockInStatus === 'Anomali');
+      if (inStatusFilter !== 'ALL') {
+        if (inStatusFilter === 'Anomali') {
+          if (!isAnom) return false;
+        } else if (isAnom || l.clockInStatus !== inStatusFilter) {
+          return false;
+        }
+      }
       if (outStatusFilter !== 'ALL') {
         if (outStatusFilter === 'ACTIVE') {
           if (l.clockOutAt) return false;
+        } else if (outStatusFilter === 'Perlu Review Lembur') {
+          if (!l.clockOutAt || !l.needsOvertimeReview || l.overtimeReviewStatus !== 'PENDING') return false;
+        } else if (outStatusFilter === 'Lembur') {
+          if (!l.clockOutAt || l.clockOutStatus !== 'Lembur' || (Number(l.overtimeMinutes) || 0) <= 0 || (isAnom && !l.anomalyApproved)) {
+            return false;
+          }
         } else if (l.clockOutStatus !== outStatusFilter) {
           return false;
         }
       }
-      if (q && !`${l.date} ${l.cashierId} ${l.cashierName} ${l.shiftType} ${l.clockInStatus} ${l.clockOutStatus} ${l.earlyLeaveReason || ''} ${l.note || ''}`.toLowerCase().includes(q)) {
+      if (q && !`${l.date} ${l.cashierId} ${l.cashierName} ${l.shiftType} ${l.clockInStatus} ${l.clockOutStatus} ${l.clockInAnomalyReason || ''} ${l.overtimeReviewReason || ''} ${l.earlyLeaveReason || ''} ${l.note || ''}`.toLowerCase().includes(q)) {
         return false;
       }
       return true;
@@ -8876,12 +9132,39 @@
       return;
     }
 
+    const canApproveAnomaly = isOwnerAccountForAttendanceApproval();
+    const canReviewOvertime = canApproveAnomaly || hasPermission('penggajian.process');
+
     tbody.innerHTML = filtered
       .map((l) => {
         const winCfg = Store.getShiftWindowConfig(l.shiftType);
-        const noteText = [l.earlyLeaveReason ? `Alasan: ${l.earlyLeaveReason}` : '', l.note || ''].filter(Boolean).join(' • ') || '-';
+        const isAnom = Boolean(l.isClockInAnomaly || l.clockInStatus === 'Anomali');
+        const noteParts = [];
+        if (isAnom && l.clockInAnomalyReason) noteParts.push(l.clockInAnomalyReason);
+        if (l.needsOvertimeReview && l.overtimeReviewReason) noteParts.push(l.overtimeReviewReason);
+        if (l.earlyLeaveReason) noteParts.push(`Alasan: ${l.earlyLeaveReason}`);
+        if (l.note) noteParts.push(l.note);
+        const uniqueNoteParts = noteParts.filter((p, idx) => p && noteParts.indexOf(p) === idx);
+        const noteText = uniqueNoteParts.join(' • ') || '-';
+
+        let anomalyActionHtml = '';
+        if (isAnom && canApproveAnomaly) {
+          anomalyActionHtml = l.anomalyApproved
+            ? `<div class="att-review-actions"><button type="button" class="btn btn-xs btn-outline btn-att-toggle-anomaly" data-id="${escapeHtml(l.id)}" data-approve="0">Batalkan</button></div>`
+            : `<div class="att-review-actions"><button type="button" class="btn btn-xs btn-primary btn-att-toggle-anomaly" data-id="${escapeHtml(l.id)}" data-approve="1">Approve Owner</button></div>`;
+        }
+
+        let otReviewActionHtml = '';
+        if (l.clockOutAt && l.needsOvertimeReview && canReviewOvertime) {
+          if (l.overtimeReviewStatus === 'PENDING') {
+            otReviewActionHtml = `<div class="att-review-actions"><button type="button" class="btn btn-xs btn-primary btn-att-review-ot" data-id="${escapeHtml(l.id)}" data-decision="APPROVED">Setujui</button><button type="button" class="btn btn-xs btn-outline btn-att-review-ot" data-id="${escapeHtml(l.id)}" data-decision="REJECTED">Tolak</button></div>`;
+          } else {
+            otReviewActionHtml = `<div class="att-review-actions"><button type="button" class="btn btn-xs btn-outline btn-att-review-ot" data-id="${escapeHtml(l.id)}" data-decision="PENDING">Reset Review</button></div>`;
+          }
+        }
+
         return `
-          <tr>
+          <tr class="${isAnom && !l.anomalyApproved ? 'att-row-anomaly' : l.needsOvertimeReview && l.overtimeReviewStatus === 'PENDING' ? 'att-row-review' : ''}">
             <td class="att-col-date tabular-nums"><strong>${escapeHtml(l.date)}</strong></td>
             <td class="att-col-cashier">
               <strong>${escapeHtml(l.cashierName)}</strong>
@@ -8892,9 +9175,9 @@
               <div class="prod-sub tabular-nums">${escapeHtml(winCfg.timeRange)}</div>
             </td>
             <td class="col-center att-col-time tabular-nums"><strong>${escapeHtml(l.clockInLocalTime || '-')}</strong></td>
-            <td class="att-col-status">${getClockInStatusBadgeHtml(l)}</td>
+            <td class="att-col-status">${getClockInStatusBadgeHtml(l)}${anomalyActionHtml}</td>
             <td class="col-center att-col-time tabular-nums">${l.clockOutAt ? `<strong>${escapeHtml(l.clockOutLocalTime)}</strong>` : '<span class="muted">-</span>'}</td>
-            <td class="att-col-status">${getClockOutStatusBadgeHtml(l)}</td>
+            <td class="att-col-status">${getClockOutStatusBadgeHtml(l)}${otReviewActionHtml}</td>
             <td class="att-col-note">${escapeHtml(noteText)}</td>
           </tr>
         `;
@@ -8917,11 +9200,14 @@
       'Jam Kerja',
       'Jam Masuk',
       'Status Masuk',
+      'Anomali / Approval Owner',
       'Telat (Menit)',
       'Jam Keluar',
       'Status Keluar',
       'Pulang Awal (Menit)',
-      'Lembur (Menit)',
+      'Lembur Sah (Menit)',
+      'Lembur Mentah (Menit)',
+      'Status Review Lembur',
       'Alasan Pulang Awal',
       'Catatan',
     ];
@@ -8933,12 +9219,15 @@
       l.shiftType,
       `${l.scheduledStart || '-'} - ${l.scheduledEnd || '-'}`,
       l.clockInLocalTime || '-',
-      l.clockInStatus,
+      l.isClockInAnomaly ? 'Anomali / Di Luar Toleransi' : l.clockInStatus,
+      l.isClockInAnomaly ? (l.anomalyApproved ? `Disetujui (${l.anomalyApprovedBy || 'Owner'})` : 'Belum Disetujui') : '-',
       l.lateMinutes || 0,
       l.clockOutLocalTime || '-',
       l.clockOutStatus || 'Masih Bertugas',
       l.earlyLeaveMinutes || 0,
       l.overtimeMinutes || 0,
+      l.rawOvertimeMinutes || 0,
+      l.needsOvertimeReview ? l.overtimeReviewStatus || 'PENDING' : '-',
       l.earlyLeaveReason || '',
       l.note || '',
     ]);
@@ -11929,18 +12218,28 @@
     }
     const activeLog = (state.attendanceLogs || []).find((l) => l && l.id === sess.attendanceLogId);
     const evalOut = Store.evaluateClockOutTime(sess.shiftType, nowDate, {
-      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? 15,
+      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? state.scheduleSettings?.overtimeGraceMinutes ?? 15,
       clockInDate: activeLog?.date || Store.localDateIso(sess.clockInAt),
+      clockInAt: activeLog?.clockInAt || sess.clockInAt || '',
+      clockInLocalTime: activeLog?.clockInLocalTime || sess.clockInLocalTime || '',
+      scheduledEnd: activeLog?.scheduledEnd || '',
     });
 
     if (previewEl) {
       previewEl.classList.remove('is-ontime', 'is-early-leave', 'is-overtime');
-      if (evalOut.isEarlyLeave) previewEl.classList.add('is-early-leave');
+      if (evalOut.isEarlyLeave || evalOut.needsOvertimeReview) previewEl.classList.add('is-early-leave');
       else if (evalOut.isOvertime) previewEl.classList.add('is-overtime');
       else previewEl.classList.add('is-ontime');
+      const outDetailTxt = evalOut.isEarlyLeave
+        ? ` (-${evalOut.earlyLeaveMinutes} mnt sebelum ${evalOut.scheduledEnd})`
+        : evalOut.needsOvertimeReview
+          ? (evalOut.rawOvertimeMinutes > 0 ? ` (mentah +${evalOut.rawOvertimeMinutes} mnt — ditahan untuk review)` : ' (ditahan untuk review)')
+          : evalOut.isOvertime
+            ? ` (+${evalOut.overtimeMinutes} mnt sah)`
+            : '';
       previewEl.innerHTML = `
         <div><strong>Sesi Aktif:</strong> ${escapeHtml(sess.cashierName)} (${escapeHtml(sess.shiftType)}) &bull; Masuk: ${escapeHtml(sess.clockInLocalTime)} (${escapeHtml(sess.clockInStatus)})</div>
-        <div><strong>Jam Keluar Saat Ini:</strong> ${escapeHtml(evalOut.localTime)} &bull; <strong>Status Keluar:</strong> ${escapeHtml(evalOut.status)}${evalOut.isEarlyLeave ? ` (-${evalOut.earlyLeaveMinutes} mnt sebelum ${evalOut.scheduledEnd})` : evalOut.isOvertime ? ` (+${evalOut.overtimeMinutes} mnt)` : ''}</div>
+        <div><strong>Jam Keluar Saat Ini:</strong> ${escapeHtml(evalOut.localTime)} &bull; <strong>Status Keluar:</strong> ${escapeHtml(evalOut.status)}${escapeHtml(outDetailTxt)}</div>
         <div style="font-size:11.5px;opacity:0.9;">${escapeHtml(evalOut.message)}</div>
       `;
     }
@@ -16620,10 +16919,15 @@
     const distinctDays = new Set();
     const seenShiftSlots = new Set();
     const shiftDetails = [];
+    const reviewItems = [];
     let shift1Count = 0;
     let shift2Count = 0;
     let shiftMiddleCount = 0;
     let incompleteShiftCount = 0;
+    let anomalyShiftCount = 0;
+    let approvedAnomalyCount = 0;
+    let pendingOvertimeReviewCount = 0;
+    let pendingOvertimeReviewMinutes = 0;
     let lateCount = 0;
     let billableLateCount = 0;
     let lateMinutes = 0;
@@ -16633,8 +16937,9 @@
 
     const rPerShift = Math.max(0, Number(rates?.ratePerShift ?? rates?.rateShift1) || 0);
 
-    logs.forEach((l) => {
-      if (!l) return;
+    logs.forEach((rawLog) => {
+      if (!rawLog) return;
+      const l = Store.normalizeAttendanceRecord(rawLog) || rawLog;
       const d = String(l.date || '').trim() || toLocalIsoDate(l.clockInAt);
       if (!d) return;
       if (fromDate && d < fromDate) return;
@@ -16654,9 +16959,47 @@
       const isExplicitValid = logSt === 'completed' || logSt === 'hadir' || logSt === 'present';
       const isValidShift = hasClockIn && (hasClockOut || hasHandover || isExplicitValid);
 
+      const cIn = String(l.clockInLocalTime || (l.clockInAt ? Store.formatLocalHHmm(l.clockInAt) : '-')).trim() || '-';
+      const cOut = String(l.clockOutLocalTime || (l.clockOutAt ? Store.formatLocalHHmm(l.clockOutAt) : (hasHandover ? 'Oper' : '-'))).trim() || '-';
+
+      // Aturan 1: Jam masuk di luar toleransi operasional (06:30–22:30) = Anomali; default TIDAK dihitung ke Penggajian kecuali disetujui Owner
+      const isAnom = Boolean(l.isClockInAnomaly || l.clockInStatus === 'Anomali');
+      if (isAnom && !l.anomalyApproved) {
+        anomalyShiftCount += 1;
+        reviewItems.push({
+          attendanceLogId: l.id,
+          type: 'ANOMALY',
+          date: d,
+          shiftLabel: l.shiftType || 'Shift',
+          clockIn: cIn,
+          clockOut: cOut,
+          rawOvertimeMinutes: Math.max(0, Math.round(Number(l.rawOvertimeMinutes) || 0)),
+          approvedMinutes: 0,
+          status: 'PENDING',
+          reason: l.clockInAnomalyReason || 'Jam masuk di luar toleransi operasional (06:30–22:30)',
+        });
+        return;
+      }
+
       if (!isValidShift) {
         if (hasClockIn) incompleteShiftCount += 1;
         return;
+      }
+
+      if (isAnom && l.anomalyApproved) {
+        approvedAnomalyCount += 1;
+        reviewItems.push({
+          attendanceLogId: l.id,
+          type: 'ANOMALY',
+          date: d,
+          shiftLabel: l.shiftType || 'Shift',
+          clockIn: cIn,
+          clockOut: cOut,
+          rawOvertimeMinutes: Math.max(0, Math.round(Number(l.rawOvertimeMinutes) || 0)),
+          approvedMinutes: 0,
+          status: 'APPROVED',
+          reason: l.clockInAnomalyReason || 'Disetujui manual oleh Owner',
+        });
       }
 
       distinctDays.add(d);
@@ -16684,8 +17027,34 @@
         slot = Number.isFinite(hh) && hh >= 13 ? 'S2' : 'S1';
       }
 
-      const lm = Math.max(0, Math.round(Number(l.lateMinutes) || 0));
-      const om = Math.max(0, Math.round(Number(l.overtimeMinutes) || 0));
+      const lm = isAnom ? 0 : Math.max(0, Math.round(Number(l.lateMinutes) || 0));
+      const needsOtRev = Boolean(l.needsOvertimeReview);
+      const otRevStatus = needsOtRev ? String(l.overtimeReviewStatus || 'PENDING').toUpperCase() : 'NONE';
+      const rawOm = Math.max(0, Math.round(Number(l.rawOvertimeMinutes) || 0));
+      const validOm = needsOtRev
+        ? (otRevStatus === 'APPROVED' ? Math.max(0, Math.round(Number(l.overtimeMinutes) || 0)) : 0)
+        : Math.max(0, Math.round(Number(l.overtimeMinutes) || 0));
+      const shiftLabel = slot === 'S2' ? 'Shift 2' : slot === 'MID' ? 'Shift Middle' : 'Shift 1';
+
+      if (needsOtRev) {
+        if (otRevStatus === 'PENDING') {
+          pendingOvertimeReviewCount += 1;
+          pendingOvertimeReviewMinutes += rawOm;
+        }
+        reviewItems.push({
+          attendanceLogId: l.id,
+          type: 'OVERTIME_REVIEW',
+          date: d,
+          shiftLabel,
+          clockIn: cIn,
+          clockOut: cOut,
+          rawOvertimeMinutes: rawOm,
+          approvedMinutes: otRevStatus === 'APPROVED' ? validOm : 0,
+          status: otRevStatus,
+          reason: l.overtimeReviewReason || 'Melewati batas tutup toko / durasi kerja panjang',
+        });
+      }
+
       const slotKey = `${d}::${slot}`;
       if (!seenShiftSlots.has(slotKey)) {
         seenShiftSlots.add(slotKey);
@@ -16693,9 +17062,6 @@
         else if (slot === 'MID') shiftMiddleCount += 1;
         else shift1Count += 1;
 
-        const cIn = String(l.clockInLocalTime || (l.clockInAt ? Store.formatLocalHHmm(l.clockInAt) : '-')).trim() || '-';
-        const cOut = String(l.clockOutLocalTime || (l.clockOutAt ? Store.formatLocalHHmm(l.clockOutAt) : (hasHandover ? 'Oper' : '-'))).trim() || '-';
-        const shiftLabel = slot === 'S2' ? 'Shift 2' : slot === 'MID' ? 'Shift Middle' : 'Shift 1';
         shiftDetails.push({
           date: d,
           slot,
@@ -16703,23 +17069,23 @@
           rosterShift: rosterShiftCode || '-',
           clockIn: cIn,
           clockOut: cOut,
-          status: hasClockOut ? 'Valid' : hasHandover ? 'Oper Shift' : 'Hadir',
+          status: isAnom ? 'Disetujui Owner' : hasClockOut ? 'Valid' : hasHandover ? 'Oper Shift' : 'Hadir',
           lateMinutes: lm,
-          overtimeMinutes: om,
+          overtimeMinutes: validOm,
           rateApplied: rPerShift,
         });
       }
 
-      if (l.clockInStatus === 'Terlambat' || lm > 0) {
+      if (!isAnom && (l.clockInStatus === 'Terlambat' || lm > 0)) {
         lateCount += 1;
         lateMinutes += lm;
         if (lm > tol || (lm === 0 && tol === 0 && l.clockInStatus === 'Terlambat')) {
           billableLateCount += 1;
         }
       }
-      if (l.clockOutStatus === 'Lembur' || om > 0) {
+      if (validOm > 0) {
         overtimeCount += 1;
-        overtimeMinutes += om;
+        overtimeMinutes += validOm;
       }
       if (l.clockOutStatus === 'Pulang Awal') {
         earlyLeaveCount += 1;
@@ -16727,6 +17093,7 @@
     });
 
     shiftDetails.sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot));
+    reviewItems.sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
     const totalShifts = shift1Count + shift2Count + shiftMiddleCount;
     return {
       attendanceDays: distinctDays.size,
@@ -16735,6 +17102,11 @@
       shiftMiddleCount,
       totalShifts,
       incompleteShiftCount,
+      anomalyShiftCount,
+      approvedAnomalyCount,
+      pendingOvertimeReviewCount,
+      pendingOvertimeReviewMinutes,
+      reviewItems,
       shiftDetails,
       lateCount,
       billableLateCount,
@@ -16864,7 +17236,7 @@
     const shiftMiddlePay = Planner.roundCurrency((Number(att.shiftMiddleCount) || 0) * ratePerShift);
     const allowanceShift = Planner.roundCurrency(shift1Pay + shift2Pay + shiftMiddlePay);
     const overtimeMinutes = Math.max(0, Number(att.overtimeMinutes) || 0);
-    const overtimeHours = overtimeMinutes > 0 ? overtimeMinutes / 60 : Math.max(0, Number(att.overtimeCount) || 0);
+    const overtimeHours = overtimeMinutes / 60;
     const overtimePay = Planner.roundCurrency(overtimeHours * rateOvertimePerHour);
     const lateDeduction = autoLate ? Planner.roundCurrency((Number(att.billableLateCount) || 0) * rLate) : 0;
     const rateSnapshot = {
@@ -16917,6 +17289,11 @@
             cur.shift2Count !== att.shift2Count ||
             (cur.shiftMiddleCount || 0) !== att.shiftMiddleCount ||
             cur.incompleteShiftCount !== att.incompleteShiftCount ||
+            (cur.anomalyShiftCount || 0) !== att.anomalyShiftCount ||
+            (cur.approvedAnomalyCount || 0) !== att.approvedAnomalyCount ||
+            (cur.pendingOvertimeReviewCount || 0) !== att.pendingOvertimeReviewCount ||
+            (cur.pendingOvertimeReviewMinutes || 0) !== att.pendingOvertimeReviewMinutes ||
+            JSON.stringify(cur.reviewItems || []) !== JSON.stringify(att.reviewItems || []) ||
             (cur.shiftDetails || []).length !== att.shiftDetails.length ||
             cur.lateCount !== att.lateCount ||
             cur.billableLateCount !== att.billableLateCount ||
@@ -16946,6 +17323,11 @@
               shiftMiddleCount: att.shiftMiddleCount,
               totalShifts: att.totalShifts,
               incompleteShiftCount: att.incompleteShiftCount,
+              anomalyShiftCount: att.anomalyShiftCount,
+              approvedAnomalyCount: att.approvedAnomalyCount,
+              pendingOvertimeReviewCount: att.pendingOvertimeReviewCount,
+              pendingOvertimeReviewMinutes: att.pendingOvertimeReviewMinutes,
+              reviewItems: att.reviewItems,
               shiftDetails: att.shiftDetails,
               lateCount: att.lateCount,
               billableLateCount: att.billableLateCount,
@@ -16992,6 +17374,11 @@
         shiftMiddleCount: att.shiftMiddleCount,
         totalShifts: att.totalShifts,
         incompleteShiftCount: att.incompleteShiftCount,
+        anomalyShiftCount: att.anomalyShiftCount,
+        approvedAnomalyCount: att.approvedAnomalyCount,
+        pendingOvertimeReviewCount: att.pendingOvertimeReviewCount,
+        pendingOvertimeReviewMinutes: att.pendingOvertimeReviewMinutes,
+        reviewItems: att.reviewItems,
         shiftDetails: att.shiftDetails,
         lateCount: att.lateCount,
         billableLateCount: att.billableLateCount,
@@ -17069,6 +17456,9 @@
     let totalLateMins = 0;
     let totalOvertimeCount = 0;
     let totalOvertimeMins = 0;
+    let totalAnomalyShifts = 0;
+    let totalPendingReview = 0;
+    let totalPendingReviewMins = 0;
 
     list.forEach((r) => {
       totalBaseSalary = Planner.roundCurrency(totalBaseSalary + (Number(r.baseSalary) || 0));
@@ -17096,6 +17486,9 @@
       totalLateMins += Number(r.lateMinutes) || 0;
       totalOvertimeCount += Number(r.overtimeCount) || 0;
       totalOvertimeMins += Number(r.overtimeMinutes) || 0;
+      totalAnomalyShifts += Number(r.anomalyShiftCount) || 0;
+      totalPendingReview += Number(r.pendingOvertimeReviewCount) || 0;
+      totalPendingReviewMins += Number(r.pendingOvertimeReviewMinutes) || 0;
     });
 
     return {
@@ -17119,6 +17512,9 @@
       totalLateMins,
       totalOvertimeCount,
       totalOvertimeMins,
+      totalAnomalyShifts,
+      totalPendingReview,
+      totalPendingReviewMins,
     };
   }
 
@@ -17221,7 +17617,7 @@
         <div class="kpi-card">
           <div class="kpi-label">Total Shift Hadir (Log Absensi)</div>
           <div class="kpi-value tabular-nums">${formatNumber(summary.totalShifts, 0)} Shift</div>
-          <div class="kpi-sub">Shift 1: ${summary.totalShift1}x &bull; Shift 2: ${summary.totalShift2}x${summary.totalShiftMiddle > 0 ? ` &bull; MID: ${summary.totalShiftMiddle}x` : ''} &bull; Lembur: ${summary.totalOvertimeCount}x &bull; Telat: ${summary.totalLateCount}x</div>
+          <div class="kpi-sub">Shift 1: ${summary.totalShift1}x &bull; Shift 2: ${summary.totalShift2}x${summary.totalShiftMiddle > 0 ? ` &bull; MID: ${summary.totalShiftMiddle}x` : ''} &bull; Lembur Sah: ${summary.totalOvertimeMins} mnt${summary.totalAnomalyShifts > 0 || summary.totalPendingReview > 0 ? ` &bull; ${summary.totalAnomalyShifts} anomali / ${summary.totalPendingReview} review` : ''}</div>
         </div>
         <div class="kpi-card ${summary.totalUnpaidAmount > 0 ? 'warning' : 'success'}">
           <div class="kpi-label">Sudah Diposting ke Keuangan</div>
@@ -17258,7 +17654,15 @@
         if (r.bpjsDeduction > 0) dedParts.push(`BPJS ${formatCompactRateK(r.bpjsDeduction)}`);
         if (r.otherDeduction > 0) dedParts.push(`Lain ${formatCompactRateK(r.otherDeduction)}`);
 
+        const canOwnerApprove = isOwnerAccountForAttendanceApproval();
+        const reviewList = Array.isArray(r.reviewItems) ? r.reviewItems : [];
+        const pendingItemsCount = (Number(r.anomalyShiftCount) || 0) + (Number(r.pendingOvertimeReviewCount) || 0);
+        const isReviewOpen = expandedPayrollReviewIds.has(r.id);
+
         let actionBtns = '';
+        if (reviewList.length > 0 && (canProcess || canOwnerApprove)) {
+          actionBtns += `<button type="button" class="btn btn-xs ${pendingItemsCount > 0 ? 'btn-warning-outline' : 'btn-outline'} btn-payroll-review-toggle ${isReviewOpen ? 'is-open' : ''}" data-id="${escapeHtml(r.id)}" title="Tinjau log Anomali / Perlu Review Lembur">Review (${pendingItemsCount || reviewList.length})</button>`;
+        }
         if (canProcess && r.status === 'DRAFT') {
           actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-edit" data-id="${escapeHtml(r.id)}">Edit</button>`;
           actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-approve" data-id="${escapeHtml(r.id)}">Setujui</button>`;
@@ -17280,13 +17684,82 @@
           snapShiftRate > 0
             ? `${r.totalShifts}x @ ${formatCompactRateK(snapShiftRate)}`
             : 'Tarif Rp 0';
-        const otHoursDisp = r.overtimeMinutes > 0 ? r.overtimeMinutes / 60 : r.overtimeCount;
-        const otHint =
-          otHoursDisp > 0 && snapOtPerHour > 0
-            ? `${formatNumber(otHoursDisp, r.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatCompactRateK(snapOtPerHour)}`
-            : r.overtimeCount > 0
-            ? `${r.overtimeCount}x (${r.overtimeMinutes}m)`
-            : '';
+        const otMinsVal = Math.max(0, Math.round(Number(r.overtimeMinutes) || 0));
+        const otHoursDisp = otMinsVal / 60;
+        const otHintParts = [];
+        if (otMinsVal > 0 && snapOtPerHour > 0) {
+          otHintParts.push(`${otMinsVal} mnt (${formatNumber(otHoursDisp, otMinsVal % 60 === 0 ? 0 : 1)} jam) @ ${formatCompactRateK(snapOtPerHour)}`);
+        } else if (otMinsVal > 0) {
+          otHintParts.push(`${r.overtimeCount}x (${otMinsVal} mnt)`);
+        }
+        if ((Number(r.pendingOvertimeReviewCount) || 0) > 0) {
+          otHintParts.push(`${r.pendingOvertimeReviewCount} ditahan review`);
+        }
+        const otHint = otHintParts.join(' • ');
+
+        let reviewDrawerHtml = '';
+        if (isReviewOpen && reviewList.length > 0) {
+          const isLockedRec = r.status !== 'DRAFT';
+          const reviewRowsHtml = reviewList
+            .map((it) => {
+              if (it.type === 'ANOMALY') {
+                const isApp = it.status === 'APPROVED';
+                return `
+                  <div class="payroll-review-item is-anomaly">
+                    <div class="payroll-review-item-info">
+                      <span class="badge ${isApp ? 'badge-optimal' : 'badge-critical'}">${isApp ? 'Anomali (Disetujui)' : 'Anomali Masuk'}</span>
+                      <strong class="tabular-nums">${escapeHtml(it.date)}</strong>
+                      <span>${escapeHtml(it.shiftLabel)} (${escapeHtml(it.clockIn)}–${escapeHtml(it.clockOut)})</span>
+                      <span class="muted">${escapeHtml(it.reason)}</span>
+                    </div>
+                    <div class="payroll-review-item-controls">
+                      <label class="payroll-review-toggle-label">
+                        <input type="checkbox" class="chk-pay-approve-anomaly" data-log-id="${escapeHtml(it.attendanceLogId)}" ${isApp ? 'checked' : ''} ${!canOwnerApprove || isLockedRec ? 'disabled' : ''} />
+                        <span>Approve Owner (Hitung Shift)</span>
+                      </label>
+                    </div>
+                  </div>
+                `;
+              }
+              const isOtApproved = it.status === 'APPROVED';
+              const isOtRejected = it.status === 'REJECTED';
+              const suggestedMins = isOtApproved ? it.approvedMinutes : Math.min(Math.max(0, it.rawOvertimeMinutes || 0), 240);
+              return `
+                <div class="payroll-review-item is-overtime-review">
+                  <div class="payroll-review-item-info">
+                    <span class="badge ${isOtApproved ? 'badge-info' : isOtRejected ? 'badge-neutral' : 'badge-reorder'}">${isOtApproved ? `Disetujui (+${it.approvedMinutes} mnt)` : isOtRejected ? 'Ditolak (0 mnt)' : `Perlu Review (+${it.rawOvertimeMinutes} mnt)`}</span>
+                    <strong class="tabular-nums">${escapeHtml(it.date)}</strong>
+                    <span>${escapeHtml(it.shiftLabel)} (${escapeHtml(it.clockIn)}–${escapeHtml(it.clockOut)})</span>
+                    <span class="muted">${escapeHtml(it.reason)}</span>
+                  </div>
+                  <div class="payroll-review-item-controls">
+                    <label class="payroll-review-toggle-label">
+                      <input type="checkbox" class="chk-pay-toggle-ot-review" data-log-id="${escapeHtml(it.attendanceLogId)}" data-raw-mins="${it.rawOvertimeMinutes}" ${isOtApproved ? 'checked' : ''} ${!canProcess || isLockedRec ? 'disabled' : ''} />
+                      <span>Sertakan Lembur</span>
+                    </label>
+                    <input type="number" min="0" max="720" step="1" class="input-pay-ot-review-mins tabular-nums" data-log-id="${escapeHtml(it.attendanceLogId)}" value="${suggestedMins}" ${!canProcess || isLockedRec ? 'disabled' : ''} aria-label="Menit lembur disetujui" />
+                    <span class="muted" style="font-size:11px;">mnt</span>
+                    <button type="button" class="btn btn-xs btn-primary btn-pay-apply-ot-review" data-log-id="${escapeHtml(it.attendanceLogId)}" ${!canProcess || isLockedRec ? 'disabled' : ''}>Terapkan</button>
+                    <button type="button" class="btn btn-xs btn-outline btn-pay-reject-ot-review" data-log-id="${escapeHtml(it.attendanceLogId)}" ${!canProcess || isLockedRec ? 'disabled' : ''}>Tolak</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+          reviewDrawerHtml = `
+            <tr class="payroll-review-drawer-row" data-review-for="${escapeHtml(r.id)}">
+              <td colspan="9">
+                <div class="payroll-review-panel">
+                  <div class="payroll-review-panel-head">
+                    <strong>Tinjauan Anomali &amp; Lembur Perlu Review — ${escapeHtml(r.employeeName)}</strong>
+                    <span class="muted" style="font-size:11.5px;">${isLockedRec ? 'Slip sudah dikunci (kembalikan ke Draft untuk mengubah review).' : 'Perubahan review langsung menghitung ulang Gaji Pokok &amp; Lembur Sah di slip Draft.'}</span>
+                  </div>
+                  <div class="payroll-review-list">${reviewRowsHtml}</div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
 
         return `
           <tr data-payroll-id="${escapeHtml(r.id)}">
@@ -17300,7 +17773,9 @@
                 <span class="payroll-att-pill">${r.totalShifts} shift</span>
                 ${r.incompleteShiftCount > 0 ? `<span class="payroll-att-pill" title="Belum jam keluar / oper shift">${r.incompleteShiftCount} aktif</span>` : ''}
                 ${r.lateCount > 0 ? `<span class="payroll-att-pill is-late">Telat ${r.lateCount}x (${r.lateMinutes}m)</span>` : ''}
-                ${r.overtimeCount > 0 ? `<span class="payroll-att-pill is-overtime">Lembur ${r.overtimeCount}x</span>` : ''}
+                ${otMinsVal > 0 ? `<span class="payroll-att-pill is-overtime">Lembur Sah ${r.overtimeCount}x (${otMinsVal}m)</span>` : ''}
+                ${(Number(r.anomalyShiftCount) || 0) > 0 ? `<span class="payroll-att-pill is-anomaly" title="Jam masuk di luar 06:30–22:30, tidak dihitung sampai di-approve Owner">${r.anomalyShiftCount} Anomali</span>` : ''}
+                ${(Number(r.pendingOvertimeReviewCount) || 0) > 0 ? `<span class="payroll-att-pill is-review" title="Logout melewati batas tutup / lintas hari, ditahan 0 mnt hingga direview">${r.pendingOvertimeReviewCount} Perlu Review</span>` : ''}
               </div>
             </td>
             <td class="num sr-nowrap pay-col-shiftpay" title="${escapeHtml(shiftRateFull)}"><strong>${formatRupiah(r.allowanceShift)}</strong><div class="payroll-sub-compact">${escapeHtml(shiftRateCompact)}</div></td>
@@ -17310,7 +17785,7 @@
             <td class="num sr-nowrap pay-col-net"><strong>${formatRupiah(r.netPay)}</strong></td>
             <td class="sr-nowrap pay-col-status">${statusBadge}</td>
             <td class="pay-col-actions"><div class="payroll-actions-cell">${actionBtns}</div></td>
-          </tr>`;
+          </tr>${reviewDrawerHtml}`;
       })
       .join('');
 
@@ -17553,8 +18028,9 @@
       const snapShiftRate = Number(snap.ratePerShift ?? snap.rateShift1) || 0;
       const snapOtPerHour = Number(snap.rateOvertimePerHour ?? snap.rateOvertime) || 0;
       const snapDur = Number(snap.shiftDurationHours) || 8;
-      const otHoursDisp = rec.overtimeMinutes > 0 ? rec.overtimeMinutes / 60 : rec.overtimeCount;
-      attSumEl.textContent = `${rec.totalShifts} shift (S1: ${rec.shift1Count}x, S2: ${rec.shift2Count}x${(rec.shiftMiddleCount || 0) > 0 ? `, MID: ${rec.shiftMiddleCount}x` : ''}) @ ${formatRupiah(snapShiftRate)}/shift (${snapDur} jam) • Lembur: ${formatNumber(otHoursDisp, rec.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(snapOtPerHour)}/jam • Telat: ${rec.lateCount}x (${rec.lateMinutes} mnt)`;
+      const otMins = Math.max(0, Math.round(Number(rec.overtimeMinutes) || 0));
+      const otHoursDisp = otMins / 60;
+      attSumEl.textContent = `${rec.totalShifts} shift (S1: ${rec.shift1Count}x, S2: ${rec.shift2Count}x${(rec.shiftMiddleCount || 0) > 0 ? `, MID: ${rec.shiftMiddleCount}x` : ''}) @ ${formatRupiah(snapShiftRate)}/shift (${snapDur} jam) • Lembur Sah: ${otMins} mnt (${formatNumber(otHoursDisp, otMins % 60 === 0 ? 0 : 1)} jam) @ ${formatRupiah(snapOtPerHour)}/jam • Telat: ${rec.lateCount}x (${rec.lateMinutes} mnt)${(rec.anomalyShiftCount || 0) > 0 ? ` • ${rec.anomalyShiftCount} Anomali` : ''}${(rec.pendingOvertimeReviewCount || 0) > 0 ? ` • ${rec.pendingOvertimeReviewCount} Perlu Review` : ''}`;
     }
     setVal('payEditBaseSalary', rec.baseSalary);
     setVal('payEditAllowance', rec.allowanceShift);
@@ -17589,8 +18065,9 @@
 
     const attSumEl = document.getElementById('payEditAttendanceSummary');
     if (attSumEl) {
-      const otHoursDisp = att.overtimeMinutes > 0 ? att.overtimeMinutes / 60 : att.overtimeCount;
-      attSumEl.textContent = `${att.totalShifts} shift (S1: ${att.shift1Count}x, S2: ${att.shift2Count}x${(att.shiftMiddleCount || 0) > 0 ? `, MID: ${att.shiftMiddleCount}x` : ''}) @ ${formatRupiah(rates.ratePerShift)}/shift (${rates.shiftDurationHours} jam) • Lembur: ${formatNumber(otHoursDisp, att.overtimeMinutes % 60 === 0 ? 0 : 1)} jam @ ${formatRupiah(rates.rateOvertimePerHour)}/jam • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)`;
+      const otMins = Math.max(0, Math.round(Number(att.overtimeMinutes) || 0));
+      const otHoursDisp = otMins / 60;
+      attSumEl.textContent = `${att.totalShifts} shift (S1: ${att.shift1Count}x, S2: ${att.shift2Count}x${(att.shiftMiddleCount || 0) > 0 ? `, MID: ${att.shiftMiddleCount}x` : ''}) @ ${formatRupiah(rates.ratePerShift)}/shift (${rates.shiftDurationHours} jam) • Lembur Sah: ${otMins} mnt (${formatNumber(otHoursDisp, otMins % 60 === 0 ? 0 : 1)} jam) @ ${formatRupiah(rates.rateOvertimePerHour)}/jam • Telat: ${att.lateCount}x (${att.lateMinutes} mnt)${(att.anomalyShiftCount || 0) > 0 ? ` • ${att.anomalyShiftCount} Anomali` : ''}${(att.pendingOvertimeReviewCount || 0) > 0 ? ` • ${att.pendingOvertimeReviewCount} Perlu Review` : ''}`;
     }
 
     if (restoreAutoMode) {
@@ -21264,16 +21741,23 @@
       targetShift.shiftType || state.activeCashierSession?.shiftType || Store.detectShiftByTime(targetShift.openedAt)
     );
     const evalOut = Store.evaluateClockOutTime(resolvedShiftType, nowDate, {
-      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? 15,
+      overtimeGraceMinutes: state.settings?.overtimeGraceMinutes ?? state.scheduleSettings?.overtimeGraceMinutes ?? 15,
       clockInDate: Store.localDateIso(targetShift.openedAt),
+      clockInAt: targetShift.openedAt,
     });
 
     if (previewEl) {
       previewEl.className = `shift-meta-notice ${
-        evalOut.isEarlyLeave ? 'is-warning' : evalOut.isOvertime ? 'is-handover' : 'is-ontime'
+        evalOut.isEarlyLeave || evalOut.needsOvertimeReview ? 'is-warning' : evalOut.isOvertime ? 'is-handover' : 'is-ontime'
       }`;
       previewEl.textContent = `Absen Keluar (${resolvedShiftType} • Batas ${evalOut.scheduledEnd}): ${evalOut.localTime} WIB — Status: ${evalOut.status}${
-        evalOut.isEarlyLeave ? ` (${evalOut.earlyLeaveMinutes} menit lebih awal)` : evalOut.isOvertime ? ` (+${evalOut.overtimeMinutes} menit)` : ''
+        evalOut.isEarlyLeave
+          ? ` (${evalOut.earlyLeaveMinutes} menit lebih awal)`
+          : evalOut.needsOvertimeReview
+            ? (evalOut.rawOvertimeMinutes > 0 ? ` (mentah +${evalOut.rawOvertimeMinutes} menit — perlu review)` : ' (perlu review)')
+            : evalOut.isOvertime
+              ? ` (+${evalOut.overtimeMinutes} menit sah)`
+              : ''
       }`;
     }
     if (reasonGroupEl) {
@@ -29960,6 +30444,19 @@
       }
     });
     document.getElementById('btnExportAttendanceCsv')?.addEventListener('click', exportAttendanceLogsCsv);
+    document.getElementById('attendanceLogsTableBody')?.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const anomBtn = target.closest('.btn-att-toggle-anomaly');
+      if (anomBtn && anomBtn.dataset?.id) {
+        toggleAttendanceAnomalyApproval(anomBtn.dataset.id, anomBtn.dataset.approve === '1');
+        return;
+      }
+      const otBtn = target.closest('.btn-att-review-ot');
+      if (otBtn && otBtn.dataset?.id) {
+        reviewAttendanceOvertime(otBtn.dataset.id, otBtn.dataset.decision || 'PENDING');
+      }
+    });
 
     document.getElementById('cashierForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -30452,6 +30949,7 @@
         const prSearchEl = document.getElementById('prItemSearchInput');
         if (prSearchEl) prSearchEl.value = '';
         payrollStatusFilter = 'ALL';
+        expandedPayrollReviewIds.clear();
         clearPrivateViewsDom();
         closeAllOverlaysForAuthTransition();
         persist();
@@ -31294,6 +31792,28 @@
     document.getElementById('payrollTableBody')?.addEventListener('click', (e) => {
       const target = e.target;
       if (!target || typeof target.closest !== 'function') return;
+      const revToggleBtn = target.closest('.btn-payroll-review-toggle');
+      if (revToggleBtn && revToggleBtn.dataset?.id) {
+        const rid = revToggleBtn.dataset.id;
+        if (expandedPayrollReviewIds.has(rid)) expandedPayrollReviewIds.delete(rid);
+        else expandedPayrollReviewIds.add(rid);
+        renderPayrollTab();
+        return;
+      }
+      const applyOtBtn = target.closest('.btn-pay-apply-ot-review');
+      if (applyOtBtn && applyOtBtn.dataset?.logId) {
+        const logId = applyOtBtn.dataset.logId;
+        const rowWrap = applyOtBtn.closest('.payroll-review-item');
+        const minsInput = rowWrap && typeof rowWrap.querySelector === 'function' ? rowWrap.querySelector('.input-pay-ot-review-mins') : null;
+        const customMins = minsInput ? Number(minsInput.value) : null;
+        reviewAttendanceOvertime(logId, 'APPROVED', Number.isFinite(customMins) ? customMins : null);
+        return;
+      }
+      const rejectOtBtn = target.closest('.btn-pay-reject-ot-review');
+      if (rejectOtBtn && rejectOtBtn.dataset?.logId) {
+        reviewAttendanceOvertime(rejectOtBtn.dataset.logId, 'REJECTED', 0);
+        return;
+      }
       const editBtn = target.closest('.btn-payroll-edit');
       if (editBtn && editBtn.dataset?.id) {
         openPayrollEditModal(editBtn.dataset.id);
@@ -31325,6 +31845,28 @@
       const slipBtn = target.closest('.btn-payroll-slip');
       if (slipBtn && slipBtn.dataset?.id) {
         printPayrollSlipById(slipBtn.dataset.id);
+      }
+    });
+    document.getElementById('payrollTableBody')?.addEventListener('change', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const anomChk = target.closest('.chk-pay-approve-anomaly');
+      if (anomChk && anomChk.dataset?.logId) {
+        toggleAttendanceAnomalyApproval(anomChk.dataset.logId, Boolean(anomChk.checked));
+        return;
+      }
+      const otChk = target.closest('.chk-pay-toggle-ot-review');
+      if (otChk && otChk.dataset?.logId) {
+        const logId = otChk.dataset.logId;
+        if (otChk.checked) {
+          const rowWrap = otChk.closest('.payroll-review-item');
+          const minsInput = rowWrap && typeof rowWrap.querySelector === 'function' ? rowWrap.querySelector('.input-pay-ot-review-mins') : null;
+          const fallbackMins = Math.min(Math.max(0, Number(otChk.dataset.rawMins) || 0), 240);
+          const mins = minsInput && Number.isFinite(Number(minsInput.value)) ? Number(minsInput.value) : fallbackMins;
+          reviewAttendanceOvertime(logId, 'APPROVED', mins);
+        } else {
+          reviewAttendanceOvertime(logId, 'PENDING', 0);
+        }
       }
     });
 

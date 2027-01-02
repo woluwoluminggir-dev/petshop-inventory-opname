@@ -798,6 +798,14 @@
     close: '22:00',
     openMin: 7 * 60,
     closeMin: 22 * 60,
+    toleranceBeforeOpenMin: 30,
+    toleranceAfterCloseMin: 30,
+    validLoginStart: '06:30',
+    validLoginEnd: '22:30',
+    validLoginStartMin: 6 * 60 + 30, // 390 (06:30)
+    validLoginEndMin: 22 * 60 + 30, // 1350 (22:30)
+    maxNormalWorkDurationHours: 13,
+    maxNormalWorkDurationMin: 13 * 60, // 780 (13 jam)
   };
   const SHIFT_WINDOWS = {
     'Shift 1': {
@@ -1272,6 +1280,30 @@
     const shiftMiddleCount = Math.max(0, Math.round(Number(raw.shiftMiddleCount) || 0));
     const totalShifts = Math.max(shift1Count + shift2Count + shiftMiddleCount, Math.round(Number(raw.totalShifts) || 0));
     const incompleteShiftCount = Math.max(0, Math.round(Number(raw.incompleteShiftCount) || 0));
+    const anomalyShiftCount = Math.max(0, Math.round(Number(raw.anomalyShiftCount) || 0));
+    const approvedAnomalyCount = Math.max(0, Math.round(Number(raw.approvedAnomalyCount) || 0));
+    const pendingOvertimeReviewCount = Math.max(0, Math.round(Number(raw.pendingOvertimeReviewCount) || 0));
+    const pendingOvertimeReviewMinutes = Math.max(0, Math.round(Number(raw.pendingOvertimeReviewMinutes) || 0));
+    const rawReviewItems = Array.isArray(raw.reviewItems) ? raw.reviewItems : [];
+    const reviewItems = rawReviewItems
+      .filter((it) => it && typeof it === 'object' && it.attendanceLogId)
+      .map((it) => {
+        const typ = String(it.type || 'OVERTIME_REVIEW').trim().toUpperCase() === 'ANOMALY' ? 'ANOMALY' : 'OVERTIME_REVIEW';
+        const stRaw = String(it.status || 'PENDING').trim().toUpperCase();
+        const st = ['PENDING', 'APPROVED', 'REJECTED'].includes(stRaw) ? stRaw : 'PENDING';
+        return {
+          attendanceLogId: String(it.attendanceLogId || '').trim(),
+          type: typ,
+          date: String(it.date || '').trim().slice(0, 10),
+          shiftLabel: String(it.shiftLabel || 'Shift 1').trim(),
+          clockIn: String(it.clockIn || '-').trim(),
+          clockOut: String(it.clockOut || '-').trim(),
+          rawOvertimeMinutes: Math.max(0, Math.round(Number(it.rawOvertimeMinutes) || 0)),
+          approvedMinutes: Math.max(0, Math.round(Number(it.approvedMinutes) || 0)),
+          status: st,
+          reason: String(it.reason || '').trim().slice(0, 180),
+        };
+      });
     const billableLateCount = Math.max(0, Math.round(Number(raw.billableLateCount ?? raw.lateCount) || 0));
     const rawShiftDetails = Array.isArray(raw.shiftDetails) ? raw.shiftDetails : [];
     const shiftDetails = rawShiftDetails
@@ -1353,6 +1385,11 @@
       shiftMiddleCount,
       totalShifts,
       incompleteShiftCount,
+      anomalyShiftCount,
+      approvedAnomalyCount,
+      pendingOvertimeReviewCount,
+      pendingOvertimeReviewMinutes,
+      reviewItems,
       shiftDetails,
       lateCount: Math.max(0, Math.round(Number(raw.lateCount) || 0)),
       billableLateCount,
@@ -1608,6 +1645,23 @@
     return 'Shift 2';
   }
 
+  function parseLocalHHmmToMinutes(str) {
+    const m = String(str || '').trim().match(/^(\d{2}):(\d{2})$/);
+    if (!m) return null;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function calcDayDiffIso(startIso, endIso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startIso || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(endIso || ''))) return 0;
+    const a = new Date(`${startIso}T00:00:00`);
+    const b = new Date(`${endIso}T00:00:00`);
+    const diff = Math.round((b.getTime() - a.getTime()) / 86400000);
+    return Number.isFinite(diff) ? diff : 0;
+  }
+
   function evaluateClockInTime(shiftType, dateInput) {
     const d = toValidDate(dateInput);
     const normShift = normalizeShiftType(shiftType);
@@ -1620,10 +1674,24 @@
     let earlyMinutes = 0;
     let isLate = false;
     let lateMinutes = 0;
+    let isClockInAnomaly = false;
+    let anomalyReason = '';
     let status = 'Tepat Waktu';
     let message = '';
 
-    if (mins < cfg.earlyWindowMin) {
+    const isOutsideOperationalWindow =
+      mins < SHOP_OPERATIONAL_HOURS.validLoginStartMin || mins > SHOP_OPERATIONAL_HOURS.validLoginEndMin;
+
+    if (isOutsideOperationalWindow) {
+      isClockInAnomaly = true;
+      if (mins < SHOP_OPERATIONAL_HOURS.validLoginStartMin) {
+        isTooEarly = true;
+        earlyMinutes = Math.max(0, cfg.earlyWindowMin - mins);
+      }
+      status = 'Anomali';
+      anomalyReason = `Jam masuk ${localTime} di luar toleransi operasional toko (${SHOP_OPERATIONAL_HOURS.validLoginStart}–${SHOP_OPERATIONAL_HOURS.validLoginEnd})`;
+      message = `Anomali / Di Luar Toleransi: ${anomalyReason}. Secara default tidak dihitung ke Penggajian kecuali disetujui Owner.`;
+    } else if (mins < cfg.earlyWindowMin) {
       isTooEarly = true;
       earlyMinutes = cfg.earlyWindowMin - mins;
       status = 'Masuk Awal';
@@ -1631,7 +1699,7 @@
     } else if (normShift === 'Fleksibel') {
       if (mins > cfg.endMin) {
         status = 'Tepat Waktu';
-        message = `Absen ${normShift} di luar jam tutup toko (${SHOP_OPERATIONAL_HOURS.close}) — tercatat ${localTime}.`;
+        message = `Absen ${normShift} dalam toleransi tutup toko (${SHOP_OPERATIONAL_HOURS.close}–${SHOP_OPERATIONAL_HOURS.validLoginEnd}) — tercatat ${localTime}.`;
       } else {
         status = 'Tepat Waktu';
         message = `Dalam jam operasional toko (${SHOP_OPERATIONAL_HOURS.open}–${SHOP_OPERATIONAL_HOURS.close}) — Tepat Waktu.`;
@@ -1659,6 +1727,9 @@
       earlyMinutes,
       isLate,
       lateMinutes,
+      isClockInAnomaly,
+      isAnomaly: isClockInAnomaly,
+      anomalyReason,
       status,
       message,
     };
@@ -1671,45 +1742,99 @@
     const mins = d.getHours() * 60 + d.getMinutes();
     const localTime = formatLocalHHmm(d);
     const localDate = localDateIso(d);
-    const overtimeGrace = Math.max(1, Math.round(Number(options.overtimeGraceMinutes ?? 15) || 15));
+    const rawGrace = options.overtimeGraceMinutes;
+    const overtimeGrace =
+      rawGrace !== undefined && rawGrace !== null && rawGrace !== '' && Number.isFinite(Number(rawGrace))
+        ? Math.max(0, Math.round(Number(rawGrace)))
+        : 15;
+    const parsedSchedEnd = parseLocalHHmmToMinutes(options.scheduledEnd);
+    const endMin = parsedSchedEnd !== null ? parsedSchedEnd : cfg.endMin;
+    const endStr = parsedSchedEnd !== null ? String(options.scheduledEnd).trim() : cfg.endStr;
+    const overtimeThresholdMin = endMin + overtimeGrace;
+
     const clockInDate = String(options.clockInDate || '').trim();
-    const crossedMidnight = Boolean(clockInDate && localDate > clockInDate);
+    const dayDiff = clockInDate ? calcDayDiffIso(clockInDate, localDate) : 0;
+    const crossedMidnight = Boolean(clockInDate && dayDiff > 0);
+
+    // Hitung durasi kerja aktual (menit) untuk deteksi shift terlalu panjang (> 13 jam / lintas hari)
+    let workDurationMinutes = 0;
+    if (options.clockInAt) {
+      const inDt = new Date(options.clockInAt);
+      if (!Number.isNaN(inDt.getTime())) {
+        const diffMs = d.getTime() - inDt.getTime();
+        if (diffMs >= 0) workDurationMinutes = Math.round(diffMs / 60000);
+      }
+    }
+    if (workDurationMinutes === 0) {
+      const inMinParsed = parseLocalHHmmToMinutes(options.clockInLocalTime);
+      const refInMin = inMinParsed !== null ? inMinParsed : cfg.startMin;
+      if (crossedMidnight) {
+        workDurationMinutes = Math.max(0, dayDiff * 1440 + mins - refInMin);
+      } else if (mins >= refInMin) {
+        workDurationMinutes = mins - refInMin;
+      }
+    }
+
+    // Hitung menit lembur mentah menggunakan rumus: jamKeluar - (jamSelesaiShift + toleransiKeluar)
+    let rawOvertimeMinutes = 0;
+    if (crossedMidnight) {
+      rawOvertimeMinutes = Math.max(0, dayDiff * 1440 + mins - overtimeThresholdMin);
+    } else if (mins > overtimeThresholdMin) {
+      rawOvertimeMinutes = mins - overtimeThresholdMin;
+    }
+
+    const afterCloseTolerance = mins > SHOP_OPERATIONAL_HOURS.validLoginEndMin;
+    const exceededMaxDuration = workDurationMinutes > SHOP_OPERATIONAL_HOURS.maxNormalWorkDurationMin;
+    const reviewReasons = [];
+    if (crossedMidnight) {
+      reviewReasons.push(`Logout lintas hari (${clockInDate} → ${localDate} ${localTime})`);
+    } else if (afterCloseTolerance) {
+      reviewReasons.push(`Logout melewati batas tutup toko ${SHOP_OPERATIONAL_HOURS.validLoginEnd} (${localTime})`);
+    }
+    if (exceededMaxDuration) {
+      const hrsText = (workDurationMinutes / 60).toFixed(1).replace('.', ',');
+      reviewReasons.push(`Durasi kerja ${hrsText} jam melebihi batas ${SHOP_OPERATIONAL_HOURS.maxNormalWorkDurationHours} jam`);
+    }
+    const needsOvertimeReview = reviewReasons.length > 0;
 
     let isEarlyLeave = false;
     let earlyLeaveMinutes = 0;
     let isOvertime = false;
     let overtimeMinutes = 0;
+    let overtimeReviewStatus = 'NONE';
+    let overtimeReviewReason = reviewReasons.join(' • ');
     let status = 'Normal';
     let message = '';
 
-    if (crossedMidnight) {
-      isOvertime = true;
-      overtimeMinutes = Math.max(0, 24 * 60 - cfg.endMin + mins);
-      status = 'Lembur';
-      message = `Keluar melewati pergantian hari (${localTime}) — Lembur +${overtimeMinutes} menit.`;
+    if (needsOvertimeReview) {
+      isOvertime = rawOvertimeMinutes > 0;
+      overtimeMinutes = 0; // Ditahan 0 mnt di Penggajian sampai direview Owner
+      overtimeReviewStatus = 'PENDING';
+      status = 'Perlu Review Lembur';
+      message = `Perlu Review Lembur: ${overtimeReviewReason}${rawOvertimeMinutes > 0 ? ` (mentah +${rawOvertimeMinutes} mnt, ditahan di Penggajian hingga direview Owner)` : ''}.`;
     } else if (normShift === 'Fleksibel') {
-      if (mins > cfg.endMin + overtimeGrace) {
+      if (rawOvertimeMinutes > 0) {
         isOvertime = true;
-        overtimeMinutes = mins - cfg.endMin;
+        overtimeMinutes = rawOvertimeMinutes;
         status = 'Lembur';
-        message = `Melewati jam tutup toko ${cfg.endStr} — Lembur +${overtimeMinutes} menit.`;
+        message = `Melewati batas ${endStr} + toleransi ${overtimeGrace} mnt — Lembur sah +${overtimeMinutes} menit.`;
       } else {
         status = 'Normal';
         message = `Absen keluar ${normShift} pada ${localTime} — Normal.`;
       }
-    } else if (mins < cfg.endMin) {
+    } else if (mins < endMin) {
       isEarlyLeave = true;
-      earlyLeaveMinutes = cfg.endMin - mins;
+      earlyLeaveMinutes = endMin - mins;
       status = 'Pulang Awal';
-      message = `Keluar sebelum jam selesai ${normShift} (${cfg.endStr}) — Pulang Awal (${earlyLeaveMinutes} menit).`;
-    } else if (mins > cfg.endMin + overtimeGrace) {
+      message = `Keluar sebelum jam selesai ${normShift} (${endStr}) — Pulang Awal (${earlyLeaveMinutes} menit).`;
+    } else if (rawOvertimeMinutes > 0) {
       isOvertime = true;
-      overtimeMinutes = mins - cfg.endMin;
+      overtimeMinutes = rawOvertimeMinutes;
       status = 'Lembur';
-      message = `Melewati batas ${cfg.endStr} untuk ${normShift} — Lembur +${overtimeMinutes} menit.`;
+      message = `Melewati batas ${endStr} + toleransi ${overtimeGrace} mnt untuk ${normShift} — Lembur sah +${overtimeMinutes} menit.`;
     } else {
       status = 'Normal';
-      message = `Selesai ${normShift} (${cfg.endStr}) pada ${localTime} — Normal.`;
+      message = `Selesai ${normShift} (${endStr}) pada ${localTime} — Normal.`;
     }
 
     return {
@@ -1718,11 +1843,18 @@
       localTime,
       minutes: mins,
       scheduledStart: cfg.startStr,
-      scheduledEnd: cfg.endStr,
+      scheduledEnd: endStr,
+      overtimeGraceMinutes: overtimeGrace,
       isEarlyLeave,
       earlyLeaveMinutes,
       isOvertime,
       overtimeMinutes,
+      rawOvertimeMinutes,
+      workDurationMinutes,
+      crossedMidnight,
+      needsOvertimeReview,
+      overtimeReviewStatus,
+      overtimeReviewReason,
       status,
       message,
     };
@@ -1829,18 +1961,114 @@
     const clockInLocalTime = /^\d{2}:\d{2}$/.test(String(log.clockInLocalTime || '').trim())
       ? String(log.clockInLocalTime).trim()
       : formatLocalHHmm(clockInAt);
+    const inMin = parseLocalHHmmToMinutes(clockInLocalTime);
+    const autoInAnomaly =
+      inMin !== null &&
+      (inMin < SHOP_OPERATIONAL_HOURS.validLoginStartMin || inMin > SHOP_OPERATIONAL_HOURS.validLoginEndMin);
+    const isClockInAnomaly = Boolean(log.isClockInAnomaly) || autoInAnomaly;
+    const anomalyApproved = isClockInAnomaly ? Boolean(log.anomalyApproved) : false;
+    const clockInAnomalyReason = isClockInAnomaly
+      ? String(log.clockInAnomalyReason || '').trim() ||
+        `Jam masuk ${clockInLocalTime} di luar toleransi operasional toko (${SHOP_OPERATIONAL_HOURS.validLoginStart}–${SHOP_OPERATIONAL_HOURS.validLoginEnd})`
+      : '';
     const inStatusRaw = String(log.clockInStatus || 'Tepat Waktu').trim();
-    const clockInStatus = ['Tepat Waktu', 'Terlambat', 'Masuk Awal'].includes(inStatusRaw)
+    let clockInStatus = ['Tepat Waktu', 'Terlambat', 'Masuk Awal', 'Anomali'].includes(inStatusRaw)
       ? inStatusRaw
       : 'Tepat Waktu';
+    if (isClockInAnomaly) clockInStatus = 'Anomali';
+
+    const scheduledStart = String(log.scheduledStart || cfg.startStr);
+    const scheduledEnd = String(log.scheduledEnd || cfg.endStr);
     const clockOutAt = log.clockOutAt ? String(log.clockOutAt) : null;
     const clockOutLocalTime = clockOutAt
       ? (/^\d{2}:\d{2}$/.test(String(log.clockOutLocalTime || '').trim()) ? String(log.clockOutLocalTime).trim() : formatLocalHHmm(clockOutAt))
       : '';
+    const outMin = clockOutAt ? parseLocalHHmmToMinutes(clockOutLocalTime) : null;
+    const clockOutDate = clockOutAt ? localDateIso(clockOutAt) : '';
+    const dayDiff = clockOutAt ? calcDayDiffIso(date, clockOutDate) : 0;
+    const crossedMidnight = Boolean(clockOutAt && dayDiff > 0);
+
+    let workDurationMinutes = Math.max(0, Math.round(Number(log.workDurationMinutes) || 0));
+    if (clockOutAt && workDurationMinutes === 0) {
+      const inDt = new Date(clockInAt);
+      const outDt = new Date(clockOutAt);
+      if (!Number.isNaN(inDt.getTime()) && !Number.isNaN(outDt.getTime()) && outDt.getTime() >= inDt.getTime()) {
+        workDurationMinutes = Math.round((outDt.getTime() - inDt.getTime()) / 60000);
+      } else if (inMin !== null && outMin !== null) {
+        workDurationMinutes = crossedMidnight
+          ? Math.max(0, dayDiff * 1440 + outMin - inMin)
+          : Math.max(0, outMin - inMin);
+      }
+    }
+
+    const storedOvertime = Math.max(0, Math.round(Number(log.overtimeMinutes) || 0));
+    let rawOvertimeMinutes = Math.max(
+      0,
+      Math.round(Number(log.rawOvertimeMinutes !== undefined && log.rawOvertimeMinutes !== null ? log.rawOvertimeMinutes : storedOvertime) || 0)
+    );
+    const afterCloseTolerance = Boolean(clockOutAt && outMin !== null && outMin > SHOP_OPERATIONAL_HOURS.validLoginEndMin);
+    const exceededMaxDuration = Boolean(clockOutAt && workDurationMinutes > SHOP_OPERATIONAL_HOURS.maxNormalWorkDurationMin);
+    const legacyExcessiveOvertime = Boolean(clockOutAt && rawOvertimeMinutes > 6 * 60);
+    const autoNeedsOtReview = Boolean(
+      clockOutAt && (crossedMidnight || afterCloseTolerance || exceededMaxDuration || legacyExcessiveOvertime)
+    );
+    const needsOvertimeReview = Boolean(clockOutAt && (Boolean(log.needsOvertimeReview) || autoNeedsOtReview));
+
+    if (needsOvertimeReview && rawOvertimeMinutes === 0 && outMin !== null) {
+      const endMinParsed = parseLocalHHmmToMinutes(scheduledEnd) ?? cfg.endMin;
+      const thresholdMin = endMinParsed + 15;
+      if (crossedMidnight) {
+        rawOvertimeMinutes = Math.max(0, dayDiff * 1440 + outMin - thresholdMin);
+      } else if (outMin > thresholdMin) {
+        rawOvertimeMinutes = outMin - thresholdMin;
+      }
+    }
+
+    let overtimeReviewReason = String(log.overtimeReviewReason || '').trim();
+    if (needsOvertimeReview && !overtimeReviewReason) {
+      const reasons = [];
+      if (crossedMidnight) reasons.push(`Logout lintas hari (${date} → ${clockOutDate} ${clockOutLocalTime})`);
+      else if (afterCloseTolerance) reasons.push(`Logout melewati batas tutup toko ${SHOP_OPERATIONAL_HOURS.validLoginEnd} (${clockOutLocalTime})`);
+      if (exceededMaxDuration) {
+        const hrsText = (workDurationMinutes / 60).toFixed(1).replace('.', ',');
+        reasons.push(`Durasi kerja ${hrsText} jam melebihi batas ${SHOP_OPERATIONAL_HOURS.maxNormalWorkDurationHours} jam`);
+      }
+      if (!reasons.length && legacyExcessiveOvertime) {
+        reasons.push(`Durasi lembur tercatat +${rawOvertimeMinutes} menit perlu verifikasi`);
+      }
+      overtimeReviewReason = reasons.join(' • ');
+    }
+
+    const rawRevStatus = String(log.overtimeReviewStatus || '').trim().toUpperCase();
+    let overtimeReviewStatus = 'NONE';
+    if (needsOvertimeReview) {
+      overtimeReviewStatus = ['APPROVED', 'REJECTED', 'PENDING'].includes(rawRevStatus) ? rawRevStatus : 'PENDING';
+    }
+
+    const overtimeApprovedMinutes =
+      log.overtimeApprovedMinutes !== undefined && log.overtimeApprovedMinutes !== null && log.overtimeApprovedMinutes !== ''
+        ? Math.max(0, Math.round(Number(log.overtimeApprovedMinutes) || 0))
+        : null;
+
     const outStatusRaw = String(log.clockOutStatus || '').trim();
-    const clockOutStatus = clockOutAt
-      ? (['Normal', 'Pulang Awal', 'Lembur'].includes(outStatusRaw) ? outStatusRaw : 'Normal')
+    let clockOutStatus = clockOutAt
+      ? (['Normal', 'Pulang Awal', 'Lembur', 'Perlu Review Lembur'].includes(outStatusRaw) ? outStatusRaw : 'Normal')
       : '';
+    let overtimeMinutes = storedOvertime;
+
+    if (needsOvertimeReview) {
+      if (overtimeReviewStatus === 'APPROVED') {
+        overtimeMinutes = overtimeApprovedMinutes !== null ? overtimeApprovedMinutes : rawOvertimeMinutes;
+        clockOutStatus = overtimeMinutes > 0 ? 'Lembur' : 'Normal';
+      } else if (overtimeReviewStatus === 'REJECTED') {
+        overtimeMinutes = 0;
+        clockOutStatus = 'Normal';
+      } else {
+        overtimeMinutes = 0;
+        clockOutStatus = 'Perlu Review Lembur';
+      }
+    }
+
     return {
       id: String(log.id || uid('att')),
       date,
@@ -1848,18 +2076,32 @@
       cashierName: String(log.cashierName || 'Kasir').trim() || 'Kasir',
       role: normalizeCashierRole(log.role),
       shiftType,
-      scheduledStart: String(log.scheduledStart || cfg.startStr),
-      scheduledEnd: String(log.scheduledEnd || cfg.endStr),
+      scheduledStart,
+      scheduledEnd,
       clockInAt,
       clockInLocalTime,
       clockInStatus,
-      lateMinutes: Math.max(0, Math.round(Number(log.lateMinutes) || 0)),
+      isClockInAnomaly,
+      clockInAnomalyReason,
+      anomalyApproved,
+      anomalyApprovedBy: String(log.anomalyApprovedBy || '').trim(),
+      anomalyApprovedAt: log.anomalyApprovedAt ? String(log.anomalyApprovedAt) : null,
+      lateMinutes: isClockInAnomaly ? 0 : Math.max(0, Math.round(Number(log.lateMinutes) || 0)),
       earlyMinutes: Math.max(0, Math.round(Number(log.earlyMinutes) || 0)),
       clockOutAt,
       clockOutLocalTime,
       clockOutStatus,
       earlyLeaveMinutes: Math.max(0, Math.round(Number(log.earlyLeaveMinutes) || 0)),
-      overtimeMinutes: Math.max(0, Math.round(Number(log.overtimeMinutes) || 0)),
+      overtimeMinutes,
+      rawOvertimeMinutes,
+      workDurationMinutes,
+      needsOvertimeReview,
+      overtimeReviewStatus,
+      overtimeReviewReason,
+      overtimeApprovedMinutes,
+      overtimeReviewedBy: String(log.overtimeReviewedBy || '').trim(),
+      overtimeReviewedAt: log.overtimeReviewedAt ? String(log.overtimeReviewedAt) : null,
+      overtimeFormulaVersion: Math.max(1, Math.round(Number(log.overtimeFormulaVersion) || 1)),
       earlyLeaveReason: String(log.earlyLeaveReason || '').trim(),
       shiftId: String(log.shiftId || '').trim(),
       note: String(log.note || '').trim(),
@@ -1886,7 +2128,7 @@
       clockInLocalTime: /^\d{2}:\d{2}$/.test(String(sess.clockInLocalTime || '').trim())
         ? String(sess.clockInLocalTime).trim()
         : formatLocalHHmm(sess.clockInAt || new Date()),
-      clockInStatus: ['Tepat Waktu', 'Terlambat', 'Masuk Awal'].includes(String(sess.clockInStatus || '').trim())
+      clockInStatus: ['Tepat Waktu', 'Terlambat', 'Masuk Awal', 'Anomali'].includes(String(sess.clockInStatus || '').trim())
         ? String(sess.clockInStatus).trim()
         : 'Tepat Waktu',
       lateMinutes: Math.max(0, Math.round(Number(sess.lateMinutes) || 0)),
