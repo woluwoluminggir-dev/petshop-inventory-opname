@@ -2005,6 +2005,213 @@
     return { printed: true, paperSize: 'a4' };
   }
 
+  function printPayrollSlip({ settings, record, fundingAccountName, printedBy }) {
+    clearReceiptPrintMode();
+    const { formatRupiah, formatNumber } = PetStock.Planner;
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea || !record) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket');
+    }
+    applyReceiptPrintPageStyle('a4');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const statusLabel =
+      record.status === 'PAID' ? 'DIBAYAR (TERPOSTING)' : record.status === 'APPROVED' ? 'DISETUJUI' : 'DRAFT';
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet pnl-print-sheet payroll-slip-sheet">
+        <div class="print-header piket-print-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:16px;">SLIP GAJI KARYAWAN</h2>
+              <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
+              ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="piket-print-meta">
+            <div>No. Slip: <strong>${esc(record.slipNo || '-')}</strong></div>
+            <div>Periode: <strong>${esc(record.periodLabel || record.periodKey || '-')}</strong> (${esc(record.periodFrom)} s/d ${esc(record.periodTo)})</div>
+            <div>Status: <strong>${esc(statusLabel)}</strong>${record.paidDate ? ` (${esc(record.paidDate)})` : ''}</div>
+          </div>
+        </div>
+
+        <table class="print-table" style="margin-bottom:12px;">
+          <tbody>
+            <tr>
+              <td><strong>Nama Karyawan</strong><br />${esc(record.employeeName)} (${esc(record.employeeId || '-')})</td>
+              <td><strong>Role / Jabatan</strong><br />${esc(record.employeeRole || '-')} • ${esc(record.employeeJabatan || '-')}</td>
+              <td><strong>Ringkasan Absensi</strong><br />Hadir ${formatNumber(record.attendanceDays, 0)} hr • Telat ${formatNumber(record.lateCount, 0)}x (${formatNumber(record.lateMinutes, 0)} mnt) • Lembur ${formatNumber(record.overtimeCount, 0)}x (${formatNumber(record.overtimeMinutes, 0)} mnt)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>Komponen Penerimaan</th>
+              <th class="num" style="width:140px;">Nominal (Rp)</th>
+              <th>Komponen Potongan</th>
+              <th class="num" style="width:140px;">Nominal (Rp)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Gaji Pokok</td>
+              <td class="num">${formatRupiah(record.baseSalary)}</td>
+              <td>Potongan Terlambat</td>
+              <td class="num">${formatRupiah(record.lateDeduction)}</td>
+            </tr>
+            <tr>
+              <td>Tunjangan / Uang Shift</td>
+              <td class="num">${formatRupiah(record.allowanceShift)}</td>
+              <td>Potongan Kasbon</td>
+              <td class="num">${formatRupiah(record.kasbonDeduction)}</td>
+            </tr>
+            <tr>
+              <td>Uang Lembur</td>
+              <td class="num">${formatRupiah(record.overtimePay)}</td>
+              <td>Potongan BPJS (Opsional)</td>
+              <td class="num">${formatRupiah(record.bpjsDeduction)}</td>
+            </tr>
+            ${record.otherDeduction > 0 ? `<tr><td></td><td class="num"></td><td>Potongan Lainnya</td><td class="num">${formatRupiah(record.otherDeduction)}</td></tr>` : ''}
+            <tr>
+              <td><strong>Total Penerimaan</strong></td>
+              <td class="num"><strong>${formatRupiah(record.totalEarnings)}</strong></td>
+              <td><strong>Total Potongan</strong></td>
+              <td class="num"><strong>${formatRupiah(record.totalDeductions)}</strong></td>
+            </tr>
+            <tr>
+              <td colspan="3"><strong>TOTAL GAJI BERSIH DITERIMA (TAKE HOME PAY)</strong></td>
+              <td class="num"><strong>${formatRupiah(record.netPay)}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="margin-top:10px;font-size:11px;color:#333;">
+          <div><strong>Sumber Dana:</strong> ${esc(fundingAccountName || record.fundingAccountCode || '-')}${record.proofRef ? ` &bull; <strong>No. Bukti:</strong> ${esc(record.proofRef)}` : ''}</div>
+          ${record.note ? `<div style="margin-top:3px;"><strong>Catatan:</strong> ${esc(record.note)}</div>` : ''}
+          <div style="margin-top:3px;">Dicetak: ${esc(formatDateTime(new Date().toISOString()))}${printedBy ? ` oleh ${esc(printedBy)}` : ''}</div>
+        </div>
+
+        <div class="print-signatures" style="margin-top:24px;">
+          <div>
+            <div>Diserahkan oleh (${esc(storeName)}),</div>
+            <div class="sig-box">${ownerName ? esc(ownerName) : esc(printedBy || '........................')}</div>
+          </div>
+          <div>
+            <div>Diterima oleh (Karyawan),</div>
+            <div class="sig-box">${esc(record.employeeName || '........................')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, paperSize: 'a4' };
+  }
+
+  function printPayrollSummary({ settings, periodLabel, statusLabel, records, summary, printedBy }) {
+    clearReceiptPrintMode();
+    const { formatRupiah, formatNumber } = PetStock.Planner;
+    const printArea = document.getElementById('printReportArea');
+    if (!printArea || !summary) return { printed: false };
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('is-printing-piket');
+    }
+    applyReceiptPrintPageStyle('a4');
+
+    const storeName = String(settings?.storeName || 'WOLU WOLU PET STORE').trim() || 'WOLU WOLU PET STORE';
+    const storeAddress = String(settings?.storeAddress || '').trim();
+    const ownerName = String(settings?.defaultOfficer || '').trim();
+    const list = Array.isArray(records) ? records : [];
+
+    const rowsHtml = list.length
+      ? list
+          .map((r) => {
+            const stText = r.status === 'PAID' ? 'Dibayar' : r.status === 'APPROVED' ? 'Disetujui' : 'Draft';
+            return `
+          <tr>
+            <td><strong>${esc(r.employeeName)}</strong><div style="font-size:10px;color:#555;">${esc(r.employeeRole)} • ${esc(r.slipNo)}</div></td>
+            <td class="num">${formatNumber(r.attendanceDays, 0)} hr / ${formatNumber(r.lateCount, 0)}x / ${formatNumber(r.overtimeCount, 0)}x</td>
+            <td class="num">${formatRupiah(r.baseSalary)}</td>
+            <td class="num">${formatRupiah(r.allowanceShift)}</td>
+            <td class="num">${formatRupiah(r.overtimePay)}</td>
+            <td class="num">${formatRupiah(r.totalDeductions)}</td>
+            <td class="num"><strong>${formatRupiah(r.netPay)}</strong></td>
+            <td>${esc(stText)}</td>
+          </tr>`;
+          })
+          .join('')
+      : '<tr><td colspan="8" style="text-align:center;color:#555;">Belum ada data penggajian pada periode terpilih.</td></tr>';
+
+    printArea.innerHTML = `
+      <div class="piket-print-sheet pnl-print-sheet sr-print-sheet">
+        <div class="print-header piket-print-header">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <img src="assets/wolu-wolu-logo.png" alt="WOLU WOLU" style="height:48px;width:auto;" />
+            <div>
+              <h2 style="margin:0 0 2px;font-size:15.5px;">REKAP PENGGAJIAN KARYAWAN</h2>
+              <div style="font-size:13px;"><strong>${esc(storeName)}</strong></div>
+              ${storeAddress ? `<div style="font-size:10.5px;color:#333;">${esc(storeAddress)}</div>` : ''}
+            </div>
+          </div>
+          <div class="piket-print-meta">
+            <div>Periode: <strong>${esc(periodLabel || '-')}</strong></div>
+            <div>Status: <strong>${esc(statusLabel || 'Semua Status')}</strong></div>
+            <div>Dicetak: <strong>${esc(formatDateTime(new Date().toISOString()))}</strong>${printedBy ? ` (${esc(printedBy)})` : ''}</div>
+          </div>
+        </div>
+
+        <table class="print-table">
+          <thead>
+            <tr>
+              <th>Karyawan</th>
+              <th class="num" style="width:105px;">Hadir/Telat/Lmbr</th>
+              <th class="num" style="width:105px;">Gaji Pokok</th>
+              <th class="num" style="width:95px;">Tunjangan</th>
+              <th class="num" style="width:88px;">Lembur</th>
+              <th class="num" style="width:95px;">Potongan</th>
+              <th class="num" style="width:110px;">Gaji Bersih</th>
+              <th style="width:72px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            <tr>
+              <td colspan="2"><strong>TOTAL (${list.length} Karyawan)</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalBaseSalary)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalAllowance)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalOvertime)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalDeductions)}</strong></td>
+              <td class="num"><strong>${formatRupiah(summary.totalNetPay)}</strong></td>
+              <td>-</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="print-signatures" style="margin-top:24px;">
+          <div>
+            <div>Disiapkan oleh,</div>
+            <div class="sig-box">${esc(printedBy || '........................')}</div>
+          </div>
+          <div>
+            <div>Mengetahui (Owner / Pemilik),</div>
+            <div class="sig-box">${ownerName ? esc(ownerName) : '........................'}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    global.print();
+    return { printed: true, paperSize: 'a4' };
+  }
+
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('afterprint', clearReceiptPrintMode);
   }
@@ -2021,6 +2228,8 @@
     printProfitLossReport,
     printSalesReport,
     printPurchaseReport,
+    printPayrollSlip,
+    printPayrollSummary,
     connectThermalPrinter,
     getThermalPrinterStatus,
     ESCPOS_CODEPAGES,

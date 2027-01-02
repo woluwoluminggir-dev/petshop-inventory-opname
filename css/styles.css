@@ -12596,7 +12596,143 @@ body.is-auth-locked #appShell {
   vertical-align: middle;
 }
 
+/* ==================== TAB PAYROLL: PENGGAJIAN KARYAWAN ==================== */
+.pay-status-select {
+  min-width: 155px;
+  flex: 0 1 175px;
+  height: 38px;
+}
+
+.payroll-table {
+  min-width: 980px;
+}
+
+.payroll-actions-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.payroll-actions-cell .btn {
+  height: 30px;
+  padding: 0 0.6rem;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.payroll-att-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  align-items: center;
+}
+
+.payroll-att-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.payroll-att-pill.is-late {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.payroll-att-pill.is-overtime {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.payroll-att-summary-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.payroll-att-summary-text {
+  font-size: 12.5px;
+  color: #334155;
+  font-variant-numeric: tabular-nums;
+}
+
+.payroll-net-preview-bar {
+  margin-top: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  font-size: 13px;
+  color: #7c2d12;
+}
+
+.payroll-net-total strong {
+  color: #ea580c;
+  font-size: 15px;
+}
+
+.payroll-pay-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+.payroll-pay-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: #475569;
+}
+
+.payroll-pay-summary-row.is-highlight {
+  padding-top: 0.45rem;
+  border-top: 1px solid #e2e8f0;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.payroll-pay-summary-row.is-highlight strong {
+  color: #ea580c;
+  font-size: 15.5px;
+}
+
+.form-row-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
 @media (max-width: 768px) {
+  .form-row-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .pr-filter-select,
   .pr-item-picker-grow {
     flex: 1 1 100%;

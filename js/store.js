@@ -924,10 +924,12 @@
     { key: 'fin_approve_shift', module: 'Keuangan & Data', label: 'Approve / Tolak Selisih Shift', desc: 'Menyetujui atau meminta klarifikasi atas selisih kas shift.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'master_customers_suppliers', module: 'Keuangan & Data', label: 'Kelola Master Pelanggan & Supplier', desc: 'Menambah, mengubah, atau menghapus pelanggan dan distributor.', defaults: { owner: true, admin: true, cashier: false } },
     { key: 'sys_settings_rjab', module: 'Keuangan & Data', label: 'Pengaturan Toko & Manajemen RJAB', desc: 'Mengelola akun pengguna, hak akses RJAB, printer, & backup.', defaults: { owner: true, admin: false, cashier: false } },
-    // Karyawan — Jadwal Piket
+    // Karyawan — Jadwal Piket & Penggajian
     { key: 'jadwal_piket.view', module: 'Karyawan', label: 'Lihat Menu & Daftar Jadwal Piket', desc: 'Melihat menu Jadwal Piket, status checklist harian, dan mencetak lembar piket fisik.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'jadwal_piket.check', module: 'Karyawan', label: 'Ceklis Tugas Jadwal Piket', desc: 'Mencentang atau membatalkan status selesai pada checklist tugas piket harian.', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'jadwal_piket.manage', module: 'Karyawan', label: 'Kelola Master Tugas Piket', desc: 'Menambah, mengedit, mengatur urutan, mengarsipkan, atau menghapus master tugas piket.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'penggajian.view', module: 'Karyawan', label: 'Lihat Menu & Rekap Penggajian', desc: 'Membuka sub-menu Penggajian, melihat rincian gaji karyawan, cetak slip gaji, dan ekspor CSV.', defaults: { owner: true, admin: true, cashier: false } },
+    { key: 'penggajian.process', module: 'Karyawan', label: 'Proses, Setujui & Bayar Penggajian', desc: 'Mengedit komponen gaji, menyetujui slip gaji (Approve), dan memposting pembayaran ke Beban & Jurnal.', defaults: { owner: true, admin: false, cashier: false } },
     // Akuntansi & Keuangan Granular
     { key: 'keuangan.view', module: 'Keuangan & Data', label: 'Akses Menu Keuangan (Kas, Tagihan & Retur)', desc: 'Melihat grup sub-menu Keuangan (Kas/Bank, Beban, Piutang, Hutang, Retur).', defaults: { owner: true, admin: true, cashier: true } },
     { key: 'laporan.view', module: 'Keuangan & Data', label: 'Akses Menu Laporan (Umum / Legacy)', desc: 'Izin umum modul Laporan; menjadi fallback bila izin sub-laporan belum diatur khusus.', defaults: { owner: true, admin: true, cashier: false } },
@@ -1082,6 +1084,125 @@
     return out;
   }
 
+  function createDefaultPayrollSettings() {
+    return {
+      defaultFundingAccountCode: '1103',
+      defaultShiftAllowanceRate: 15000,
+      defaultOvertimeRatePerHour: 15000,
+      defaultLateDeductionPerOccasion: 10000,
+      employeeTemplates: {},
+    };
+  }
+
+  function normalizePayrollSettings(raw) {
+    const def = createDefaultPayrollSettings();
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const round2 = (v) => Math.max(0, Math.round((Number(v) || 0) * 100) / 100);
+    const validFund = ['1101', '1102', '1103', '1104', '1105'];
+    const defaultFundingAccountCode = validFund.includes(String(src.defaultFundingAccountCode || '').trim())
+      ? String(src.defaultFundingAccountCode).trim()
+      : def.defaultFundingAccountCode;
+    const rawTemplates = src.employeeTemplates && typeof src.employeeTemplates === 'object' ? src.employeeTemplates : {};
+    const employeeTemplates = {};
+    Object.entries(rawTemplates).forEach(([empId, tpl]) => {
+      if (!empId || !tpl || typeof tpl !== 'object') return;
+      employeeTemplates[String(empId).trim()] = {
+        baseSalary: round2(tpl.baseSalary),
+        shiftAllowanceRate: round2(tpl.shiftAllowanceRate ?? def.defaultShiftAllowanceRate),
+        overtimeRatePerHour: round2(tpl.overtimeRatePerHour ?? def.defaultOvertimeRatePerHour),
+        lateDeductionRate: round2(tpl.lateDeductionRate ?? def.defaultLateDeductionPerOccasion),
+        defaultBpjs: round2(tpl.defaultBpjs),
+        defaultNotes: String(tpl.defaultNotes || '').trim().slice(0, 180),
+      };
+    });
+    return {
+      defaultFundingAccountCode,
+      defaultShiftAllowanceRate: src.defaultShiftAllowanceRate !== undefined ? round2(src.defaultShiftAllowanceRate) : def.defaultShiftAllowanceRate,
+      defaultOvertimeRatePerHour: src.defaultOvertimeRatePerHour !== undefined ? round2(src.defaultOvertimeRatePerHour) : def.defaultOvertimeRatePerHour,
+      defaultLateDeductionPerOccasion:
+        src.defaultLateDeductionPerOccasion !== undefined ? round2(src.defaultLateDeductionPerOccasion) : def.defaultLateDeductionPerOccasion,
+      employeeTemplates,
+    };
+  }
+
+  function normalizePayrollRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+    const pos2 = (v) => Math.max(0, round2(v));
+    const employeeId = String(raw.employeeId || '').trim();
+    const employeeName = String(raw.employeeName || '').trim();
+    if (!employeeId && !employeeName) return null;
+    const periodFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.periodFrom || '').trim())
+      ? String(raw.periodFrom).trim()
+      : `${todayIso().slice(0, 7)}-01`;
+    const periodTo = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.periodTo || '').trim())
+      ? String(raw.periodTo).trim()
+      : todayIso();
+    const periodMode = String(raw.periodMode || '').toUpperCase() === 'CUSTOM' ? 'CUSTOM' : 'MONTH';
+    const periodKey = String(raw.periodKey || (periodMode === 'MONTH' ? periodFrom.slice(0, 7) : `${periodFrom}..${periodTo}`)).trim();
+    const baseSalary = pos2(raw.baseSalary);
+    const allowanceShift = pos2(raw.allowanceShift);
+    const overtimePay = pos2(raw.overtimePay);
+    const lateDeduction = pos2(raw.lateDeduction);
+    const kasbonDeduction = pos2(raw.kasbonDeduction);
+    const bpjsDeduction = pos2(raw.bpjsDeduction);
+    const otherDeduction = pos2(raw.otherDeduction);
+    const totalEarnings = round2(baseSalary + allowanceShift + overtimePay);
+    const totalDeductions = round2(lateDeduction + kasbonDeduction + bpjsDeduction + otherDeduction);
+    const netPay = Math.max(0, round2(totalEarnings - totalDeductions));
+    const rawStatus = String(raw.status || 'DRAFT').trim().toUpperCase();
+    const status = ['DRAFT', 'APPROVED', 'PAID'].includes(rawStatus) ? rawStatus : 'DRAFT';
+    const validFund = ['1101', '1102', '1103', '1104', '1105'];
+    const fundingAccountCode = validFund.includes(String(raw.fundingAccountCode || '').trim())
+      ? String(raw.fundingAccountCode).trim()
+      : '1103';
+    const nowIso = new Date().toISOString();
+    return {
+      id: String(raw.id || uid('pay')).trim(),
+      slipNo: String(raw.slipNo || `GAJI-${periodKey.replace(/[^0-9A-Za-z]/g, '')}-${(employeeId || 'STF').replace(/[^0-9A-Za-z]/g, '')}`).trim().slice(0, 48),
+      periodMode,
+      periodKey,
+      periodFrom,
+      periodTo,
+      periodLabel: String(raw.periodLabel || periodKey).trim(),
+      employeeId,
+      employeeName: employeeName || employeeId,
+      employeeRole: normalizeCashierRole(raw.employeeRole),
+      employeeJabatan: String(raw.employeeJabatan || '').trim(),
+      attendanceDays: Math.max(0, Math.round(Number(raw.attendanceDays) || 0)),
+      lateCount: Math.max(0, Math.round(Number(raw.lateCount) || 0)),
+      lateMinutes: Math.max(0, Math.round(Number(raw.lateMinutes) || 0)),
+      overtimeCount: Math.max(0, Math.round(Number(raw.overtimeCount) || 0)),
+      overtimeMinutes: Math.max(0, Math.round(Number(raw.overtimeMinutes) || 0)),
+      earlyLeaveCount: Math.max(0, Math.round(Number(raw.earlyLeaveCount) || 0)),
+      baseSalary,
+      allowanceShift,
+      overtimePay,
+      lateDeduction,
+      kasbonDeduction,
+      bpjsDeduction,
+      otherDeduction,
+      totalEarnings,
+      totalDeductions,
+      netPay,
+      status,
+      fundingAccountCode,
+      paidDate: /^\d{4}-\d{2}-\d{2}$/.test(String(raw.paidDate || '').trim()) ? String(raw.paidDate).trim() : '',
+      paidAt: raw.paidAt ? String(raw.paidAt) : null,
+      paidBy: String(raw.paidBy || '').trim(),
+      approvedAt: raw.approvedAt ? String(raw.approvedAt) : null,
+      approvedBy: String(raw.approvedBy || '').trim(),
+      expenseId: String(raw.expenseId || '').trim(),
+      journalId: String(raw.journalId || '').trim(),
+      proofRef: String(raw.proofRef || '').trim().slice(0, 60),
+      note: String(raw.note || '').trim().slice(0, 240),
+      createdAt: String(raw.createdAt || nowIso),
+      createdBy: String(raw.createdBy || 'Owner').trim(),
+      updatedAt: String(raw.updatedAt || raw.createdAt || nowIso),
+      updatedBy: String(raw.updatedBy || raw.createdBy || 'Owner').trim(),
+    };
+  }
+
   function loadPiketStore() {
     const ls = getLocalStorageSafe();
     if (!ls) return null;
@@ -1192,6 +1313,8 @@
           } else {
             rolePermissions[roleKey][perm.key] = defMatrix[roleKey][perm.key];
           }
+        } else if (perm.key === 'penggajian.view' && typeof srcRole.fin_manage_expenses === 'boolean') {
+          rolePermissions[roleKey][perm.key] = srcRole.fin_manage_expenses;
         } else {
           rolePermissions[roleKey][perm.key] = defMatrix[roleKey][perm.key];
         }
@@ -2809,6 +2932,8 @@
       employeeRoster: createDemoEmployeeRoster(initCashiers),
       piketTasks: storedPiket && Array.isArray(storedPiket.tasks) ? storedPiket.tasks : createDefaultPiketTasks(),
       piketChecklists: storedPiket && storedPiket.checklists ? storedPiket.checklists : {},
+      payrollSettings: createDefaultPayrollSettings(),
+      payrollRecords: [],
       attendanceLogs: [],
       auditLogs: [],
       activeCashierSession: null,
@@ -3012,6 +3137,10 @@
         : storedPiket && storedPiket.checklists
           ? storedPiket.checklists
           : {};
+    const payrollSettings = normalizePayrollSettings(parsed.payrollSettings);
+    const payrollRecords = Array.isArray(parsed.payrollRecords)
+      ? parsed.payrollRecords.map(normalizePayrollRecord).filter(Boolean)
+      : [];
     const attendanceLogs = Array.isArray(parsed.attendanceLogs)
       ? parsed.attendanceLogs.map(normalizeAttendanceRecord).filter(Boolean)
       : [];
@@ -3183,6 +3312,8 @@
       employeeRoster,
       piketTasks,
       piketChecklists,
+      payrollSettings,
+      payrollRecords,
       attendanceLogs,
       auditLogs,
       activeCashierSession,
@@ -4455,6 +4586,9 @@
     getCustomerCustomPrice,
     normalizeExpenseCategories,
     normalizeExpenseRecord,
+    createDefaultPayrollSettings,
+    normalizePayrollSettings,
+    normalizePayrollRecord,
     createDefaultOpeningBalance,
     normalizeOpeningBalance,
     normalizeFundTransferRecord,

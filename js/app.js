@@ -88,6 +88,11 @@
   let purchaseReportSelectedProductIds = new Set();
   let purchaseReportItemQuery = '';
   let isPrItemPickerOpen = false;
+  let payrollPeriodMode = 'MONTH'; // 'MONTH' | 'CUSTOM'
+  let payrollMonthVal = Store.todayIso().slice(0, 7);
+  let payrollDateFrom = '';
+  let payrollDateTo = '';
+  let payrollStatusFilter = 'ALL'; // 'ALL' | 'DRAFT' | 'APPROVED' | 'PAID'
   let returnsSubView = 'sales'; // 'sales' | 'purchase'
   let ledgerSubView = 'journal'; // 'journal' | 'gl' | 'coa'
   let openingDraftInventory = null;
@@ -492,6 +497,10 @@
     purchasereports: {
       title: 'Laporan Pembelian',
       subtitle: 'Rekap faktur pembelian distributor, total qty masuk, status bayar, sisa hutang tempo & per item.',
+    },
+    payroll: {
+      title: 'Penggajian Karyawan',
+      subtitle: 'Hitung gaji dari absensi, alur Draft → Disetujui → Dibayar, cetak slip & posting Beban/Jurnal.',
     },
   };
 
@@ -1073,7 +1082,7 @@
   }
 
   function isKaryawanGroupTab(tab = activeTab) {
-    return tab === 'employees' || tab === 'piket' || tab === 'cashiers';
+    return tab === 'employees' || tab === 'piket' || tab === 'cashiers' || tab === 'payroll';
   }
 
   function isStokGroupTab(tab = activeTab) {
@@ -1114,6 +1123,7 @@
     }
     if (activeTab === 'employees') return 'employees';
     if (activeTab === 'piket') return 'piket';
+    if (activeTab === 'payroll') return 'payroll';
     if (activeTab === 'cashiers') {
       if (cashierSubView === 'rjab') return 'cashiers:rjab';
       if (cashierSubView === 'attendance' || cashierSubView === 'handovers') return 'cashiers:attendance';
@@ -1632,6 +1642,9 @@
       'prItemFoot',
       'prItemPickerList',
       'prSelectedItemsChips',
+      'payrollKpis',
+      'payrollTableBody',
+      'payrollTableFoot',
     ].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
@@ -1856,6 +1869,7 @@
       purchaseReportPayStatusFilter = 'ALL';
       setPrItemPickerOpen(false);
       isLaporanNavExpanded = false;
+      payrollStatusFilter = 'ALL';
       clearPrivateViewsDom();
       closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
       resetActiveTabToPosWithoutRender();
@@ -2161,6 +2175,7 @@
     employees: 'Karyawan & RJAB',
     piket: 'Karyawan & RJAB',
     cashiers: 'Karyawan & RJAB',
+    payroll: 'Karyawan & RJAB',
     settings: 'Sistem',
   };
 
@@ -2216,6 +2231,15 @@
 
   function resolveTabAlias(rawTab) {
     const clean = String(rawTab || '').trim().toLowerCase();
+    if (
+      clean === 'penggajian' ||
+      clean === 'gaji' ||
+      clean === 'slip_gaji' ||
+      clean === 'slip-gaji' ||
+      clean === 'payroll'
+    ) {
+      return 'payroll';
+    }
     if (clean === 'laba_rugi' || clean === 'laba-rugi' || clean === 'pnl') return 'profitloss';
     if (
       clean === 'laporan' ||
@@ -2634,6 +2658,7 @@
     setPrItemPickerOpen(false);
     const prSearchOnDirectLogout = document.getElementById('prItemSearchInput');
     if (prSearchOnDirectLogout) prSearchOnDirectLogout.value = '';
+    payrollStatusFilter = 'ALL';
     clearPrivateViewsDom();
     closeAllOverlaysForAuthTransition({ exceptModalId: 'cashierLoginModal' });
     persist();
@@ -3171,6 +3196,7 @@
     cashiers: [],
     employees: [],
     piket: ['jadwal_piket.view'],
+    payroll: ['penggajian.view'],
     products: ['inv_view_products'],
     stockcard: ['kartu_stok.view'],
     opname: ['inv_opname_input', 'inv_opname_approve'],
@@ -3404,7 +3430,8 @@
     }
     const karyawanGroupEl = document.getElementById('navKaryawanGroup');
     if (karyawanGroupEl) {
-      const canSeeKaryawanGroup = canAccessTab('employees') || canAccessTab('piket') || canAccessTab('cashiers');
+      const canSeeKaryawanGroup =
+        canAccessTab('employees') || canAccessTab('piket') || canAccessTab('cashiers') || canAccessTab('payroll');
       if (karyawanGroupEl.classList) karyawanGroupEl.classList.toggle('is-rjab-restricted', !canSeeKaryawanGroup);
       karyawanGroupEl.hidden = !canSeeKaryawanGroup;
     }
@@ -3487,6 +3514,14 @@
     if (piketResetCard) piketResetCard.hidden = !canManagePiket;
     const piketActionsHeader = document.getElementById('piketActionsHeaderCol');
     if (piketActionsHeader) piketActionsHeader.hidden = !canManagePiket;
+
+    const canProcessPayroll = hasPermission('penggajian.process');
+    toggleElState('btnPayrollSyncActive', canProcessPayroll, 'Perlu izin Proses Penggajian (penggajian.process)');
+    const paySyncBtn = document.getElementById('btnPayrollSyncActive');
+    if (paySyncBtn) {
+      paySyncBtn.hidden = !canProcessPayroll;
+      paySyncBtn.disabled = !canProcessPayroll;
+    }
 
     const topRecBtn = document.getElementById('btnTopReceivables');
     if (topRecBtn) topRecBtn.hidden = !canAccessTab('receivables');
@@ -3794,6 +3829,18 @@
       navPiketPendingBadge.title = `${pendingPiketCount} tugas piket hari ini belum selesai`;
     }
 
+    const navPayrollDraftBadge = document.getElementById('navPayrollDraftBadge');
+    if (navPayrollDraftBadge) {
+      const canSeePayroll = canAccessTab('payroll');
+      const curYm = todayStr.slice(0, 7);
+      const pendingPayrollCount = (Array.isArray(state.payrollRecords) ? state.payrollRecords : []).filter(
+        (r) => r && r.periodKey === curYm && r.status !== 'PAID'
+      ).length;
+      navPayrollDraftBadge.textContent = String(pendingPayrollCount);
+      navPayrollDraftBadge.hidden = !canSeePayroll || pendingPayrollCount === 0;
+      navPayrollDraftBadge.title = `${pendingPayrollCount} slip gaji bulan ini belum dibayar`;
+    }
+
     const openPayables = (state.purchases || [])
       .map((p) => (p ? Store.normalizePurchasePaymentFields(p) : null))
       .filter((p) => p && p.paymentType === 'TEMPO' && Number(p.remainingBalance) > 0.005);
@@ -4045,6 +4092,7 @@
       else if (activeTab === 'cashiers') renderCashiersTab();
       else if (activeTab === 'employees') renderEmployeesTab();
       else if (activeTab === 'piket') renderPiketTab();
+      else if (activeTab === 'payroll') renderPayrollTab();
       else if (activeTab === 'receivables') renderReceivables();
       else if (activeTab === 'suppliers') renderSuppliers(enriched);
       else if (activeTab === 'history' || activeTab === 'stocklog' || activeTab === 'stockcard') renderHistory();
@@ -15822,6 +15870,987 @@
     }
   }
 
+  // ==================== HALAMAN DEDICATED: PENGGAJIAN KARYAWAN ====================
+  function resolvePayrollPeriodRange() {
+    const todayStr = Store.todayIso();
+    const curYm = todayStr.slice(0, 7);
+    if (payrollPeriodMode === 'CUSTOM') {
+      let from = payrollDateFrom || `${curYm}-01`;
+      let to = payrollDateTo || todayStr;
+      if (from && to && from > to) {
+        const tmp = from;
+        from = to;
+        to = tmp;
+      }
+      return {
+        mode: 'CUSTOM',
+        periodKey: `${from}..${to}`,
+        from,
+        to,
+        label: `${from} s/d ${to}`,
+      };
+    }
+    const ym = /^\d{4}-\d{2}$/.test(String(payrollMonthVal || '').trim()) ? String(payrollMonthVal).trim() : curYm;
+    const parts = ym.split('-');
+    const yr = Number(parts[0]) || Number(curYm.slice(0, 4));
+    const mo = Number(parts[1]) || Number(curYm.slice(5, 7));
+    const lastDay = new Date(yr, mo, 0).getDate();
+    const from = `${ym}-01`;
+    const to = `${ym}-${String(lastDay).padStart(2, '0')}`;
+    return {
+      mode: 'MONTH',
+      ym,
+      periodKey: ym,
+      from,
+      to,
+      label: formatSrMonthLabel(ym),
+    };
+  }
+
+  function getPayrollFundingAccountLabel(code) {
+    const map = {
+      1101: '1101 — Kas Laci POS',
+      1102: '1102 — Kas Toko / Owner',
+      1103: '1103 — Rekening Bank Toko',
+      1104: '1104 — Saldo QRIS',
+      1105: '1105 — E-Wallet',
+    };
+    const key = String(code || '1103').trim();
+    if (Accounting && typeof Accounting.getAccountName === 'function') {
+      const n = Accounting.getAccountName(state, key);
+      if (n && n !== key) return `${key} — ${n}`;
+    }
+    return map[key] || `${key} — Kas/Bank`;
+  }
+
+  function aggregateEmployeeAttendanceForPeriod(emp, fromDate, toDate) {
+    const logs = Array.isArray(state.attendanceLogs) ? state.attendanceLogs : [];
+    const empId = String(emp?.id || '').trim();
+    const empNameLower = String(emp?.nama || emp?.name || '').trim().toLowerCase();
+    const distinctDays = new Set();
+    let logCount = 0;
+    let lateCount = 0;
+    let lateMinutes = 0;
+    let overtimeCount = 0;
+    let overtimeMinutes = 0;
+    let earlyLeaveCount = 0;
+
+    logs.forEach((l) => {
+      if (!l) return;
+      const d = String(l.date || '').trim() || toLocalIsoDate(l.clockInAt);
+      if (!d) return;
+      if (fromDate && d < fromDate) return;
+      if (toDate && d > toDate) return;
+      const lId = String(l.cashierId || '').trim();
+      const lName = String(l.cashierName || '').trim().toLowerCase();
+      const isMatch = (empId && lId && empId === lId) || (!lId && empNameLower && lName === empNameLower) || (empNameLower && lName === empNameLower && !empId);
+      if (!isMatch) return;
+
+      logCount += 1;
+      distinctDays.add(d);
+      const lm = Math.max(0, Math.round(Number(l.lateMinutes) || 0));
+      if (l.clockInStatus === 'Terlambat' || lm > 0) {
+        lateCount += 1;
+        lateMinutes += lm;
+      }
+      const om = Math.max(0, Math.round(Number(l.overtimeMinutes) || 0));
+      if (l.clockOutStatus === 'Lembur' || om > 0) {
+        overtimeCount += 1;
+        overtimeMinutes += om;
+      }
+      if (l.clockOutStatus === 'Pulang Awal') {
+        earlyLeaveCount += 1;
+      }
+    });
+
+    return {
+      attendanceDays: distinctDays.size > 0 ? distinctDays.size : logCount,
+      lateCount,
+      lateMinutes,
+      overtimeCount,
+      overtimeMinutes,
+      earlyLeaveCount,
+    };
+  }
+
+  function hasOverlappingPaidPayroll(employeeId, periodKey, periodFrom, periodTo, excludeId = '') {
+    const list = Array.isArray(state.payrollRecords) ? state.payrollRecords : [];
+    const targetEmp = String(employeeId || '').trim();
+    if (!targetEmp) return null;
+    return (
+      list.find((r) => {
+        if (!r || r.status !== 'PAID') return false;
+        if (excludeId && r.id === excludeId) return false;
+        if (String(r.employeeId || '').trim() !== targetEmp) return false;
+        if (r.periodKey && periodKey && r.periodKey === periodKey) return true;
+        if (r.periodFrom && r.periodTo && periodFrom && periodTo) {
+          return r.periodFrom <= periodTo && r.periodTo >= periodFrom;
+        }
+        return false;
+      }) || null
+    );
+  }
+
+  function syncActiveEmployeesForPayrollPeriod(range, { createMissing = true, silent = true } = {}) {
+    state.payrollSettings = Store.normalizePayrollSettings(state.payrollSettings);
+    state.payrollRecords = Array.isArray(state.payrollRecords)
+      ? state.payrollRecords.map((r) => Store.normalizePayrollRecord(r)).filter(Boolean)
+      : [];
+
+    const sortedActive = sortCashierAccountsOwnerLast(
+      (state.cashiers || []).filter((c) => c && String(c.status || 'Aktif') !== 'Nonaktif')
+    );
+    const activeCashiers = Array.isArray(sortedActive) ? sortedActive : (sortedActive?.all || []);
+    const actor = getActiveUserActor();
+    let createdCount = 0;
+    let updatedAttCount = 0;
+
+    activeCashiers.forEach((emp) => {
+      const att = aggregateEmployeeAttendanceForPeriod(emp, range.from, range.to);
+      const existingIdx = state.payrollRecords.findIndex(
+        (r) => r && r.periodKey === range.periodKey && String(r.employeeId || '').trim() === String(emp.id || '').trim()
+      );
+      if (existingIdx !== -1) {
+        const cur = state.payrollRecords[existingIdx];
+        if (cur.status === 'DRAFT') {
+          const changed =
+            cur.attendanceDays !== att.attendanceDays ||
+            cur.lateCount !== att.lateCount ||
+            cur.lateMinutes !== att.lateMinutes ||
+            cur.overtimeCount !== att.overtimeCount ||
+            cur.overtimeMinutes !== att.overtimeMinutes ||
+            cur.earlyLeaveCount !== att.earlyLeaveCount ||
+            cur.employeeName !== emp.nama;
+          if (changed) {
+            state.payrollRecords[existingIdx] = Store.normalizePayrollRecord(
+              Object.assign({}, cur, {
+                employeeName: emp.nama,
+                employeeRole: emp.role,
+                employeeJabatan: emp.jabatan || '',
+                attendanceDays: att.attendanceDays,
+                lateCount: att.lateCount,
+                lateMinutes: att.lateMinutes,
+                overtimeCount: att.overtimeCount,
+                overtimeMinutes: att.overtimeMinutes,
+                earlyLeaveCount: att.earlyLeaveCount,
+                updatedAt: new Date().toISOString(),
+              })
+            );
+            updatedAttCount += 1;
+          }
+        }
+        return;
+      }
+
+      if (!createMissing) return;
+      const cfg = state.payrollSettings;
+      const tpl = (cfg.employeeTemplates && cfg.employeeTemplates[emp.id]) || {};
+      const baseSalary = Math.max(0, Number(tpl.baseSalary) || 0);
+      const shiftRate = tpl.shiftAllowanceRate !== undefined ? Number(tpl.shiftAllowanceRate) || 0 : Number(cfg.defaultShiftAllowanceRate) || 0;
+      const otRate = tpl.overtimeRatePerHour !== undefined ? Number(tpl.overtimeRatePerHour) || 0 : Number(cfg.defaultOvertimeRatePerHour) || 0;
+      const lateRate = tpl.lateDeductionRate !== undefined ? Number(tpl.lateDeductionRate) || 0 : Number(cfg.defaultLateDeductionPerOccasion) || 0;
+      const allowanceShift = Planner.roundCurrency(att.attendanceDays * shiftRate);
+      const overtimePay = Planner.roundCurrency((att.overtimeMinutes / 60) * otRate);
+      const lateDeduction = Planner.roundCurrency(att.lateCount * lateRate);
+      const bpjsDeduction = Math.max(0, Number(tpl.defaultBpjs) || 0);
+
+      const newRec = Store.normalizePayrollRecord({
+        id: Store.uid('pay'),
+        slipNo: `GAJI-${range.periodKey.replace(/[^0-9A-Za-z]/g, '')}-${String(emp.id || 'STF').replace(/[^0-9A-Za-z]/g, '')}`,
+        periodMode: range.mode,
+        periodKey: range.periodKey,
+        periodFrom: range.from,
+        periodTo: range.to,
+        periodLabel: range.label,
+        employeeId: emp.id,
+        employeeName: emp.nama,
+        employeeRole: emp.role,
+        employeeJabatan: emp.jabatan || '',
+        attendanceDays: att.attendanceDays,
+        lateCount: att.lateCount,
+        lateMinutes: att.lateMinutes,
+        overtimeCount: att.overtimeCount,
+        overtimeMinutes: att.overtimeMinutes,
+        earlyLeaveCount: att.earlyLeaveCount,
+        baseSalary,
+        allowanceShift,
+        overtimePay,
+        lateDeduction,
+        kasbonDeduction: 0,
+        bpjsDeduction,
+        otherDeduction: 0,
+        status: 'DRAFT',
+        fundingAccountCode: cfg.defaultFundingAccountCode || '1103',
+        note: tpl.defaultNotes || '',
+        createdBy: actor.name,
+        updatedBy: actor.name,
+      });
+      if (newRec) {
+        state.payrollRecords.push(newRec);
+        createdCount += 1;
+      }
+    });
+
+    if (createdCount > 0 || updatedAttCount > 0) {
+      persist();
+    }
+    if (!silent) {
+      showToast(
+        createdCount > 0 || updatedAttCount > 0
+          ? `Sinkronisasi selesai: ${createdCount} draft baru, ${updatedAttCount} absensi diperbarui.`
+          : 'Daftar karyawan aktif & ringkasan absensi periode ini sudah sinkron.'
+      );
+    }
+    return { createdCount, updatedAttCount };
+  }
+
+  function getPayrollRecordsForPeriod(range) {
+    const list = (Array.isArray(state.payrollRecords) ? state.payrollRecords : [])
+      .filter((r) => r && r.periodKey === range.periodKey);
+    // Pertahankan urutan Owner selalu di posisi paling bawah (konsisten dengan Daftar Akun)
+    return list.slice().sort((a, b) => {
+      const aOwner = Store.toAppRole(a.employeeRole) === 'owner' ? 1 : 0;
+      const bOwner = Store.toAppRole(b.employeeRole) === 'owner' ? 1 : 0;
+      if (aOwner !== bOwner) return aOwner - bOwner;
+      return String(a.employeeName || '').localeCompare(String(b.employeeName || ''));
+    });
+  }
+
+  function computePayrollSummary(records) {
+    const list = Array.isArray(records) ? records : [];
+    let totalBaseSalary = 0;
+    let totalAllowance = 0;
+    let totalOvertime = 0;
+    let totalDeductions = 0;
+    let totalNetPay = 0;
+    let totalPaidAmount = 0;
+    let totalUnpaidAmount = 0;
+    let draftCount = 0;
+    let approvedCount = 0;
+    let paidCount = 0;
+    let totalAttendDays = 0;
+    let totalLateCount = 0;
+    let totalLateMins = 0;
+    let totalOvertimeCount = 0;
+    let totalOvertimeMins = 0;
+
+    list.forEach((r) => {
+      totalBaseSalary = Planner.roundCurrency(totalBaseSalary + (Number(r.baseSalary) || 0));
+      totalAllowance = Planner.roundCurrency(totalAllowance + (Number(r.allowanceShift) || 0));
+      totalOvertime = Planner.roundCurrency(totalOvertime + (Number(r.overtimePay) || 0));
+      totalDeductions = Planner.roundCurrency(totalDeductions + (Number(r.totalDeductions) || 0));
+      const net = Number(r.netPay) || 0;
+      totalNetPay = Planner.roundCurrency(totalNetPay + net);
+      if (r.status === 'PAID') {
+        paidCount += 1;
+        totalPaidAmount = Planner.roundCurrency(totalPaidAmount + net);
+      } else {
+        if (r.status === 'APPROVED') approvedCount += 1;
+        else draftCount += 1;
+        totalUnpaidAmount = Planner.roundCurrency(totalUnpaidAmount + net);
+      }
+      totalAttendDays += Number(r.attendanceDays) || 0;
+      totalLateCount += Number(r.lateCount) || 0;
+      totalLateMins += Number(r.lateMinutes) || 0;
+      totalOvertimeCount += Number(r.overtimeCount) || 0;
+      totalOvertimeMins += Number(r.overtimeMinutes) || 0;
+    });
+
+    return {
+      totalCount: list.length,
+      totalBaseSalary,
+      totalAllowance,
+      totalOvertime,
+      totalDeductions,
+      totalNetPay,
+      totalPaidAmount,
+      totalUnpaidAmount,
+      draftCount,
+      approvedCount,
+      paidCount,
+      totalAttendDays,
+      totalLateCount,
+      totalLateMins,
+      totalOvertimeCount,
+      totalOvertimeMins,
+    };
+  }
+
+  function renderPayrollTab() {
+    if (!canAccessTab('payroll')) {
+      switchTab('pos');
+      return;
+    }
+
+    const range = resolvePayrollPeriodRange();
+    const canProcess = hasPermission('penggajian.process');
+
+    // Sinkronkan karyawan aktif & absensi untuk periode ini (hanya auto-create jika user bisa memproses atau belum ada data sama sekali)
+    const existingForPeriod = (state.payrollRecords || []).filter((r) => r && r.periodKey === range.periodKey);
+    if (canProcess || existingForPeriod.length === 0) {
+      syncActiveEmployeesForPayrollPeriod(range, { createMissing: canProcess, silent: true });
+    }
+
+    const monthWrap = document.getElementById('payMonthWrap');
+    const fromWrap = document.getElementById('payDateFromWrap');
+    const toWrap = document.getElementById('payDateToWrap');
+    if (monthWrap) monthWrap.hidden = range.mode !== 'MONTH';
+    if (fromWrap) fromWrap.hidden = range.mode !== 'CUSTOM';
+    if (toWrap) toWrap.hidden = range.mode !== 'CUSTOM';
+
+    const monthEl = document.getElementById('payMonthInput');
+    if (monthEl && range.ym && monthEl.value !== range.ym) monthEl.value = range.ym;
+    const fromEl = document.getElementById('payDateFrom');
+    const toEl = document.getElementById('payDateTo');
+    if (fromEl && fromEl.value !== range.from) fromEl.value = range.from;
+    if (toEl && toEl.value !== range.to) toEl.value = range.to;
+    payrollDateFrom = range.from;
+    payrollDateTo = range.to;
+
+    const pBar = document.getElementById('payPeriodBar');
+    if (pBar && typeof pBar.querySelectorAll === 'function') {
+      pBar.querySelectorAll('.btn-pay-period').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.payPeriod === range.mode);
+      });
+    }
+
+    const stEl = document.getElementById('payStatusFilter');
+    if (stEl && stEl.value !== payrollStatusFilter) stEl.value = payrollStatusFilter;
+
+    const accessBadge = document.getElementById('payrollAccessBadge');
+    if (accessBadge) {
+      accessBadge.textContent = canProcess ? 'Mode Proses & Bayar Aktif' : 'Mode Lihat Saja (Read-Only)';
+      accessBadge.className = canProcess ? 'badge badge-optimal sr-meta-badge' : 'badge badge-info sr-meta-badge';
+    }
+    const metaEl = document.getElementById('payrollPeriodMeta');
+    if (metaEl) {
+      metaEl.textContent = `Periode ${range.label} (${range.from} s/d ${range.to}) • Draft → Disetujui → Dibayar (otomatis Beban Gaji 6103, Kas/Bank & Jurnal Umum)`;
+    }
+
+    const allPeriodRecords = getPayrollRecordsForPeriod(range);
+    const filteredRecords = allPeriodRecords.filter((r) => {
+      if (payrollStatusFilter !== 'ALL' && r.status !== payrollStatusFilter) return false;
+      return true;
+    });
+
+    const summary = computePayrollSummary(filteredRecords);
+
+    const kpiEl = document.getElementById('payrollKpis');
+    if (kpiEl) {
+      kpiEl.innerHTML = `
+        <div class="kpi-card info">
+          <div class="kpi-label">Total Gaji Bersih (${escapeHtml(range.label)})</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(summary.totalNetPay)}</div>
+          <div class="kpi-sub">Pokok ${formatRupiah(summary.totalBaseSalary)} + Tunj/Lmbr ${formatRupiah(Planner.roundCurrency(summary.totalAllowance + summary.totalOvertime))} &minus; Pot. ${formatRupiah(summary.totalDeductions)}</div>
+        </div>
+        <div class="kpi-card ${summary.paidCount === summary.totalCount && summary.totalCount > 0 ? 'success' : 'warning'}">
+          <div class="kpi-label">Progres Pembayaran</div>
+          <div class="kpi-value tabular-nums">${summary.paidCount} / ${summary.totalCount} Dibayar</div>
+          <div class="kpi-sub">Draft: ${summary.draftCount} &bull; Disetujui: ${summary.approvedCount}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ringkasan Log Absensi</div>
+          <div class="kpi-value tabular-nums">${formatNumber(summary.totalAttendDays, 0)} Hari Hadir</div>
+          <div class="kpi-sub">Telat: ${summary.totalLateCount}x (${summary.totalLateMins} mnt) &bull; Lembur: ${summary.totalOvertimeCount}x (${summary.totalOvertimeMins} mnt)</div>
+        </div>
+        <div class="kpi-card ${summary.totalUnpaidAmount > 0 ? 'warning' : 'success'}">
+          <div class="kpi-label">Sudah Diposting ke Keuangan</div>
+          <div class="kpi-value tabular-nums">${formatRupiah(summary.totalPaidAmount)}</div>
+          <div class="kpi-sub">Belum dibayar: ${formatRupiah(summary.totalUnpaidAmount)}</div>
+        </div>
+      `;
+    }
+
+    const tbody = document.getElementById('payrollTableBody');
+    const tfoot = document.getElementById('payrollTableFoot');
+    if (!tbody || !tfoot) return;
+
+    if (!filteredRecords.length) {
+      tbody.innerHTML =
+        '<tr><td colspan="9" class="empty-state">Belum ada data penggajian untuk periode &amp; status ini. Klik "Tarik Karyawan &amp; Absensi" untuk membuat draft dari Daftar Akun aktif.</td></tr>';
+      tfoot.innerHTML = '';
+      return;
+    }
+
+    tbody.innerHTML = filteredRecords
+      .map((r) => {
+        const statusBadge =
+          r.status === 'PAID'
+            ? `<span class="badge badge-optimal">Dibayar</span><div class="sr-prod-sku">${escapeHtml(r.paidDate || '-')} • ${escapeHtml(r.fundingAccountCode)}</div>`
+            : r.status === 'APPROVED'
+            ? '<span class="badge badge-info">Disetujui</span><div class="sr-prod-sku">Siap dibayar</div>'
+            : '<span class="badge badge-reorder">Draft</span><div class="sr-prod-sku">Perlu dicek</div>';
+
+        const dedParts = [];
+        if (r.lateDeduction > 0) dedParts.push(`Telat ${formatRupiah(r.lateDeduction)}`);
+        if (r.kasbonDeduction > 0) dedParts.push(`Kasbon ${formatRupiah(r.kasbonDeduction)}`);
+        if (r.bpjsDeduction > 0) dedParts.push(`BPJS ${formatRupiah(r.bpjsDeduction)}`);
+        if (r.otherDeduction > 0) dedParts.push(`Lain ${formatRupiah(r.otherDeduction)}`);
+
+        let actionBtns = '';
+        if (canProcess && r.status === 'DRAFT') {
+          actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-edit" data-id="${escapeHtml(r.id)}">Edit</button>`;
+          actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-approve" data-id="${escapeHtml(r.id)}">Setujui</button>`;
+        } else if (canProcess && r.status === 'APPROVED') {
+          actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-revert" data-id="${escapeHtml(r.id)}" title="Kembalikan ke Draft untuk ubah nominal">Draft</button>`;
+          actionBtns += `<button type="button" class="btn btn-xs btn-primary btn-payroll-pay" data-id="${escapeHtml(r.id)}">Bayar</button>`;
+        }
+        actionBtns += `<button type="button" class="btn btn-xs btn-outline btn-payroll-slip" data-id="${escapeHtml(r.id)}" title="Cetak Slip Gaji A4">Slip</button>`;
+
+        return `
+          <tr data-payroll-id="${escapeHtml(r.id)}">
+            <td class="sr-prod-cell">
+              <div class="sr-prod-name">${escapeHtml(r.employeeName)}</div>
+              <div class="sr-prod-sku">${escapeHtml(r.employeeRole)}${r.employeeJabatan ? ` • ${escapeHtml(r.employeeJabatan)}` : ''} • ${escapeHtml(r.slipNo)}</div>
+            </td>
+            <td>
+              <div class="payroll-att-pills">
+                <span class="payroll-att-pill">Hadir ${r.attendanceDays} hr</span>
+                ${r.lateCount > 0 ? `<span class="payroll-att-pill is-late">Telat ${r.lateCount}x (${r.lateMinutes}m)</span>` : ''}
+                ${r.overtimeCount > 0 ? `<span class="payroll-att-pill is-overtime">Lembur ${r.overtimeCount}x (${r.overtimeMinutes}m)</span>` : ''}
+              </div>
+            </td>
+            <td class="num sr-nowrap">${formatRupiah(r.baseSalary)}</td>
+            <td class="num sr-nowrap">${formatRupiah(r.allowanceShift)}</td>
+            <td class="num sr-nowrap">${formatRupiah(r.overtimePay)}</td>
+            <td class="num sr-nowrap" title="${escapeHtml(dedParts.join(' | ') || 'Tidak ada potongan')}">${formatRupiah(r.totalDeductions)}${dedParts.length ? `<div class="sr-prod-sku">${escapeHtml(dedParts.slice(0, 2).join(' • '))}</div>` : ''}</td>
+            <td class="num sr-nowrap"><strong>${formatRupiah(r.netPay)}</strong></td>
+            <td class="sr-nowrap">${statusBadge}</td>
+            <td class="col-center"><div class="payroll-actions-cell">${actionBtns}</div></td>
+          </tr>`;
+      })
+      .join('');
+
+    tfoot.innerHTML = `
+      <tr>
+        <td colspan="2">TOTAL (${formatNumber(filteredRecords.length, 0)} Karyawan)</td>
+        <td class="num sr-nowrap">${formatRupiah(summary.totalBaseSalary)}</td>
+        <td class="num sr-nowrap">${formatRupiah(summary.totalAllowance)}</td>
+        <td class="num sr-nowrap">${formatRupiah(summary.totalOvertime)}</td>
+        <td class="num sr-nowrap">${formatRupiah(summary.totalDeductions)}</td>
+        <td class="num sr-nowrap">${formatRupiah(summary.totalNetPay)}</td>
+        <td colspan="2" class="sr-nowrap">${summary.paidCount}/${summary.totalCount} Dibayar</td>
+      </tr>`;
+  }
+
+  function updatePayrollEditPreview() {
+    const numVal = (id) => Math.max(0, Number(document.getElementById(id)?.value) || 0);
+    const earnings = Planner.roundCurrency(numVal('payEditBaseSalary') + numVal('payEditAllowance') + numVal('payEditOvertime'));
+    const deductions = Planner.roundCurrency(
+      numVal('payEditLateDeduction') + numVal('payEditKasbon') + numVal('payEditBpjs') + numVal('payEditOtherDeduction')
+    );
+    const net = Math.max(0, Planner.roundCurrency(earnings - deductions));
+    const eEl = document.getElementById('payPreviewEarnings');
+    const dEl = document.getElementById('payPreviewDeductions');
+    const nEl = document.getElementById('payPreviewNet');
+    if (eEl) eEl.textContent = formatRupiah(earnings);
+    if (dEl) dEl.textContent = formatRupiah(deductions);
+    if (nEl) nEl.textContent = formatRupiah(net);
+  }
+
+  function openPayrollEditModal(recordId) {
+    if (!hasPermission('penggajian.process')) {
+      showToast('Anda tidak memiliki izin Proses Penggajian (penggajian.process).', 'warning');
+      return;
+    }
+    const rec = (state.payrollRecords || []).find((r) => r && r.id === recordId);
+    if (!rec) return;
+    if (rec.status !== 'DRAFT') {
+      showToast(
+        rec.status === 'PAID'
+          ? 'Slip gaji sudah dibayar & diposting, tidak dapat diubah.'
+          : 'Kembalikan status ke Draft terlebih dahulu untuk mengubah nominal.',
+        'warning'
+      );
+      return;
+    }
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = String(val ?? '');
+    };
+    setVal('payEditRecordId', rec.id);
+    const titleEl = document.getElementById('payrollEditModalTitle');
+    if (titleEl) titleEl.textContent = `Atur Gaji — ${rec.employeeName}`;
+    const subEl = document.getElementById('payrollEditModalSub');
+    if (subEl) subEl.textContent = `${rec.slipNo} • Periode ${rec.periodLabel} (${rec.periodFrom} s/d ${rec.periodTo})`;
+    const attSumEl = document.getElementById('payEditAttendanceSummary');
+    if (attSumEl) {
+      attSumEl.textContent = `Log Absensi: Hadir ${rec.attendanceDays} hari • Terlambat ${rec.lateCount}x (${rec.lateMinutes} mnt) • Lembur ${rec.overtimeCount}x (${rec.overtimeMinutes} mnt)`;
+    }
+    setVal('payEditBaseSalary', rec.baseSalary);
+    setVal('payEditAllowance', rec.allowanceShift);
+    setVal('payEditOvertime', rec.overtimePay);
+    setVal('payEditLateDeduction', rec.lateDeduction);
+    setVal('payEditKasbon', rec.kasbonDeduction);
+    setVal('payEditBpjs', rec.bpjsDeduction);
+    setVal('payEditOtherDeduction', rec.otherDeduction);
+    setVal('payEditFundingAccount', rec.fundingAccountCode || '1103');
+    setVal('payEditNote', rec.note || '');
+    const saveTplEl = document.getElementById('payEditSaveTemplate');
+    if (saveTplEl) saveTplEl.checked = true;
+    updatePayrollEditPreview();
+    openModal('payrollEditModal');
+  }
+
+  function autoCalcPayrollEditFromAttendance() {
+    const recId = String(document.getElementById('payEditRecordId')?.value || '').trim();
+    const rec = (state.payrollRecords || []).find((r) => r && r.id === recId);
+    if (!rec) return;
+    const cfg = Store.normalizePayrollSettings(state.payrollSettings);
+    const tpl = (cfg.employeeTemplates && cfg.employeeTemplates[rec.employeeId]) || {};
+    const shiftRate = tpl.shiftAllowanceRate !== undefined ? Number(tpl.shiftAllowanceRate) || 0 : Number(cfg.defaultShiftAllowanceRate) || 0;
+    const otRate = tpl.overtimeRatePerHour !== undefined ? Number(tpl.overtimeRatePerHour) || 0 : Number(cfg.defaultOvertimeRatePerHour) || 0;
+    const lateRate = tpl.lateDeductionRate !== undefined ? Number(tpl.lateDeductionRate) || 0 : Number(cfg.defaultLateDeductionPerOccasion) || 0;
+
+    const allowEl = document.getElementById('payEditAllowance');
+    const otEl = document.getElementById('payEditOvertime');
+    const lateEl = document.getElementById('payEditLateDeduction');
+    if (allowEl) allowEl.value = String(Planner.roundCurrency(rec.attendanceDays * shiftRate));
+    if (otEl) otEl.value = String(Planner.roundCurrency((rec.overtimeMinutes / 60) * otRate));
+    if (lateEl) lateEl.value = String(Planner.roundCurrency(rec.lateCount * lateRate));
+    updatePayrollEditPreview();
+    showToast('Tunjangan shift, lembur & potongan telat dihitung dari Log Absensi.');
+  }
+
+  function handlePayrollEditSubmit(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!hasPermission('penggajian.process')) {
+      showToast('Anda tidak memiliki izin Proses Penggajian (penggajian.process).', 'warning');
+      return;
+    }
+    const recId = String(document.getElementById('payEditRecordId')?.value || '').trim();
+    const idx = (state.payrollRecords || []).findIndex((r) => r && r.id === recId);
+    if (idx === -1) return;
+    const cur = state.payrollRecords[idx];
+    if (cur.status !== 'DRAFT') {
+      showToast('Hanya slip berstatus Draft yang dapat diubah.', 'warning');
+      return;
+    }
+
+    const numVal = (id) => Math.max(0, Planner.roundCurrency(Number(document.getElementById(id)?.value) || 0));
+    const baseSalary = numVal('payEditBaseSalary');
+    const allowanceShift = numVal('payEditAllowance');
+    const overtimePay = numVal('payEditOvertime');
+    const lateDeduction = numVal('payEditLateDeduction');
+    const kasbonDeduction = numVal('payEditKasbon');
+    const bpjsDeduction = numVal('payEditBpjs');
+    const otherDeduction = numVal('payEditOtherDeduction');
+    const fundingAccountCode = String(document.getElementById('payEditFundingAccount')?.value || '1103').trim();
+    const note = String(document.getElementById('payEditNote')?.value || '').trim();
+    const saveTemplate = Boolean(document.getElementById('payEditSaveTemplate')?.checked);
+    const actor = getActiveUserActor();
+
+    const updated = Store.normalizePayrollRecord(
+      Object.assign({}, cur, {
+        baseSalary,
+        allowanceShift,
+        overtimePay,
+        lateDeduction,
+        kasbonDeduction,
+        bpjsDeduction,
+        otherDeduction,
+        fundingAccountCode,
+        note,
+        updatedAt: new Date().toISOString(),
+        updatedBy: actor.name,
+      })
+    );
+    state.payrollRecords[idx] = updated;
+
+    if (saveTemplate && updated.employeeId) {
+      state.payrollSettings = Store.normalizePayrollSettings(state.payrollSettings);
+      const prevTpl = state.payrollSettings.employeeTemplates[updated.employeeId] || {};
+      state.payrollSettings.employeeTemplates[updated.employeeId] = Object.assign({}, prevTpl, {
+        baseSalary: updated.baseSalary,
+        defaultBpjs: updated.bpjsDeduction,
+        defaultNotes: updated.note,
+      });
+    }
+
+    recordAuditLog({
+      module: 'PENGGAJIAN',
+      action: 'PAYROLL_UPDATE',
+      refNo: updated.slipNo,
+      summary: `Komponen gaji ${updated.employeeName} (${updated.periodLabel}) diperbarui — Gaji Bersih: ${formatRupiah(updated.netPay)}`,
+    });
+
+    persist();
+    clearModalDirtySnapshot('payrollEditModal');
+    closeModal('payrollEditModal');
+    renderActiveTab();
+    showToast(`Komponen gaji ${updated.employeeName} berhasil disimpan (${formatRupiah(updated.netPay)}).`);
+  }
+
+  function approvePayrollRecord(recordId) {
+    if (!hasPermission('penggajian.process')) {
+      showToast('Anda tidak memiliki izin Proses Penggajian (penggajian.process).', 'warning');
+      return;
+    }
+    const idx = (state.payrollRecords || []).findIndex((r) => r && r.id === recordId);
+    if (idx === -1) return;
+    const rec = state.payrollRecords[idx];
+    if (rec.status !== 'DRAFT') {
+      showToast('Slip ini sudah disetujui atau dibayarkan.', 'warning');
+      return;
+    }
+    if ((Number(rec.netPay) || 0) <= 0) {
+      showToast('Total Gaji Bersih masih Rp 0,00. Klik Edit untuk mengisi komponen gaji terlebih dahulu.', 'warning');
+      return;
+    }
+    const dupPaid = hasOverlappingPaidPayroll(rec.employeeId, rec.periodKey, rec.periodFrom, rec.periodTo, rec.id);
+    if (dupPaid) {
+      showToast(
+        `Tidak dapat menyetujui: ${rec.employeeName} sudah memiliki slip DIBAYAR (${dupPaid.slipNo}) untuk periode ${dupPaid.periodLabel}.`,
+        'error'
+      );
+      return;
+    }
+    const actor = getActiveUserActor();
+    const nowIso = new Date().toISOString();
+    state.payrollRecords[idx] = Store.normalizePayrollRecord(
+      Object.assign({}, rec, {
+        status: 'APPROVED',
+        approvedAt: nowIso,
+        approvedBy: actor.name,
+        updatedAt: nowIso,
+        updatedBy: actor.name,
+      })
+    );
+    recordAuditLog({
+      module: 'PENGGAJIAN',
+      action: 'PAYROLL_APPROVE',
+      refNo: rec.slipNo,
+      summary: `Slip gaji ${rec.employeeName} (${rec.periodLabel}) disetujui — Gaji Bersih: ${formatRupiah(rec.netPay)}`,
+    });
+    persist();
+    renderActiveTab();
+    showToast(`Slip gaji ${rec.employeeName} disetujui dan siap dibayarkan.`);
+  }
+
+  function revertPayrollToDraft(recordId) {
+    if (!hasPermission('penggajian.process')) return;
+    const idx = (state.payrollRecords || []).findIndex((r) => r && r.id === recordId);
+    if (idx === -1) return;
+    const rec = state.payrollRecords[idx];
+    if (rec.status !== 'APPROVED') {
+      showToast('Hanya slip berstatus Disetujui yang dapat dikembalikan ke Draft.', 'warning');
+      return;
+    }
+    const actor = getActiveUserActor();
+    state.payrollRecords[idx] = Store.normalizePayrollRecord(
+      Object.assign({}, rec, {
+        status: 'DRAFT',
+        approvedAt: null,
+        approvedBy: '',
+        updatedAt: new Date().toISOString(),
+        updatedBy: actor.name,
+      })
+    );
+    persist();
+    renderActiveTab();
+    showToast(`Slip gaji ${rec.employeeName} dikembalikan ke status Draft.`);
+  }
+
+  function updatePayrollPayBalanceHint() {
+    const hintEl = document.getElementById('payConfirmBalanceHint');
+    const accCode = String(document.getElementById('payConfirmFundingAccount')?.value || '1103').trim();
+    if (!hintEl) return;
+    if (Accounting && typeof Accounting.computeCashBankBalances === 'function') {
+      const cb = Accounting.computeCashBankBalances(state);
+      const found = (cb.accounts || []).find((a) => a.code === accCode);
+      if (found) {
+        hintEl.textContent = `Saldo saat ini ${found.code} (${found.name}): ${formatRupiah(found.balance)} — otomatis berkurang saat diposting.`;
+        return;
+      }
+    }
+    hintEl.textContent = `Sumber dana ${getPayrollFundingAccountLabel(accCode)} akan otomatis berkurang saat diposting.`;
+  }
+
+  function openPayrollPayModal(recordId) {
+    if (!hasPermission('penggajian.process')) {
+      showToast('Anda tidak memiliki izin Proses Penggajian (penggajian.process).', 'warning');
+      return;
+    }
+    const rec = (state.payrollRecords || []).find((r) => r && r.id === recordId);
+    if (!rec) return;
+    if (rec.status === 'PAID' || rec.expenseId || rec.journalId) {
+      showToast(`Slip ${rec.slipNo} sudah dibayar & diposting (double-posting dicegah).`, 'warning');
+      return;
+    }
+    if (rec.status !== 'APPROVED') {
+      showToast('Slip gaji harus disetujui (Disetujui) terlebih dahulu sebelum dibayarkan.', 'warning');
+      return;
+    }
+    const dupPaid = hasOverlappingPaidPayroll(rec.employeeId, rec.periodKey, rec.periodFrom, rec.periodTo, rec.id);
+    if (dupPaid) {
+      showToast(
+        `Double-posting dicegah: ${rec.employeeName} sudah dibayar pada slip ${dupPaid.slipNo} (${dupPaid.periodLabel}).`,
+        'error'
+      );
+      return;
+    }
+
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = String(v ?? '');
+    };
+    setVal('payConfirmRecordId', rec.id);
+    const empEl = document.getElementById('payConfirmEmployeeLabel');
+    if (empEl) empEl.textContent = `${rec.employeeName} (${rec.slipNo})`;
+    const perEl = document.getElementById('payConfirmPeriodLabel');
+    if (perEl) perEl.textContent = `${rec.periodLabel} (${rec.periodFrom} s/d ${rec.periodTo})`;
+    const amtEl = document.getElementById('payConfirmNetAmount');
+    if (amtEl) amtEl.textContent = formatRupiah(rec.netPay);
+    setVal('payConfirmDate', Store.todayIso());
+    setVal('payConfirmProofRef', rec.proofRef || rec.slipNo);
+    setVal('payConfirmFundingAccount', rec.fundingAccountCode || state.payrollSettings?.defaultFundingAccountCode || '1103');
+    setVal('payConfirmNote', rec.note || '');
+    updatePayrollPayBalanceHint();
+    openModal('payrollPayModal');
+  }
+
+  function handlePayrollPaySubmit(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!hasPermission('penggajian.process')) {
+      showToast('Anda tidak memiliki izin Proses Penggajian (penggajian.process).', 'warning');
+      return;
+    }
+    const recId = String(document.getElementById('payConfirmRecordId')?.value || '').trim();
+    const idx = (state.payrollRecords || []).findIndex((r) => r && r.id === recId);
+    if (idx === -1) return;
+    const rec = state.payrollRecords[idx];
+
+    // Guard anti double-posting berlapis (record status, overlap periode+karyawan, & expenseId unik)
+    if (rec.status === 'PAID' || rec.expenseId || rec.journalId) {
+      showToast(`Double-posting dicegah: slip ${rec.slipNo} sudah berstatus Dibayar.`, 'error');
+      return;
+    }
+    if (rec.status !== 'APPROVED') {
+      showToast('Slip gaji harus berstatus Disetujui sebelum dibayarkan.', 'warning');
+      return;
+    }
+    const dupPaid = hasOverlappingPaidPayroll(rec.employeeId, rec.periodKey, rec.periodFrom, rec.periodTo, rec.id);
+    if (dupPaid) {
+      showToast(
+        `Double-posting dicegah: gaji ${rec.employeeName} untuk periode ${rec.periodLabel} sudah diposting di slip ${dupPaid.slipNo}.`,
+        'error'
+      );
+      return;
+    }
+    const expId = `exp_pay_${rec.id}`;
+    state.expenses = Array.isArray(state.expenses) ? state.expenses : [];
+    if (state.expenses.some((ex) => ex && (ex.id === expId || ex.payrollId === rec.id))) {
+      showToast(`Double-posting dicegah: beban gaji untuk slip ${rec.slipNo} sudah tercatat.`, 'error');
+      return;
+    }
+
+    const paidDate = String(document.getElementById('payConfirmDate')?.value || Store.todayIso()).trim();
+    const proofRef = String(document.getElementById('payConfirmProofRef')?.value || rec.slipNo).trim() || rec.slipNo;
+    const fundingAccountCode = String(document.getElementById('payConfirmFundingAccount')?.value || rec.fundingAccountCode || '1103').trim();
+    const extraNote = String(document.getElementById('payConfirmNote')?.value || '').trim();
+    const fundingSource = fundingAccountCode === '1101' ? 'POS_DRAWER' : 'STORE_OWNER';
+    const paymentMethod =
+      fundingAccountCode === '1103'
+        ? 'TRANSFER'
+        : fundingAccountCode === '1104'
+        ? 'QRIS'
+        : fundingAccountCode === '1105'
+        ? 'EWALLET'
+        : 'TUNAI';
+
+    const actor = getActiveUserActor();
+    const nowIso = new Date().toISOString();
+    const activeShift = fundingSource === 'POS_DRAWER' ? getActiveShift() : null;
+
+    // 1. Catat otomatis ke Beban Operasional (kategori Gaji Karyawan, akun 6103)
+    const expenseNote = `Pembayaran Gaji ${rec.employeeName} — ${rec.periodLabel}${extraNote ? ` (${extraNote})` : ''}`;
+    const expRec = Store.normalizeExpenseRecord({
+      id: expId,
+      date: paidDate,
+      category: 'Gaji Karyawan',
+      accountCode: '6103',
+      proofRef,
+      note: expenseNote,
+      amount: rec.netPay,
+      paymentMethod,
+      fundingSource,
+      fundingAccountCode,
+      shiftId: activeShift ? activeShift.id : '',
+      shiftNo: activeShift ? (activeShift.shiftNo || '') : '',
+      createdBy: actor.name,
+      createdAt: nowIso,
+      updatedBy: '',
+      updatedAt: null,
+    });
+    expRec.payrollId = rec.id;
+    expRec.payrollPeriodKey = rec.periodKey;
+    expRec.payrollEmployeeId = rec.employeeId;
+    state.expenses.push(expRec);
+
+    // 2. Posting Jurnal Umum (Debit 6103 Beban Gaji Karyawan / Kredit Akun Kas-Bank terpilih -> otomatis kurangi saldo Kas, Bank & Mutasi)
+    let postedJournalId = '';
+    if (Accounting && typeof Accounting.postExpenseJournal === 'function') {
+      const jrRes = Accounting.postExpenseJournal(state, expRec, actor.name);
+      if (jrRes && jrRes.ok && jrRes.entry) {
+        postedJournalId = jrRes.entry.id || '';
+      }
+    }
+
+    if (activeShift && activeShift.id) {
+      recomputeClosedShiftCash(activeShift.id);
+    }
+
+    // 3. Tandai slip sebagai PAID & kunci
+    state.payrollRecords[idx] = Store.normalizePayrollRecord(
+      Object.assign({}, rec, {
+        status: 'PAID',
+        fundingAccountCode,
+        paidDate,
+        paidAt: nowIso,
+        paidBy: actor.name,
+        proofRef,
+        note: extraNote || rec.note,
+        expenseId: expRec.id,
+        journalId: postedJournalId,
+        updatedAt: nowIso,
+        updatedBy: actor.name,
+      })
+    );
+
+    recordAuditLog({
+      module: 'PENGGAJIAN',
+      action: 'PAYROLL_PAY',
+      refNo: proofRef,
+      summary: `Gaji ${rec.employeeName} (${rec.periodLabel}) dibayar ${formatRupiah(rec.netPay)} via ${getPayrollFundingAccountLabel(fundingAccountCode)} — masuk Beban Gaji 6103 & Jurnal Umum.`,
+    });
+
+    persist();
+    clearModalDirtySnapshot('payrollPayModal');
+    closeModal('payrollPayModal');
+    renderActiveTab();
+    showToast(
+      `Gaji ${rec.employeeName} (${formatRupiah(rec.netPay)}) berhasil dibayar & diposting ke Beban Gaji, Kas/Bank, dan Jurnal Umum.`
+    );
+  }
+
+  function printPayrollSlipById(recordId) {
+    if (!canAccessTab('payroll')) return;
+    const rec = (state.payrollRecords || []).find((r) => r && r.id === recordId);
+    if (!rec) return;
+    if (typeof Export.printPayrollSlip === 'function') {
+      Export.printPayrollSlip({
+        settings: state.settings,
+        record: rec,
+        fundingAccountName: getPayrollFundingAccountLabel(rec.fundingAccountCode),
+        printedBy: getActiveUserActor().name,
+      });
+    }
+  }
+
+  function exportPayrollCsv() {
+    if (!canAccessTab('payroll')) return;
+    if (typeof Export.exportCsv !== 'function') return;
+    const range = resolvePayrollPeriodRange();
+    const list = getPayrollRecordsForPeriod(range).filter((r) =>
+      payrollStatusFilter === 'ALL' ? true : r.status === payrollStatusFilter
+    );
+    const summary = computePayrollSummary(list);
+    const headers = [
+      'No. Slip',
+      'Periode',
+      'ID Karyawan',
+      'Nama',
+      'Role',
+      'Hadir (Hr)',
+      'Telat (x)',
+      'Telat (Mnt)',
+      'Lembur (x)',
+      'Lembur (Mnt)',
+      'Gaji Pokok',
+      'Tunjangan/Shift',
+      'Lembur (Rp)',
+      'Pot. Telat',
+      'Pot. Kasbon',
+      'Pot. BPJS',
+      'Pot. Lain',
+      'Total Potongan',
+      'Gaji Bersih',
+      'Status',
+      'Tgl Bayar',
+      'Sumber Dana',
+    ];
+    const rows = list.map((r) => [
+      r.slipNo,
+      r.periodLabel,
+      r.employeeId,
+      r.employeeName,
+      r.employeeRole,
+      r.attendanceDays,
+      r.lateCount,
+      r.lateMinutes,
+      r.overtimeCount,
+      r.overtimeMinutes,
+      r.baseSalary,
+      r.allowanceShift,
+      r.overtimePay,
+      r.lateDeduction,
+      r.kasbonDeduction,
+      r.bpjsDeduction,
+      r.otherDeduction,
+      r.totalDeductions,
+      r.netPay,
+      r.status,
+      r.paidDate || '-',
+      r.fundingAccountCode || '-',
+    ]);
+    rows.push([
+      'TOTAL',
+      range.label,
+      `${list.length} Staf`,
+      '',
+      '',
+      summary.totalAttendDays,
+      summary.totalLateCount,
+      summary.totalLateMins,
+      summary.totalOvertimeCount,
+      summary.totalOvertimeMins,
+      summary.totalBaseSalary,
+      summary.totalAllowance,
+      summary.totalOvertime,
+      '',
+      '',
+      '',
+      '',
+      summary.totalDeductions,
+      summary.totalNetPay,
+      `${summary.paidCount}/${summary.totalCount} Dibayar`,
+      '',
+      '',
+    ]);
+    Export.exportCsv(`penggajian-${range.periodKey.replace(/[^0-9A-Za-z-]/g, '_')}.csv`, headers, rows);
+    showToast('Rekap Penggajian berhasil diekspor ke CSV.');
+  }
+
+  function printPayrollSummaryPage() {
+    if (!canAccessTab('payroll')) return;
+    const range = resolvePayrollPeriodRange();
+    const list = getPayrollRecordsForPeriod(range).filter((r) =>
+      payrollStatusFilter === 'ALL' ? true : r.status === payrollStatusFilter
+    );
+    const summary = computePayrollSummary(list);
+    const stLabelMap = { ALL: 'Semua Status', DRAFT: 'Draft', APPROVED: 'Disetujui', PAID: 'Dibayar' };
+    if (typeof Export.printPayrollSummary === 'function') {
+      Export.printPayrollSummary({
+        settings: state.settings,
+        periodLabel: `${range.label} (${range.from} s/d ${range.to})`,
+        statusLabel: stLabelMap[payrollStatusFilter] || 'Semua Status',
+        records: list,
+        summary,
+        printedBy: getActiveUserActor().name,
+      });
+    }
+  }
+
   // ==================== HALAMAN DEDICATED: LABA RUGI (INCOME STATEMENT) ====================
   function resolvePnlDateRange() {
     const todayStr = Store.todayIso();
@@ -19418,6 +20447,22 @@
         return code || name ? `COA: ${code} ${name}`.trim() : 'Akun COA';
       },
     },
+    payrollEditModal: {
+      formId: 'payrollEditForm',
+      label: 'Komponen Gaji Karyawan',
+      isEditMode: () => true,
+      getIdentity: () => getTrimmedText('payrollEditModalTitle', 'Komponen Gaji Karyawan'),
+    },
+    payrollPayModal: {
+      formId: 'payrollPayForm',
+      label: 'Pembayaran & Posting Gaji',
+      isEditMode: () => true,
+      getIdentity: () => {
+        const emp = getTrimmedText('payConfirmEmployeeLabel', 'Karyawan');
+        const net = getTrimmedText('payConfirmNetAmount', '');
+        return net ? `${emp} — ${net}` : emp;
+      },
+    },
   };
 
   const FORM_SAVE_GUARD_REGISTRY = {
@@ -19441,6 +20486,8 @@
     purchaseReturnForm: { modalId: 'purchaseReturnModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.purchaseReturnModal.getIdentity() },
     manualJournalForm: { modalId: 'manualJournalModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.manualJournalModal.getIdentity() },
     coaAccountForm: { modalId: 'coaAccountModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.coaAccountModal.getIdentity() },
+    payrollEditForm: { modalId: 'payrollEditModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.payrollEditModal.getIdentity() },
+    payrollPayForm: { modalId: 'payrollPayModal', requireEditMode: false, isEditMode: () => true, getIdentity: () => MODAL_GUARD_REGISTRY.payrollPayModal.getIdentity() },
     empScheduleSettingsForm: { inlineTab: 'employees', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Jadwal Shift' },
     settingsForm: { inlineTab: 'settings', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Toko & Gemini AI' },
     printerSettingsForm: { inlineTab: 'settings', requireEditMode: false, isEditMode: () => true, getIdentity: () => 'Pengaturan Printer Struk & Termal (58mm)' },
@@ -28097,6 +29144,7 @@
         setPrItemPickerOpen(false);
         const prSearchEl = document.getElementById('prItemSearchInput');
         if (prSearchEl) prSearchEl.value = '';
+        payrollStatusFilter = 'ALL';
         clearPrivateViewsDom();
         closeAllOverlaysForAuthTransition();
         persist();
@@ -28636,6 +29684,97 @@
     });
     document.getElementById('btnPrExportCsv')?.addEventListener('click', exportPurchaseReportCsv);
     document.getElementById('btnPrPrint')?.addEventListener('click', printPurchaseReportPage);
+
+    // ==================== MODUL PENGGAJIAN KARYAWAN EVENTS ====================
+    document.getElementById('payPeriodBar')?.addEventListener('click', (e) => {
+      const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-pay-period') : null;
+      if (!btn || !btn.dataset?.payPeriod) return;
+      payrollPeriodMode = btn.dataset.payPeriod === 'CUSTOM' ? 'CUSTOM' : 'MONTH';
+      renderPayrollTab();
+    });
+    document.getElementById('payMonthInput')?.addEventListener('change', (e) => {
+      payrollMonthVal = String(e.target?.value || Store.todayIso().slice(0, 7));
+      payrollPeriodMode = 'MONTH';
+      renderPayrollTab();
+    });
+    document.getElementById('payDateFrom')?.addEventListener('change', (e) => {
+      payrollDateFrom = String(e.target?.value || '');
+      payrollPeriodMode = 'CUSTOM';
+      renderPayrollTab();
+    });
+    document.getElementById('payDateTo')?.addEventListener('change', (e) => {
+      payrollDateTo = String(e.target?.value || '');
+      payrollPeriodMode = 'CUSTOM';
+      renderPayrollTab();
+    });
+    document.getElementById('payStatusFilter')?.addEventListener('change', (e) => {
+      payrollStatusFilter = String(e.target?.value || 'ALL');
+      renderPayrollTab();
+    });
+    document.getElementById('btnPayrollSyncActive')?.addEventListener('click', () => {
+      if (!hasPermission('penggajian.process')) {
+        showToast('Perlu izin Proses Penggajian (penggajian.process).', 'warning');
+        return;
+      }
+      const range = resolvePayrollPeriodRange();
+      syncActiveEmployeesForPayrollPeriod(range, { createMissing: true, silent: false });
+      renderPayrollTab();
+    });
+    document.getElementById('btnPayrollExportCsv')?.addEventListener('click', exportPayrollCsv);
+    document.getElementById('btnPayrollPrintSummary')?.addEventListener('click', printPayrollSummaryPage);
+
+    document.getElementById('payrollTableBody')?.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const editBtn = target.closest('.btn-payroll-edit');
+      if (editBtn && editBtn.dataset?.id) {
+        openPayrollEditModal(editBtn.dataset.id);
+        return;
+      }
+      const approveBtn = target.closest('.btn-payroll-approve');
+      if (approveBtn && approveBtn.dataset?.id) {
+        const rec = (state.payrollRecords || []).find((r) => r && r.id === approveBtn.dataset.id);
+        if (!rec) return;
+        confirmSaveAction({
+          guardKey: `payroll_approve_${rec.id}`,
+          title: 'Setujui Slip Gaji?',
+          identity: `${rec.employeeName} (${rec.slipNo}) — ${formatRupiah(rec.netPay)}`,
+          message: 'Setujui perhitungan gaji ini agar siap masuk tahap pembayaran & posting jurnal?',
+          onConfirm: () => approvePayrollRecord(rec.id),
+        });
+        return;
+      }
+      const revertBtn = target.closest('.btn-payroll-revert');
+      if (revertBtn && revertBtn.dataset?.id) {
+        revertPayrollToDraft(revertBtn.dataset.id);
+        return;
+      }
+      const payBtn = target.closest('.btn-payroll-pay');
+      if (payBtn && payBtn.dataset?.id) {
+        openPayrollPayModal(payBtn.dataset.id);
+        return;
+      }
+      const slipBtn = target.closest('.btn-payroll-slip');
+      if (slipBtn && slipBtn.dataset?.id) {
+        printPayrollSlipById(slipBtn.dataset.id);
+      }
+    });
+
+    [
+      'payEditBaseSalary',
+      'payEditAllowance',
+      'payEditOvertime',
+      'payEditLateDeduction',
+      'payEditKasbon',
+      'payEditBpjs',
+      'payEditOtherDeduction',
+    ].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', updatePayrollEditPreview);
+    });
+    document.getElementById('btnPayAutoCalcAttendance')?.addEventListener('click', autoCalcPayrollEditFromAttendance);
+    document.getElementById('payrollEditForm')?.addEventListener('submit', handlePayrollEditSubmit);
+    document.getElementById('payConfirmFundingAccount')?.addEventListener('change', updatePayrollPayBalanceHint);
+    document.getElementById('payrollPayForm')?.addEventListener('submit', handlePayrollPaySubmit);
 
     document.getElementById('expenseCategorySelect')?.addEventListener('change', (e) => {
       const coaSel = document.getElementById('expenseCoaSelect');

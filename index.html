@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101j" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101k" />
 </head>
 
 <body class="is-auth-locked">
@@ -171,6 +171,18 @@
                 </svg></span>
               <span class="nav-sublabel">Log Absensi</span>
               <span class="nav-badge" id="navCashierHandoverBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-subitem" data-tab="payroll" data-subkey="payroll"
+              title="Hitung gaji karyawan, absensi, slip gaji &amp; posting jurnal">
+              <span class="nav-subicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="20" height="12" x="2" y="6" rx="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <path d="M6 12h.01M18 12h.01" />
+                </svg></span>
+              <span class="nav-sublabel">Penggajian</span>
+              <span class="nav-badge" id="navPayrollDraftBadge" title="Slip gaji menunggu persetujuan / pembayaran"
+                hidden>0</span>
             </button>
           </div>
         </div>
@@ -3201,6 +3213,110 @@
                   </table>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB: PENGGAJIAN KARYAWAN ==================== -->
+        <section class="tab-panel" id="tab-payroll">
+          <div class="card sr-filter-card" style="margin-bottom:1.05rem;">
+            <div class="sr-filter-top">
+              <div class="finance-period-group" id="payPeriodBar" role="group" aria-label="Mode Periode Penggajian">
+                <button type="button" class="btn btn-sm btn-outline btn-pay-period active"
+                  data-pay-period="MONTH">Bulanan</button>
+                <button type="button" class="btn btn-sm btn-outline btn-pay-period" data-pay-period="CUSTOM">Rentang
+                  Tanggal</button>
+              </div>
+              <div class="finance-date-range sr-date-range">
+                <label class="finance-date-field" id="payMonthWrap">
+                  <span>Bulan</span>
+                  <input type="month" id="payMonthInput" aria-label="Pilih Bulan Penggajian" />
+                </label>
+                <label class="finance-date-field" id="payDateFromWrap" hidden>
+                  <span>Mulai</span>
+                  <input type="date" id="payDateFrom" aria-label="Tanggal Mulai Penggajian" />
+                </label>
+                <label class="finance-date-field" id="payDateToWrap" hidden>
+                  <span>Akhir</span>
+                  <input type="date" id="payDateTo" aria-label="Tanggal Akhir Penggajian" />
+                </label>
+                <select id="payStatusFilter" class="pr-filter-select pay-status-select"
+                  aria-label="Filter Status Penggajian">
+                  <option value="ALL">Semua Status</option>
+                  <option value="DRAFT">Draft</option>
+                  <option value="APPROVED">Disetujui</option>
+                  <option value="PAID">Dibayar</option>
+                </select>
+              </div>
+              <div class="sr-toolbar-actions">
+                <button type="button" class="btn btn-outline" id="btnPayrollSyncActive"
+                  title="Tarik daftar karyawan aktif &amp; sinkronkan ringkasan hadir, terlambat, dan lembur dari Log Absensi"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg></span> Tarik Karyawan &amp; Absensi</button>
+                <button type="button" class="btn btn-outline" id="btnPayrollExportCsv"><span class="ui-icon ui-icon-sm"
+                    aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" x2="12" y1="15" y2="3" />
+                    </svg></span> Export CSV</button>
+                <button type="button" class="btn btn-primary" id="btnPayrollPrintSummary"><span
+                    class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <polyline points="6 9 6 2 18 2 18 9" />
+                      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                      <rect width="12" height="8" x="6" y="14" />
+                    </svg></span> Cetak Rekap</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid sr-kpi-grid" id="payrollKpis"></div>
+
+          <div class="card sr-report-card">
+            <div class="card-header sr-card-header">
+              <div>
+                <h2 class="card-title">
+                  <span class="ui-icon ui-icon-md" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <rect width="20" height="12" x="2" y="6" rx="2" />
+                      <circle cx="12" cy="12" r="2" />
+                      <path d="M6 12h.01M18 12h.01" />
+                    </svg></span>
+                  <span>Daftar Penggajian Karyawan</span>
+                </h2>
+                <p class="card-sub" id="payrollPeriodMeta">Periode aktif • Alur: Draft &rarr; Disetujui &rarr; Dibayar
+                  (otomatis masuk Beban Gaji 6103, Kas/Bank &amp; Jurnal Umum)</p>
+              </div>
+              <span class="badge badge-info sr-meta-badge" id="payrollAccessBadge">Akses Penggajian</span>
+            </div>
+
+            <div class="table-responsive sr-table-scroll">
+              <table class="data-table compact sr-table payroll-table" id="payrollTable">
+                <thead>
+                  <tr>
+                    <th>Karyawan &amp; Jabatan</th>
+                    <th>Absensi (Hadir / Telat / Lembur)</th>
+                    <th class="num">Gaji Pokok</th>
+                    <th class="num">Tunjangan / Shift</th>
+                    <th class="num">Lembur</th>
+                    <th class="num">Potongan</th>
+                    <th class="num">Gaji Bersih</th>
+                    <th>Status</th>
+                    <th class="col-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="payrollTableBody"></tbody>
+                <tfoot id="payrollTableFoot"></tfoot>
+              </table>
             </div>
           </div>
         </section>
@@ -9286,6 +9402,166 @@
     </div>
   </div>
 
+  <!-- Modal: Edit Komponen Penggajian Karyawan -->
+  <div class="modal-backdrop" id="payrollEditModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="payrollEditModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="payrollEditModalTitle">Atur Komponen Gaji Karyawan</h3>
+          <p class="modal-sub" id="payrollEditModalSub">Atur gaji pokok, tunjangan/uang shift, lembur, dan potongan
+            sebelum disetujui.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="payrollEditModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="payrollEditForm" novalidate>
+        <input type="hidden" id="payEditRecordId" />
+        <div class="modal-body">
+          <div class="payroll-att-summary-box" id="payEditAttendanceBox">
+            <div class="payroll-att-summary-text" id="payEditAttendanceSummary">Ringkasan absensi periode terpilih</div>
+            <button type="button" class="btn btn-xs btn-outline" id="btnPayAutoCalcAttendance">Hitung dari
+              Absensi</button>
+          </div>
+
+          <div class="form-row-3" style="margin-top:0.85rem;">
+            <div class="form-group">
+              <label for="payEditBaseSalary">Gaji Pokok (Rp) *</label>
+              <input type="number" min="0" step="1000" id="payEditBaseSalary" class="tabular-nums" required
+                placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="payEditAllowance">Tunjangan / Uang Shift (Rp)</label>
+              <input type="number" min="0" step="1000" id="payEditAllowance" class="tabular-nums" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="payEditOvertime">Uang Lembur (Rp)</label>
+              <input type="number" min="0" step="1000" id="payEditOvertime" class="tabular-nums" placeholder="0" />
+            </div>
+          </div>
+
+          <div class="form-row-4" style="margin-top:0.7rem;">
+            <div class="form-group">
+              <label for="payEditLateDeduction">Pot. Terlambat (Rp)</label>
+              <input type="number" min="0" step="1000" id="payEditLateDeduction" class="tabular-nums" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="payEditKasbon">Pot. Kasbon (Rp)</label>
+              <input type="number" min="0" step="1000" id="payEditKasbon" class="tabular-nums" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="payEditBpjs">Pot. BPJS (Opsional)</label>
+              <input type="number" min="0" step="1000" id="payEditBpjs" class="tabular-nums" placeholder="0" />
+            </div>
+            <div class="form-group">
+              <label for="payEditOtherDeduction">Pot. Lainnya (Rp)</label>
+              <input type="number" min="0" step="1000" id="payEditOtherDeduction" class="tabular-nums"
+                placeholder="0" />
+            </div>
+          </div>
+
+          <div class="form-row-2" style="margin-top:0.7rem;">
+            <div class="form-group">
+              <label for="payEditFundingAccount">Rencana Akun Sumber Dana</label>
+              <select id="payEditFundingAccount">
+                <option value="1103">1103 — Rekening Bank Toko</option>
+                <option value="1102">1102 — Kas Toko / Owner</option>
+                <option value="1101">1101 — Kas Laci POS</option>
+                <option value="1104">1104 — Saldo QRIS</option>
+                <option value="1105">1105 — E-Wallet</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="payEditNote">Catatan Slip Gaji (Opsional)</label>
+              <input type="text" id="payEditNote" maxlength="200"
+                placeholder="Contoh: Bonus kerajinan / cicilan kasbon ke-1" />
+            </div>
+          </div>
+
+          <label class="printer-check-card" for="payEditSaveTemplate" style="margin-top:0.65rem;">
+            <input type="checkbox" id="payEditSaveTemplate" checked />
+            <span>Simpan Gaji Pokok &amp; BPJS sebagai template default karyawan ini untuk periode berikutnya</span>
+          </label>
+
+          <div class="payroll-net-preview-bar tabular-nums" id="payEditNetPreview">
+            <span>Penerimaan: <strong id="payPreviewEarnings">Rp 0,00</strong></span>
+            <span>Potongan: <strong id="payPreviewDeductions">Rp 0,00</strong></span>
+            <span class="payroll-net-total">Total Gaji Bersih: <strong id="payPreviewNet">Rp 0,00</strong></span>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="payrollEditModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSavePayrollEdit">Simpan Perubahan Gaji</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi Pembayaran & Posting Jurnal Gaji -->
+  <div class="modal-backdrop" id="payrollPayModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="payrollPayModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="payrollPayModalTitle">Bayar &amp; Posting Penggajian</h3>
+          <p class="modal-sub" id="payrollPayModalSub">Pembayaran akan otomatis dicatat ke Beban Gaji Karyawan
+            (6103), Kas/Bank, dan Jurnal Umum.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="payrollPayModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="payrollPayForm" novalidate>
+        <input type="hidden" id="payConfirmRecordId" />
+        <div class="modal-body">
+          <div class="payroll-pay-summary-card">
+            <div class="payroll-pay-summary-row">
+              <span>Karyawan / Slip</span>
+              <strong id="payConfirmEmployeeLabel">-</strong>
+            </div>
+            <div class="payroll-pay-summary-row">
+              <span>Periode Penggajian</span>
+              <strong id="payConfirmPeriodLabel">-</strong>
+            </div>
+            <div class="payroll-pay-summary-row is-highlight">
+              <span>Total Gaji Bersih Dibayarkan</span>
+              <strong class="tabular-nums" id="payConfirmNetAmount">Rp 0,00</strong>
+            </div>
+          </div>
+
+          <div class="form-row-2" style="margin-top:0.8rem;">
+            <div class="form-group">
+              <label for="payConfirmDate">Tanggal Pembayaran *</label>
+              <input type="date" id="payConfirmDate" required />
+            </div>
+            <div class="form-group">
+              <label for="payConfirmProofRef">No. Bukti / Slip *</label>
+              <input type="text" id="payConfirmProofRef" maxlength="60" required placeholder="GAJI-..." />
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:0.7rem;">
+            <label for="payConfirmFundingAccount">Sumber Dana (Kas / Bank) *</label>
+            <select id="payConfirmFundingAccount" required>
+              <option value="1103">1103 — Rekening Bank Toko</option>
+              <option value="1102">1102 — Kas Toko / Owner</option>
+              <option value="1101">1101 — Kas Laci POS</option>
+              <option value="1104">1104 — Saldo QRIS</option>
+              <option value="1105">1105 — E-Wallet</option>
+            </select>
+            <p class="form-help tabular-nums" id="payConfirmBalanceHint">Saldo akun terpilih akan berkurang otomatis
+              saat diposting.</p>
+          </div>
+
+          <div class="form-group" style="margin-top:0.7rem;margin-bottom:0;">
+            <label for="payConfirmNote">Catatan Pembayaran (Opsional)</label>
+            <input type="text" id="payConfirmNote" maxlength="200"
+              placeholder="Contoh: Transfer BCA / Tunai serah terima slip" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="payrollPayModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSubmitPayrollPay">Bayar &amp; Posting Jurnal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Global Reusable Confirm Dialog (Unsaved Changes & Save Guard) -->
   <div class="modal-backdrop confirm-guard-backdrop" id="editConfirmModal" data-confirm-ready="1" hidden>
     <div class="modal confirm-guard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="editConfirmTitle"
@@ -9317,13 +9593,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101j"></script>
-  <script src="js/accounting.js?v=20270101j"></script>
-  <script src="js/store.js?v=20270101j"></script>
-  <script src="js/charts.js?v=20270101j"></script>
-  <script src="js/ai.js?v=20270101j"></script>
-  <script src="js/export.js?v=20270101j"></script>
-  <script src="js/app.js?v=20270101j"></script>
+  <script src="js/planner.js?v=20270101k"></script>
+  <script src="js/accounting.js?v=20270101k"></script>
+  <script src="js/store.js?v=20270101k"></script>
+  <script src="js/charts.js?v=20270101k"></script>
+  <script src="js/ai.js?v=20270101k"></script>
+  <script src="js/export.js?v=20270101k"></script>
+  <script src="js/app.js?v=20270101k"></script>
 </body>
 
 </html>
