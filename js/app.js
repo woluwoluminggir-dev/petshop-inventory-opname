@@ -9225,7 +9225,7 @@
       <div class="emp-detail-grid">
         <div class="emp-detail-box">
           <div class="emp-detail-label">Shift &amp; Jam Kerja</div>
-          <div><span class="emp-legend-chip ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}" style="margin-right:0.3rem;">${escapeHtml(shortCode)}</span> <strong>${escapeHtml(entry ? entry.shiftCode : 'Belum Diatur')}</strong></div>
+          <div><span class="emp-legend-chip ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}${shortCode.length >= 4 ? ' is-code-compact' : ''}" style="margin-right:0.3rem;">${escapeHtml(shortCode)}</span> <strong>${escapeHtml(entry ? entry.shiftCode : 'Belum Diatur')}</strong></div>
           <div class="prod-sub tabular-nums" style="margin-top:0.2rem;">${escapeHtml(shiftHours)}</div>
         </div>
         <div class="emp-detail-box">
@@ -9279,8 +9279,9 @@
         .map((t) => {
           const shortCode = Store.getShortShiftCode(t.code, t);
           const colorCls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
+          const compactCls = shortCode.length >= 4 ? ' is-code-compact' : '';
           const hourTxt = t.isOff ? 'Libur' : `${t.start}–${t.end}`;
-          return `<span class="emp-legend-item"><span class="emp-legend-chip ${colorCls}">${escapeHtml(shortCode)}</span> <span>${escapeHtml(t.code)} (${escapeHtml(hourTxt)})</span></span>`;
+          return `<span class="emp-legend-item"><span class="emp-legend-chip ${colorCls}${compactCls}">${escapeHtml(shortCode)}</span> <span>${escapeHtml(t.code)} (${escapeHtml(hourTxt)})</span></span>`;
         });
       legendEl.innerHTML = `
         <strong style="font-size:11.5px;color:#475569;">Kode Shift:</strong>
@@ -9371,6 +9372,7 @@
               .join(' ');
             let s1Cnt = 0;
             let s2Cnt = 0;
+            let fullCnt = 0;
             let flexCnt = 0;
             let offCnt = 0;
             let otherCnt = 0;
@@ -9385,6 +9387,7 @@
                   if (entry.shiftCode === 'Libur' || entry.status === 'Libur' || tpl?.isOff) offCnt += 1;
                   else if (entry.shiftCode === 'Shift 1') s1Cnt += 1;
                   else if (entry.shiftCode === 'Shift 2') s2Cnt += 1;
+                  else if (entry.shiftCode === 'Shift Full' || tpl?.id === 'shift_full' || tpl?.isFull || shortCode === 'FULL') fullCnt += 1;
                   else if (entry.shiftCode === 'Fleksibel') flexCnt += 1;
                   else otherCnt += 1;
                 }
@@ -9402,7 +9405,7 @@
                   selectedRosterCell.cashierId === c.id &&
                   selectedRosterCell.date === d.date;
                 const tdCls = ['emp-m-day-td', d.isWeekend ? 'is-weekend-col' : '', d.isToday ? 'is-today-col' : ''].filter(Boolean).join(' ');
-                const btnCls = ['emp-m-cell-btn', colorCls, 'btn-monthly-cell', isSelected ? 'is-selected' : ''].filter(Boolean).join(' ');
+                const btnCls = ['emp-m-cell-btn', colorCls, shortCode.length >= 4 ? 'is-code-compact' : '', 'btn-monthly-cell', isSelected ? 'is-selected' : ''].filter(Boolean).join(' ');
                 const tipParts = [
                   `${c.nama} (${d.dayFull}, ${d.date})`,
                   entry ? `${entry.shiftCode}${entry.startTime ? ` ${entry.startTime}–${entry.endTime}` : ''}` : 'Belum Diatur',
@@ -9436,6 +9439,7 @@
                   <div class="emp-m-sum-chips">
                     <span class="emp-sum-tag is-s1" title="Shift 1">S1:${s1Cnt}</span>
                     <span class="emp-sum-tag is-s2" title="Shift 2">S2:${s2Cnt}</span>
+                    ${fullCnt > 0 ? `<span class="emp-sum-tag is-custom is-code-compact" title="Shift Full">FULL:${fullCnt}</span>` : ''}
                     ${extraWork > 0 ? `<span class="emp-sum-tag is-flex" title="Fleksibel / Pola Lain">FLX:${extraWork}</span>` : ''}
                     <span class="emp-sum-tag is-off" title="Libur / Off">OFF:${offCnt}</span>
                   </div>
@@ -9507,9 +9511,10 @@
                 const titleTip = entry
                   ? `${c.nama} (${d.date}): ${entry.shiftCode} ${entry.startTime ? `${entry.startTime}-${entry.endTime}` : ''}${entry.taskFocus ? ` • ${entry.taskFocus}` : ''}`
                   : `Tambah jadwal ${c.nama} pada ${d.date}`;
+                const weekCompactCls = entry && (entry.shiftCode === 'Shift Full' || tpl?.id === 'shift_full' || tpl?.isFull) ? ' is-code-compact' : '';
                 return `
                   <td class="${d.isToday ? 'is-today-col' : ''}">
-                    <button type="button" class="emp-day-cell-btn ${colorCls} btn-roster-cell"
+                    <button type="button" class="emp-day-cell-btn ${colorCls}${weekCompactCls} btn-roster-cell"
                       data-cashier-id="${escapeHtml(c.id)}"
                       data-date="${escapeHtml(d.date)}"
                       data-entry-id="${escapeHtml(entry?.id || '')}"
@@ -9590,7 +9595,7 @@
                   <strong>${escapeHtml(c.nama)}</strong>
                   <div class="prod-sub"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span> @${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</div>
                 </td>
-                <td><span class="emp-cov-pill ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}">${escapeHtml(shiftLabel)}</span></td>
+                <td><span class="emp-cov-pill ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}${entry && (entry.shiftCode === 'Shift Full' || tpl?.id === 'shift_full' || tpl?.isFull) ? ' is-code-compact' : ''}">${escapeHtml(shiftLabel)}</span></td>
                 <td class="tabular-nums" style="white-space:nowrap;">${escapeHtml(timeLabel)}</td>
                 <td>
                   <div>${escapeHtml(entry?.taskFocus || (entry?.shiftCode === 'Libur' ? 'Hari Libur' : '-'))}</div>
