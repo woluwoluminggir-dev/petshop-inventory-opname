@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WOLU WOLU POS — Kasir &amp; Inventory Planner Petshop</title>
   <link rel="icon" type="image/png" href="assets/wolu-wolu-logo.png" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101r" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101s" />
 </head>
 
 <body class="is-auth-locked">
@@ -3059,6 +3059,69 @@
                     </div>
                   </div>
                   <form id="empScheduleSettingsForm" class="emp-sched-form">
+                    <div class="emp-master-shift-block">
+                      <div class="emp-master-shift-head">
+                        <strong>Master Nama &amp; Jam Default Shift (S1, MID, S2, FLX, FULL, OFF)</strong>
+                        <span class="muted" style="font-size:11.5px;">Window masuk dihitung otomatis dari Jam Mulai &minus; Toleransi Masuk.</span>
+                      </div>
+                      <div class="table-responsive">
+                        <table class="data-table compact emp-master-shift-table">
+                          <thead>
+                            <tr>
+                              <th style="width:58px;">Kode</th>
+                              <th>Nama Tampilan</th>
+                              <th style="width:112px;">Jam Mulai</th>
+                              <th style="width:112px;">Jam Selesai</th>
+                              <th style="width:118px;">Window Masuk</th>
+                            </tr>
+                          </thead>
+                          <tbody id="schedCoreTemplatesBody">
+                            <tr data-core-id="shift_1">
+                              <td><span class="emp-legend-chip is-s1">S1</span></td>
+                              <td><input type="text" id="schedName_shift_1" class="sched-core-name" value="Shift 1" maxlength="40" aria-label="Nama tampilan S1" /></td>
+                              <td><input type="time" id="schedStart_shift_1" class="sched-core-start tabular-nums" value="07:00" aria-label="Jam mulai S1" /></td>
+                              <td><input type="time" id="schedEnd_shift_1" class="sched-core-end tabular-nums" value="15:00" aria-label="Jam selesai S1" /></td>
+                              <td class="tabular-nums muted" id="schedWin_shift_1">06:45–07:00</td>
+                            </tr>
+                            <tr data-core-id="shift_middle">
+                              <td><span class="emp-legend-chip is-mid">MID</span></td>
+                              <td><input type="text" id="schedName_shift_middle" class="sched-core-name" value="Shift Middle" maxlength="40" aria-label="Nama tampilan MID" /></td>
+                              <td><input type="time" id="schedStart_shift_middle" class="sched-core-start tabular-nums" value="11:00" aria-label="Jam mulai MID" /></td>
+                              <td><input type="time" id="schedEnd_shift_middle" class="sched-core-end tabular-nums" value="19:00" aria-label="Jam selesai MID" /></td>
+                              <td class="tabular-nums muted" id="schedWin_shift_middle">10:45–11:00</td>
+                            </tr>
+                            <tr data-core-id="shift_2">
+                              <td><span class="emp-legend-chip is-s2">S2</span></td>
+                              <td><input type="text" id="schedName_shift_2" class="sched-core-name" value="Shift 2" maxlength="40" aria-label="Nama tampilan S2" /></td>
+                              <td><input type="time" id="schedStart_shift_2" class="sched-core-start tabular-nums" value="14:00" aria-label="Jam mulai S2" /></td>
+                              <td><input type="time" id="schedEnd_shift_2" class="sched-core-end tabular-nums" value="22:00" aria-label="Jam selesai S2" /></td>
+                              <td class="tabular-nums muted" id="schedWin_shift_2">13:45–14:00</td>
+                            </tr>
+                            <tr data-core-id="flexible">
+                              <td><span class="emp-legend-chip is-flex">FLX</span></td>
+                              <td><input type="text" id="schedName_flexible" class="sched-core-name" value="Shift Fleksibel" maxlength="40" aria-label="Nama tampilan FLX" /></td>
+                              <td><input type="time" id="schedStart_flexible" class="sched-core-start tabular-nums" value="07:00" aria-label="Jam mulai default FLX" /></td>
+                              <td><input type="time" id="schedEnd_flexible" class="sched-core-end tabular-nums" value="15:00" aria-label="Jam selesai default FLX" /></td>
+                              <td class="tabular-nums muted" id="schedWin_flexible">Bebas per jadwal</td>
+                            </tr>
+                            <tr data-core-id="shift_full">
+                              <td><span class="emp-legend-chip is-custom is-code-compact">FULL</span></td>
+                              <td><input type="text" id="schedName_shift_full" class="sched-core-name" value="Shift Full" maxlength="40" aria-label="Nama tampilan FULL" /></td>
+                              <td><input type="time" id="schedStart_shift_full" class="sched-core-start tabular-nums" value="07:00" aria-label="Jam mulai FULL" /></td>
+                              <td><input type="time" id="schedEnd_shift_full" class="sched-core-end tabular-nums" value="22:00" aria-label="Jam selesai FULL" /></td>
+                              <td class="tabular-nums muted" id="schedWin_shift_full">06:45–07:00</td>
+                            </tr>
+                            <tr data-core-id="off">
+                              <td><span class="emp-legend-chip is-off">OFF</span></td>
+                              <td><input type="text" id="schedName_off" class="sched-core-name" value="Libur / Off" maxlength="40" aria-label="Nama tampilan OFF" /></td>
+                              <td><input type="time" id="schedStart_off" class="sched-core-start tabular-nums" value="" disabled aria-label="Jam mulai OFF" /></td>
+                              <td><input type="time" id="schedEnd_off" class="sched-core-end tabular-nums" value="" disabled aria-label="Jam selesai OFF" /></td>
+                              <td class="tabular-nums muted" id="schedWin_off">-</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                     <div class="form-row-2">
                       <div class="form-group">
                         <label for="schedClockInTolInput">Toleransi Absen Awal (Menit Sebelum Shift)</label>
@@ -3092,6 +3155,7 @@
                       </label>
                     </div>
                     <div class="emp-sched-actions">
+                      <button type="button" class="btn btn-outline" id="btnCancelScheduleSettings">Batal Perubahan</button>
                       <button type="submit" class="btn btn-primary" id="btnSaveScheduleSettings"><span
                           class="ui-icon ui-icon-sm" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24"
                             fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"
@@ -8827,7 +8891,14 @@
               <input type="time" id="rosterEndTimeInput" />
             </div>
           </div>
-          <p class="muted" id="rosterTimeModeHint" style="font-size:11.5px;margin:0.35rem 0 0;"></p>
+          <div class="roster-time-meta-row">
+            <p class="muted" id="rosterTimeModeHint" style="font-size:11.5px;margin:0;"></p>
+            <label class="roster-override-toggle" id="rosterOverrideTimeWrap" for="rosterOverrideTimeToggle" hidden>
+              <input type="checkbox" id="rosterOverrideTimeToggle" />
+              <span>Override jam khusus tanggal ini</span>
+            </label>
+          </div>
+          <div class="roster-time-warning" id="rosterTimeWarningBox" role="status" hidden></div>
           <div class="form-group" style="margin-top:0.45rem;">
             <label for="rosterTaskInput">Penugasan / Area Kerja</label>
             <input type="text" id="rosterTaskInput" placeholder="Contoh: Kasir POS Pagi, Bongkar Barang, Opname Rak"
@@ -9783,13 +9854,13 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Scripts -->
-  <script src="js/planner.js?v=20270101r"></script>
-  <script src="js/accounting.js?v=20270101r"></script>
-  <script src="js/store.js?v=20270101r"></script>
-  <script src="js/charts.js?v=20270101r"></script>
-  <script src="js/ai.js?v=20270101r"></script>
-  <script src="js/export.js?v=20270101r"></script>
-  <script src="js/app.js?v=20270101r"></script>
+  <script src="js/planner.js?v=20270101s"></script>
+  <script src="js/accounting.js?v=20270101s"></script>
+  <script src="js/store.js?v=20270101s"></script>
+  <script src="js/charts.js?v=20270101s"></script>
+  <script src="js/ai.js?v=20270101s"></script>
+  <script src="js/export.js?v=20270101s"></script>
+  <script src="js/app.js?v=20270101s"></script>
 </body>
 
 </html>

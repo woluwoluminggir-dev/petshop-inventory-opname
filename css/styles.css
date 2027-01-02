@@ -9934,6 +9934,89 @@ tr.is-denom-warn-row td {
   cursor: not-allowed;
 }
 
+.emp-master-shift-block {
+  margin-bottom: 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fcfcfd;
+}
+
+.emp-master-shift-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.55rem;
+  font-size: 12.5px;
+}
+
+.emp-master-shift-table th {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.emp-master-shift-table td {
+  padding: 0.32rem 0.45rem !important;
+  vertical-align: middle;
+}
+
+.emp-master-shift-table input[type="text"],
+.emp-master-shift-table input[type="time"] {
+  width: 100%;
+  height: 32px;
+  padding: 0 0.5rem;
+  font-size: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  background: #ffffff;
+}
+
+.emp-master-shift-table input[type="time"]:disabled {
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.roster-time-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+
+.roster-override-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  user-select: none;
+}
+
+.roster-override-toggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #ea580c;
+}
+
+.roster-time-warning {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
 .emp-detail-drawer {
   margin-top: 0.85rem;
   padding: 0.85rem 1rem;

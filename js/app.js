@@ -8987,16 +8987,36 @@
     return 'is-custom';
   }
 
+  function parseHHmmToMinutes(hhmm) {
+    const m = String(hhmm || '').trim().match(/^(\d{2}):(\d{2})$/);
+    if (!m) return null;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function subtractMinutesFromHHmm(hhmm, deltaMins) {
+    const base = parseHHmmToMinutes(hhmm);
+    if (base === null) return '';
+    const sub = Math.max(0, Math.round(Number(deltaMins) || 0));
+    const total = Math.max(0, base - sub);
+    const hh = String(Math.floor(total / 60)).padStart(2, '0');
+    const mm = String(total % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
   function formatRosterTemplateOptionLabel(tpl) {
     if (!tpl) return '';
+    const cleaned = String(tpl.name || '').replace(/\s*\([^)]*\)/g, '').trim();
+    if (cleaned) return cleaned;
     if (tpl.id === 'shift_1') return 'Shift 1';
     if (tpl.id === 'shift_2') return 'Shift 2';
     if (tpl.id === 'shift_middle' || tpl.isMiddle) return 'Shift Middle';
     if (tpl.id === 'flexible') return 'Shift Fleksibel';
     if (tpl.id === 'shift_full' || tpl.isFull) return 'Shift Full';
     if (tpl.id === 'off' || tpl.isOff) return 'Libur / Off';
-    const cleaned = String(tpl.name || tpl.code || '').replace(/\s*\([^)]*\)/g, '').trim();
-    return cleaned || String(tpl.code || '').trim();
+    return String(tpl.code || '').trim();
   }
 
   function populateEmployeeShiftFilterSelect() {
@@ -9194,13 +9214,24 @@
     const dayLabel = dayNames[dt.getDay()] || '';
     const isToday = dateIso === Store.todayIso();
 
+    const shiftDisplayTitle = entry
+      ? tpl
+        ? formatRosterTemplateOptionLabel(tpl)
+        : entry.shiftCode
+      : 'Belum Diatur';
     const shiftHours = entry
       ? entry.shiftCode === 'Libur' || entry.status === 'Libur'
         ? 'Libur / Off'
-        : `${entry.startTime || '-'} – ${entry.endTime || '-'} WIB`
+        : `${entry.startTime || tpl?.start || '-'} – ${entry.endTime || tpl?.end || '-'} WIB`
       : 'Belum diatur jadwal';
+    const computedClockInStart =
+      tpl && !tpl.isOff
+        ? tpl.clockInStart || subtractMinutesFromHHmm(tpl.start || entry?.startTime || '07:00', sched.clockInToleranceMinutes)
+        : '';
     const toleranceInfo = tpl && !tpl.isOff
-      ? `Masuk: ${tpl.clockInStart || tpl.start}–${tpl.clockInMax || tpl.start} (Toleransi ${sched.clockInToleranceMinutes} mnt) • Oper Shift: ${sched.handoverStart}–${sched.handoverEnd}`
+      ? tpl.isFlexible || tpl.id === 'flexible'
+        ? `Shift Fleksibel (Toleransi ${sched.clockInToleranceMinutes} mnt) • Oper Shift: ${sched.handoverStart}–${sched.handoverEnd}`
+        : `Masuk: ${computedClockInStart || tpl.start}–${tpl.clockInMax || tpl.start} (Toleransi ${sched.clockInToleranceMinutes} mnt) • Oper Shift: ${sched.handoverStart}–${sched.handoverEnd}`
       : `Window Oper Shift Toko: ${sched.handoverStart}–${sched.handoverEnd} WIB`;
     const attDesc = log
       ? `Masuk ${log.clockInLocalTime || '-'} (${log.clockInStatus})${log.clockOutLocalTime ? ` • Keluar ${log.clockOutLocalTime} (${log.clockOutStatus || 'Normal'})` : ' • Masih Bertugas'}`
@@ -9242,7 +9273,7 @@
       <div class="emp-detail-grid">
         <div class="emp-detail-box">
           <div class="emp-detail-label">Shift &amp; Jam Kerja</div>
-          <div><span class="emp-legend-chip ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}${shortCode.length >= 4 ? ' is-code-compact' : ''}" style="margin-right:0.3rem;">${escapeHtml(shortCode)}</span> <strong>${escapeHtml(entry ? entry.shiftCode : 'Belum Diatur')}</strong></div>
+          <div><span class="emp-legend-chip ${getShiftCellColorClass(entry, tpl).replace('is-empty', 'is-off')}${shortCode.length >= 4 ? ' is-code-compact' : ''}" style="margin-right:0.3rem;">${escapeHtml(shortCode)}</span> <strong>${escapeHtml(shiftDisplayTitle)}</strong></div>
           <div class="prod-sub tabular-nums" style="margin-top:0.2rem;">${escapeHtml(shiftHours)}</div>
         </div>
         <div class="emp-detail-box">
@@ -9298,7 +9329,8 @@
           const colorCls = t.isOff ? 'is-off' : t.colorKey === 's1' ? 'is-s1' : t.colorKey === 's2' ? 'is-s2' : t.colorKey === 'mid' || t.isMiddle ? 'is-mid' : t.colorKey === 'flex' ? 'is-flex' : 'is-custom';
           const compactCls = shortCode.length >= 4 ? ' is-code-compact' : '';
           const hourTxt = t.isOff ? 'Libur' : `${t.start}–${t.end}`;
-          return `<span class="emp-legend-item"><span class="emp-legend-chip ${colorCls}${compactCls}">${escapeHtml(shortCode)}</span> <span>${escapeHtml(t.code)} (${escapeHtml(hourTxt)})</span></span>`;
+          const legendName = formatRosterTemplateOptionLabel(t);
+          return `<span class="emp-legend-item"><span class="emp-legend-chip ${colorCls}${compactCls}">${escapeHtml(shortCode)}</span> <span>${escapeHtml(legendName)} (${escapeHtml(hourTxt)})</span></span>`;
         });
       legendEl.innerHTML = `
         <strong style="font-size:11.5px;color:#475569;">Kode Shift:</strong>
@@ -9643,6 +9675,32 @@
     renderEmployeeCellDetailCard();
   }
 
+  const CORE_SCHEDULE_MASTER_IDS = ['shift_1', 'shift_middle', 'shift_2', 'flexible', 'shift_full', 'off'];
+
+  function updateScheduleMasterWindowPreviews() {
+    const tolRaw = Number(document.getElementById('schedClockInTolInput')?.value);
+    const tol = Number.isFinite(tolRaw) ? Math.max(0, Math.min(120, Math.round(tolRaw))) : 15;
+    CORE_SCHEDULE_MASTER_IDS.forEach((cid) => {
+      const winEl = document.getElementById(`schedWin_${cid}`);
+      if (!winEl) return;
+      if (cid === 'off') {
+        winEl.textContent = '-';
+        return;
+      }
+      if (cid === 'flexible') {
+        winEl.textContent = 'Bebas per jadwal';
+        return;
+      }
+      const startVal = String(document.getElementById(`schedStart_${cid}`)?.value || '').trim();
+      if (!/^\d{2}:\d{2}$/.test(startVal)) {
+        winEl.textContent = '-';
+        return;
+      }
+      const early = subtractMinutesFromHHmm(startVal, tol);
+      winEl.textContent = `${early}–${startVal}`;
+    });
+  }
+
   function renderEmployeeScheduleSettings() {
     const sched = getEmployeeScheduleSettings();
     const canEdit = isAdminOrOwnerRole();
@@ -9653,6 +9711,7 @@
     const reqEarly = document.getElementById('schedRequireEarlyReasonCheck');
     const strictIn = document.getElementById('schedStrictClockInCheck');
     const autoDef = document.getElementById('schedAutoDefaultShiftCheck');
+    const cancelBtn = document.getElementById('btnCancelScheduleSettings');
     if (tolIn) { tolIn.value = String(sched.clockInToleranceMinutes); tolIn.disabled = !canEdit; }
     if (graceOut) { graceOut.value = String(sched.overtimeGraceMinutes); graceOut.disabled = !canEdit; }
     if (handStart) { handStart.value = sched.handoverStart; handStart.disabled = !canEdit; }
@@ -9660,10 +9719,33 @@
     if (reqEarly) { reqEarly.checked = Boolean(sched.requireEarlyLeaveReason); reqEarly.disabled = !canEdit; }
     if (strictIn) { strictIn.checked = Boolean(sched.strictClockIn); strictIn.disabled = !canEdit; }
     if (autoDef) { autoDef.checked = Boolean(sched.autoAssignDefaultShift); autoDef.disabled = !canEdit; }
+    if (cancelBtn) cancelBtn.disabled = !canEdit;
+
+    const templates = getShiftTemplatesList();
+    const byId = new Map(templates.map((t) => [t.id, t]));
+    CORE_SCHEDULE_MASTER_IDS.forEach((cid) => {
+      const tpl = byId.get(cid);
+      const nameEl = document.getElementById(`schedName_${cid}`);
+      const startEl = document.getElementById(`schedStart_${cid}`);
+      const endEl = document.getElementById(`schedEnd_${cid}`);
+      const isOff = cid === 'off' || Boolean(tpl?.isOff);
+      if (nameEl) {
+        if (tpl) nameEl.value = formatRosterTemplateOptionLabel(tpl);
+        nameEl.disabled = !canEdit;
+      }
+      if (startEl) {
+        startEl.value = isOff ? '' : (tpl?.start || '');
+        startEl.disabled = !canEdit || isOff;
+      }
+      if (endEl) {
+        endEl.value = isOff ? '' : (tpl?.end || '');
+        endEl.disabled = !canEdit || isOff;
+      }
+    });
+    updateScheduleMasterWindowPreviews();
 
     const tbody = document.getElementById('empTemplatesTableBody');
     if (!tbody) return;
-    const templates = getShiftTemplatesList();
     const coreIds = new Set(['shift_1', 'shift_2', 'shift_middle', 'flexible', 'shift_full', 'off']);
     tbody.innerHTML = templates
       .map((t) => {
@@ -9757,7 +9839,88 @@
     }
   }
 
-  function applyRosterTemplateFields(templateId) {
+  function updateRosterTimeWarning() {
+    const warnBox = document.getElementById('rosterTimeWarningBox');
+    if (!warnBox) return;
+    const idVal = String(document.getElementById('rosterEntryIdInput')?.value || '').trim();
+    const cashierId = String(document.getElementById('rosterEmployeeSelect')?.value || '').trim();
+    const dateVal = String(document.getElementById('rosterDateInput')?.value || '').trim();
+    const tplId = String(document.getElementById('rosterTemplateSelect')?.value || '').trim();
+    const startVal = String(document.getElementById('rosterStartTimeInput')?.value || '').trim();
+    const endVal = String(document.getElementById('rosterEndTimeInput')?.value || '').trim();
+    const templates = getShiftTemplatesList();
+    const tpl = templates.find((t) => t.id === tplId || t.code === tplId) || templates[0];
+    const lowerCode = String(tpl?.code || '').trim().toLowerCase();
+    const isOff = Boolean(tpl?.isOff) || tpl?.id === 'off' || lowerCode === 'libur' || lowerCode === 'off';
+    const isFlexible = !isOff && (Boolean(tpl?.isFlexible) || tpl?.id === 'flexible' || lowerCode === 'fleksibel');
+
+    const warnings = [];
+    if (!isOff) {
+      if (isFlexible && (!startVal || !endVal)) {
+        warnings.push(
+          'Jam Mulai atau Jam Selesai untuk Shift Fleksibel (FLX) masih kosong. Isi jam kerja agar absensi dan rekap akurat.'
+        );
+      }
+      const sMin = parseHHmmToMinutes(startVal);
+      const eMin = parseHHmmToMinutes(endVal);
+      if (sMin !== null && eMin !== null && sMin >= eMin) {
+        warnings.push(`Jam Selesai (${endVal}) harus lebih besar dari Jam Mulai (${startVal}).`);
+      }
+
+      if (dateVal && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+        const list = Array.isArray(state.employeeRoster) ? state.employeeRoster : [];
+        const sameEmpOthers = list.filter(
+          (r) =>
+            r &&
+            r.date === dateVal &&
+            r.id !== idVal &&
+            cashierId &&
+            r.cashierId === cashierId &&
+            r.shiftCode !== 'Libur' &&
+            r.status !== 'Libur'
+        );
+        if (sameEmpOthers.length > 0) {
+          const existing = sameEmpOthers[0];
+          const eStart = parseHHmmToMinutes(existing.startTime);
+          const eEnd = parseHHmmToMinutes(existing.endTime);
+          const overlapsTime =
+            sMin === null || eMin === null || eStart === null || eEnd === null || (sMin < eEnd && eMin > eStart);
+          if (overlapsTime) {
+            warnings.push(
+              `Bentrok jadwal pada ${dateVal}: ${existing.employeeName || 'Karyawan ini'} sudah terjadwal ${existing.shiftCode} (${existing.startTime || '-'}–${existing.endTime || '-'}).`
+            );
+          }
+        } else if (isFlexible && sMin !== null && eMin !== null && sMin < eMin) {
+          const sameDayOverlaps = list.filter((r) => {
+            if (!r || r.date !== dateVal || r.id === idVal || (cashierId && r.cashierId === cashierId)) return false;
+            if (r.shiftCode === 'Libur' || r.status === 'Libur') return false;
+            const oS = parseHHmmToMinutes(r.startTime);
+            const oE = parseHHmmToMinutes(r.endTime);
+            return oS !== null && oE !== null && sMin < oE && eMin > oS;
+          });
+          if (sameDayOverlaps.length > 0) {
+            const sample = sameDayOverlaps
+              .slice(0, 2)
+              .map((r) => `${r.employeeName} (${r.startTime}–${r.endTime})`)
+              .join(', ');
+            warnings.push(
+              `Catatan irisan jam pada ${dateVal}: jam FLX beririsan dengan ${sample}${sameDayOverlaps.length > 2 ? ` +${sameDayOverlaps.length - 2} lainnya` : ''}.`
+            );
+          }
+        }
+      }
+    }
+
+    if (warnings.length > 0) {
+      warnBox.hidden = false;
+      warnBox.textContent = warnings.join(' • ');
+    } else {
+      warnBox.hidden = true;
+      warnBox.textContent = '';
+    }
+  }
+
+  function applyRosterTemplateFields(templateId, { overrideFull = false } = {}) {
     const templates = getShiftTemplatesList();
     const tpl = templates.find((t) => t.id === templateId || t.code === templateId) || templates[0];
     if (!tpl) return;
@@ -9765,11 +9928,17 @@
     const endEl = document.getElementById('rosterEndTimeInput');
     const statusEl = document.getElementById('rosterStatusSelect');
     const hintEl = document.getElementById('rosterTimeModeHint');
+    const overrideWrap = document.getElementById('rosterOverrideTimeWrap');
+    const overrideToggle = document.getElementById('rosterOverrideTimeToggle');
     const lowerCode = String(tpl.code || '').trim().toLowerCase();
     const isOff = Boolean(tpl.isOff) || tpl.id === 'off' || lowerCode === 'libur' || lowerCode === 'off';
     const isFull = !isOff && (Boolean(tpl.isFull) || tpl.id === 'shift_full' || lowerCode === 'shift full' || lowerCode === 'full');
     const isFlexible = !isOff && !isFull && (Boolean(tpl.isFlexible) || tpl.id === 'flexible' || lowerCode === 'fleksibel');
-    const lockTimeInputs = isOff || isFull;
+    const allowFullOverride = isFull && Boolean(overrideFull);
+    const lockTimeInputs = isOff || (isFull && !allowFullOverride);
+
+    if (overrideWrap) overrideWrap.hidden = !isFull;
+    if (overrideToggle) overrideToggle.checked = allowFullOverride;
 
     if (startEl) {
       startEl.value = isOff ? '' : isFull ? tpl.start || '07:00' : tpl.start || '07:00';
@@ -9784,17 +9953,21 @@
     if (statusEl) {
       statusEl.value = isOff ? 'Libur' : 'Terjadwal';
     }
+    const labelClean = formatRosterTemplateOptionLabel(tpl);
     if (hintEl) {
       if (isOff) {
         hintEl.textContent = 'Hari libur / off — jam kerja dikosongkan otomatis.';
       } else if (isFull) {
-        hintEl.textContent = `Shift Full otomatis memakai jam penuh toko (${startEl?.value || '07:00'}–${endEl?.value || '22:00'} WIB). Pilih Shift Fleksibel untuk mengatur jam bebas.`;
+        hintEl.textContent = allowFullOverride
+          ? `Override aktif untuk ${labelClean}: sesuaikan jam khusus tanggal ini.`
+          : `${labelClean} otomatis memakai jam default (${startEl?.value || '07:00'}–${endEl?.value || '22:00'} WIB).`;
       } else if (isFlexible) {
-        hintEl.textContent = 'Shift Fleksibel aktif: atur Jam Mulai & Jam Selesai secara bebas sesuai kebutuhan.';
+        hintEl.textContent = `${labelClean} (FLX): atur Jam Mulai & Jam Selesai secara bebas sesuai kebutuhan.`;
       } else {
-        hintEl.textContent = `Jam standar ${formatRosterTemplateOptionLabel(tpl)}: ${startEl?.value || '07:00'}–${endEl?.value || '15:00'} WIB.`;
+        hintEl.textContent = `Default ${labelClean}: ${startEl?.value || '07:00'}–${endEl?.value || '15:00'} WIB (dapat diubah khusus tanggal ini).`;
       }
     }
+    updateRosterTimeWarning();
   }
 
   function openRosterEntryModal({ entryId = '', cashierId = '', date = '' } = {}) {
@@ -9846,10 +10019,18 @@
       if (dateEl) dateEl.value = existing.date;
       const matchedTpl = templates.find((t) => t.id === existing.templateId || t.code === existing.shiftCode) || templates[0];
       if (tplSel && matchedTpl) tplSel.value = matchedTpl.id;
-      applyRosterTemplateFields(matchedTpl?.id);
       const isMatchedFull = Boolean(matchedTpl?.isFull) || matchedTpl?.id === 'shift_full';
-      if (startEl && !matchedTpl?.isOff && !isMatchedFull) startEl.value = existing.startTime || matchedTpl?.start || '07:00';
-      if (endEl && !matchedTpl?.isOff && !isMatchedFull) endEl.value = existing.endTime || matchedTpl?.end || '15:00';
+      const hasCustomFullOverride =
+        isMatchedFull &&
+        ((existing.startTime && existing.startTime !== (matchedTpl?.start || '07:00')) ||
+          (existing.endTime && existing.endTime !== (matchedTpl?.end || '22:00')));
+      applyRosterTemplateFields(matchedTpl?.id, { overrideFull: hasCustomFullOverride });
+      if (startEl && !matchedTpl?.isOff && (!isMatchedFull || hasCustomFullOverride)) {
+        startEl.value = existing.startTime || matchedTpl?.start || '07:00';
+      }
+      if (endEl && !matchedTpl?.isOff && (!isMatchedFull || hasCustomFullOverride)) {
+        endEl.value = existing.endTime || matchedTpl?.end || '15:00';
+      }
       if (statusEl) statusEl.value = existing.status || 'Terjadwal';
       if (taskEl) taskEl.value = existing.taskFocus || '';
       if (noteEl) noteEl.value = existing.note || '';
@@ -9862,12 +10043,13 @@
       if (empSel) empSel.value = chosenEmp.id;
       if (dateEl) dateEl.value = targetDate;
       if (tplSel && defTpl) tplSel.value = defTpl.id;
-      applyRosterTemplateFields(defTpl?.id);
+      applyRosterTemplateFields(defTpl?.id, { overrideFull: false });
       if (taskEl) taskEl.value = chosenEmp.role === 'Owner' ? 'Supervisi & Laporan' : chosenEmp.role === 'Admin' ? 'Stok & Pembelian' : 'Kasir POS & Pelayanan';
       if (noteEl) noteEl.value = '';
       if (delBtn) delBtn.hidden = true;
       if (titleEl) titleEl.innerHTML = `${uiIconHtml('calendar', { size: 18 })} Tambah Jadwal Karyawan`;
     }
+    updateRosterTimeWarning();
     openModal('rosterEntryModal');
   }
 
@@ -9883,6 +10065,7 @@
     const statusVal = document.getElementById('rosterStatusSelect')?.value || 'Terjadwal';
     const startVal = document.getElementById('rosterStartTimeInput')?.value || '';
     const endVal = document.getElementById('rosterEndTimeInput')?.value || '';
+    const overrideFullOn = Boolean(document.getElementById('rosterOverrideTimeToggle')?.checked);
     const taskVal = document.getElementById('rosterTaskInput')?.value.trim() || '';
     const noteVal = document.getElementById('rosterNoteInput')?.value.trim() || '';
 
@@ -9894,9 +10077,16 @@
     const tpl = getShiftTemplatesList().find((t) => t.id === tplId) || getShiftTemplatesList()[0];
     const isOff = Boolean(tpl?.isOff) || tpl?.id === 'off';
     const isFull = !isOff && (Boolean(tpl?.isFull) || tpl?.id === 'shift_full' || String(tpl?.code || '').toLowerCase() === 'shift full');
-    const finalStart = isOff ? '' : isFull ? tpl?.start || '07:00' : startVal || tpl?.start || '07:00';
-    const finalEnd = isOff ? '' : isFull ? tpl?.end || '22:00' : endVal || tpl?.end || '15:00';
+    const isFlexible = !isOff && !isFull && (Boolean(tpl?.isFlexible) || tpl?.id === 'flexible' || String(tpl?.code || '').toLowerCase() === 'fleksibel');
+    if (isFlexible && (!startVal || !endVal)) {
+      updateRosterTimeWarning();
+      showToast('Jam Mulai dan Jam Selesai wajib diisi untuk Shift Fleksibel (FLX).', 'warning');
+      return;
+    }
+    const finalStart = isOff ? '' : isFull && !overrideFullOn ? tpl?.start || '07:00' : startVal || tpl?.start || '07:00';
+    const finalEnd = isOff ? '' : isFull && !overrideFullOn ? tpl?.end || '22:00' : endVal || tpl?.end || '15:00';
     if (!isOff && finalStart && finalEnd && finalStart >= finalEnd) {
+      updateRosterTimeWarning();
       showToast('Jam Selesai harus lebih besar dari Jam Mulai.', 'warning');
       return;
     }
@@ -10305,12 +10495,53 @@
     const reqEarly = Boolean(document.getElementById('schedRequireEarlyReasonCheck')?.checked);
     const strictIn = Boolean(document.getElementById('schedStrictClockInCheck')?.checked);
     const autoDef = Boolean(document.getElementById('schedAutoDefaultShiftCheck')?.checked);
+    const nextTol = Number.isFinite(tolIn) ? Math.max(0, Math.min(120, Math.round(tolIn))) : sched.clockInToleranceMinutes;
     const actor = getActiveUserActor();
+
+    // Sinkronkan master nama tampilan & jam default (S1, MID, S2, FLX, FULL, OFF) bila field tersedia di form
+    const updatedTemplates = (sched.templates || []).map((tpl) => {
+      if (!tpl || !CORE_SCHEDULE_MASTER_IDS.includes(tpl.id)) return tpl;
+      const nameEl = document.getElementById(`schedName_${tpl.id}`);
+      const startEl = document.getElementById(`schedStart_${tpl.id}`);
+      const endEl = document.getElementById(`schedEnd_${tpl.id}`);
+      const rawName = nameEl && String(nameEl.value || '').trim() ? String(nameEl.value).trim() : tpl.name;
+      if (tpl.id === 'off' || tpl.isOff) {
+        return { ...tpl, name: rawName };
+      }
+      const nextStart =
+        startEl && /^\d{2}:\d{2}$/.test(String(startEl.value || '').trim())
+          ? String(startEl.value).trim()
+          : tpl.start;
+      const nextEnd =
+        endEl && /^\d{2}:\d{2}$/.test(String(endEl.value || '').trim())
+          ? String(endEl.value).trim()
+          : tpl.end;
+      const nextClockInStart = subtractMinutesFromHHmm(nextStart, nextTol) || tpl.clockInStart || nextStart;
+      const nextClockInMax = tpl.id === 'flexible' || tpl.isFlexible ? nextEnd || '22:00' : nextStart;
+      return {
+        ...tpl,
+        name: rawName,
+        start: nextStart,
+        end: nextEnd,
+        clockInStart: nextClockInStart,
+        clockInMax: nextClockInMax,
+      };
+    });
+
+    for (let i = 0; i < updatedTemplates.length; i += 1) {
+      const t = updatedTemplates[i];
+      if (!t || t.isOff || !CORE_SCHEDULE_MASTER_IDS.includes(t.id)) continue;
+      if (t.start && t.end && t.start >= t.end) {
+        showToast(`Jam Selesai (${t.end}) untuk ${t.name} harus lebih besar dari Jam Mulai (${t.start}).`, 'warning');
+        return;
+      }
+    }
 
     state.scheduleSettings = Store.normalizeScheduleSettings(
       {
         ...sched,
-        clockInToleranceMinutes: Number.isFinite(tolIn) ? tolIn : sched.clockInToleranceMinutes,
+        templates: updatedTemplates,
+        clockInToleranceMinutes: nextTol,
         overtimeGraceMinutes: Number.isFinite(graceOut) ? graceOut : sched.overtimeGraceMinutes,
         handoverStart: handStart,
         handoverEnd: handEnd,
@@ -10328,11 +10559,11 @@
       module: 'Karyawan',
       action: 'SCHEDULE_SETTINGS_SAVE',
       refNo: 'SCHED',
-      summary: `Pengaturan penjadwalan disimpan (Toleransi masuk ${state.scheduleSettings.clockInToleranceMinutes} mnt, lembur ${state.scheduleSettings.overtimeGraceMinutes} mnt).`,
+      summary: `Pengaturan penjadwalan & master shift disimpan (Toleransi masuk ${state.scheduleSettings.clockInToleranceMinutes} mnt, oper shift ${state.scheduleSettings.handoverStart}–${state.scheduleSettings.handoverEnd}).`,
     });
     persist();
     renderEmployeesTab();
-    showToast('Pengaturan penjadwalan shift & toleransi kehadiran berhasil disimpan.');
+    showToast('Pengaturan nama, jam default shift & toleransi berhasil disimpan.');
   }
 
   function openShiftTemplateModal(tplId = null) {
@@ -29971,8 +30202,24 @@
     document.getElementById('employeeSubTabs')?.addEventListener('click', (e) => {
       const btn = typeof e.target?.closest === 'function' ? e.target.closest('.btn-cust-tab') : null;
       if (!btn || !btn.dataset?.empView) return;
-      employeeSubView = btn.dataset.empView;
-      renderEmployeesTab();
+      const nextView = btn.dataset.empView;
+      if (nextView === employeeSubView) return;
+      const proceed = () => {
+        employeeSubView = nextView;
+        renderEmployeesTab();
+      };
+      if (employeeSubView === 'schedule' && isInlineTabDirty('employees')) {
+        confirmDiscardUnsavedChanges({
+          identity: 'Pengaturan Penjadwalan',
+          onConfirm: () => {
+            renderEmployeeScheduleSettings();
+            captureInlineTabDirtySnapshot('employees');
+            proceed();
+          },
+        });
+        return;
+      }
+      proceed();
     });
 
     document.getElementById('btnEmpViewMonthly')?.addEventListener('click', () => {
@@ -30109,7 +30356,17 @@
     document.getElementById('empDailyRosterBody')?.addEventListener('click', handleRosterCellClick);
 
     document.getElementById('rosterTemplateSelect')?.addEventListener('change', (e) => {
-      applyRosterTemplateFields(e.target.value);
+      applyRosterTemplateFields(e.target.value, { overrideFull: false });
+    });
+    document.getElementById('rosterOverrideTimeToggle')?.addEventListener('change', (e) => {
+      const tplId = document.getElementById('rosterTemplateSelect')?.value || '';
+      applyRosterTemplateFields(tplId, { overrideFull: Boolean(e.target?.checked) });
+    });
+    ['rosterEmployeeSelect', 'rosterDateInput', 'rosterStartTimeInput', 'rosterEndTimeInput'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', updateRosterTimeWarning);
+      el.addEventListener('change', updateRosterTimeWarning);
     });
     document.getElementById('rosterEntryForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -30131,6 +30388,27 @@
     document.getElementById('empScheduleSettingsForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       saveEmployeeScheduleSettingsFromForm();
+    });
+    document.getElementById('btnCancelScheduleSettings')?.addEventListener('click', () => {
+      if (!isAdminOrOwnerRole()) return;
+      if (isInlineTabDirty('employees')) {
+        confirmDiscardUnsavedChanges({
+          identity: 'Pengaturan Penjadwalan',
+          onConfirm: () => {
+            renderEmployeeScheduleSettings();
+            captureInlineTabDirtySnapshot('employees');
+            showToast('Perubahan pengaturan penjadwalan dibatalkan.');
+          },
+        });
+      } else {
+        renderEmployeeScheduleSettings();
+      }
+    });
+    document.getElementById('schedClockInTolInput')?.addEventListener('input', updateScheduleMasterWindowPreviews);
+    document.getElementById('schedClockInTolInput')?.addEventListener('change', updateScheduleMasterWindowPreviews);
+    CORE_SCHEDULE_MASTER_IDS.forEach((cid) => {
+      document.getElementById(`schedStart_${cid}`)?.addEventListener('input', updateScheduleMasterWindowPreviews);
+      document.getElementById(`schedStart_${cid}`)?.addEventListener('change', updateScheduleMasterWindowPreviews);
     });
     document.getElementById('btnGenerateDefaultWeekRoster')?.addEventListener('click', generateDefaultWeekRoster);
     document.getElementById('btnAddShiftTemplate')?.addEventListener('click', () => openShiftTemplateModal(null));
