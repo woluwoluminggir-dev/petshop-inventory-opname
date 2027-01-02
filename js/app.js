@@ -8999,7 +8999,7 @@
           ? Store.getMonthDaysMeta(anchorDate).days.map((d) => d.date)
           : getEmployeeWeekDays(anchorDate).map((d) => d.date);
 
-    return cashiers.filter((c) => {
+    const filtered = cashiers.filter((c) => {
       if (roleFilter !== 'ALL' && Store.normalizeCashierRole(c.role) !== roleFilter) {
         return false;
       }
@@ -9039,6 +9039,7 @@
       }
       return true;
     });
+    return sortCashierAccountsOwnerLast(filtered).all;
   }
 
   function renderEmployeesTab() {
@@ -9347,8 +9348,16 @@
       if (!filteredCashiers.length) {
         monthBody.innerHTML = `<tr><td colspan="${monthMeta.daysCount + 2}" class="empty-state">Tidak ada karyawan yang sesuai filter roster bulan ini.</td></tr>`;
       } else {
+        const firstOwnerIdx = filteredCashiers.findIndex((emp) => isOwnerRoleAccount(emp));
         monthBody.innerHTML = filteredCashiers
-          .map((c) => {
+          .map((c, rowIdx) => {
+            const isOwnerRow = isOwnerRoleAccount(c);
+            const rowCls = [
+              isOwnerRow ? 'emp-row-owner' : '',
+              isOwnerRow && firstOwnerIdx > 0 && rowIdx === firstOwnerIdx ? 'emp-row-owner-first' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             let s1Cnt = 0;
             let s2Cnt = 0;
             let flexCnt = 0;
@@ -9406,7 +9415,7 @@
 
             const extraWork = flexCnt + otherCnt;
             return `
-              <tr>
+              <tr${rowCls ? ` class="${rowCls}"` : ''}>
                 <td class="emp-m-staff-col">
                   <strong>${escapeHtml(c.nama)}</strong>
                   <div class="prod-sub"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span> ${escapeHtml(c.jabatan || '')}</div>
@@ -9446,8 +9455,16 @@
       if (!filteredCashiers.length) {
         weekBody.innerHTML = '<tr><td colspan="9" class="empty-state">Tidak ada karyawan yang sesuai filter roster.</td></tr>';
       } else {
+        const firstOwnerIdx = filteredCashiers.findIndex((emp) => isOwnerRoleAccount(emp));
         weekBody.innerHTML = filteredCashiers
-          .map((c) => {
+          .map((c, rowIdx) => {
+            const isOwnerRow = isOwnerRoleAccount(c);
+            const rowCls = [
+              isOwnerRow ? 'emp-row-owner' : '',
+              isOwnerRow && firstOwnerIdx > 0 && rowIdx === firstOwnerIdx ? 'emp-row-owner-first' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             let workDays = 0;
             let offDays = 0;
             const cells = weekDays
@@ -9495,7 +9512,7 @@
               .join('');
 
             return `
-              <tr>
+              <tr${rowCls ? ` class="${rowCls}"` : ''}>
                 <td class="emp-staff-col">
                   <strong>${escapeHtml(c.nama)}</strong>
                   <div class="prod-sub"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span> ${escapeHtml(c.jabatan || '')}</div>
@@ -9518,8 +9535,16 @@
       if (!filteredCashiers.length) {
         dailyBody.innerHTML = '<tr><td colspan="7" class="empty-state">Tidak ada karyawan yang sesuai filter pada tanggal ini.</td></tr>';
       } else {
+        const firstOwnerIdx = filteredCashiers.findIndex((emp) => isOwnerRoleAccount(emp));
         dailyBody.innerHTML = filteredCashiers
-          .map((c) => {
+          .map((c, rowIdx) => {
+            const isOwnerRow = isOwnerRoleAccount(c);
+            const rowCls = [
+              isOwnerRow ? 'emp-row-owner' : '',
+              isOwnerRow && firstOwnerIdx > 0 && rowIdx === firstOwnerIdx ? 'emp-row-owner-first' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             const entry = findRosterEntry(c.id, c.nama, anchorIso);
             const tpl = entry ? tplById.get(entry.templateId) || tplByCode.get(entry.shiftCode) : null;
             const attInfo = getLiveAttendanceForEmployeeDate(c, anchorIso);
@@ -9549,7 +9574,7 @@
                       : '<span class="badge badge-info">Terjadwal</span>';
 
             return `
-              <tr>
+              <tr${rowCls ? ` class="${rowCls}"` : ''}>
                 <td>
                   <strong>${escapeHtml(c.nama)}</strong>
                   <div class="prod-sub"><span class="badge ${getCashierRoleBadgeClass(c.role)}">${escapeHtml(c.role)}</span> @${escapeHtml(c.username || Store.sanitizeUsername(c.nama))}</div>
@@ -9637,7 +9662,9 @@
     const dateBadge = document.getElementById('empTodaySyncDateBadge');
     if (dateBadge) dateBadge.textContent = todayStr;
 
-    const cashiers = (state.cashiers || []).filter((c) => c && c.status !== 'Nonaktif');
+    const cashiers = sortCashierAccountsOwnerLast(
+      (state.cashiers || []).filter((c) => c && c.status !== 'Nonaktif')
+    ).all;
     const syncBody = document.getElementById('empTodaySyncTableBody');
     if (syncBody) {
       if (!cashiers.length) {
@@ -9718,7 +9745,9 @@
       showToast('Perubahan jadwal shift hanya dapat dilakukan oleh Admin atau Owner.', 'warning');
       return;
     }
-    const cashiers = (state.cashiers || []).filter((c) => c && c.status !== 'Nonaktif');
+    const cashiers = sortCashierAccountsOwnerLast(
+      (state.cashiers || []).filter((c) => c && c.status !== 'Nonaktif')
+    ).all;
     if (!cashiers.length) {
       showToast('Belum ada karyawan aktif pada daftar kasir.', 'warning');
       return;
@@ -9897,7 +9926,9 @@
       showToast('Tukar shift karyawan hanya dapat diproses oleh Admin atau Owner.', 'warning');
       return;
     }
-    const cashiers = (state.cashiers || []).filter((c) => c && c.status !== 'Nonaktif');
+    const cashiers = sortCashierAccountsOwnerLast(
+      (state.cashiers || []).filter((c) => c && c.status !== 'Nonaktif')
+    ).all;
     if (cashiers.length < 2) {
       showToast('Dibutuhkan minimal 2 karyawan aktif untuk tukar shift.', 'warning');
       return;

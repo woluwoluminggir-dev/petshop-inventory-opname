@@ -9649,6 +9649,19 @@ tr.is-denom-warn-row td {
   z-index: 3;
 }
 
+.emp-monthly-table tbody tr.emp-row-owner,
+.emp-monthly-table tbody tr.emp-row-owner td.emp-m-staff-col,
+.emp-roster-table tbody tr.emp-row-owner,
+.emp-daily-table tbody tr.emp-row-owner {
+  background: #fffdf9;
+}
+
+.emp-monthly-table tbody tr.emp-row-owner-first td,
+.emp-roster-table tbody tr.emp-row-owner-first td,
+.emp-daily-table tbody tr.emp-row-owner-first td {
+  border-top: 2px solid #fed7aa;
+}
+
 .emp-m-day-th {
   min-width: 42px;
   width: 42px;
